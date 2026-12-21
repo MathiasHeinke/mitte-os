@@ -1,25 +1,15 @@
 # MITTE OS
 
-Hier entsteht die gemeinsame Software für [MITTE](https://mitte.de/). Sie soll Menschen dabei unterstützen, Fragen zu diskutieren, gemeinsam an Projekten zu arbeiten und Entscheidungen nachvollziehbar zu machen.
+**Wie können Tausende Menschen gemeinsam an der Zukunft Deutschlands arbeiten?**
 
-## Zielplattformen
+Mit MITTE OS wollen wir einen gemeinsamen Arbeitsraum für [MITTE](https://mitte.de/) schaffen. Hier sollen Menschen Ideen einbringen, Projekte starten und nachvollziehen können, wie Entscheidungen zustande kommen. Auch ohne Programmierkenntnisse soll jeder mitmachen können.
 
-| Plattform | Bereich |
-| --- | --- |
-| Browser | [Web](apps/web/) |
-| iPhone und iPad | [iOS und iPadOS](apps/ios/) |
-| Mac | [macOS](apps/macos/) |
-| Windows | [Windows](apps/windows/) |
-| Android | [Android](apps/android/) |
-| Linux | [Linux](apps/linux/) |
+KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übersehene Einwände hinweisen. Die Entscheidungen treffen Menschen.
 
-Die Ordner beschreiben mögliche Arbeitsbereiche. Es gibt noch keine installierbaren Versionen. Welche Plattformen zuerst umgesetzt werden und wie viel Code sie teilen, ist offen.
+## Stand
 
-## Gemeinsame Arbeit
+Wir entwerfen gerade die ersten Funktionen und die Systemarchitektur. Geplant sind eine Webanwendung und Apps für iOS, iPadOS, macOS, Windows, Android und Linux. Es gibt noch keine installierbare Version.
 
-- [Entwürfe](design/) und [Dokumentation](dokumentation/)
-- [Programmierschnittstelle](apps/api/) und [Bedienelemente](pakete/oberflaeche/)
-- [Agenten](pakete/agenten/) und [Steuerung der Agenten](pakete/steuerung/)
-- [Anmeldung und Berechtigungen](pakete/zugang/)
+## Mitmachen
 
-Die öffentliche Website wird im [Repository mitte.de](https://github.com/christianreber/mitte.de) gepflegt. Über die Lizenz für MITTE OS entscheiden die ersten Mitglieder gemeinsam.
+Welche Aufgabe würdest du mit MITTE OS gern gemeinsam lösen? [Teile deine Idee oder deinen Einwand auf GitHub.](https://github.com/christianreber/mitte-os/issues)
