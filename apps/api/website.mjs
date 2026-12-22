@@ -16,15 +16,15 @@ const text=wert=>String(wert).replaceAll('&','&amp;').replaceAll('<','&lt;').rep
 const marke='<a class="marke" href="/" aria-label="Mitte, Startseite"><img src="/os/medien/zeichen.webp" alt="">Mitte</a>'
 const stil='<link rel="stylesheet" href="/konto.css"><script defer src="/konto.js"></script>'
 
-function auswahl(profil) {
+function auswahl(profil,bewerbung=false) {
   return profil
     ? '<form method="post" action="/abmelden"><button class="kontolink" type="submit">Abmelden</button></form><a class="knopf" href="/os/">Dashboard</a>'
-    : '<a class="kontolink" href="/anmelden">Anmelden</a><a class="knopf" href="/registrieren">Registrieren</a>'
+    : '<a class="kontolink" href="/anmelden">Anmelden</a><a class="knopf" href="/registrieren">'+(bewerbung?'Bewerben':'Registrieren')+'</a>'
 }
 
 // Die Website selbst bleibt unverändert. Nur die ausgelieferte Seite bekommt Kontolinks.
-export function integrieren(html,profil) {
-  const links=auswahl(profil)
+export function integrieren(html,profil,bewerbung=false) {
+  const links=auswahl(profil,bewerbung)
   const kopf=html.replace('</head>',stil+'</head>')
     .replace('<body',`<body data-konto="${profil?.id || 0}"`)
   return kopf.replace(/<header>[\s\S]*?<\/header>/,header=>{

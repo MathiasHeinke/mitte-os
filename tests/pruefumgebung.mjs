@@ -68,7 +68,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
         } else body=JSON.stringify(felder)
       } else if (felder) {
         method='POST'
-        body=weg==='/registrieren/abschliessen'?registrierung(felder):new URLSearchParams(felder)
+        body=weg==='/einladung/abschliessen'?registrierung(felder):new URLSearchParams(felder)
       }
       const r=await fetch(ort+weg,{method,headers,body,redirect:'manual'})
       for (const keks of r.headers.getSetCookie()) {

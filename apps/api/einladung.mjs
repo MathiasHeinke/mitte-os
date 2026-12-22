@@ -1,7 +1,7 @@
 // Vorschau, HTML-Mail und Textfassung verwenden dieselben Inhalte und dasselbe Ziel.
 export function einladung(ursprung,name) {
   const titel='Deine Einladung zu MITTE'
-  const ziel=ursprung+'/registrieren'
+  const ziel=ursprung+'/einladung'
   const einleitung=name+' lädt dich ein, an MITTE mitzuarbeiten.'
   const idee='Wie können mehr Menschen politische Entscheidungen mitgestalten? Bei MITTE entwickeln wir dafür gemeinsam Software, deren Code allen offensteht.'
   const einstieg='In MITTE OS kannst du eine Frage stellen, einen Entwurf kommentieren oder eine Aufgabe übernehmen. Dafür brauchst du keine Programmierkenntnisse.'

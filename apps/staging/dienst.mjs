@@ -29,9 +29,9 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,anbieter,speicher,versand,ursprung}) {
-  const konto=zugang(pool,anbieter,versand,ursprung,speicher)
-  const senden=postausgang(pool,versand,ursprung)
+export function dienst({pool,anbieter,speicher,versand,ursprung,links=ursprung}) {
+  const konto=zugang(pool,anbieter,versand,links,speicher)
+  const senden=postausgang(pool,versand,links)
   const sicher=ursprung.startsWith('https://')
   const praefix=sicher?'__Host-mitte-':'mitte-'
   const server=createServer(async(req,res)=>{
@@ -73,6 +73,13 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
         pruefe(datei,404)
         return antwort(200,datei.inhalt,datei.format)
       }
+      // Die öffentliche Bewerbung hat keinen Zugang zur Kontoerstellung.
+      if (['/registrieren','/registrieren.html','/registrieren/'].includes(pfad) || pfad.startsWith('/registrieren/')) {
+        pruefe(lesenAnfrage && !pfad.startsWith('/registrieren/abschliessen'),403)
+        if (pfad!=='/registrieren') return weiter('/registrieren')
+        const datei=await dateiLesen('/registrieren.html',stagingseite)
+        return antwort(200,datei.inhalt,datei.format)
+      }
       if (!anbieter) {
         res.setHeader('Retry-After','300')
         return html(seite('Geschlossene Beta','<p>Wir richten den Zugang gerade ein. Bitte versuche es später erneut.</p>'),503)
@@ -88,13 +95,10 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
           const regeln=res.getHeader('Content-Security-Policy')
           res.setHeader('Content-Security-Policy',regeln+'; frame-src https://www.youtube-nocookie.com')
         }
-        let seiteWeb=integrieren(datei.inhalt.toString(),await konto.sitzung(keks))
+        let seiteWeb=integrieren(datei.inhalt.toString(),await konto.sitzung(keks),true)
         if (pfad.startsWith('/statistik/')) {
           seiteWeb=seiteWeb.replace('<script defer src="/statistik/aktualisieren.js"></script>','')
             .replace('Stand vom ', 'Staging · Fester Stand vom ')
-        }
-        if (pfad.startsWith('/datenschutz/')) {
-          seiteWeb=seiteWeb.replace('</h1>','</h1><p><strong>Testumgebung</strong> · Die folgenden Hinweise beschreiben mitte.de. Hier laufen Website und Anmeldung auf Render mit Supabase und Amazon SES. Bitte verwende nur Testinhalte.</p>')
         }
         return html(seiteWeb)
       }
@@ -111,7 +115,7 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
         }
         if (pfad==='/api/einladung') {
           pruefe(profil.verwaltung,403)
-          if (lesenAnfrage) return html(einladung(ursprung,profil.name).html)
+          if (lesenAnfrage) return html(einladung(links,profil.name).html)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
           await konto.einladen(profil,new URLSearchParams(await lesen(req,2048)).get('mail'))
@@ -144,7 +148,7 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
         return antwort(200,datei.inhalt,datei.format)
       }
       pruefe(lesenAnfrage || method==='POST')
-      const mitBild=pfad==='/registrieren/abschliessen' && headers['content-type']?.startsWith('multipart/form-data')
+      const mitBild=pfad==='/einladung/abschliessen' && headers['content-type']?.startsWith('multipart/form-data')
       if (mitBild && !lesenAnfrage) pruefe(wert('bestaetigung'),401)
       const felder=lesenAnfrage?null:Object.fromEntries(mitBild?await profilFormular(req):new URLSearchParams(await lesen(req,8192)))
       if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)

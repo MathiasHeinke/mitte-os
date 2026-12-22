@@ -107,7 +107,7 @@ const gemeinsam = (() => {
     return kontoinhalt('Mitglied einladen',`
       <p>Wir schicken eine persönliche Einladung zu MITTE OS. Die Person kann sich dann mit dieser Adresse registrieren.</p>
       <label>E-Mail-Adresse<input type="email" name="mail" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off" autofocus></label>
-      <small>Auf Staging sind nur freigegebene Testadressen erreichbar.</small>
+      <small>Während der internen Testphase sind nur freigegebene Adressen erreichbar.</small>
       <p>${vorschau}</p>
       <p role="status" id="versandmeldung"></p>
       <div class="aktionen">
@@ -243,7 +243,7 @@ const gemeinsam = (() => {
         <form id="direktnachricht" data-ziel="${ziel}">
           ${an}${beitraege.feld(feld,senden)}
         </form>
-        <small>Direktnachricht · ${profil().staging?'Staging':'Lokaler Test'} · Keine vertraulichen Inhalte</small>
+        <small>Direktnachricht · ${profil().staging?'Interne Testphase':'Lokaler Test'} · Keine vertraulichen Inhalte</small>
       </div>`
   }
 

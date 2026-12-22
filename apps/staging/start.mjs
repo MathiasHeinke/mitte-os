@@ -33,7 +33,7 @@ pool.on('error',()=>console.error('Verbindung zur Datenbank unterbrochen'))
 
 try {
   const startseite=await dateiLesen('/',stagingseite)
-  if (!integrieren(startseite.inhalt.toString()).includes('href="/registrieren"')) {
+  if (!integrieren(startseite.inhalt.toString(),null,true).includes('href="/registrieren"')) {
     throw new Error('Das Kontomenü der Website fehlt.')
   }
   const speicher=await supabase?.speicher()
@@ -42,7 +42,7 @@ try {
     ON CONFLICT DO NOTHING`,[verwaltung])
   const pruefung=await pool.query('SELECT 1 FROM mitte.konto WHERE mail=$1 AND verwaltung AND aktiv',[verwaltung])
   if (!pruefung.rowCount) throw new Error('Die Staging-Verwaltung stimmt nicht mit der Datenbank überein.')
-  const server=dienst({pool,anbieter:supabase,speicher,versand,ursprung})
+  const server=dienst({pool,anbieter:supabase,speicher,versand,ursprung,links:'https://mitte.de'})
   server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE Staging bereit':'MITTE Staging geschlossen. Supabase-Schlüssel fehlt.'))
   process.once('SIGTERM',()=>server.close(()=>pool.end()))
 } catch (fehler) {

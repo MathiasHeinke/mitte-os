@@ -329,7 +329,7 @@ function zustaendig(wer) {
 }
 
 function info() {
-  if (profil().staging) return kontoinhalt('Über MITTE OS','<p>Staging · MITTE OS 0.1</p><p>Diese Umgebung dient dem gemeinsamen Test. Bitte verwende nur Testinhalte.</p>')
+  if (profil().staging) return kontoinhalt('Über MITTE OS','<p>Interne Testphase · MITTE OS 0.1</p><p>Diese Umgebung dient dem gemeinsamen Test. Bitte verwende nur Testinhalte.</p>')
   return kontoinhalt('Über MITTE OS',`<p>Version 0.1 · Lokaler Test mit fiktiven Profilen, Projekten und Entscheidungen.</p>
     <p>Alle Testkonten auf diesem Rechner teilen sich eine lokale Datenbank. Bitte verwende auch in Direktnachrichten keine vertraulichen Inhalte.</p>
     <p>Über das Mitte-Logo gelangst du zur Website. Im Profil unten links kannst du dich abmelden.</p>

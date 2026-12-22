@@ -29,7 +29,7 @@ export function anbieter(url,oeffentlich,geheim) {
         for (const f of faktoren.all.filter(f=>f.status==='unverified')) {
           daten(await auth.mfa.unenroll({factorId:f.id}))
         }
-        faktor=daten(await auth.mfa.enroll({factorType:'totp',issuer:'MITTE Staging'}))
+        faktor=daten(await auth.mfa.enroll({factorType:'totp',issuer:'MITTE OS'}))
         uri=faktor.totp.uri
       }
       return {uri,async bestaetigen(code) {

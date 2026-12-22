@@ -32,11 +32,14 @@ const anmeldung='<p class="wechsel"><a href="/anmelden">Zur Anmeldung</a></p>'
 
 function anmelden(ziel,mail='',meldung='') {
   return seite('Anmelden',fehler(meldung)+formular('/anmelden',verborgen('weiter',weiter(ziel))+mailfeld(mail)+kennwort(false),'Weiter')+
-    '<p class="wechsel"><a href="/registrieren">Registrieren</a> · <a href="/passwort">Passwort vergessen?</a></p>')
+    '<p class="wechsel"><a href="/registrieren">Für das Kernteam bewerben</a> · <a href="/passwort">Passwort vergessen?</a></p>')
 }
 
+// Die gespeicherten Bestätigungen unterscheiden weiterhin Registrierung und Passwortwechsel.
+const zweckFuer=pfad=>pfad==='/einladung'?'registrieren':'passwort'
+
 function anfordern(pfad,meldung='') {
-  return seite(pfad==='/registrieren'?'Registrieren':'Passwort zurücksetzen',
+  return seite(pfad==='/einladung'?'Einladung annehmen':'Passwort zurücksetzen',
     fehler(meldung)+'<p>Du brauchst eine freigegebene E-Mail-Adresse.</p>'+formular(pfad,mailfeld(),'Code anfordern')+anmeldung)
 }
 
@@ -50,7 +53,7 @@ function mailcode(pfad,mail,meldung='',hinweis='') {
 }
 
 function zugangsdaten(pfad,mail,felder={},meldung='') {
-  const neu=pfad==='/registrieren'
+  const neu=pfad==='/einladung'
   const anzeigename=neu?`<label for="anzeigename">Anzeigename</label>
     <input id="anzeigename" name="name" autocomplete="nickname" data-1p-ignore value="${text(felder.name||'')}" minlength="2" data-grenze="48" required>`:''
   return seite(neu?'Konto erstellen':'Neues Passwort wählen',fehler(meldung)+
@@ -67,7 +70,7 @@ export function seite(titel,inhalt) {
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${titel} · MITTE</title><link rel="icon" href="/os/medien/favicon.png"><link rel="stylesheet" href="/konto.css"><script defer src="/os/eingaben.js"></script></head>
     <body class="zugang"><header><a class="marke" href="/"><img src="/os/medien/zeichen.webp" alt="">Mitte</a></header>
-    <main><h1>${titel}</h1>${inhalt}<small>Staging · Bitte verwende nur Testinhalte.</small></main></body></html>`
+    <main><h1>${titel}</h1>${inhalt}<small>MITTE OS · Interne Testphase</small></main></body></html>`
 }
 
 export function zugang(pool,anbieter,versand,ursprung,speicher) {
@@ -123,8 +126,8 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     return {ziel:'/zweiter-faktor',vorstufe:nr}
   }
   async function abschliessen(pfad,felder,nachweis) {
-    const neu=pfad==='/registrieren'
-    const zweck=pfad.slice(1)+'-geprueft'
+    const neu=pfad==='/einladung'
+    const zweck=zweckFuer(pfad)+'-geprueft'
     const ablauf=()=>({status:401,html:anfordern(pfad,'Die Bestätigung ist abgelaufen. Fordere einen neuen Code an.')})
     if (!nachweis) return ablauf()
     const {rows}=await pool.query(`SELECT k.mail FROM mitte.konto k JOIN mitte.einmal e ON e.konto=k.id
@@ -235,7 +238,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     }
     const {rows}=await pool.query('SELECT id,name,mail,aktiv FROM mitte.konto ORDER BY id')
     return seite('Zugänge',`<p><a href="/os/mitglieder">Zurück zu den Mitgliedern</a></p>
-      <p>Nur freigegebene Testadressen können sich registrieren. Teile den Link zu <a href="/registrieren">Registrieren</a> persönlich.</p>`+
+      <p>Nur freigegebene Adressen können ein Konto erstellen. Teile den Link zu <a href="/einladung">Einladung annehmen</a> persönlich.</p>`+
       formular('/verwaltung',verborgen('aktion','einladen')+mailfeld(),'Adresse freigeben')+
       rows.map(k=>`<small>${text(k.name||'Eingeladen')} · ${text(k.mail)}${!k.aktiv?' · gesperrt':''}</small>`+
         (k.id===profil.id?'':formular('/verwaltung',verborgen('aktion',k.aktiv?'sperren':'aktivieren')+verborgen('id',k.id),
@@ -290,13 +293,13 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       })
       return aktiv?{ziel:v.weiter,keks:token,vorstufe:''}:neustart()
     }
-    if (pfad==='/registrieren/abschliessen' || pfad==='/passwort/abschliessen') {
+    if (pfad==='/einladung/abschliessen' || pfad==='/passwort/abschliessen') {
       return abschliessen(pfad.split('/abschliessen')[0],felder,nachweis)
     }
-    if (pfad==='/registrieren' || pfad==='/passwort') {
-      if (profil && !felder && pfad==='/registrieren') return {ziel:'/os/'}
+    if (pfad==='/einladung' || pfad==='/passwort') {
+      if (profil && !felder && pfad==='/einladung') return {ziel:'/os/'}
       if (!felder) return anfordern(pfad)
-      const zweck=pfad.slice(1)
+      const zweck=zweckFuer(pfad)
       const mail=adresse.parse(felder.mail)
       begrenzen('ip'+ip,90)
       if (felder.code!==undefined) {
