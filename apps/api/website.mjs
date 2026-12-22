@@ -1,3 +1,4 @@
+import { profilFelder } from './profil.mjs'
 import { readFile, realpath } from 'node:fs/promises'
 import { extname, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -52,9 +53,10 @@ export function formular(neu,ziel,meldung='',felder=new URLSearchParams()) {
   return rahmen(titel,`
     <h1>${titel}</h1>
     <p>${neu?'Mit deinem Konto kannst du in MITTE OS mitarbeiten.':'Melde dich an, um MITTE OS zu öffnen.'}</p>
-    <form method="post" action="/${neu?'registrieren':'anmelden'}${weiter}">
+    <form method="post" ${neu?'enctype="multipart/form-data" ':''}action="/${neu?'registrieren':'anmelden'}${weiter}">
       ${meldung?`<p role="alert">${text(meldung)}</p>`:''}
       ${neu?`<label>Anzeigename<input name="name" autocomplete="nickname" required maxlength="48" placeholder="Vor- und Nachname" value="${name}"></label>`:''}
+      ${neu?profilFelder(Object.fromEntries(felder),text):''}
       <label>E-Mail-Adresse<input type="email" name="mail" autocomplete="username" required maxlength="254" value="${mail}" placeholder="name@beispiel.de"></label>
       <label for="passwort">Passwort</label>
       <div class="kennwort">

@@ -24,12 +24,14 @@ const formate={
     fertig:z.boolean(),frage:bezug,kommentare:z.array(kommentar)}),
   fragen:z.strictObject({id,titel,grund:inhalt,projekt,person,zeit,entwurf:z.literal(''),
     verlauf:z.array(schritt),beitraege:z.array(beitrag)}),
+  feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
+    erledigt:z.boolean(),kommentare:z.array(kommentar)}),
   nachrichten:z.strictObject({id,an:person,von:person,zeit,inhalt:inhalt.min(1),gelesen:z.array(person).max(1)})
 }
 export const bereiche=Object.keys(formate)
 export const paket=z.strictObject({
   aenderungen:z.array(z.strictObject({bereich:z.enum(bereiche),fassung:z.number().int().nonnegative(),wert:z.object({id}).passthrough()})).max(100),
-  ort:z.string().max(60).optional(),
+  ort:z.string().trim().min(1).max(60).optional(),
   bilder:z.array(z.strictObject({id:z.string().regex(/^[a-f0-9]{16}$/),format:z.string(),inhalt:z.string()})).max(20)
 })
 
@@ -89,6 +91,14 @@ export function validieren(bereich,wert,alt,daten,profil) {
   } else if (bereich==='nachrichten') {
     if (!alt) pruefe(e.von===ich && e.an!==ich && bekannt(e.an) && e.gelesen.length===0,403)
     else pruefe(alt.an===ich && gleich(e,{...alt,gelesen:[ich]}),403)
+  } else if (bereich==='feedback') {
+    if (!alt) pruefe(e.person===ich && !e.erledigt && !e.kommentare.length && e.inhalt.trim(),403)
+    else {
+      pruefe(gleich({...e,kommentare:alt.kommentare,erledigt:alt.erledigt},alt),403)
+      if (e.erledigt!==alt.erledigt) pruefe(admin || ich===alt.person,403)
+      nurAnhaengen(alt.kommentare,e.kommentare,ich)
+      pruefe(e.kommentare.slice(alt.kommentare.length).every(k=>k.inhalt.trim()))
+    }
   } else if (bereich==='aufgaben') {
     pruefe(!e.person || alt?.person===e.person || bekannt(e.person))
     pruefe(e.erstelltVon===(alt?.erstelltVon??ich) && e.fertig===(e.status==='fertig'),403)

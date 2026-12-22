@@ -18,13 +18,15 @@ export async function transaktion(pool,arbeit) {
 
 const sichtbar='(empfang IS NULL OR autor=$1 OR empfang=$1)'
 async function datenLesen(db,profil) {
-  const {rows:konten}=await db.query(`SELECT id AS konto,name,ort,verwaltung,'aktiv' AS status
-    FROM mitte.konto WHERE aktiv AND uid IS NOT NULL ORDER BY id`)
+  const {rows:konten}=await db.query(`SELECT k.id AS konto,k.name,k.ort,k.verwaltung,'aktiv' AS status,
+    p.inhalt->>'foto' AS foto,p.inhalt->>'beitrag' AS beitrag FROM mitte.konto k
+    LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
+    WHERE k.aktiv AND k.uid IS NOT NULL ORDER BY k.id`)
   pruefe(konten.some(k=>k.konto===profil.id),401)
   const daten={fassung:1,konten}
   const fassungen={}
   for (const bereich of bereiche) daten[bereich]=[]
-  const {rows}=await db.query(`SELECT bereich,inhalt,fassung FROM mitte.eintrag WHERE ${sichtbar} ORDER BY erstellt`,[profil.id])
+  const {rows}=await db.query(`SELECT bereich,inhalt,fassung FROM mitte.eintrag WHERE bereich<>'profil' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
   for (const {bereich,inhalt,fassung} of rows) {
     daten[bereich].push(inhalt)
     fassungen[bereich+'/'+inhalt.id]=fassung
@@ -51,17 +53,19 @@ async function bildPruefen(bild,aenderungen) {
   const {format,id,inhalt}=bild
   const puffer=Buffer.from(inhalt,'base64')
   pruefe(puffer.length<=10*1024*1024,413)
-  pruefe(/^image\/(png|gif|webp|jpeg|avif)$/.test(format))
+  const video=/^video\/(mp4|webm|quicktime)$/.test(format)
+  pruefe(video || /^image\/(png|gif|webp|jpeg|avif)$/.test(format))
   const typ=await fileTypeFromBuffer(puffer).catch(()=>null)
   pruefe(typ?.mime===format)
-  const treffer=aenderungen.filter(a=>JSON.stringify(a.wert).includes('bild:'+id))
-  pruefe(treffer.length===1)
+  const treffer=aenderungen.filter(a=>JSON.stringify(a.wert).includes((video?'video:':'bild:')+id))
+  pruefe(treffer.length===1 && (!video || treffer[0].bereich==='feedback'))
   return {id,format,puffer,pfad:randomUUID(),bereich:treffer[0].bereich,eintrag:treffer[0].wert.id}
 }
 
 export async function bildLesen(pool,profil,id,speicher) {
   const {rows}=await pool.query(`SELECT b.format,b.pfad FROM mitte.bild b JOIN mitte.eintrag e
-    ON e.bereich=b.bereich AND e.id=b.eintrag WHERE ${sichtbar} AND b.id=$2`,[profil.id,id])
+    ON e.bereich=b.bereich AND e.id=b.eintrag WHERE ${sichtbar} AND b.id=$2
+      AND (e.bereich<>'profil' OR EXISTS (SELECT 1 FROM mitte.konto k WHERE k.id=e.autor AND k.aktiv))`,[profil.id,id])
   pruefe(rows.length,404)
   return {format:rows[0].format,inhalt:await speicher.lesen(rows[0].pfad)}
 }

@@ -8,10 +8,11 @@ function palettenEintraege(wert='') {
     ['projekt/neu','Neues Projekt','projekte','Projekt erstellen'],
     ['teams/neu','Neues Team','team','Team erstellen'],
     ['wissen/neu','Neuer Artikel','buch','Dokumentation hinzufügen'],
+    ['feedback/neu','Neues Ticket','chat','Fehler melden Funktionswunsch Feedback'],
     ['nachrichten/neu','Neue Nachricht','post','Nachricht schreiben']
   ].filter(([,titel,,begriffe])=>passt(titel,begriffe))
     .map(([ziel,titel,symbol])=>({ziel,titel,symbol,art:'Befehl',gruppe:'Erstellen'}))
-  const seiten=['aufgaben','fragen','entscheidungen','wissen','mitglieder','projekte','teams','nachrichten']
+  const seiten=['aufgaben','fragen','entscheidungen','wissen','mitglieder','feedback','projekte','teams','nachrichten']
     .map(ziel=>({ziel,titel:bereiche[ziel][0],symbol:bereiche[ziel][1],art:'Bereich',gruppe:'Bereiche'}))
   seiten.splice(1,0,{ziel:'aufgaben/meine',titel:'Meine Aufgaben',symbol:'person',art:'Bereich',gruppe:'Bereiche'})
   if (!suche) return [...aktionen,...seiten]
@@ -25,6 +26,9 @@ function palettenEintraege(wert='') {
     if (passt(kuerzel(a),a.titel,a.person,a.inhalt,...a.kommentare.map(k=>k.inhalt))) {
       hinzufuegen('aufgabe/'+a.id,a.titel,'aufgaben',kuerzel(a))
     }
+  }
+  for (const t of daten.feedback||[]) {
+    if (passt(t.titel,t.person,t.inhalt,...t.kommentare.map(k=>k.inhalt))) hinzufuegen('feedback/'+t.id,t.titel,'chat','Feedback')
   }
   for (const f of fragen) {
     if (!passt(f.titel,f.grund,f.person,...f.beitraege.map(a=>a.inhalt),...f.verlauf.map(b=>b.ergebnis+' '+b.grund))) continue

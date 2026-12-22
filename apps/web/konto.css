@@ -75,3 +75,18 @@ header .aktionen form {margin:0}
 .zugang [role=alert] {color:#9e291c;border-left:2px solid;padding-left:12px;font-size:14px}
 .zugang small {display:block;border-top:1px solid #e5dfd4;margin-top:30px;padding:16px 0 0;color:#706b64;font-size:13px}
 @media(max-height:740px) {.zugang main {margin-top:16px}.zugang header {height:60px}}
+
+/* Profil bei der Registrierung */
+.zugang main:has(.profilfelder) {margin-top:clamp(8px,3vh,44px)}
+.zugang .profilfelder span,.zugang .profilfelder p {font-size:13px;font-weight:420;color:#625e59}
+.zugang .profilfelder p {margin:7px 0 22px}
+.zugang .profilfelder textarea {width:100%;margin-top:6px;resize:vertical;display:block;font:inherit;font-size:16px;background:#fffefa;border:1px solid #d5d0c7;border-radius:12px;padding:10px 13px}
+.zugang .profilfelder textarea::placeholder {font-size:14px;color:#786f65}
+.zugang .fotowahl {position:relative;display:flex;align-items:center;gap:14px;cursor:pointer;margin:20px 0 0}
+.zugang .fotowahl strong {display:block;color:#19191b;font-size:14px;font-weight:570}
+.zugang .fotowahl input {position:absolute;inset:0;height:100%;opacity:0;margin:0;cursor:pointer}
+.zugang .fotokreis {display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#f2eee5;border:1px dashed #b6ad9e;flex:none}
+.zugang .fotokreis span {font-size:24px}
+.zugang .fotokreis img {object-fit:cover;width:56px;height:56px;border-radius:50%}
+.zugang .fotokreis img:not([hidden])+span {display:none}
+.zugang .fotowahl:focus-within .fotokreis {outline:2px solid #857d70;outline-offset:3px}

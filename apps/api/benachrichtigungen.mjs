@@ -1,6 +1,7 @@
 // Ein Ereignis kann mehrere Gründe für dieselbe Benachrichtigung haben.
 // Die persönlichste Variante gewinnt. Zwei neue Beiträge bleiben zwei Ereignisse.
 export const betreff = {
+  feedback:'Neues Feedback zu MITTE OS',
   direkt:'Du hast eine neue Direktnachricht',
   erwaehnung:'Du wurdest erwähnt',
   zuweisung:'Dir wurde eine Aufgabe zugewiesen',
@@ -94,6 +95,17 @@ export function benachrichtigungen(vorher,jetzt,profil,mitglieder) {
       if (k?.person===profil.name) {
         ereignis(ziel,[['projekt',gruppe],['aufgabe',[a.person]],['antwort',beteiligt]],k.inhalt)
       }
+    }
+  }
+
+  const bekannteTickets=index(vorher.feedback||[])
+  const verwaltung=mitglieder.filter(k=>k.verwaltung).map(k=>k.name)
+  for (const ticket of jetzt.feedback||[]) {
+    const alt=bekannteTickets.get(ticket.id)
+    const ziel='feedback/'+ticket.id
+    if (!alt) ereignis(ziel,[['feedback',verwaltung]],ticket.titel+'\n'+ticket.inhalt)
+    for (const k of ticket.kommentare.slice(alt?.kommentare.length||0)) {
+      ereignis(ziel,[['antwort',[ticket.person,...(alt?.kommentare||[]).map(b=>b.person),...verwaltung]]],k.inhalt)
     }
   }
 

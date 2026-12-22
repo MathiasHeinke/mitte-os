@@ -14,11 +14,11 @@ export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(op
   })
   const erlaubt=mail=>ziele.has(mail)
   const inhalt=Data=>({Data,Charset:'UTF-8'})
-  async function senden(mail,betreff,text) {
+  async function senden(mail,betreff,text,html) {
     if (!erlaubt(mail)) throw new Error('Diese Adresse ist für den Versandtest nicht freigegeben.')
     await client.send(new SendEmailCommand({
       FromEmailAddress:'MITTE <updates@mitte.de>',Destination:{ToAddresses:[mail]},
-      Content:{Simple:{Subject:inhalt('[MITTE Test] '+betreff),Body:{Text:inhalt(text)}}}
+      Content:{Simple:{Subject:inhalt('[MITTE Test] '+betreff),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}}
     }))
   }
   return {erlaubt,senden}

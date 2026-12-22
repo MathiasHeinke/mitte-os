@@ -1,3 +1,4 @@
+import { registrierung } from './profil.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -18,7 +19,7 @@ async function starten(t,datei=':memory:',neuesKonto=true,passwort=randomUUID())
   t.after(()=>dienst.listening && beenden())
   const konto={mail:'kim@example.invalid',name:'Kim Beispiel',passwort}
   const senden=(ziel,felder,cookie='',origin=ort)=>fetch(ort+ziel,{
-    method:'POST',headers:{origin,cookie},body:new URLSearchParams(felder),redirect:'manual'
+    method:'POST',headers:{origin,cookie},body:ziel==='/registrieren'?registrierung(felder):new URLSearchParams(felder),redirect:'manual'
   })
   const anmeldung=await senden(neuesKonto?'/registrieren':'/anmelden',konto)
   assert.equal(anmeldung.status,303)
@@ -41,6 +42,8 @@ test('Aufgabe, Kommentar und Bild überstehen einen Neustart',async t=>{
   const erster=await starten(t,datei)
   assert.deepEqual(await erster.lesen(),{version:0,daten:null})
   const {daten}=arbeitsbereich()
+  const {mitglieder}=await (await erster.holen('/api/stand')).json()
+  Object.assign(daten.konten.find(k=>k.konto===1),mitglieder[0])
   const bild={id:'123456789abced01',format:'image/png',inhalt:'iVBORw0KGgo='}
   daten.aufgaben[0].kommentare.push({inhalt:'![Beispiel](bild:'+bild.id+')'})
   assert.equal((await erster.schreiben(daten,0,[bild])).status,200)

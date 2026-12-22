@@ -1,3 +1,6 @@
+import { einladung } from '../api/einladung.mjs'
+import { profilFormular } from '../api/profil.mjs'
+import { mediumSenden } from '../api/medien.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
@@ -27,7 +30,7 @@ const meldungen={
 }
 
 export function dienst({pool,anbieter,speicher,versand,ursprung}) {
-  const konto=zugang(pool,anbieter,versand,ursprung)
+  const konto=zugang(pool,anbieter,versand,ursprung,speicher)
   const senden=postausgang(pool,versand,ursprung)
   const sicher=ursprung.startsWith('https://')
   const praefix=sicher?'__Host-mitte-':'mitte-'
@@ -46,7 +49,7 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
     res.setHeader('X-Robots-Tag','noindex, nofollow')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Referrer-Policy','same-origin')
-    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'")
+    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'")
     if (sicher) res.setHeader('Strict-Transport-Security','max-age=31536000')
     try {
       const url=new URL(req.url,ursprung)
@@ -100,6 +103,14 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/einladung') {
+          pruefe(profil.verwaltung,403)
+          if (lesenAnfrage) return html(einladung(ursprung,profil.name).html)
+          pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
+          pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
+          await konto.einladen(profil,new URLSearchParams(await lesen(req,2048)).get('mail'))
+          return antwort(204)
+        }
         if (pfad==='/api/stand') {
           if (lesenAnfrage) {
             const stand=await laden(pool,profil,url.searchParams.get('seit'),versand)
@@ -115,7 +126,7 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
         }
         if (lesenAnfrage && /^\/api\/bilder\/[a-f0-9]{16}$/.test(pfad)) {
           const bild=await bildLesen(pool,profil,pfad.split('/').at(-1),speicher)
-          return antwort(200,bild.inhalt,bild.format)
+          return mediumSenden(req,res,bild.format,bild.inhalt)
         }
         pruefe(false,404)
       }
@@ -127,7 +138,9 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
         return antwort(200,datei.inhalt,datei.format)
       }
       pruefe(lesenAnfrage || method==='POST')
-      const felder=lesenAnfrage?null:Object.fromEntries(new URLSearchParams(await lesen(req,8192)))
+      const mitBild=pfad==='/registrieren/abschliessen' && headers['content-type']?.startsWith('multipart/form-data')
+      if (mitBild && !lesenAnfrage) pruefe(wert('bestaetigung'),401)
+      const felder=lesenAnfrage?null:Object.fromEntries(mitBild?await profilFormular(req):new URLSearchParams(await lesen(req,8192)))
       if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)
       const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress})
       if (typeof ergebnis==='string') return html(ergebnis)

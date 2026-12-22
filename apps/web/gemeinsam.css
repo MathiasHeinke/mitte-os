@@ -16,6 +16,8 @@
   padding:13px 0; overflow-wrap:anywhere;
 }
 .personenreihe:has(.teamlinks) {grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) 112px}
+.mitwirkung {grid-column:2/-1;white-space:pre-line;font-size:13px;margin-top:-3px}
+.mitwirkung span {color:var(--leise);margin-right:7px}
 .personenreihe .person {height:32px; width:32px}
 .personenreihe small {display:block; margin-top:1px}
 .teamlinks,.schreiben {font-size:.92rem; color:var(--leise)}

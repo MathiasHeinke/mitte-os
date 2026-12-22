@@ -45,7 +45,7 @@ function editorStart() {
     }
     const inhalt=werte()
     for (const key of Object.keys(inhalt)) if (typeof inhalt[key]==='string') inhalt[key]=['inhalt','grund'].includes(key)?inhalt[key].trimEnd():inhalt[key].trim()
-    const ziel=({aufgabe:speichereAufgabe,frage:speichereFrage,projekt:speichereProjekt,beschluss:speichereBeschluss})[seite](inhalt)
+    const ziel=({feedback:speichereTicket,aufgabe:speichereAufgabe,frage:speichereFrage,projekt:speichereProjekt,beschluss:speichereBeschluss})[seite](inhalt)
     if (!ziel) return
     sichern()
     objektEntwuerfe.delete(key)
@@ -58,6 +58,7 @@ function editorStart() {
 function verwerfen() {
   const zurueck=$('form[data-editor]')?.dataset.zurueck
   if (!zurueck) return
+  if (seite==='feedback') beitraege.ticketLeeren(true)
   objektEntwuerfe.delete(entwurfSchluessel())
   ersetzeSeite(zurueck)
 }

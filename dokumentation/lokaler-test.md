@@ -4,7 +4,7 @@ Starte im Projektordner `npm start` und öffne [die lokale Website](http://127.0
 
 ## Registrierung und Anmeldung
 
-1. Wähle **Registrieren**. Nutze einen freien Anzeigenamen, eine erfundene E-Mail-Adresse und ein eigenes Testpasswort mit mindestens zwölf Zeichen. Eine Adresse von MITTE ist nicht erforderlich.
+1. Wähle **Registrieren**. Wähle ein Testbild, gib einen Ort an und ergänze auf Wunsch, wo du mithelfen möchtest. Nutze einen freien Anzeigenamen, eine erfundene E-Mail-Adresse und ein eigenes Testpasswort mit mindestens zwölf Zeichen. Eine Adresse von MITTE ist nicht erforderlich.
 2. Nach der Registrierung öffnet sich [der Arbeitsbereich](http://127.0.0.1:4322/os/). Die erste registrierte Person kann lokal auch die Verwaltung ausprobieren. Weitere Testkonten starten als Mitglieder. Das ist eine Testeinstellung. Sie vergibt keine Rechte bei MITTE.
 3. Das Mitte-Logo führt zur Website. Oben rechts führt **Dashboard** zurück in den Arbeitsbereich. Mit **Abmelden** kehrst du zur Ansicht mit **Anmelden** und **Registrieren** zurück. Im Arbeitsbereich findest du denselben Befehl unten links im Profil. Alle Tabs desselben Browserprofils teilen diese Anmeldung.
 4. Öffne den Arbeitsbereich erneut. Du wirst zur Anmeldung geführt. Prüfe ein falsches Passwort und melde dich anschließend mit den richtigen Daten an. Eine Bestätigung per E-Mail und einen zweiten Faktor gibt es lokal noch nicht.
@@ -18,7 +18,8 @@ Mit ⌘ K oder Strg K öffnest du die Befehlspalette. Die Pfeiltasten wechseln d
 3. **Eine Frage klären.** Erstelle unter „Diskussionen“ eine allgemeine Frage. Schließe sie ab und prüfe den Zähler und den Reiter „Abgeschlossen“. Öffne sie wieder. Mit dem ersten Testkonto kannst du eine Entscheidung mit Begründung festhalten und daraus eine Aufgabe erstellen. Das ist ein Beispiel für einen möglichen Ablauf.
 4. **Eine Fassung vergleichen.** Erstelle unter „Dokumentation“ einen Artikel mit Bild, ändere ihn und öffne über „Historie“ die erste Fassung.
 5. **Zusammenarbeit testen.** Registriere in einem zweiten Browser oder privaten Fenster ein weiteres Testkonto. Änderungen werden in sichtbaren Tabs regelmäßig abgeglichen. Nutze für Nachrichten nur erfundene Inhalte.
-6. **Neustart prüfen.** Beende den Dienst mit Strg+C und starte ihn erneut. Gespeicherte Einträge und Bilder bleiben verfügbar. Ungespeicherte Eingaben bleiben beim Wechsel der Ansicht im Tab und gehen beim Neuladen verloren.
+6. **Feedback testen.** Erstelle unter „Feedback“ ein Ticket mit Bild oder Video. Antworte mit dem zweiten Testkonto. Schließe das Ticket und öffne es unter „Abgeschlossen“ erneut. Unter „Mitglieder → Einladen“ kann die lokale Verwaltung die Willkommensmail ansehen. Es wird keine E-Mail verschickt.
+7. **Neustart prüfen.** Beende den Dienst mit Strg+C und starte ihn erneut. Gespeicherte Einträge und Bilder bleiben verfügbar. Ungespeicherte Eingaben bleiben beim Wechsel der Ansicht im Tab und gehen beim Neuladen verloren.
 
 ## Speicherung und Grenzen
 
@@ -26,7 +27,7 @@ Alle lokalen Konten teilen dieselben Arbeitsdaten. Auch Direktnachrichten sind i
 
 Für den lokalen Test verwenden wir eine zentrale SQLite-Datei. So können mehrere Browser denselben Stand lesen und der Start benötigt keine zusätzliche Datenbankinstallation. Ein reiner Browserspeicher würde die Browser voneinander trennen. Ein externer Dienst würde Einrichtung und Betrieb erfordern.
 
-Text und Verweise bilden eine gemeinsame Fassung. Bilder werden separat in derselben Datei abgelegt und zusammen mit dem Text gespeichert. Ein Bild darf höchstens 10 MB groß sein, pro Beitrag sind 20 MB neue Bilder möglich. Die gesamte Übertragung ist auf 32 MB begrenzt.
+Text und Verweise bilden eine gemeinsame Fassung. Bilder und Videos werden separat in derselben Datei abgelegt und zusammen mit dem Text gespeichert. Eine Datei darf höchstens 10 MB groß sein, pro Beitrag sind 20 MB neue Anhänge möglich. Die gesamte Übertragung ist auf 32 MB begrenzt.
 
 Bei gleichzeitigen Änderungen kann auch die Bearbeitung verschiedener Aufgaben einen Versionskonflikt auslösen. Dann kannst du den ungespeicherten Stand als Datei herunterladen, neu laden und deine Änderungen anhand der Datei von Hand übertragen. Die Datei enthält den gesamten Textbestand und die noch ungespeicherten Bilder. Behandle sie als privat.
 

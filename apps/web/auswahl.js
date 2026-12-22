@@ -1,6 +1,7 @@
 // Die Auswahl bleibt ein Formularfeld. Der Browser übernimmt Tastatur, Fokus und Prüfung.
 function auswahlmotiv(feld, wert) {
   switch (feld.name || feld.id) {
+    case 'art': return icon(wert==='fehler'?'info':'plus',16)
     case 'status': return standSymbol({offen:1, arbeit:0, fertig:3}[wert])
     case 'phase': return standSymbol(Number(wert))
     case 'prioritaet': return `<span class="prioritaet ${wert}">${icon(wert==='hoch'?'dringend':wert,16)}</span>`

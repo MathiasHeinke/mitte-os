@@ -21,12 +21,18 @@ CREATE TABLE IF NOT EXISTS mitte.einmal (
 );
 CREATE SEQUENCE IF NOT EXISTS mitte.aufgabennummer;
 CREATE TABLE IF NOT EXISTS mitte.eintrag (
-  bereich text NOT NULL CHECK(bereich IN ('projekte','aufgaben','fragen','teams','dokumente','nachrichten')),
+  bereich text NOT NULL,
   id uuid NOT NULL, fassung integer NOT NULL, autor integer NOT NULL REFERENCES mitte.konto,
   empfang integer REFERENCES mitte.konto, inhalt jsonb NOT NULL,
   erstellt bigint GENERATED ALWAYS AS IDENTITY,
   PRIMARY KEY(bereich,id), CHECK ((bereich='nachrichten') = (empfang IS NOT NULL))
 );
+ALTER TABLE mitte.eintrag
+  DROP CONSTRAINT IF EXISTS eintrag_bereich_check,
+  ADD CONSTRAINT eintrag_bereich_check CHECK (bereich IN
+    ('projekte','aufgaben','fragen','teams','dokumente','nachrichten','feedback','profil'));
+CREATE UNIQUE INDEX IF NOT EXISTS ein_profil_pro_konto ON mitte.eintrag(autor) WHERE bereich='profil';
+ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS eingeladen_am timestamptz;
 CREATE TABLE IF NOT EXISTS mitte.bild (
   id text PRIMARY KEY, bereich text NOT NULL, eintrag uuid NOT NULL,
   format text NOT NULL, pfad text UNIQUE NOT NULL,

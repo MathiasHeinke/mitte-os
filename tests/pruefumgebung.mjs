@@ -1,3 +1,4 @@
+import { registrierung } from './profil.mjs'
 import pg from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -29,7 +30,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
   }
   const versand={
     erlaubt:mail=>mail.endsWith('@example.org'),
-    async senden(mail,titel,text){post.push({mail,titel,text})}
+    async senden(mail,titel,text,html){post.push({mail,titel,text,html})}
   }
   const anbieter={
     async registrieren(mail,pw) {
@@ -55,13 +56,16 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
       const headers={cookie:[...cookies].map(([k,v])=>k+'='+v).join('; '),origin}
       let method='GET',body
       if (profil) {
-        method='PUT'
+        method=weg==='/api/einladung'?'POST':'PUT'
         headers['content-type']='application/json'
         headers['x-mitte-profil']=String(profil)
-        body=JSON.stringify(felder)
+        if (method==='POST') {
+          delete headers['content-type']
+          body=new URLSearchParams(felder)
+        } else body=JSON.stringify(felder)
       } else if (felder) {
         method='POST'
-        body=new URLSearchParams(felder)
+        body=weg==='/registrieren/abschliessen'?registrierung(felder):new URLSearchParams(felder)
       }
       const r=await fetch(ort+weg,{method,headers,body,redirect:'manual'})
       for (const keks of r.headers.getSetCookie()) {

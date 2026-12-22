@@ -41,4 +41,7 @@ test('SES lässt nur freigegebene Einzeladressen zu und verwendet Frankfurt',asy
   await v.senden('ada@example.org','Test','Inhalt')
   assert.deepEqual(auftraege[0].Destination,{ToAddresses:['ada@example.org']})
   assert.equal(auftraege.length,1)
+  await v.senden('ada@example.org','Einladung','Textfassung','<p>Einladung</p>')
+  assert.equal(auftraege[1].Content.Simple.Body.Html.Data,'<p>Einladung</p>')
+  assert.equal(auftraege[1].Content.Simple.Body.Text.Data,'Textfassung')
 })

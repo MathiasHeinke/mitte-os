@@ -15,10 +15,12 @@ Auf [staging.mitte.de](https://staging.mitte.de/) beginnt der Test mit der Websi
 | Cloudflare | Verweist die Subdomain `staging.mitte.de` auf Render. |
 | [Website](https://github.com/christianreber/mitte.de/tree/main/website) | Eine fest verknüpfte Fassung liefert die Startseite, Bibliothek, Informationsseiten und Medien. Der Server ergänzt das Kontomenü. |
 | [Webanwendung](apps/web/) und [Server](apps/staging/dienst.mjs) | Ein Node.js-Dienst in Frankfurt liefert die Oberfläche aus, prüft die Sitzung und entscheidet, welche Einträge sichtbar und bearbeitbar sind. |
-| [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder liegen in einem privaten Speicherbereich. |
-| [Amazon SES](apps/api/versand.mjs) | Verschickt Bestätigungscodes und Benachrichtigungen an freigegebene Testadressen über Frankfurt. |
+| [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder und Videos liegen in einem privaten Speicherbereich. |
+| [Amazon SES](apps/api/versand.mjs) | Verschickt Einladungen, Bestätigungscodes und Benachrichtigungen an freigegebene Testadressen über Frankfurt. |
 
-**Zugang.** Die Verwaltung gibt eine Adresse frei. Das Mitglied bestätigt sie per Code, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
+**Zugang.** Unter **Mitglieder → Einladen** kann die Verwaltung die [Willkommensmail](apps/api/einladung.mjs) ansehen und an ein freigegebenes Testpostfach schicken. Das neue Mitglied bestätigt seine Adresse per Code, hinterlegt Bild und Ort, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
+
+**Profile und Feedback.** Mitglieder sehen untereinander Bild und Ort sowie die freiwillige Angabe zur Mitarbeit. Unter [Feedback](apps/web/feedback.js) können alle Mitglieder Fehler melden, Funktionen vorschlagen und auf jedes Ticket antworten. Wer das Ticket erstellt hat oder die Zugänge verwaltet, kann es schließen und wieder öffnen.
 
 **Zusammenarbeit.** Zwei Personen können verschiedene Aufgaben gleichzeitig ändern. Ändern beide denselben Eintrag, bleibt die zuerst gespeicherte Fassung erhalten. Der zweite Entwurf lässt sich herunterladen. Direktnachrichten und ihre Bilder sind in der Anwendung nur für die beiden Beteiligten sichtbar.
 
@@ -28,7 +30,7 @@ Die [Staging-Anleitung](dokumentation/staging.md) beschreibt Einrichtung, Empfä
 
 ## Version 0.1 lokal ausprobieren
 
-Die erste Webversion enthält Aufgaben, Projekte, Diskussionen, Entscheidungen, Dokumentation, Teams und Direktnachrichten. KI-Agenten und eigener KI-Chat sind Zukunftsideen. Die nativen Apps sind noch in Planung.
+Die erste Webversion enthält Aufgaben, Projekte, Diskussionen, Entscheidungen, Dokumentation, Mitglieder, Feedback, Teams und Direktnachrichten. KI-Agenten und eigener KI-Chat sind Zukunftsideen. Die nativen Apps sind noch in Planung.
 
 1. Öffne den Projektordner in einem Terminal mit Node.js ab Version 24 und installiere die Pakete mit `npm ci`.
 2. Starte die Webversion mit `npm start`.

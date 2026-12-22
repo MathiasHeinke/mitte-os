@@ -10,7 +10,7 @@ Die Website ist als Git-Submodul eingebunden. Das ist ein Verweis auf eine feste
 
 Für ein Website-Update die gewünschte veröffentlichte Fassung in `quellen/mitte.de` auswählen, den Verweis im Staging-Zweig festhalten und die Tests wiederholen. Auf der Startseite und in der Bibliothek müssen ausgeloggte Besucher **Anmelden** und **Registrieren** sehen. Nach dem Anmelden müssen **Dashboard** und **Abmelden** erscheinen. Über das Mitte-Logo gelangt man aus dem Arbeitsbereich zurück zur Website.
 
-1. **Supabase in Frankfurt** – Öffentliche Selbstregistrierung abschalten. Passwortanmeldung und [zeitbasierte Einmalcodes per Authenticator-App](https://supabase.com/docs/guides/auth/auth-mfa/totp) aktivieren. Das [Schema](../apps/staging/schema.sql) und anschließend einmalig die [Zugriffsrechte](../apps/staging/zugriffsrechte.sql) mit der Verwaltungsrolle einrichten. Für `mitte_staging` ein zufälliges Passwort und die Anmeldung freigeben. Der Dienst benötigt keine Rechte zum Ändern der Tabellen. Er prüft den privaten Bildspeicher `mitte-staging` beim Start und legt ihn bei Bedarf an.
+1. **Supabase in Frankfurt** – Öffentliche Selbstregistrierung abschalten. Passwortanmeldung und [zeitbasierte Einmalcodes per Authenticator-App](https://supabase.com/docs/guides/auth/auth-mfa/totp) aktivieren. Das [Schema](../apps/staging/schema.sql) und anschließend einmalig die [Zugriffsrechte](../apps/staging/zugriffsrechte.sql) mit der Verwaltungsrolle einrichten. Für `mitte_staging` ein zufälliges Passwort und die Anmeldung freigeben. Der Dienst benötigt keine Rechte zum Ändern der Tabellen. Er prüft den privaten Medienspeicher `mitte-staging` beim Start und legt ihn bei Bedarf an. Ein bestehender privater Speicher erhält bei Bedarf die Freigabe für MP4, MOV und WebM.
 2. **Amazon SES in Frankfurt** – `updates@mitte.de` als Absender verifizieren, die von SES angegebenen Einträge zur Bestätigung der Domain in Cloudflare prüfen und den Schlüssel auf `ses:SendEmail` für diesen Absender begrenzen. Im [SES-Testbetrieb](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) die Empfänger ebenfalls verifizieren. Der Server verwendet die [HTTPS-Schnittstelle](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html). Damit entfallen die [im kostenlosen Render-Tarif gesperrten Mailports](https://render.com/docs/free).
 3. **Render in Frankfurt** – Den [Bauplan](../render.yaml) mit der freigegebenen Codequelle verbinden. Eine Instanz genügt für den Test. Die laufende Anmeldung bis zum zweiten Faktor liegt fünf Minuten im Arbeitsspeicher. Ein Neustart erfordert dann eine erneute Anmeldung. Die erste Anfrage nach einer Ruhephase kann im kostenlosen Tarif länger dauern.
 4. **Cloudflare** – Der Bauplan verbindet Render mit `codex/staging` und der Domain `staging.mitte.de`. Nur den DNS-Eintrag für `staging` mit dem von Render angegebenen Ziel verbinden. HTTPS und `/gesundheit` prüfen. Erst die Antwort „Bereit“ zeigt den eingerichteten Zugang an. „Einrichtung läuft“ bedeutet, dass die Datenbank erreichbar ist, aber der geheime Supabase-Schlüssel fehlt. Dann bleiben Anmeldungen, Anwendungsdaten und E-Mail-Versand gesperrt.
@@ -29,7 +29,7 @@ Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in P
 | `MITTE_SES_ID` und `MITTE_SES_SCHLUESSEL` | Kennung und geheimer AWS-Zugriffsschlüssel für die SES-Schnittstelle |
 | `MITTE_SES_TESTADRESSEN` | Durch Kommas getrennte Testpostfächer einschließlich der Verwaltung. Andere Adressen erhalten keine E-Mail. |
 
-Die Verwaltung registriert sich zuerst auf `/registrieren` und gibt unter **Profil → Verwaltung** weitere Testadressen frei. Dazu müssen die Adressen auch in `MITTE_SES_TESTADRESSEN` stehen und in der AWS-Versandberechtigung erlaubt sein. Der Link zur Registrierung wird persönlich geteilt. Das Freigeben selbst löst keine E-Mail aus. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
+Die Verwaltung registriert sich zuerst auf `/registrieren`. Unter **Mitglieder → Einladen** kann sie die Willkommensmail vorab ansehen. **Einladung senden** gibt die Adresse zur Registrierung frei und versendet die Mail mit einem öffentlichen Beispielbild. Empfänger müssen in `MITTE_SES_TESTADRESSEN` stehen und in der AWS-Versandberechtigung erlaubt sein. Nach einer Minute kann die Verwaltung eine offene Einladung erneut versenden. Unter **Profil → Verwaltung** lässt sich eine Adresse auch ohne Versand freigeben. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
 
 ### Einmalcodes und Passwörter
 
@@ -37,7 +37,15 @@ Bei der Registrierung und beim Zurücksetzen des Passworts bestätigt das Mitgli
 
 Nach der Prüfung ersetzt der Server den Code durch eine einmalige Bestätigung für den jeweiligen Vorgang. Sie gilt zehn Minuten und ist über ein geschütztes Cookie an den Browser gebunden. Erst jetzt erscheinen E-Mail-Adresse und neues Passwort zusammen. Die Codefelder sind für [Einmalcodes in Safari](https://developer.apple.com/documentation/security/enabling-password-autofill-on-an-html-input-element) gekennzeichnet und von den [Speicher- und Ausfüllvorschlägen von 1Password](https://www.1password.dev/web/compatible-website-design) ausgenommen.
 
+Bei einer Neuanmeldung sind Ort und Profilbild Pflicht. Ein kurzer Text zur Mitarbeit ist freiwillig. Die Mitglieder sehen diese Angaben im Arbeitsbereich. Der Server speichert nur eine quadratische Kopie des Bilds ohne Metadaten. Bestehende Konten behalten ihre bisherigen Daten.
+
 Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nach einem Passwortwechsel ist eine erneute Anmeldung erforderlich. Ein falscher App-Code lässt sich direkt korrigieren. Nach fünf Fehlversuchen oder fünf Minuten ist eine neue Anmeldung nötig.
+
+## Feedback
+
+Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.
+
+Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 20 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
 
 ## Wer bekommt sofort eine E-Mail?
 
@@ -65,7 +73,7 @@ MITTE_TEST_SOCKET=/tmp npm run test:staging
 MITTE_TEST_SOCKET=/tmp npm run test:browser
 ```
 
-Die Tests erstellen eigene zufällig benannte Datenbanken und entfernen sie wieder. Die Browserprüfung braucht Chrome, die PostgreSQL-Werkzeuge und den freien lokalen Port 4347. Sie verwendet zwei getrennte Browserprofile und vergleicht die gespeicherten Einträge mit einer wiederhergestellten Kopie. Anmeldung beim Anbieter, Bildspeicher und Mailzustellung sind in diesen Tests simuliert.
+Die Tests erstellen eigene zufällig benannte Datenbanken und entfernen sie wieder. Die Browserprüfung braucht Chrome, die PostgreSQL-Werkzeuge und den freien lokalen Port 4347. Sie verwendet zwei getrennte Browserprofile und vergleicht die gespeicherten Einträge mit einer wiederhergestellten Kopie. Anmeldung beim Anbieter, Medienspeicher und Mailzustellung sind in diesen Tests simuliert.
 
 **Vor einer Freigabe auf dem echten Staging-System** mit zwei erlaubten Postfächern Registrierung, QR-Code, erneutes Anmelden, Passwortwechsel, Abmeldung und Sperre prüfen. Eine Aufgabe zuweisen, eine Diskussion beantworten, eine Entscheidung festhalten und einen privaten Bildanhang versenden. Mit einem dritten Konto den Zugriff auf Nachricht und Bild ausschließen. Eingehende E-Mails und Links prüfen. Bei unberechtigtem Zugriff, Datenverlust oder Fehlversand den Test stoppen und den Dienst sperren.
 

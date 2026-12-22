@@ -33,7 +33,7 @@ function vorbereiten() {
 const bereiche = {
   projekte:['Projekte','projekte'], aufgaben:['Aufgaben','aufgaben'],
   fragen:['Diskussionen','diskussion'], entscheidungen:['Entscheidungen','entscheidung'], nachrichten:['Nachrichten','post'], wissen:['Dokumentation','buch'],
-  mitglieder:['Mitglieder','team'], teams:['Teams','teams']
+  mitglieder:['Mitglieder','team'], feedback:['Feedback','chat'], teams:['Teams','teams']
 }
 const kuerzel = a=>'MIT-'+String(a.nummer).padStart(2,'0')
 const teamVon = p=>daten.teams.find(t=>t.id===p?.team)

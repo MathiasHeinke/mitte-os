@@ -12,13 +12,14 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLa
   }
   const angemeldet = () => stand.angemeldet !== null
   const {team} = stand
-  // Auch bestehende Beispielprofile erhalten einen fiktiven Ort. Ein geleertes Feld bleibt leer.
+  // Auch bestehende Beispielprofile erhalten einen fiktiven Ort.
   const beispielorte = {lea:'Berlin', jonas:'Leipzig', sara:'Köln', david:'Hamburg', paul:'München'}
   for (const [kennung,name] of personen) {
     const person = team.find(p => p.name === name && p.mail === kennung+'@mitte.de')
     if (person) person.ort ??= beispielorte[kennung]
   }
   function kontenLaden(daten,konto=ich,mitglieder=[]) {
+    daten.feedback??=[]
     ich=konto
     if (daten.konten && daten.konten!==team) team.splice(0,team.length,...daten.konten)
     if (!daten.konten) team.push(...mitglieder)
@@ -37,7 +38,7 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLa
   const weiter = titel => `<button type="submit" class="primaer">${titel}</button>`
   const zurueck = ziel => taste(ziel, 'Zurück')
   const adresse = person => `<strong>${text(person.name)}</strong><br>${text(person.mail)}`
-  const ortsfeld = (ort='',fokus=false) => `<label>Ort (optional)<input name="ort" ${fokus?'autofocus':''} autocomplete="off" maxlength="60" placeholder="Stadt oder Region" value="${text(ort)}"></label>`
+  const ortsfeld = (ort='',fokus=false) => `<label>Ort<input required name="ort" ${fokus?'autofocus':''} autocomplete="off" maxlength="60" placeholder="Stadt oder Region" value="${text(ort)}"></label>`
 
   function kontoSeite(ziel,wert) {
     if (profil().staging && profil().verwaltung && ['mitglieder','pruefen','freigabe'].includes(ziel)) return verwaltung()
@@ -50,7 +51,7 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLa
     const person = team[stand.angemeldet]
     return kontoinhalt('Ort bearbeiten', `
       ${ortsfeld(person.ort,true)}
-      <small>Alle Mitglieder können den Ort sehen. Leere das Feld, um ihn zu entfernen.</small>
+      <small>Alle Mitglieder können den Ort sehen.</small>
       <div class="aktionen"><a class="weiter" href="/os/mitglieder">Abbrechen</a>${weiter('Speichern')}</div>`, daten => {
       const aktuell = team[stand.angemeldet]
       if (aktuell?.name !== person.name || aktuell.ort !== person.ort) {

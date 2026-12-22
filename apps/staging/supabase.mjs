@@ -44,12 +44,18 @@ export function anbieter(url,oeffentlich,geheim) {
     async speicher() {
       const name='mitte-staging'
       const vorhanden=daten(await dienst.storage.listBuckets()).find(b=>b.id===name)
+      const formate=['image/png','image/jpeg','image/webp','image/avif','image/gif',
+        'video/mp4','video/webm','video/quicktime']
       if (!vorhanden) {
         daten(await dienst.storage.createBucket(name,{public:false,fileSizeLimit:10485760,
-          allowedMimeTypes:['image/png','image/jpeg','image/webp','image/avif','image/gif']}))
+          allowedMimeTypes:formate}))
       }
-      const eimer=vorhanden??daten(await dienst.storage.getBucket(name))
+      const eimer=daten(await dienst.storage.getBucket(name))
       pruefe(eimer.public===false,503)
+      if (!formate.every(typ=>eimer.allowed_mime_types?.includes(typ))) {
+        daten(await dienst.storage.updateBucket(name,{public:false,fileSizeLimit:eimer.file_size_limit??10485760,
+          allowedMimeTypes:[...new Set([...(eimer.allowed_mime_types||[]),...formate])]}))
+      }
       const dateien=dienst.storage.from(name)
       return {
         async schreiben(b) { daten(await dateien.upload(b.pfad,b.puffer,{contentType:b.format,upsert:false})) },

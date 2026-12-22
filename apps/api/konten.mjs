@@ -1,3 +1,4 @@
+import { profilPruefen } from './profil.mjs'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 
@@ -18,6 +19,9 @@ export function kontodienst(db) {
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, namensschluessel TEXT UNIQUE NOT NULL,
       mail TEXT UNIQUE NOT NULL, salz BLOB NOT NULL, pruefwert BLOB NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS profil (
+      konto INTEGER PRIMARY KEY REFERENCES zugang(id), foto TEXT NOT NULL, ort TEXT NOT NULL, beitrag TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS sitzung (
       kennung TEXT PRIMARY KEY, konto INTEGER NOT NULL REFERENCES zugang(id),
       bis INTEGER NOT NULL
@@ -26,13 +30,13 @@ export function kontodienst(db) {
   const aktiv=db.prepare(`SELECT z.id, z.name, z.mail FROM sitzung s JOIN zugang z
     ON z.id=s.konto WHERE s.kennung=? AND s.bis>?`)
   const profil = konto => ({id:konto.id,name:konto.name,mail:konto.mail,verwaltung:konto.id===1})
-  const mitglieder = () => db.prepare('SELECT id,name FROM zugang ORDER BY id').all().map(k=>({
-    name:k.name,konto:k.id,status:'aktiv',verwaltung:k.id===1
+  const mitglieder = () => db.prepare('SELECT z.id,z.name,p.ort,p.beitrag,p.foto FROM zugang z LEFT JOIN profil p ON z.id=p.konto ORDER BY z.id').all().map(k=>({
+    name:k.name,konto:k.id,status:'aktiv',verwaltung:k.id===1,ort:k.ort||'',...(k.foto?{foto:k.foto,beitrag:k.beitrag}:{})
   }))
   const versuche=[]
   let beschaeftigt=false
 
-  function registrieren(name,mail,salz,wert) {
+  function registrieren(name,mail,salz,wert,angaben) {
     db.exec('BEGIN IMMEDIATE')
     let fertig=false
     try {
@@ -49,8 +53,12 @@ export function kontodienst(db) {
       }
       const {lastInsertRowid:id}=db.prepare('INSERT INTO zugang(name,namensschluessel,mail,salz,pruefwert) VALUES (?,?,?,?,?)')
         .run(name,normal(name),mail,salz,wert)
+      const foto=randomBytes(8).toString('hex')
+      const {ort,beitrag,puffer}=angaben
+      db.prepare('INSERT INTO profil VALUES(?,?,?,?)').run(id,foto,ort,beitrag)
+      db.prepare('INSERT INTO bilder VALUES(?,?,?)').run(foto,'image/jpeg',puffer)
       if (daten) {
-        daten.konten.push({name,konto:id,status:'aktiv',verwaltung:id===1})
+        daten.konten.push({name,konto:id,status:'aktiv',verwaltung:id===1,ort,beitrag,foto})
         db.prepare('UPDATE arbeitsbereich SET inhalt=?,version=version+1 WHERE id=1').run(JSON.stringify(daten))
       }
       db.exec('COMMIT')
@@ -62,6 +70,7 @@ export function kontodienst(db) {
   }
 
   async function anmelden(neu,felder) {
+    if (['name','mail','passwort'].some(k=>felder.has(k) && typeof felder.get(k)!=='string')) return fehler('Bitte überprüfe deine Angaben.')
     const name=(felder.get('name') || '').trim().normalize('NFC').replace(/\s+/g,' ')
     const mail=normal(felder.get('mail') || '')
     const passwort=felder.get('passwort') || ''
@@ -69,6 +78,8 @@ export function kontodienst(db) {
     if (mail.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return fehler('Gib eine gültige E-Mail-Adresse ein.')
     if (neu && (Array.from(passwort).length<12 || !passwort.trim())) return fehler('Verwende ein Testpasswort mit mindestens 12 Zeichen.')
     if (!passwort || passwort.length>256) return fehler('Gib ein Passwort mit höchstens 256 Zeichen ein.')
+    const angaben=neu?await profilPruefen(Object.fromEntries(felder)):null
+    if (angaben?.fehler) return fehler(angaben.fehler)
     const jetzt=Date.now()
     while (versuche.length && versuche[0]<jetzt-60000) versuche.shift()
     if (beschaeftigt || versuche.length>=15) return fehler('Zu viele Versuche. Bitte warte kurz und versuche es erneut.',429)
@@ -78,7 +89,7 @@ export function kontodienst(db) {
       const konto=neu?null:db.prepare('SELECT id,salz,pruefwert FROM zugang WHERE mail=?').get(mail)
       const salz=konto?.salz || randomBytes(16)
       const wert=await pruefwert(passwort,salz)
-      if (neu) return registrieren(name,mail,salz,wert)
+      if (neu) return registrieren(name,mail,salz,wert,angaben)
       if (!konto || !timingSafeEqual(wert,konto.pruefwert)) return fehler('E-Mail-Adresse oder Passwort stimmt nicht.',401)
       return {id:konto.id}
     } finally {

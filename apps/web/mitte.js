@@ -35,6 +35,8 @@ function knopf(aktion,inhalt,wert='',stil='sekundaer') {
   return `<button type="button" class="${stil}" data-aktion="${aktion}" data-wert="${text(wert)}">${inhalt}</button>`
 }
 function bild(name) {
+  const foto=daten?.konten?.find(p=>p.name===name && p.status==='aktiv')?.foto
+  if (/^[a-f0-9]{16}$/.test(foto)) return `<img class="person" src="/api/bilder/${foto}" alt="">`
   const person = personen.find(p=>p[1]===name)
   const initialen=name?.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
   return `<span class="person" aria-hidden="true" data-profil="${person?.[0] || ''}">${text(initialen || '?')}</span>`
@@ -196,6 +198,7 @@ function gespraech() {
 
 // Ein gemeinsamer Verlauf für Fragen und Aufgaben. Kurze Folgen derselben Person teilen eine Kopfzeile.
 function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
+  const ticket=seite==='feedback'
   const typ=diskussion?'beitrag':'kommentar'
   const wert=notizen.get(profil().name+id)||''
   const verfasser=profil().name
@@ -215,10 +218,10 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
       </div>
     </article>`
   }).join('')
-  const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':'Kommentar'}" placeholder="${diskussion?'Beitrag':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
-  const senden=`<button type="submit" class="primaer" aria-label="${diskussion?'Beitrag senden':'Kommentar senden'}" title="Senden (⌘ oder Strg + Eingabe)" ${wert.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
+  const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':ticket?'Antwort':'Kommentar'}" placeholder="${diskussion?'Beitrag':ticket?'Antwort':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
+  const senden=`<button type="submit" class="primaer" aria-label="${diskussion?'Beitrag senden':ticket?'Antwort senden':'Kommentar senden'}" title="Senden (⌘ oder Strg + Eingabe)" ${wert.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
   return `<section class="austausch">
-    <h2>${diskussion?'Diskussion':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}</h2>
+    <h2>${diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}</h2>
     ${zeilen}
     ${geschlossen?'':`<form id="${typ}">${beitraege.feld(feld,senden)}</form>`}
   </section>`
@@ -254,7 +257,7 @@ function seiteBestimmen() {
   const ansichten = {
     projekte:projektuebersicht,projekt:projektseite,frage:id==='neu'?fragenEditor:gespraech,entwurf,
     fragen:diskussionen,abgeschlossen:diskussionen,entscheidungen,entscheidung:entscheidungsseite,beschluss:entscheidungsEditor,
-    aufgaben:aufgabenSeite,aufgabe:aufgabenseite,teams:()=>gemeinsam.teams(id,reiter),mitglieder:gemeinsam.mitglieder,
+    aufgaben:aufgabenSeite,aufgabe:aufgabenseite,teams:()=>gemeinsam.teams(id,reiter),mitglieder:gemeinsam.mitglieder,feedback:feedbackSeite,
     nachrichten:()=>gemeinsam.nachrichten(id),wissen:()=>dokumentation.seite(id,reiter),
     konto:()=>kontoSeite(id,reiter),info
   }
@@ -318,7 +321,7 @@ function info() {
 document.addEventListener('input',e=>{
   if(e.target.matches('.austausch textarea')) {
     notizen.set(profil().name+id,e.target.value)
-    e.target.form.querySelector('[type=submit]').disabled=!e.target.value.trim()
+    e.target.form.querySelector('[type=submit]').disabled=!beitraege.mitAnhaengen(e.target.value).trim()
   }
 })
 document.addEventListener('change',e=>{
@@ -339,15 +342,16 @@ hauptteil.addEventListener('submit',e=>{
     return kontoAktion?.(new FormData(form,e.submitter))
   }
   if (!form.closest('.austausch')) return
-  const person=profil().name, inhalt=form.elements.inhalt.value.trimEnd()
+  const person=profil().name, inhalt=beitraege.mitAnhaengen(form.elements.inhalt.value.trimEnd())
   if (!inhalt.trim()) return
   const zeit=Date.now()
-  if(form.id==='kommentar') aufgaben.find(a=>a.id===id).kommentare.push({zeit,person,inhalt})
+  if(form.id==='kommentar') (seite==='feedback'?daten.feedback:aufgaben).find(a=>a.id===id).kommentare.push({zeit,person,inhalt})
   else {
     if (!frage || istAbgeschlossen(frage)) return
     frage.zeit=zeit
     frage.beitraege.push({person,inhalt,zeit,anzahl:0,zustimmung:[]})
   }
+  if (seite==='feedback') beitraege.ticketLeeren()
   notizen.delete(person+id)
   sichern()
   zeichnen()
@@ -393,6 +397,7 @@ document.addEventListener('click',e=>{
     case 'info': navigieren('info'); break
     case 'suche': befehlspalette.umschalten(); break
     case 'menue': menue(); break
+    case 'ticket-status': ticketUmschalten(); break
     case 'frage': neueFrage(); break
     case 'projekt':
       if (wert==='entscheidung') navigieren(ausListe('projekt/neu/'+frage.id))
@@ -447,7 +452,7 @@ function uebernehmen(stand,konto) {
   const fokus=document.activeElement
   const feld=fokus.closest('main form')?.id
   const position=fokus.selectionStart
-  for(const key of ['aufgaben','projekte','fragen','teams','dokumente']) if(stand[key]) stand[key]=abgleichen(daten[key],stand[key])
+  for(const key of ['aufgaben','projekte','fragen','teams','dokumente','feedback']) if(stand[key]) stand[key]=abgleichen(daten[key],stand[key])
   Object.assign(daten,stand)
   projekte=daten.projekte
   aufgaben=daten.aufgaben

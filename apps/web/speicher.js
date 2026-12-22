@@ -27,7 +27,7 @@ document.addEventListener('visibilitychange',sitzungPruefen)
 
 let version=0, offen=false, schreibt=false, liest=false, konflikt=false
 let grundstand=new Map(), fassungen={}, gespeichertOrt='', abgleich=0
-const fachbereiche=['teams','projekte','aufgaben','fragen','dokumente','nachrichten']
+const fachbereiche=['teams','projekte','aufgaben','fragen','dokumente','nachrichten','feedback']
 function merken(stand) {
   if (!stand.profil.staging) return
   fassungen=stand.fassungen
@@ -167,7 +167,7 @@ async function speichern() {
 function abgleichMoeglich() {
   return !verlassen && !document.hidden && !schreibt && !offen && !konflikt &&
     !document.querySelector('.schreibfeld[aria-busy="true"]') &&
-    !document.activeElement.closest('#konto-formular input')
+    !document.querySelector('#versandmeldung') && !document.activeElement.closest('#konto-formular input')
 }
 
 async function aktualisieren() {

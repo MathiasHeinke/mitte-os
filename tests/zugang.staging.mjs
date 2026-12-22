@@ -113,6 +113,11 @@ test('Geschlossene Registrierung, Einmalcode, zweiter Faktor, sichere Weiterleit
   const kurz=await b(abschliessen,{...daten,name:'K'})
   assert.equal(kurz.status,400)
   assert.ok(!(await kurz.text()).includes(passwort))
+  for (const falsch of [{ort:'  '},{ort:null},{foto:null},{foto:new Blob(['kein Bild'],{type:'image/png'})},{beitrag:'a'.repeat(301)}]) {
+    const antwort=await b(abschliessen,{...daten,...falsch})
+    assert.equal(antwort.status,400)
+    assert.match(await antwort.text(),/name="foto"/)
+  }
   assert.equal((await b(abschliessen,daten)).headers.get('location'),'/zweiter-faktor')
   assert.equal((await b(abschliessen,daten)).status,401)
   assert.equal((await b('/api/stand')).status,401)
@@ -135,6 +140,11 @@ test('Geschlossene Registrierung, Einmalcode, zweiter Faktor, sichere Weiterleit
   assert.equal(stand.profil.verwaltung,false)
   assert.deepEqual(stand.daten.aufgaben,[])
   assert.equal(stand.daten.konten.length,1)
+  assert.equal(stand.daten.konten[0].ort,'Leipzig')
+  assert.equal(stand.daten.konten[0].beitrag,'')
+  const bild='/api/bilder/'+stand.daten.konten[0].foto
+  assert.equal((await b(bild)).headers.get('content-type'),'image/jpeg')
+  assert.equal((await browser()(bild)).status,401)
   assert.equal((await b('/verwaltung')).status,403)
   assert.equal((await b('/abmelden',{})).status,303)
   assert.equal((await b('/api/stand')).status,401)
@@ -316,4 +326,60 @@ test('Nur das zuständige Team kann sein Projekt ändern. Artikelhistorie ist un
   const neu={...f,id:randomUUID(),person:'Lea',inhalt:'Fassung zwei'}
   assert.equal((await schreiben(c,3,'dokumente',{...d,fassungen:[neu]},1)).status,403)
   assert.equal((await schreiben(c,3,'dokumente',{...d,fassungen:[f,neu]},1)).status,200)
+})
+
+test('Nur die Verwaltung versendet Einladungen für freigegebene Testadressen',async t=>{
+  const {a,b,browser,pool,post,versand,ursprung}=await starten(t)
+  const ziel='/api/einladung'
+  const kontakt={mail:'einladung@example.org'}
+  assert.equal((await browser()(ziel)).status,401)
+  assert.equal((await b(ziel)).status,403)
+  assert.equal((await b(ziel,kontakt,2)).status,403)
+  assert.equal((await a(ziel,kontakt)).status,403)
+  assert.equal((await a(ziel,kontakt,1,'https://example.org')).status,403)
+  assert.equal((await a(ziel,{mail:zweite},1)).status,409)
+  assert.equal((await a(ziel,{mail:'fremd@example.invalid'},1)).status,422)
+  const vorschau=await (await a(ziel)).text()
+  assert.match(vorschau,/Kim lädt dich ein/)
+  assert.match(vorschau,/mitte-os.png/)
+  assert.ok(vorschau.includes(ursprung+'/registrieren'))
+  assert.equal(post.length,0)
+  assert.equal((await a(ziel,kontakt,1)).status,204)
+  assert.equal((await a(ziel,kontakt,1)).status,429)
+  assert.equal(post.length,1)
+  assert.equal(post[0].html,vorschau)
+  assert.ok(post[0].text.includes(ursprung+'/registrieren'))
+  assert.equal(post[0].mail,kontakt.mail)
+  assert.equal((await browser()('/registrieren',kontakt)).status,200)
+  assert.match(post.at(-1).text,/\d{6}/)
+  versand.senden=async()=>{throw new Error('Simulierter Ausfall')}
+  assert.equal((await a(ziel,{mail:'ausfall@example.org'},1)).status,503)
+  assert.equal((await pool.query("SELECT id FROM mitte.konto WHERE mail='ausfall@example.org'")).rowCount,0)
+})
+
+test('Mitglieder antworten auch auf abgeschlossene Tickets. Nur Autor und Verwaltung ändern den Status',async t=>{
+  const {a,b,c,browser}=await starten(t)
+  const ticket={id:randomUUID(),titel:'Karte',art:'wunsch',zeit:Date.now(),inhalt:'Orte anzeigen',person:'Kai',kommentare:[],erledigt:false}
+  const senden=(wer,n,t,f=0,bilder=[])=>schreiben(wer,n,'feedback',t,f,bilder)
+  assert.equal((await senden(c,3,ticket)).status,403)
+  const datei={id:'1234567890123456',format:'video/mp4',inhalt:Buffer.from('kein Video').toString('base64')}
+  assert.equal((await senden(b,2,{...ticket,inhalt:'![Test](video:'+datei.id+')'},0,[datei])).status,400)
+  assert.equal((await senden(b,2,ticket)).status,200)
+  assert.equal((await browser()('/api/stand')).status,401)
+  assert.deepEqual((await lesen(c)).daten.feedback,[ticket])
+  assert.equal((await lesen(a)).profil.hinweise[0].ziel,'feedback/'+ticket.id)
+  assert.equal((await senden(c,3,{...ticket,erledigt:true},1)).status,403)
+  assert.equal((await senden(a,1,{...ticket,titel:'Anderer Titel'},1)).status,403)
+  ticket.erledigt=true
+  assert.equal((await senden(a,1,ticket,1)).status,200)
+  ticket.kommentare.push({zeit:Date.now(),person:'Lea',inhalt:'Gute Idee!'})
+  assert.equal((await senden(c,3,ticket,2)).status,200)
+  assert.deepEqual((await lesen(b)).daten.feedback[0].kommentare,ticket.kommentare)
+  assert.equal((await lesen(b)).profil.hinweise[0].ziel,'feedback/'+ticket.id)
+  assert.equal((await senden(b,2,{...ticket,kommentare:[]},3)).status,403)
+  assert.equal((await senden(b,2,{...ticket,erledigt:false},3)).status,200)
+  const bild='/api/bilder/'+(await lesen(a)).daten.konten.find(k=>k.name==='Kai').foto
+  assert.equal((await c(bild)).status,200)
+  await a('/verwaltung',{aktion:'sperren',id:2})
+  assert.equal((await c(bild)).status,404)
 })

@@ -1,4 +1,6 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { einladung } from '../api/einladung.mjs'
+import { profilFelder, profilPruefen } from '../api/profil.mjs'
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { z } from 'zod'
 import { transaktion } from './daten.mjs'
@@ -23,7 +25,7 @@ const codefeld=(titel,meldung)=>`<label for="einmalcode">${titel}</label>
   <input id="einmalcode" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
     autocomplete="one-time-code" data-1p-ignore required autofocus${meldung?' aria-invalid="true" aria-describedby="fehler"':''}>
   ${fehler(meldung)}`
-const formular=(ziel,inhalt,taste)=>`<form method="post" action="${ziel}">${inhalt}<button type="submit" class="weiter">${taste}</button></form>`
+const formular=(ziel,inhalt,taste,mitBild=false)=>`<form method="post" action="${ziel}"${mitBild?' enctype="multipart/form-data"':''}>${inhalt}<button type="submit" class="weiter">${taste}</button></form>`
 const verborgen=(name,wert)=>`<input type="hidden" name="${name}" value="${text(wert)}">`
 const weiter=weg=>/^\/os\/[a-zA-Z0-9%_/-]*(?:\?[\w=&%/-]*)?$/.test(weg)?weg:'/os/'
 const anmeldung='<p class="wechsel"><a href="/anmelden">Zur Anmeldung</a></p>'
@@ -47,12 +49,12 @@ function mailcode(pfad,mail,meldung='',hinweis='') {
       <button type="submit" name="erneut" value="ja">Neuen Code anfordern</button> · <a href="${pfad}">Adresse ändern</a></form>`+anmeldung)
 }
 
-function zugangsdaten(pfad,mail,anzeige='',meldung='') {
+function zugangsdaten(pfad,mail,felder={},meldung='') {
   const neu=pfad==='/registrieren'
   const anzeigename=neu?`<label for="anzeigename">Anzeigename</label>
-    <input id="anzeigename" name="name" autocomplete="nickname" data-1p-ignore value="${text(anzeige)}" minlength="2" maxlength="48" required>`:''
+    <input id="anzeigename" name="name" autocomplete="nickname" data-1p-ignore value="${text(felder.name||'')}" minlength="2" maxlength="48" required>`:''
   return seite(neu?'Konto erstellen':'Neues Passwort wählen',fehler(meldung)+
-    formular(pfad+'/abschliessen',anzeigename+mailfeld(mail,true)+kennwort(true),neu?'Konto erstellen':'Passwort ändern')+anmeldung)
+    formular(pfad+'/abschliessen',anzeigename+(neu?profilFelder(felder,text):'')+mailfeld(mail,true)+kennwort(true),neu?'Konto erstellen':'Passwort ändern',neu)+anmeldung)
 }
 
 async function appcode(v,meldung='') {
@@ -68,7 +70,7 @@ export function seite(titel,inhalt) {
     <main><h1>${titel}</h1>${inhalt}<small>Staging · Bitte verwende nur Testinhalte.</small></main></body></html>`
 }
 
-export function zugang(pool,anbieter,versand,ursprung) {
+export function zugang(pool,anbieter,versand,ursprung,speicher) {
   const offen=new Map()
   const versuche=new Map()
   function begrenzen(schluessel,maximum) {
@@ -132,9 +134,13 @@ export function zugang(pool,anbieter,versand,ursprung) {
     if (!felder) return zugangsdaten(pfad,mail)
     const anzeige=neu?name.safeParse(felder.name):null
     const pw=passwort.safeParse(felder.passwort)
-    const erneut=(status,meldung)=>({status,html:zugangsdaten(pfad,mail,felder.name,meldung)})
+    const erneut=(status,meldung)=>({status,html:zugangsdaten(pfad,mail,felder,meldung)})
     if (neu && !anzeige.success) return erneut(400,'Wähle einen Anzeigenamen mit 2 bis 48 Zeichen. Beginne mit einem Buchstaben oder einer Zahl.')
     if (!pw.success) return erneut(400,'Dein Passwort muss 12 bis 256 Zeichen lang sein.')
+    const profil=neu?await profilPruefen(felder):null
+    if (profil?.fehler) return erneut(400,profil.fehler)
+    const foto=neu?{id:kennung().slice(0,16),pfad:kennung(),format:'image/jpeg',puffer:profil.puffer}:null
+    let hochgeladen=false
     try {
       const ok=await transaktion(pool,async db=>{
         const {rows}=await db.query('SELECT id,uid FROM mitte.konto WHERE mail=$1 AND aktiv FOR UPDATE',[mail])
@@ -147,8 +153,16 @@ export function zugang(pool,anbieter,versand,ursprung) {
         if (neu) {
           await db.query('SELECT pg_advisory_xact_lock(hashtext(lower($1)))',[anzeige.data])
           pruefe(!(await db.query('SELECT 1 FROM mitte.konto WHERE lower(name)=lower($1)',[anzeige.data])).rowCount,409)
+          await speicher.schreiben(foto)
+          hochgeladen=true
+          // Der Profileintrag wird ausschließlich hier erzeugt und ist kein frei bearbeitbarer Bereich.
+          const eintrag=randomUUID()
+          await db.query(`INSERT INTO mitte.eintrag(bereich,id,autor,inhalt,fassung)
+            VALUES('profil',$1,$2,$3,1)`,[eintrag,k.id,{foto:foto.id,beitrag:profil.beitrag}])
+          await db.query(`INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad)
+            VALUES($1,'profil',$2,$3,$4)`,[foto.id,eintrag,foto.format,foto.pfad])
           const uid=await anbieter.registrieren(mail,pw.data)
-          await db.query('UPDATE mitte.konto SET uid=$2,name=$3 WHERE id=$1',[k.id,uid,anzeige.data])
+          await db.query('UPDATE mitte.konto SET uid=$2,name=$3,ort=$4 WHERE id=$1',[k.id,uid,anzeige.data,profil.ort])
         } else {
           await anbieter.passwort(k.uid,pw.data)
           await sperren(db,k.id,true)
@@ -158,6 +172,7 @@ export function zugang(pool,anbieter,versand,ursprung) {
       })
       if (!ok) return ablauf()
     } catch (e) {
+      if (hochgeladen) await speicher.entfernen(foto.pfad).catch(()=>console.warn('Profilbild konnte nicht entfernt werden.'))
       if (neu && e.status===409) return erneut(409,'Dieser Anzeigename ist schon vergeben. Wähle einen anderen.')
       throw e
     }
@@ -176,6 +191,25 @@ export function zugang(pool,anbieter,versand,ursprung) {
     await db.query('DELETE FROM mitte.sitzung WHERE konto=$1',[id])
     await db.query('DELETE FROM mitte.einmal WHERE konto=$1',[id])
     if (!aktiv) await db.query("UPDATE mitte.hinweis SET status='gesperrt' WHERE konto=$1 AND status='offen'",[id])
+  }
+  async function einladen(profil,empfang) {
+    pruefe(profil.verwaltung,403)
+    const mail=adresse.parse(empfang)
+    pruefe(versand.erlaubt(mail),422)
+    begrenzen('einladung:'+profil.id,20)
+    const brief=einladung(ursprung,profil.name)
+    await transaktion(pool,async db=>{
+      // Offene Einladungen können erneut verschickt werden. Gesperrte Konten bleiben gesperrt.
+      const {rows}=await db.query(`INSERT INTO mitte.konto AS k(mail) VALUES($1)
+        ON CONFLICT(mail) DO UPDATE SET mail=excluded.mail WHERE k.aktiv AND k.uid IS NULL
+        RETURNING id,eingeladen_am>now()-interval '1 minute' AS gerade`,[mail])
+      pruefe(rows.length,409)
+      pruefe(!rows[0].gerade,429)
+      const ziel=String(rows[0].id)
+      await db.query('UPDATE mitte.konto SET eingeladen_am=now() WHERE id=$1',[ziel])
+      await db.query("INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,'einladung',$2)",[profil.id,ziel])
+      await versand.senden(mail,brief.titel,brief.text,brief.html)
+    })
   }
   async function verwaltung(profil,felder) {
     pruefe(profil?.verwaltung,403)
@@ -288,5 +322,5 @@ export function zugang(pool,anbieter,versand,ursprung) {
     }
     pruefe(false,404)
   }
-  return {sitzung,bearbeiten}
+  return {sitzung,bearbeiten,einladen}
 }

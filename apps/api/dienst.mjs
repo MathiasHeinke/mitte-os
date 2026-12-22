@@ -1,3 +1,6 @@
+import { einladung } from './einladung.mjs'
+import { profilFormular } from './profil.mjs'
+import { mediumSenden } from './medien.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { kontodienst } from './konten.mjs'
@@ -8,7 +11,7 @@ const kennung = /^[a-z0-9-]+$/
 const sammlungen = ['projekte','fragen','teams','aufgaben','dokumente']
 
 // Nur Seiten des Arbeitsbereichs laden die Oberfläche. Fehlende Dateien bleiben 404.
-const osSeite = /^\/os\/(?:aufgaben?|projekte?|fragen?|abgeschlossen|entscheidungen|entscheidung|beschluss|teams|mitglieder|nachrichten|wissen|konto|suche|info|entwurf|start|roadmap|architektur|funktionen|technologien|agenten)(?:\/[^/]+){0,2}\/?$/
+const osSeite = /^\/os\/(?:aufgaben?|projekte?|fragen?|abgeschlossen|entscheidungen|entscheidung|beschluss|teams|mitglieder|feedback|nachrichten|wissen|konto|suche|info|entwurf|start|roadmap|architektur|funktionen|technologien|agenten)(?:\/[^/]+){0,2}\/?$/
 function nachAnmeldung(ziel) {
   if (!ziel?.startsWith('/os/')) return '/os/'
   const {pathname,search}=new URL(ziel,'http://127.0.0.1')
@@ -16,7 +19,8 @@ function nachAnmeldung(ziel) {
 }
 
 function gueltig(daten) {
-  return daten?.fassung===1 && Array.isArray(daten.nachrichten) &&
+  return (daten?.feedback===undefined || (Array.isArray(daten.feedback) && daten.feedback.every(t=>typeof t?.id==='string' && kennung.test(t.id) && Array.isArray(t.kommentare)))) &&
+    daten?.fassung===1 && Array.isArray(daten.nachrichten) &&
     Array.isArray(daten.konten) && daten.konten.length>0 &&
     sammlungen.every(name=>{
       const liste=daten[name]
@@ -68,15 +72,19 @@ export function lokalerDienst(datei,website=nachbarseite) {
     paket.daten.konten=paket.daten.konten.map(p=>{
       if (!p.konto) return p
       const eintrag=aktuell.find(k=>k.konto===p.konto)
-      return {...eintrag,ort:typeof p.ort==='string'?p.ort.slice(0,60):''}
+      return {...eintrag,ort:typeof p.ort==='string' && p.ort.trim()?p.ort.trim().slice(0,60):eintrag.ort}
     })
     const inhalt=JSON.stringify(paket.daten)
     const bilder=[]
+    let groesse=0
     for (const bild of paket.bilder) {
-      if (!/^[a-f0-9]{16}$/.test(bild?.id) || !inhalt.includes('bild:'+bild.id) ||
-        !/^image\/(png|jpeg|webp|gif|avif)$/.test(bild.format) || typeof bild.inhalt!=='string') return 400
+      const video=/^video\/(mp4|webm|quicktime)$/.test(bild?.format)
+      if (!/^[a-f0-9]{16}$/.test(bild?.id) || !inhalt.includes((video?'video:':'bild:')+bild.id) ||
+        (!video && !/^image\/(png|jpeg|webp|gif|avif)$/.test(bild.format)) || typeof bild.inhalt!=='string') return 400
       const bytes=Buffer.from(bild.inhalt,'base64')
-      if (!bytes.length || bytes.length>10*1024*1024) return 413
+      groesse+=bytes.length
+      if (!bytes.length || bytes.length>10*1024*1024 || groesse>20*1024*1024) return 413
+      if (video && !JSON.stringify(paket.daten.feedback||[]).includes('video:'+bild.id)) return 400
       bilder.push([bild.id,bild.format,bytes])
     }
     db.exec('BEGIN IMMEDIATE')
@@ -118,7 +126,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
     antwort.setHeader('Cache-Control','no-store')
     antwort.setHeader('X-Content-Type-Options','nosniff')
     antwort.setHeader('Cross-Origin-Resource-Policy','same-origin')
-    antwort.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+    antwort.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
     const host='127.0.0.1:'+dienst.address().port
     const {origin}=anfrage.headers
     if (anfrage.headers.host!==host || (origin && origin!=='http://'+host)) return senden(403)
@@ -138,8 +146,9 @@ export function lokalerDienst(datei,website=nachbarseite) {
         const neu=pfad==='/registrieren'
         if (anfrage.method==='GET') return html(formular(neu,ziel))
         if (anfrage.method!=='POST') return senden(405)
-        if (anfrage.headers['content-type']?.split(';')[0]!=='application/x-www-form-urlencoded') return senden(415)
-        const felder=new URLSearchParams(await lesen(anfrage,8192))
+        const mitBild=neu && anfrage.headers['content-type']?.startsWith('multipart/form-data')
+        if (!mitBild && anfrage.headers['content-type']?.split(';')[0]!=='application/x-www-form-urlencoded') return senden(415)
+        const felder=mitBild?await profilFormular(anfrage):new URLSearchParams(await lesen(anfrage,8192))
         const ergebnis=await konten.anmelden(neu,felder)
         if (ergebnis.meldung) return html(formular(neu,ziel,ergebnis.meldung,felder),ergebnis.status)
         sitzung.setzen(ergebnis.id)
@@ -147,6 +156,10 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
       if (pfad.startsWith('/api/') && !profil) return senden(401)
+      if (pfad==='/api/einladung') {
+        if (!profil.verwaltung || anfrage.method!=='GET') return senden(403)
+        return html(einladung('http://'+host,profil.name).html)
+      }
       if (anfrage.method==='PUT' && pfad==='/api/stand') {
         if (anfrage.headers['content-type']!=='application/json') return senden(415)
         if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
@@ -175,7 +188,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
       const bild=/^\/api\/bilder\/([a-f0-9]{16})$/.exec(pfad)
       if (bild) {
         const eintrag=bildLesen.get(bild[1])
-        return eintrag?senden(200,eintrag.inhalt,eintrag.format):senden(404)
+        return eintrag?mediumSenden(anfrage,antwort,eintrag.format,eintrag.inhalt):senden(404)
       }
       if (['/bibliothek','/datenschutz','/impressum','/statistik'].includes(pfad)) return weiter(pfad+'/')
       const datei=await dateiLesen(pfad,website).catch(fehler=>{
@@ -188,7 +201,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
       return senden(200,datei.inhalt,datei.format)
     } catch (fehler) {
       if (fehler.code==='ENOENT') return senden(404)
-      if (fehler instanceof SyntaxError) return senden(400)
+      if (fehler instanceof SyntaxError || fehler.status===400) return senden(400)
       if (fehler instanceof RangeError) return senden(413)
       senden(500)
     }

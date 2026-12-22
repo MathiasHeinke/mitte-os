@@ -28,14 +28,15 @@
 .lesefassung table {display:block;max-width:100%;overflow:auto;border-collapse:collapse}
 .lesefassung :is(th,td) {border:1px solid var(--linie);padding:.32em .58em}
 .lesefassung th {font-weight:550;background:var(--hover)}
-.lesefassung img {
+.lesefassung img, .lesefassung video {
   max-width:100%;
   max-height:56dvh;
   margin:.6em 0;
   object-fit:contain;
   border-radius:9px;
 }
-.lesefassung img+br {display:none}
+.lesefassung video {display:block; background:#141414}
+.lesefassung img+br, .lesefassung video+br {display:none}
 .lesefassung :first-child {margin-top:0}
 .lesefassung :last-child {margin-bottom:0}
 
@@ -78,7 +79,7 @@
 .anhaenge {display:flex;gap:8px;overflow:auto}
 .anhaenge:not(:empty) {padding:6px 12px}
 .anhaenge button {position:relative;flex:none}
-.anhaenge img {width:56px;height:56px;border-radius:7px;object-fit:cover}
+.anhaenge img, .anhaenge video {width:56px;height:56px;border-radius:7px;object-fit:cover}
 .anhaenge svg {
   background:var(--rechts);
   color:var(--schrift);
@@ -149,3 +150,11 @@
   .eingabezeile .schreibvorschau {padding-block:6px}
   .kurzbeitrag .schreibleiste button[data-format] {min-height:34px;min-width:34px}
 }
+
+.anhaenge button:has(video)::after {
+  content:"▶";position:absolute;bottom:4px;left:4px;font-size:10px;
+  color:white;background:#181818c9;width:18px;line-height:18px;border-radius:50%
+}
+#feedback-editor>.schreibfeld+small {margin-top:9px}
+#feedback-editor .schreibleiste [data-format=bild] {width:auto;gap:6px;padding:0 6px}
+#feedback-editor .schreibleiste [data-format=bild]::after {content:"Bild oder Video";font-size:12px}

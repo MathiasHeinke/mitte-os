@@ -76,6 +76,11 @@ function rueckweg(quelle) {
   return []
 }
 function navigationspfad() {
+  if (seite==='feedback' && id && id!=='erledigt') {
+    const ticket=daten.feedback.find(t=>t.id===id)
+    return [['Feedback',ticket?.erledigt?'feedback/erledigt':'feedback'],[id==='neu'?'Neues Ticket':ticket?.titel||'Ticket']]
+  }
+  if (seite==='mitglieder' && id==='einladen' && profil().verwaltung) return [['Mitglieder','mitglieder'],['Einladen']]
   const artikel = seite==='wissen' && dokumentation.titel(id)
   const team = seite==='teams' && daten.teams.find(t=>t.id===id)
   const raum = seite==='nachrichten' && gemeinsam.gespraeche().find(g=>g.ziel===weg())
@@ -206,7 +211,7 @@ function leisteAufbauen(navigation,konto) {
     <button class="suche" data-aktion="suche" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k" title="Suchen und Befehle" aria-label="Suchen und Befehle">${icon('suche',16)} <kbd>⌘ K</kbd></button>
     ${taste('menue','seite','Seitenleiste schließen')}</div>
     <div class="gruppen">
-      <nav aria-label="Arbeitsbereich">${['aufgaben','fragen','entscheidungen','wissen','mitglieder'].map(eintrag).join('')}</nav>
+      <nav aria-label="Arbeitsbereich">${['aufgaben','fragen','entscheidungen','wissen','mitglieder','feedback'].map(eintrag).join('')}</nav>
       ${rubrik('projekte','projekt','Neues Projekt')}
       ${rubrik('teams','team-neu','Team erstellen')}
     </div>

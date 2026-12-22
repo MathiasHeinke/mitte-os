@@ -87,6 +87,7 @@ const gemeinsam = (() => {
       const ich = name === profil().name
       const rolle = personen.find(p => p[1] === name)?.[2] || 'Mitglied'
       const ort = mitgliedsort(name)
+      const beitrag = zuordnung && daten.konten.find(p=>p.name===name && p.status==='aktiv')?.beitrag
       const gruppen = daten.teams.filter(t => t.mitglieder.includes(name))
       const links = gruppen.map(t => `<a href="/os/teams/${t.id}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
       return `<div class="personenreihe">
@@ -94,12 +95,61 @@ const gemeinsam = (() => {
         <div><strong>${text(name)}</strong>${ich?' <span class="leise">(du)</span>':''}<small>${text(rolle)}${ort ? ' · '+text(ort) : ''}</small></div>
         ${zuordnung ? `<span class="teamlinks">${links || 'Kein Team'}</span>` : ''}
         ${ich || !teamnamen().includes(name) ? '' : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}">${icon('post',16)} <span>Nachricht</span></a>`}
+        ${beitrag?`<div class="mitwirkung"><span>Unterstützung</span> ${text(beitrag)}</div>`:''}
       </div>`
     }).join('')}</div>`
   }
 
+  function einladen() {
+    const vorschau='<a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a>'
+    if (!profil().staging) return kontoinhalt('Mitglied einladen',`
+      <p>In der lokalen Version kannst du die Einladung ansehen. Der Versand ist deaktiviert.</p>${vorschau}`)
+    return kontoinhalt('Mitglied einladen',`
+      <p>Wir schicken eine persönliche Einladung zu MITTE OS. Die Person kann sich dann mit dieser Adresse registrieren.</p>
+      <label>E-Mail-Adresse<input type="email" name="mail" placeholder="name@beispiel.de" required maxlength="254" autocomplete="off" autofocus></label>
+      <small>Auf Staging sind nur freigegebene Testadressen erreichbar.</small>
+      <p>${vorschau}</p>
+      <p role="status" id="versandmeldung"></p>
+      <div class="aktionen">
+        <a class="weiter" href="/os/mitglieder">Zurück</a>
+        <button type="submit" class="primaer">Einladung senden</button>
+      </div>`,async felder=>{
+      const form=$('#konto-formular')
+      const taste=form.querySelector('button[type=submit]')
+      if (taste.disabled) return
+      const status=$('#versandmeldung')
+      const mail=felder.get('mail').trim()
+      taste.disabled=form.elements.mail.disabled=true
+      status.textContent='Einladung wird gesendet …'
+      try {
+        const antwort=await fetch('/api/einladung',{method:'POST',headers:{'X-Mitte-Profil':String(profil().id)},body:new URLSearchParams({mail})})
+        if (antwort.status===401) return zurStartseite()
+        if (antwort.status===204) {
+          status.textContent='Einladung an '+mail+' verschickt.'
+          form.reset()
+          return
+        }
+        status.textContent=({
+          400:'Bitte überprüfe die E-Mail-Adresse.',
+          403:'Nur die Verwaltung kann Mitglieder einladen.',
+          409:'Für diese Adresse besteht bereits ein Konto oder eine Sperre.',
+          422:'Diese Adresse ist für den Versandtest noch nicht freigegeben.',
+          429:'Bitte warte einen Moment, bevor du erneut einlädst.'
+        })[antwort.status] || 'Versand fehlgeschlagen. Bitte versuche es später erneut.'
+      } catch {
+        status.textContent='Der Versand konnte nicht bestätigt werden. Bitte prüfe deine Verbindung.'
+      } finally {
+        taste.disabled=form.elements.mail.disabled=false
+      }
+    })
+  }
+
   function mitglieder() {
-    const verwaltung = profil().verwaltung ? knopf('konto-mitglieder','Mitglieder verwalten') : ''
+    if (profil().verwaltung && id==='einladen') return einladen()
+    const verwaltung = profil().verwaltung ? `<div class="zeile">
+      ${taste('konto-mitglieder','einstellungen','Mitglieder verwalten')}
+      <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
+    </div>` : ''
     return kopf('Mitglieder', verwaltung) + personenliste(teamnamen(), true)
   }
 
