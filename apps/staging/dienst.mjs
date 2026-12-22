@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
-import { dateiLesen } from '../api/website.mjs'
+import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { bildLesen, laden, speichern } from './daten.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
@@ -17,6 +17,7 @@ async function lesen(req,grenze) {
   return Buffer.concat(stuecke).toString('utf8')
 }
 
+const unterseiten=new Set(['/bibliothek','/datenschutz','/impressum','/statistik'])
 const meldungen={
   400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
   403:'Der Zugriff wurde verweigert.',404:'Die Seite wurde nicht gefunden.',
@@ -63,7 +64,8 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
       if (lesenAnfrage && pfad==='/os/beispiele.js') {
         return antwort(200,'const personen = [], beispiele = []','text/javascript; charset=utf-8')
       }
-      if (lesenAnfrage && (pfad==='/konto.css' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
+      if (lesenAnfrage && pfad==='/robots.txt') return antwort(200,'User-agent: *\nDisallow: /\n')
+      if (lesenAnfrage && (pfad==='/konto.css' || pfad==='/konto.js' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
         const datei=await dateiLesen(pfad)
         pruefe(datei,404)
         return antwort(200,datei.inhalt,datei.format)
@@ -71,6 +73,27 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
       if (!anbieter) {
         res.setHeader('Retry-After','300')
         return html(seite('Geschlossene Beta','<p>Wir richten den Zugang gerade ein. Bitte versuche es später erneut.</p>'),503)
+      }
+      // Nur Dateien aus dem öffentlichen Website-Ordner ausliefern. Medien brauchen keine Sitzung.
+      if (lesenAnfrage && unterseiten.has(pfad)) return weiter(pfad+'/'+url.search)
+      if (lesenAnfrage && !pfad.startsWith('/os/') && !pfad.startsWith('/api/') &&
+          (pfad.endsWith('/') || pfad.includes('.'))) {
+        const datei=await dateiLesen(pfad,stagingseite)
+        pruefe(datei,404)
+        if (!datei.oeffentlich) return antwort(200,datei.inhalt,datei.format)
+        if (pfad==='/' || pfad==='/index.html') {
+          const regeln=res.getHeader('Content-Security-Policy')
+          res.setHeader('Content-Security-Policy',regeln+'; frame-src https://www.youtube-nocookie.com')
+        }
+        let seiteWeb=integrieren(datei.inhalt.toString(),await konto.sitzung(keks))
+        if (pfad.startsWith('/statistik/')) {
+          seiteWeb=seiteWeb.replace('<script defer src="/statistik/aktualisieren.js"></script>','')
+            .replace('Stand vom ', 'Staging · Fester Stand vom ')
+        }
+        if (pfad.startsWith('/datenschutz/')) {
+          seiteWeb=seiteWeb.replace('</h1>','</h1><p><strong>Testumgebung</strong> · Die folgenden Hinweise beschreiben mitte.de. Hier laufen Website und Anmeldung auf Render mit Supabase und Amazon SES. Bitte verwende nur Testinhalte.</p>')
+        }
+        return html(seiteWeb)
       }
       const profil=await konto.sitzung(keks)
       if (pfad==='/api/sitzung' && lesenAnfrage) return json({id:profil?.id||0})

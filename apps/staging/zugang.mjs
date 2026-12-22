@@ -126,7 +126,7 @@ export function zugang(pool,anbieter,versand,ursprung) {
       return {ziel:'/',keks:'',vorstufe:''}
     }
     if (pfad==='/verwaltung') return verwaltung(profil,felder)
-    if (pfad==='/' || pfad==='/anmelden') {
+    if (pfad==='/anmelden') {
       if (profil) return {ziel:'/os/'}
       if (!felder) return seite('Anmelden',formular('/anmelden',verborgen('weiter',weiter(url.searchParams.get('weiter')))+mailfeld+kennwort(false),'Weiter')+
         '<p class="wechsel"><a href="/registrieren">Registrieren</a> · <a href="/passwort">Passwort vergessen?</a></p>')
@@ -161,6 +161,7 @@ export function zugang(pool,anbieter,versand,ursprung) {
       return {ziel:v.weiter,keks:token,vorstufe:''}
     }
     if (['/registrieren','/passwort'].includes(pfad)) {
+      if (profil && !felder && pfad==='/registrieren') return {ziel:'/os/'}
       const neu=pfad==='/registrieren'
       const zweck=pfad.slice(1)
       if (!felder) return seite(neu?'Registrieren':'Passwort zurücksetzen',

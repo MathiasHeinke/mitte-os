@@ -8,6 +8,22 @@ const u=await pruefumgebung({after:fn=>schluss.push(fn)},4347)
 let browser
 const fehler=[]
 const seiten=[]
+async function kopfPruefen(a) {
+  const vorher=a.viewportSize()
+  for (const breite of [320,375,390,480,481,760,761,768,931,961,1024,1221,1440]) {
+    await a.setViewportSize({width:breite,height:844})
+    await a.evaluate(()=>document.fonts.ready)
+    const passt=await a.locator('header').evaluate(el=>{
+      const marke=el.querySelector('.marke').getBoundingClientRect()
+      const aktionen=el.querySelector('.aktionen').getBoundingClientRect()
+      const nav=el.querySelector('nav').getBoundingClientRect()
+      return marke.right<=aktionen.left && aktionen.right<=innerWidth &&
+        (!nav.width || (marke.right<=nav.left && nav.right<=aktionen.left))
+    })
+    assert.ok(passt,'Kopfzeile bei '+breite+' Pixeln')
+  }
+  await a.setViewportSize(vorher)
+}
 try {
   browser=await chromium.launch({channel:'chrome',headless:true})
   const pw=randomUUID()
@@ -22,7 +38,10 @@ try {
     p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,150))})
     p.on('response',async r=>{if(r.status()>=400){console.log(r.status(),r.url());fehler.push(r.url())}})
     const klick=()=>p.click('form button[type=submit]')
-    await p.goto(ort+'/registrieren')
+    await p.goto(ort+'/')
+    await p.getByRole('heading',{name:/Demokratie neu denken/}).waitFor()
+    if (nr===1) await kopfPruefen(p)
+    await p.getByRole('link',{name:'Registrieren',exact:true}).click()
     await p.fill('[name=mail]',mail)
     await klick()
     await p.fill('[name=code]',post.at(-1).text.match(/\d{6}/)[0])
@@ -30,6 +49,8 @@ try {
     await p.fill('[name=passwort]',pw)
     await klick()
     await p.waitForURL(ort+'/anmelden')
+    await p.locator('header .marke').click()
+    await p.locator('header a[href="/anmelden"]').click()
     await p.fill('[name=mail]',mail)
     await p.fill('[name=passwort]',pw)
     await klick()
@@ -39,6 +60,17 @@ try {
     console.log('Anmeldung',name,await p.locator('main').innerText().then(s=>s.slice(0,90)))
   }
   const [a,b]=seiten
+  await a.getByRole('link',{name:'Mitte, Startseite'}).click()
+  await a.locator('header a[href="/os/"]').waitFor()
+  await kopfPruefen(a)
+  await a.setViewportSize({width:375,height:812})
+  await a.getByRole('button',{name:'Menü öffnen'}).click()
+  await a.locator('header nav').getByText('Bibliothek').click()
+  await a.waitForURL(ort+'/bibliothek/')
+  await a.getByRole('link',{name:'Dashboard',exact:true}).click()
+  await a.waitForSelector('#seite:not([aria-busy])')
+  await a.setViewportSize({width:1280,height:800})
+  console.log('Startseite, Menü und Dashboard ok')
   const weg=async (p,s)=>{await p.goto(ort+'/os/'+s);await p.waitForSelector('#profilknopf')}
   const eintragen=async (p,route,id,werte)=>{
     await weg(p,route)
@@ -101,7 +133,12 @@ try {
   }
   await b.click('#profilknopf')
   await b.getByText('Abmelden',{exact:true}).first().click()
-  await b.waitForSelector('[name=passwort]')
+  await b.waitForURL(ort+'/')
+  await b.locator('header a[href="/anmelden"]').waitFor()
+  await a.goto(ort+'/')
+  await a.locator('header form[action="/abmelden"] button').click()
+  await a.locator('header a[href="/registrieren"]').waitFor()
+  assert.equal((await a.request.get(ort+'/api/stand')).status(),401)
   assert.equal((await b.request.get(ort+'/api/stand')).status(),401)
   console.log('Abmeldung ok')
   const args=['-h',process.env.MITTE_TEST_SOCKET,'-p',process.env.MITTE_TEST_PORT]

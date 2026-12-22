@@ -1,5 +1,6 @@
 import pg from 'pg'
 import { sesVersand } from '../api/versand.mjs'
+import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { dienst } from './dienst.mjs'
 import { anbieter } from './supabase.mjs'
 import { adresse } from './zugang.mjs'
@@ -31,6 +32,10 @@ const pool=new pg.Pool({connectionString:url.href,max:5,connectionTimeoutMillis:
 pool.on('error',()=>console.error('Verbindung zur Datenbank unterbrochen'))
 
 try {
+  const startseite=await dateiLesen('/',stagingseite)
+  if (!integrieren(startseite.inhalt.toString()).includes('href="/registrieren"')) {
+    throw new Error('Das Kontomenü der Website fehlt.')
+  }
   const speicher=await supabase?.speicher()
   await pool.query(`INSERT INTO mitte.konto(mail,verwaltung)
     SELECT $1,true WHERE NOT EXISTS (SELECT 1 FROM mitte.konto WHERE verwaltung)

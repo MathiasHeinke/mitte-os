@@ -8,11 +8,12 @@ KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übe
 
 ## Architektur der geschlossenen Beta
 
-Die Testumgebung ist für `staging.mitte.de/os/` vorbereitet. Die öffentliche Website bleibt unabhängig. Der Code allein schaltet die Umgebung nicht frei.
+Auf [staging.mitte.de](https://staging.mitte.de/) beginnt der Test mit der Website. Ohne Sitzung stehen oben **Anmelden** und **Registrieren**. Nach der Anmeldung führen **Dashboard** zum [Arbeitsbereich](https://staging.mitte.de/os/) und **Abmelden** zurück zur Startseite. Die Website auf mitte.de wird unabhängig veröffentlicht.
 
 | Baustein | Aufgabe |
 | --- | --- |
 | Cloudflare | Verweist die Subdomain `staging.mitte.de` auf Render. |
+| [Website](https://github.com/christianreber/mitte.de/tree/main/website) | Eine fest verknüpfte Fassung liefert die Startseite, Bibliothek, Informationsseiten und Medien. Der Server ergänzt das Kontomenü. |
 | [Webanwendung](apps/web/) und [Server](apps/staging/dienst.mjs) | Ein Node.js-Dienst in Frankfurt liefert die Oberfläche aus, prüft die Sitzung und entscheidet, welche Einträge sichtbar und bearbeitbar sind. |
 | [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder liegen in einem privaten Speicherbereich. |
 | [Amazon SES](apps/api/versand.mjs) | Verschickt Bestätigungscodes und Benachrichtigungen an freigegebene Testadressen über Frankfurt. |

@@ -1,0 +1,3 @@
+[submodule "quellen/mitte.de"]
+	path = quellen/mitte.de
+	url = https://github.com/christianreber/mitte.de.git

@@ -41,6 +41,38 @@ async function starten(t) {
   u.post.length=0
   return {...u,a,b,c}
 }
+test('Die Website bietet je nach Sitzung den Zugang oder das Dashboard an',async t=>{
+  const {a,browser}=await starten(t)
+  const gast=browser()
+  for (const weg of ['/','/bibliothek/','/datenschutz/','/impressum/','/statistik/']) {
+    const antwort=await gast(weg)
+    assert.equal(antwort.status,200,weg)
+    assert.match(antwort.headers.get('cache-control'),/no-store/)
+    assert.match(antwort.headers.get('x-robots-tag'),/noindex/)
+    const html=await antwort.text()
+    assert.match(html,/href="\/anmelden">Anmelden/)
+    assert.match(html,/href="\/registrieren">Registrieren/)
+    assert.doesNotMatch(html,/Dashboard|\/abmelden/)
+    if (weg==='/') {
+      assert.match(html,/Demokratie neu denken/)
+      assert.match(antwort.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube-nocookie\.com/)
+    }
+    const intern=await (await a(weg)).text()
+    assert.match(intern,/href="\/os\/">Dashboard/)
+    assert.match(intern,/method="post" action="\/abmelden"/)
+    assert.doesNotMatch(intern,/href="\/registrieren"|href="\/anmelden"/)
+  }
+  assert.equal((await gast('/bibliothek?test=1')).headers.get('location'),'/bibliothek/?test=1')
+  for (const weg of ['/konto.js','/gestaltung.css','/medien/geist.woff2','/bibliothek/bibliothek.js',
+      '/medien/zeichen.webp','/statistik/aufrufe.csv']) assert.equal((await gast(weg)).status,200,weg)
+  assert.match(await (await gast('/robots.txt')).text(),/Disallow: \//)
+  for (const weg of ['/worker.mjs','/README.md','/unbekannt/','/.git/config']) assert.equal((await gast(weg)).status,404,weg)
+  assert.equal((await gast('/os/fragen')).headers.get('location'),'/anmelden?weiter=%2Fos%2Ffragen')
+  assert.equal((await gast('/api/stand')).status,401)
+  assert.equal((await a('/abmelden',{})).headers.get('location'),'/')
+  assert.match(await (await a('/')).text(),/href="\/anmelden">Anmelden/)
+})
+
 const lesen=async b=>(await b('/api/stand')).json()
 const schreiben=async (b,id,bereich,wert,fassung=0,bilder=[])=>b('/api/stand',{aenderungen:[{bereich,wert,fassung}],bilder},id)
 const aufgabe=()=>({id:randomUUID(),nummer:1,titel:'Termin abstimmen',person:'Kai',erstelltVon:'Kim',kommentare:[],

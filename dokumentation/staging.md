@@ -4,7 +4,11 @@
 
 ## Umgebung einrichten
 
-Verwende ein separates Supabase-Projekt und eigene Schlüssel für Staging. Das Ziel ist `https://staging.mitte.de/os/`. Die öffentliche Website und die lokale SQLite-Datei werden weder benötigt noch importiert.
+Verwende ein separates Supabase-Projekt und eigene Schlüssel für Staging. Unter [staging.mitte.de](https://staging.mitte.de/) liegt die Website, unter [/os/](https://staging.mitte.de/os/) der geschützte Arbeitsbereich. Die lokale SQLite-Datei bleibt getrennt.
+
+Die Website ist als Git-Submodul eingebunden. Das ist ein Verweis auf eine feste Fassung des öffentlichen Repositorys. [Render lädt die verknüpfte Fassung beim Bereitstellen](https://render.com/docs/git-provider). Für lokale Staging-Tests zuerst `git submodule update --init quellen/mitte.de` ausführen. Nur Dateien aus `quellen/mitte.de/website/` werden als Website ausgeliefert. Die Statistik zeigt den mitgelieferten Stand. Testaufrufe werden auf mitte.de nicht mitgezählt.
+
+Für ein Website-Update die gewünschte veröffentlichte Fassung in `quellen/mitte.de` auswählen, den Verweis im Staging-Zweig festhalten und die Tests wiederholen. Auf der Startseite und in der Bibliothek müssen ausgeloggte Besucher **Anmelden** und **Registrieren** sehen. Nach dem Anmelden müssen **Dashboard** und **Abmelden** erscheinen. Über das Mitte-Logo gelangt man aus dem Arbeitsbereich zurück zur Website.
 
 1. **Supabase in Frankfurt** – Öffentliche Selbstregistrierung abschalten. Passwortanmeldung und [zeitbasierte Einmalcodes per Authenticator-App](https://supabase.com/docs/guides/auth/auth-mfa/totp) aktivieren. Das [Schema](../apps/staging/schema.sql) und anschließend einmalig die [Zugriffsrechte](../apps/staging/zugriffsrechte.sql) mit der Verwaltungsrolle einrichten. Für `mitte_staging` ein zufälliges Passwort und die Anmeldung freigeben. Der Dienst benötigt keine Rechte zum Ändern der Tabellen. Er prüft den privaten Bildspeicher `mitte-staging` beim Start und legt ihn bei Bedarf an.
 2. **Amazon SES in Frankfurt** – `updates@mitte.de` als Absender verifizieren, die von SES angegebenen Einträge zur Bestätigung der Domain in Cloudflare prüfen und den Schlüssel auf `ses:SendEmail` für diesen Absender begrenzen. Im [SES-Testbetrieb](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) die Empfänger ebenfalls verifizieren. Der Server verwendet die [HTTPS-Schnittstelle](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html). Damit entfallen die [im kostenlosen Render-Tarif gesperrten Mailports](https://render.com/docs/free).
@@ -25,7 +29,7 @@ Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in P
 | `MITTE_SES_ID` und `MITTE_SES_SCHLUESSEL` | Kennung und geheimer AWS-Zugriffsschlüssel für die SES-Schnittstelle |
 | `MITTE_SES_TESTADRESSEN` | Durch Kommas getrennte Testpostfächer einschließlich der Verwaltung. Andere Adressen erhalten keine E-Mail. |
 
-Die Verwaltung registriert sich zuerst auf `/registrieren` und gibt unter **Profil → Verwaltung** weitere Testadressen frei. Der Link zur Registrierung wird persönlich geteilt. Das Freigeben selbst löst keine E-Mail aus. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
+Die Verwaltung registriert sich zuerst auf `/registrieren` und gibt unter **Profil → Verwaltung** weitere Testadressen frei. Dazu müssen die Adressen auch in `MITTE_SES_TESTADRESSEN` stehen und in der AWS-Versandberechtigung erlaubt sein. Der Link zur Registrierung wird persönlich geteilt. Das Freigeben selbst löst keine E-Mail aus. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
 
 ## Wer bekommt sofort eine E-Mail?
 

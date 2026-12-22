@@ -10,6 +10,7 @@ const formate={
 }
 const oberflaeche=fileURLToPath(new URL('../web/',import.meta.url))
 export const nachbarseite=fileURLToPath(new URL('../../../mitte/website/',import.meta.url))
+export const stagingseite=fileURLToPath(new URL('../../quellen/mitte.de/website/',import.meta.url))
 const text=wert=>String(wert).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const marke='<a class="marke" href="/" aria-label="Mitte, Startseite"><img src="/os/medien/zeichen.webp" alt="">Mitte</a>'
 const stil='<link rel="stylesheet" href="/konto.css"><script defer src="/konto.js"></script>'
@@ -20,7 +21,7 @@ function auswahl(profil) {
     : '<a class="kontolink" href="/anmelden">Anmelden</a><a class="knopf" href="/registrieren">Registrieren</a>'
 }
 
-// Der Nachbarordner bleibt unverändert. Nur die lokale Antwort bekommt Kontolinks.
+// Die Website selbst bleibt unverändert. Nur die ausgelieferte Seite bekommt Kontolinks.
 export function integrieren(html,profil) {
   const links=auswahl(profil)
   const kopf=html.replace('</head>',stil+'</head>')

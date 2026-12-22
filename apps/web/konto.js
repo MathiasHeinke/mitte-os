@@ -22,7 +22,9 @@
     try {
       const antwort=await fetch('/api/sitzung')
       if (antwort.ok && String((await antwort.json()).id)!==document.body.dataset.konto) {
-        location.replace('/')
+        // Beim Kontowechsel auf der aktuellen Website-Unterseite bleiben.
+        if (document.body.classList.contains('zugang')) location.replace('/')
+        else location.reload()
       }
     } catch {}
   }
