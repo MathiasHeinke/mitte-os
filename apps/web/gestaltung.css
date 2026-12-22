@@ -388,6 +388,30 @@ body[data-seite=aufgaben] .reiter a {flex-shrink:0}
   background:linear-gradient(transparent,var(--rechts) 12px);
 }
 
+body[data-seite=info] #seite {max-width:calc(700px + 2 * var(--rand))}
+.mission {margin:30px 0 36px}
+.mission h2 {font-size:14px;color:var(--blau)}
+.mission p {font-size:16px;line-height:1.55;max-width:68ch;margin:8px 0 18px;text-wrap:pretty}
+.mission .aktionen {justify-content:flex-start;gap:8px;margin-top:0}
+.mission a {gap:7px}
+.mission .motiv-code {color:inherit}
+.quellenliste {margin:28px 0}
+.quellenliste ul {list-style:none;padding:0;margin:12px 0 0}
+.quellenliste li {display:grid;grid-template-columns:145px 1fr auto;gap:0 12px;align-items:baseline;padding:9px 0}
+.quellenliste a {display:inline-flex;align-items:center;gap:4px;justify-self:start;color:var(--blau)}
+.quellenliste a:hover {text-decoration:underline;text-underline-offset:3px}
+.quellenliste svg {transform:rotate(-45deg)}
+.quellenliste .leise {font-size:12px}
+@container (max-width:560px) {
+  .quellenliste li {grid-template-columns:1fr auto;row-gap:2px}
+  .quellenliste .zweck {grid-column:1/-1;grid-row:2}
+  .mission {margin:22px 0 30px}
+  .mission p {font-size:15px}
+}
+@container (max-width:335px) {
+  .mission a {width:100%;justify-content:center;min-height:40px}
+}
+
 #konto-formular {max-width:640px;margin:auto}
 #konto-formular .quelle {color:var(--blau);text-decoration:underline}
 #konto-formular .aktionen {gap:10px}

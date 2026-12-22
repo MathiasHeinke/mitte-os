@@ -329,12 +329,40 @@ function zustaendig(wer) {
 }
 
 function info() {
-  if (profil().staging) return kontoinhalt('Über MITTE OS','<p>Interne Testphase · MITTE OS 0.1</p><p>Diese Umgebung dient dem gemeinsamen Test. Bitte verwende nur Testinhalte.</p>')
-  return kontoinhalt('Über MITTE OS',`<p>Version 0.1 · Lokaler Test mit fiktiven Profilen, Projekten und Entscheidungen.</p>
-    <p>Alle Testkonten auf diesem Rechner teilen sich eine lokale Datenbank. Bitte verwende auch in Direktnachrichten keine vertraulichen Inhalte.</p>
-    <p>Über das Mitte-Logo gelangst du zur Website. Im Profil unten links kannst du dich abmelden.</p>
-    <p>Symbole von <a class="quelle" href="https://hugeicons.com/icons/stroke-rounded" rel="noreferrer" target="_blank">Hugeicons · Stroke Rounded</a>.</p>
-    <a class="weiter" href="/os/wissen">Zur Dokumentation ${icon('pfeil',18)}</a>`)
+  const bibliotheken = [
+    ['markdown-it', 'Formatiert Beiträge und erkennt Links.', 'MIT-Lizenz', 'markdown-it/markdown-it'],
+    ['Supabase JS', 'Ermöglicht die Anmeldung und den Zugriff auf Dateien.', 'MIT-Lizenz', 'supabase/supabase-js'],
+    ['node-postgres', 'Liest und speichert Daten in PostgreSQL.', 'MIT-Lizenz', 'brianc/node-postgres'],
+    ['qrcode', 'Erzeugt den QR-Code für die Zwei-Faktor-Anmeldung.', 'MIT-Lizenz', 'soldair/node-qrcode'],
+    ['Zod', 'Prüft Eingaben vor dem Speichern.', 'MIT-Lizenz', 'colinhacks/zod'],
+    ['file-type', 'Erkennt das Format hochgeladener Dateien.', 'MIT-Lizenz', 'sindresorhus/file-type'],
+    ['sharp', 'Schneidet Profilbilder zu und verkleinert sie.', 'Apache 2.0', 'lovell/sharp'],
+    ['AWS SDK', 'Verschickt E-Mails und überträgt die täglichen Sicherungen.', 'Apache 2.0', 'aws/aws-sdk-js-v3'],
+    ['Playwright', 'Testet die Bedienung im Browser.', 'Apache 2.0', 'microsoft/playwright']
+  ]
+  const gestaltung = [
+    ['Geist', 'Schrift für die Wortmarke und die Anmeldung.', 'SIL OFL 1.1', 'vercel/geist-font'],
+    ['Hugeicons', 'Symbole aus der Reihe Stroke Rounded.', 'MIT-Lizenz', 'hugeicons/hugeicons']
+  ]
+  const liste = (titel,eintraege) => `<section class="quellenliste">
+    <h2>${titel}</h2>
+    <ul class="liste">${eintraege.map(([name,zweck,lizenz,quelle])=>`
+      <li><a href="https://github.com/${quelle}" target="_blank" rel="noopener noreferrer">${name} ${icon('pfeil',14)}</a>
+        <span class="zweck">${zweck}</span><span class="leise">${lizenz}</span></li>`).join('')}
+    </ul>
+  </section>`
+  return kopf('Über MITTE OS','<span class="leise">Version 0.1</span>')+`
+    <section class="mission">
+      <h2>Unsere Mission</h2>
+      <p>Wir wollen, dass mehr Menschen die Zukunft Deutschlands mitgestalten können. In MITTE OS entwickeln wir gemeinsam Vorschläge, diskutieren Einwände und halten fest, wer welche Entscheidung getroffen hat und warum.</p>
+      <div class="aktionen">
+        <a class="zeile primaer" href="https://github.com/christianreber/mitte-os" target="_blank" rel="noopener noreferrer">${icon('code',17)} Quellcode auf GitHub</a>
+        <a class="zeile sekundaer" href="/os/wissen">${icon('buch',16)} Dokumentation</a>
+      </div>
+    </section>
+    ${liste('Open-Source-Bibliotheken',bibliotheken)}
+    ${liste('Schrift und Symbole',gestaltung)}
+    ${profil().staging?'':'<p class="leise">In der lokalen Version teilen alle Konten auf diesem Rechner dieselbe Datenbank. Bitte verwende hier keine vertraulichen Inhalte.</p>'}`
 }
 document.addEventListener('input',e=>{
   if(e.target.matches('.austausch textarea')) {

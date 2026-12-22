@@ -129,6 +129,17 @@ try {
   await a.setViewportSize({width:1280,height:800})
   assert.equal(await a.locator('#navigation .zahl:visible, .reiter .zahl:visible').count(),0)
   console.log('Startseite, Menü und Dashboard ok')
+  await a.click('#profilknopf')
+  await a.getByRole('button',{name:'Über MITTE OS'}).click()
+  await a.waitForURL(ort+'/os/info')
+  await a.getByRole('heading',{name:'Unsere Mission'}).waitFor()
+  assert.doesNotMatch(await a.locator('#seite').innerText(),/Testinhalte|Testphase|lokale Version/i)
+  const quellcode=a.getByRole('link',{name:'Quellcode auf GitHub'})
+  assert.equal(await quellcode.getAttribute('href'),'https://github.com/christianreber/mitte-os')
+  await a.locator('.quellenliste a[href="https://github.com/markdown-it/markdown-it"]').waitFor()
+  await a.locator('main').getByRole('link',{name:'Dokumentation'}).click()
+  await a.waitForURL(ort+'/os/wissen')
+  console.log('Mission, Quellcode, Bibliotheken und Dokumentation ok')
   const weg=async (p,s)=>{await p.goto(ort+'/os/'+s);await p.waitForSelector('#profilknopf')}
   const eintragen=async (p,route,id,werte)=>{
     await weg(p,route)
@@ -505,7 +516,7 @@ try {
   await a.waitForFunction(()=>document.querySelectorAll('.austausch img[data-bild]').length===2)
   console.log('Einladung, Feedback, Video, Antwort mit Bild und Abschluss ok')
   await a.setViewportSize({width:390,height:844})
-  for(const s of ['aufgaben','fragen','konto/sicherheit','mitglieder','mitglieder/einladen','feedback','feedback/neu','feedback/erledigt','projekte','wissen','teams','nachrichten','entscheidungen','konto/benachrichtigungen']) {
+  for(const s of ['aufgaben','fragen','konto/sicherheit','mitglieder','mitglieder/einladen','feedback','feedback/neu','feedback/erledigt','projekte','wissen','teams','nachrichten','entscheidungen','konto/benachrichtigungen','info']) {
     await a.goto(ort+'/os/'+s)
     await a.waitForSelector('#seite:not([aria-busy])')
     const groesse=await a.locator('main').evaluate(e=>e.scrollWidth-e.clientWidth)
