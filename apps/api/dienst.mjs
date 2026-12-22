@@ -193,7 +193,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
       if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
       if (pfad.startsWith('/api/') && !profil) return senden(401)
       if (pfad==='/api/einladung') {
-        if (!profil.verwaltung || anfrage.method!=='GET') return senden(403)
+        if (anfrage.method!=='GET') return senden(403)
         return html(einladung('http://'+host,profil.name).html)
       }
       if (anfrage.method==='PUT' && pfad==='/api/profil') {

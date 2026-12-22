@@ -9,6 +9,7 @@ function palettenEintraege(wert='') {
     ['teams/neu','Neues Team','team','Team erstellen'],
     ['wissen/neu','Neuer Artikel','buch','Dokumentation hinzufügen'],
     ['feedback/neu','Neues Ticket','chat','Fehler melden Funktionswunsch Feedback'],
+    ['mitglieder/einladen','Mitglied einladen','team','Einladung Einladungslink E-Mail'],
     ['nachrichten/neu','Neue Nachricht','post','Nachricht schreiben']
   ].filter(([,titel,,begriffe])=>passt(titel,begriffe))
     .map(([ziel,titel,symbol])=>({ziel,titel,symbol,art:'Befehl',gruppe:'Erstellen'}))

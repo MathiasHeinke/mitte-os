@@ -170,6 +170,8 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   const vorher=ausfuehren('location.href')
   const suche=ausfuehren('palettenEintraege')
   assert.equal(suche('Neue Aufgabe')[0].ziel,'aufgabe/neu')
+  assert.equal(suche('Einladen')[0].ziel,'mitglieder/einladen')
+  assert.equal(suche('Einladungslink')[0].ziel,'mitglieder/einladen')
   assert.equal(suche(' meine AUFGABEN ')[0].ziel,'aufgaben/meine')
   assert.equal(suche('Diskussionen')[0].ziel,'fragen')
   assert.equal(suche('mit-01')[0].ziel,'aufgabe/a1')

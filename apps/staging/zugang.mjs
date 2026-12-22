@@ -218,16 +218,18 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     if (!aktiv) await db.query("UPDATE mitte.hinweis SET status='gesperrt' WHERE konto=$1 AND status='offen'",[id])
   }
   async function einladen(profil,empfang) {
-    pruefe(profil.verwaltung,403)
     const mail=adresse.parse(empfang)
     pruefe(versand.erlaubt(mail),422)
     begrenzen('einladung:'+profil.id,20)
     const brief=einladung(ursprung,profil.name)
     await transaktion(pool,async db=>{
-      // Offene Einladungen können erneut verschickt werden. Gesperrte Konten bleiben gesperrt.
+      // Mitglieder dürfen nur eigene offene Einladungen erneut versenden.
+      // Über fremde Adressen gibt die Antwort keine Auskunft.
       const {rows}=await db.query(`INSERT INTO mitte.konto AS k(mail,eingeladen_von) VALUES($1,$2)
         ON CONFLICT(mail) DO UPDATE SET mail=excluded.mail WHERE k.aktiv AND k.uid IS NULL
-        RETURNING id,eingeladen_am>now()-interval '1 minute' AS gerade`,[mail,profil.id])
+        AND ($3 OR (k.eingeladen_von=$2 AND NOT k.verwaltung))
+        RETURNING id,eingeladen_am>now()-interval '1 minute' AS gerade`,[mail,profil.id,profil.verwaltung])
+      if (!profil.verwaltung && (!rows.length || rows[0].gerade)) return
       pruefe(rows.length,409)
       pruefe(!rows[0].gerade,429)
       const ziel=String(rows[0].id)

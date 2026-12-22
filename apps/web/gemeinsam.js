@@ -117,7 +117,7 @@ const gemeinsam = (() => {
     const vorschau='<a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a>'
     if (!profil().staging) return kontoinhalt('Mitglied einladen',`
       <p>In der lokalen Version kannst du die Einladung ansehen. Der Versand ist deaktiviert.</p>${vorschau}`)
-    const perMail=profil().verwaltung?`<section class="einladebereich">
+    const perMail=`<section class="einladebereich">
       <div class="verteilt"><h2>Per E-Mail einladen</h2>${vorschau}</div>
       <div class="einladezeile">
         <input type="email" name="mail" aria-label="E-Mail-Adresse" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off">
@@ -125,7 +125,7 @@ const gemeinsam = (() => {
       </div>
       <small>Bitte lade nur Personen ein, die darum gebeten haben.</small>
       <div role="status" id="versandmeldung"></div>
-    </section>`:''
+    </section>`
     return kontoinhalt('Mitglied einladen',`
       <section id="einladungslink" class="einladebereich">
         <div class="verteilt">
@@ -152,7 +152,6 @@ const gemeinsam = (() => {
         <div id="eingeladene" aria-live="polite"></div>
       </section>
       <a class="weiter" href="/os/mitglieder">Zurück zu den Mitgliedern</a>`,async felder=>{
-      if (!profil().verwaltung) return
       const form=$('#konto-formular')
       const taste=form.querySelector('button[type=submit]')
       if (taste.disabled) return
@@ -164,13 +163,14 @@ const gemeinsam = (() => {
         const antwort=await fetch('/api/einladung',{method:'POST',headers:{'X-Mitte-Profil':String(profil().id)},body:new URLSearchParams({mail})})
         if (antwort.status===401) return zurStartseite()
         if (antwort.status===204) {
-          status.textContent='Einladung an '+mail+' verschickt.'
-          form.reset()
+          status.textContent=profil().verwaltung?'Einladung an '+mail+' verschickt.':
+            'Einladung für '+mail+' angefordert. Neue Adressen erhalten eine E-Mail. Deine eigene Einladung kannst du nach einer Minute erneut senden.'
+          form.elements.mail.value=''
           return
         }
         status.textContent=({
           400:'Bitte überprüfe die E-Mail-Adresse.',
-          403:'Nur die Verwaltung kann Mitglieder einladen.',
+          403:'Bitte lade die Seite neu und versuche es noch einmal.',
           409:'Für diese Adresse besteht bereits ein Konto oder eine Sperre.',
           422:'Diese Adresse ist für den Versandtest noch nicht freigegeben.',
           429:'Bitte warte einen Moment, bevor du erneut einlädst.'
@@ -242,13 +242,12 @@ const gemeinsam = (() => {
   }
 
   function mitglieder() {
-    const einladenErlaubt=profil().staging || profil().verwaltung
-    if (einladenErlaubt && id==='einladen') return einladen()
-    const verwaltung = einladenErlaubt ? `<div class="zeile">
+    if (id==='einladen') return einladen()
+    const aktionen = `<div class="zeile">
       ${profil().verwaltung?taste('konto-mitglieder','einstellungen','Mitglieder verwalten'):''}
       <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
-    </div>` : ''
-    return kopf('Mitglieder', verwaltung) + personenliste(teamnamen(), true)
+    </div>`
+    return kopf('Mitglieder', aktionen) + personenliste(teamnamen(), true)
   }
 
   function teams(id, reiter) {

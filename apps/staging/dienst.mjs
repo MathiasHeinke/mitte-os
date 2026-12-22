@@ -125,7 +125,6 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           return json(await eigenerLink(pool,profil,links,felder.get('ersetzen')))
         }
         if (pfad==='/api/einladung') {
-          pruefe(profil.verwaltung,403)
           if (lesenAnfrage) return html(einladung(links,profil.name).html)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')

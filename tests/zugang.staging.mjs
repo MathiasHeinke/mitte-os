@@ -423,13 +423,11 @@ test('Artikelkommentare bleiben über Fassungen hinweg erhalten und dürfen nur 
   assert.equal((await lesen(a)).profil.hinweise.length,1)
 })
 
-test('Nur die Verwaltung versendet Einladungen für freigegebene Testadressen',async t=>{
-  const {a,b,browser,pool,post,versand,ursprung}=await starten(t)
+test('Die Verwaltung kann offene Einladungen erneut senden. Die Versandfreigabe bleibt erforderlich',async t=>{
+  const {a,browser,pool,post,versand,ursprung}=await starten(t)
   const ziel='/api/einladung'
   const kontakt={mail:'einladung@example.org'}
   assert.equal((await browser()(ziel)).status,401)
-  assert.equal((await b(ziel)).status,403)
-  assert.equal((await b(ziel,kontakt,2)).status,403)
   assert.equal((await a(ziel,kontakt)).status,403)
   assert.equal((await a(ziel,kontakt,1,'https://example.org')).status,403)
   assert.equal((await a(ziel,{mail:zweite},1)).status,409)
@@ -450,6 +448,42 @@ test('Nur die Verwaltung versendet Einladungen für freigegebene Testadressen',a
   versand.senden=async()=>{throw new Error('Simulierter Ausfall')}
   assert.equal((await a(ziel,{mail:'ausfall@example.org'},1)).status,503)
   assert.equal((await pool.query("SELECT id FROM mitte.konto WHERE mail='ausfall@example.org'")).rowCount,0)
+})
+
+test('Mitglieder versenden eigene Einladungen ohne Verwaltungsrechte oder Auskünfte über fremde Adressen',async t=>{
+  const {a,b,c,browser,post,pool}=await starten(t)
+  const ziel='/api/einladung'
+  const kontakt={mail:'einladen@example.org'}
+  assert.equal((await browser()(ziel,kontakt,2)).status,401)
+  assert.equal((await b('/verwaltung')).status,403)
+  assert.equal((await b('/verwaltung',{aktion:'einladen',...kontakt})).status,403)
+  assert.equal((await b(ziel,kontakt,1)).status,401)
+  assert.equal((await b(ziel,kontakt,2,'https://example.org')).status,403)
+  assert.equal((await b(ziel,{mail:'test@example.invalid'},2)).status,422)
+  const vorschau=await (await b(ziel)).text()
+  assert.match(vorschau,/Kai lädt dich ein/)
+  assert.equal(post.length,0)
+  assert.equal((await b(ziel,{...kontakt,eingeladen_von:1,verwaltung:true},2)).status,204)
+  assert.equal(post[0].html,vorschau)
+  assert.equal(post[0].mail,kontakt.mail)
+  assert.equal((await b(ziel,kontakt,2)).status,204)
+  assert.equal(post.length,1)
+  await pool.query("UPDATE mitte.konto SET eingeladen_am=now()-interval '2 minutes' WHERE mail=$1",[kontakt.mail])
+  assert.equal((await c(ziel,kontakt,3)).status,204)
+  assert.equal((await b(ziel,{mail},2)).status,204)
+  await a('/verwaltung',{aktion:'sperren',id:3})
+  assert.equal((await b(ziel,{mail:dritte},2)).status,204)
+  assert.equal((await c(ziel,kontakt,3)).status,401)
+  assert.equal(post.length,1)
+  assert.equal((await b(ziel,kontakt,2)).status,204)
+  assert.equal(post.length,2)
+  const gast=browser()
+  await gast('/einladung',kontakt)
+  const code=post.at(-1).text.match(/\d{6}/)[0]
+  assert.equal((await gast('/einladung',{...kontakt,code})).status,303)
+  assert.equal((await gast('/einladung/abschliessen',{...kontakt,name:'Lina',passwort})).status,303)
+  assert.deepEqual((await holen(b,2)).einladungen,[{name:'Lina',von:'Kai'}])
+  assert.equal((await pool.query('SELECT verwaltung FROM mitte.konto WHERE mail=$1',[kontakt.mail])).rows[0].verwaltung,false)
 })
 
 const linkziel='/api/einladungslink'
