@@ -31,6 +31,14 @@ Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in P
 
 Die Verwaltung registriert sich zuerst auf `/registrieren` und gibt unter **Profil → Verwaltung** weitere Testadressen frei. Dazu müssen die Adressen auch in `MITTE_SES_TESTADRESSEN` stehen und in der AWS-Versandberechtigung erlaubt sein. Der Link zur Registrierung wird persönlich geteilt. Das Freigeben selbst löst keine E-Mail aus. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
 
+### Einmalcodes und Passwörter
+
+Bei der Registrierung und beim Zurücksetzen des Passworts bestätigt das Mitglied zuerst den sechsstelligen E-Mail-Code. Ein falscher Code lässt das Feld für den nächsten Versuch offen. Der Code gilt zehn Minuten und erlaubt fünf Versuche. Nach einer Minute lässt sich ein neuer anfordern. Damit verfällt der alte.
+
+Nach der Prüfung ersetzt der Server den Code durch eine einmalige Bestätigung für den jeweiligen Vorgang. Sie gilt zehn Minuten und ist über ein geschütztes Cookie an den Browser gebunden. Erst jetzt erscheinen E-Mail-Adresse und neues Passwort zusammen. Die Codefelder sind für [Einmalcodes in Safari](https://developer.apple.com/documentation/security/enabling-password-autofill-on-an-html-input-element) gekennzeichnet und von den [Speicher- und Ausfüllvorschlägen von 1Password](https://www.1password.dev/web/compatible-website-design) ausgenommen.
+
+Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nach einem Passwortwechsel ist eine erneute Anmeldung erforderlich. Ein falscher App-Code lässt sich direkt korrigieren. Nach fünf Fehlversuchen oder fünf Minuten ist eine neue Anmeldung nötig.
+
 ## Wer bekommt sofort eine E-Mail?
 
 | Ereignis | Empfänger |

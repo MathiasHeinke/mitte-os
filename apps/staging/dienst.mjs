@@ -129,14 +129,15 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
       pruefe(lesenAnfrage || method==='POST')
       const felder=lesenAnfrage?null:Object.fromEntries(new URLSearchParams(await lesen(req,8192)))
       if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)
-      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,ip:req.socket.remoteAddress})
+      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress})
       if (typeof ergebnis==='string') return html(ergebnis)
       const cookies=[]
-      for (const [feld,name,dauer] of [['keks','sitzung',43200],['vorstufe','anmeldung',300]]) {
+      for (const [feld,name,dauer] of [['keks','sitzung',43200],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
         const token=ergebnis[feld]
         if (token!==undefined) cookies.push(`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`)
       }
       if (cookies.length) res.setHeader('Set-Cookie',cookies)
+      if (ergebnis.html) return html(ergebnis.html,ergebnis.status)
       return weiter(ergebnis.ziel)
     } catch (e) {
       const status=e instanceof ZodError?400:e.code==='ENOENT'?404:e.code==='23505'?409:meldungen[e.status]?e.status:503

@@ -63,8 +63,15 @@ header .aktionen form {margin:0}
 }
 .zugang .weiter:hover {background:#353431}
 .zugang .wechsel {font-size:14px;text-align:center}
-.zugang .wechsel a {color:#19191b}
-.zugang .wechsel a:hover {text-decoration:underline}
+.zugang .wechsel a,.zugang .wechsel button {color:#19191b;font-weight:600}
+.zugang .wechsel button {padding:0}
+.zugang .wechsel a:hover,.zugang .wechsel button:hover {text-decoration:underline}
+.zugang p strong {overflow-wrap:anywhere;font-weight:600}
+.zugang input[readonly] {background:transparent;color:#625e59}
+.zugang #einmalcode {font-size:20px;letter-spacing:.18em;font-variant-numeric:tabular-nums}
+.zugang #einmalcode[aria-invalid] {border-color:#a63828;outline-color:#a63828;outline-offset:0}
+.zugang #einmalcode + [role=alert] {padding:0;border:0;margin-top:8px}
+.zugang .qr {display:block;margin:16px auto 0}
 .zugang [role=alert] {color:#9e291c;border-left:2px solid;padding-left:12px;font-size:14px}
 .zugang small {display:block;border-top:1px solid #e5dfd4;margin-top:30px;padding:16px 0 0;color:#706b64;font-size:13px}
 @media(max-height:740px) {.zugang main {margin-top:16px}.zugang header {height:60px}}
