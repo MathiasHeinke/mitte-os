@@ -55,6 +55,12 @@
   }
 }
 .personenreihe a:hover {color:var(--blau)}
+.mitgliedsname {gap:12px}
+.mitgliedsname .person {width:44px; height:44px; font-size:15px; flex:none}
+.profilangaben {margin:0 0 26px}
+.profilangaben>div {display:grid; grid-template-columns:130px minmax(0,1fr); gap:12px; padding:9px 0; border-bottom:1px solid var(--linie)}
+.profilangaben dt {color:var(--leise)}
+.profilangaben dd {margin:0; overflow-wrap:anywhere; white-space:pre-line}
 .schreiben {padding:8px; border-radius:7px; color:var(--leise); vertical-align:middle}
 .schreiben:hover {background:var(--hover)}
 @container (max-width:660px) {

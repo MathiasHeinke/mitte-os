@@ -73,6 +73,7 @@ async function profilSpeichern(felder) {
     person.ort=ergebnis.ort
     person.beitrag=ergebnis.beitrag
     person.foto=ergebnis.foto
+    person.kontakt=ergebnis.kontakt
     if (!profil().staging && ergebnis.version===version+1) version=ergebnis.version
   } catch {
     return 'Das Profil konnte nicht gespeichert werden. Bitte versuche es erneut.'

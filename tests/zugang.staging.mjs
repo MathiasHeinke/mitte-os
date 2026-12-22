@@ -663,6 +663,43 @@ test('Profiländerungen betreffen nur das eigene Konto und nur die geänderten F
   assert.equal((await pool.query("SELECT count(*)::int AS zahl FROM mitte.eintrag WHERE bereich='profil' AND autor=1")).rows[0].zahl,1)
 })
 
+test('Kontaktangaben sind freiwillig, für Mitglieder sichtbar und nur im eigenen Profil änderbar',async t=>{
+  const {a,b,browser,pool}=await starten(t)
+  const senden=(wer,werte,id=1)=>wer('/api/profil',registrierung({ort:null,foto:null,...werte}),id)
+  const kim=async wer=>(await lesen(wer)).daten.konten[0]
+  const vorher=await kim(b)
+  assert.equal('kontakt' in vorher,false)
+  const werte={instagram:'@kim','bisher-instagram':'',kontaktmail:'hallo@example.org','bisher-kontaktmail':'',
+    webseite1:'example.org','bisher-webseite1':''}
+  assert.equal((await senden(browser(),werte)).status,401)
+  assert.equal((await senden(b,werte)).status,401)
+  assert.equal((await senden(a,{...werte,konto:'2'})).status,400)
+  assert.equal((await senden(a,{...werte,webseite3:'example.net','bisher-webseite3':''})).status,400)
+  assert.equal((await senden(a,{x:'https://example.org/kim','bisher-x':''})).status,400)
+  assert.deepEqual(await kim(b),vorher)
+
+  assert.equal((await senden(a,werte)).status,200)
+  const kontakt={instagram:'https://www.instagram.com/kim',kontaktmail:'hallo@example.org',webseite1:'https://example.org/'}
+  assert.deepEqual(await kim(b),{...vorher,kontakt})
+  assert.equal(JSON.stringify((await lesen(b)).daten).includes(mail),false)
+  assert.equal((await senden(a,{instagram:'andere','bisher-instagram':''})).status,409)
+
+  // Ältere Programme senden nur die bisherigen Felder.
+  assert.equal((await senden(a,{ort:'Ulm',alterOrt:vorher.ort,beitrag:'Redaktion',alterBeitrag:vorher.beitrag})).status,200)
+  assert.deepEqual((await kim(b)).kontakt,kontakt)
+  const parallel=await Promise.all([senden(a,{github:'kim','bisher-github':''}),senden(a,{telefon:'030 1234567','bisher-telefon':''})])
+  assert.deepEqual(parallel.map(r=>r.status),[200,200])
+  assert.deepEqual((await kim(b)).kontakt,{...kontakt,github:'https://github.com/kim',telefon:'030 1234567'})
+  const alles=(await kim(a)).kontakt
+  assert.equal((await senden(a,Object.fromEntries(Object.entries(alles).flatMap(([k,w])=>[[k,''],['bisher-'+k,w]])))).status,200)
+  assert.equal('kontakt' in await kim(b),false)
+
+  await pool.query("DELETE FROM mitte.bild WHERE bereich='profil' AND eintrag IN (SELECT id FROM mitte.eintrag WHERE autor=2)")
+  await pool.query("DELETE FROM mitte.eintrag WHERE bereich='profil' AND autor=2")
+  assert.equal((await senden(b,{github:'kai','bisher-github':''},2)).status,200)
+  assert.deepEqual((await lesen(a)).daten.konten[1].kontakt,{github:'https://github.com/kai'})
+})
+
 test('Bestehendes Konto ohne Profileintrag kann zuerst ein Foto ergänzen',async t=>{
   const {a,b,pool}=await starten(t)
   await pool.query("DELETE FROM mitte.bild WHERE bereich='profil' AND eintrag IN (SELECT id FROM mitte.eintrag WHERE autor=1)")
