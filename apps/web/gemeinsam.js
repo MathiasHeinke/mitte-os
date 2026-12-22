@@ -83,21 +83,34 @@ const gemeinsam = (() => {
   }
 
   function personenliste(namen, zuordnung) {
-    return `<div class="liste">${namen.map(name => {
+    const spalten = ['Rolle', 'Ort']
+    if (zuordnung) spalten.push('Teams', 'Unterstützung (optional)')
+    const mitPost = namen.some(name => name !== profil().name && mitgliedskonto(name))
+    const zeilen = namen.map(name => {
       const ich = name === profil().name
-      const rolle = personen.find(p => p[1] === name)?.[2] || 'Mitglied'
-      const ort = mitgliedsort(name)
-      const beitrag = zuordnung && daten.konten.find(p=>p.name===name && p.status==='aktiv')?.beitrag
-      const gruppen = daten.teams.filter(t => t.mitglieder.includes(name))
-      const links = gruppen.map(t => `<a href="/os/teams/${t.id}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
-      return `<div class="personenreihe">
-        ${bild(name)}
-        <div><strong>${text(name)}</strong>${ich?' <span class="leise">(du)</span>':''}<small>${text(rolle)}${ort ? ' · '+text(ort) : ''}</small></div>
-        ${zuordnung ? `<span class="teamlinks">${links || 'Kein Team'}</span>` : ''}
-        ${ich || !teamnamen().includes(name) ? '' : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}">${icon('post',16)} <span>Nachricht</span></a>`}
-        ${beitrag?`<div class="mitwirkung"><span>Unterstützung</span> ${beitraege.mitLinks(beitrag)}</div>`:''}
-      </div>`
-    }).join('')}</div>`
+      const konto = mitgliedskonto(name)
+      const felder = [konto?.verwaltung ? 'Admin' : 'Mitglied', text(konto?.ort || '–')]
+      if (zuordnung) {
+        const teams = daten.teams.filter(t => t.mitglieder.includes(name))
+        const links = teams.map(t => `<a href="/os/teams/${text(t.id)}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
+        felder.push(links || '<span class="leise">Kein Team</span>', konto?.beitrag ? beitraege.mitLinks(konto.beitrag) : '–')
+      }
+      const schreiben = ich || !konto ? '' : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}" title="Nachricht an ${text(name)}">${icon('post',16)}</a>`
+      return `<tr class="personenreihe">
+        <th scope="row"><div class="zeile">${bild(name)}<span class="anzeigename">${text(name)}${ich?' <span class="leise">(du)</span>':''}</span>
+          <button type="button" class="angaben" aria-label="Alle Angaben zu ${text(name)}" title="Alle Angaben zu ${text(name)}" aria-expanded="false" hidden>${icon('unten',16)}</button>
+        </div></th>
+        ${felder.map((wert,i) => `<td><span class="feldname" aria-hidden="true">${spalten[i]}</span><div>${wert}</div></td>`).join('')}
+        ${mitPost ? `<td class="postspalte">${schreiben}</td>` : ''}
+      </tr>`
+    }).join('')
+    return `<table class="mitgliederliste${zuordnung ? ' mit-teams' : ''}" aria-label="Mitglieder">
+      <thead><tr><th scope="col">Name</th>
+        ${spalten.map(titel => `<th scope="col">${titel}</th>`).join('')}
+        ${mitPost ? '<th scope="col" class="postspalte" aria-label="Nachricht"></th>' : ''}
+      </tr></thead>
+      <tbody>${zeilen}</tbody>
+    </table>`
   }
 
   function einladen() {
@@ -263,7 +276,36 @@ const gemeinsam = (() => {
     })
   }
 
+  // Nur bei Platzmangel einen Schalter für die vollständige Zeile anbieten.
+  let listenbeobachter
+  function mitgliederVerbinden(liste) {
+    let breite
+    const zeilen = [...liste.tBodies[0].rows].map(zeile => {
+      const schalter = zeile.querySelector('.angaben')
+      schalter.onclick = () => { schalter.ariaExpanded = String(schalter.ariaExpanded !== 'true') }
+      return {schalter, felder:[...zeile.querySelectorAll('.anzeigename, td>div')]}
+    })
+    function anpassen() {
+      if (breite === liste.clientWidth) return
+      breite = liste.clientWidth
+      liste.classList.add('messen')
+      const lang = zeilen.map(({felder}) => felder.some(feld => feld.scrollWidth > feld.clientWidth))
+      liste.classList.remove('messen')
+      zeilen.forEach(({schalter},i) => {
+        schalter.hidden = !lang[i]
+        if (!lang[i]) schalter.ariaExpanded = 'false'
+      })
+    }
+    listenbeobachter = new ResizeObserver(anpassen)
+    listenbeobachter.observe(liste)
+    anpassen()
+  }
+
   function nachher() {
+    listenbeobachter?.disconnect()
+    listenbeobachter = null
+    const liste = $('.mitgliederliste')
+    if (liste) return mitgliederVerbinden(liste)
     const team = $('#team-editor')
     if (team) return teamEingabe(team)
     const formular = $('#direktnachricht')

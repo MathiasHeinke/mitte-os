@@ -1,5 +1,5 @@
 // Das eigene Konto kommt aus der Sitzung. Die übrigen Profile sind nur für die Zusammenarbeit sichtbar.
-const {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden} = (() => {
+const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden} = (() => {
   let ich
   const stand = {
     angemeldet: null,
@@ -28,7 +28,7 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet,
     if (stand.angemeldet<0) throw new Error('Das angemeldete Profil fehlt.')
   }
   const teamnamen = () => team.filter(person => person.status === 'aktiv').map(person => person.name)
-  const mitgliedsort = name => team.find(p => p.status === 'aktiv' && p.name === name)?.ort || ''
+  const mitgliedskonto = name => team.find(p => p.status === 'aktiv' && p.name === name)
   function profil() {
     return ich || {name:'Gast',verwaltung:false}
   }
@@ -228,5 +228,5 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet,
     else navigieren('konto/'+ziel+(wert!==''?'/'+wert:''))
     return true
   }
-  return {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden}
+  return {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden}
 })()

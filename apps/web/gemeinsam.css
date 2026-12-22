@@ -11,22 +11,43 @@
 .teamwahl label:hover {background:var(--hover)}
 .teamwahl .person {width:23px; height:23px}
 .teamwahl input[type=checkbox] {margin:0; width:16px; height:16px; flex:none; accent-color:var(--blau)}
-.personenreihe {
-  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px;
-  padding:13px 0; overflow-wrap:anywhere;
+.mitgliederliste {width:100%; table-layout:fixed; border-spacing:0; text-align:left; font-size:13px}
+.mitgliederliste :is(th,td) {padding:10px 7px; text-align:left; font-weight:inherit; vertical-align:middle}
+.mitgliederliste thead th {padding-block:7px; background:var(--hover); font-size:12px; color:var(--leise); font-weight:460}
+.mitgliederliste th:first-child {padding-left:12px; border-top-left-radius:7px}
+.mitgliederliste thead th:last-child {border-top-right-radius:7px}
+.mitgliederliste.mit-teams thead th:first-child {width:26%}
+.mitgliederliste.mit-teams thead th:nth-child(2) {width:11%}
+.mitgliederliste.mit-teams thead th:nth-child(3) {width:12%}
+.mitgliederliste.mit-teams thead th:nth-child(4) {width:21%}
+.mitgliederliste .postspalte {width:44px; padding:0 6px}
+.personenreihe :is(th,td) {height:55px; border-bottom:1px solid var(--linie); overflow-wrap:anywhere}
+.personenreihe .zeile {gap:8px; font-weight:500}
+.personenreihe .feldname {display:none}
+.personenreihe td>div {white-space:pre-line}
+.personenreihe .angaben {flex:none; width:24px; height:26px; border-radius:6px; color:var(--leise); margin-left:auto}
+.personenreihe .angaben:hover {background:var(--hover); color:var(--schrift)}
+.personenreihe .angaben[aria-expanded=true] svg {transform:rotate(180deg)}
+@container (width > 660px) {
+  .mitgliederliste.messen .angaben {position:absolute}
+  .mitgliederliste.messen :is(.anzeigename, td>div),
+  .personenreihe:has(.angaben[aria-expanded=false]) :is(.anzeigename, td>div):not(:has(:focus-visible)) {
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  }
 }
-.personenreihe:has(.teamlinks) {grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) 112px}
-.mitwirkung {grid-column:2/-1;white-space:pre-line;font-size:13px;margin-top:-3px}
-.mitwirkung span {color:var(--leise);margin-right:7px}
-.personenreihe .person {height:32px; width:32px}
-.personenreihe small {display:block; margin-top:1px}
-.teamlinks,.schreiben {font-size:.92rem; color:var(--leise)}
-.teamlinks a:hover,.schreiben:hover {color:var(--blau)}
-.schreiben {justify-self:end; padding:6px 8px; border-radius:6px}
+.personenreihe a:hover {color:var(--blau)}
+.schreiben {padding:8px; border-radius:7px; color:var(--leise); vertical-align:middle}
 .schreiben:hover {background:var(--hover)}
-@container (max-width:620px) {
-  .personenreihe:has(.teamlinks) {grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr) 36px}
-  .schreiben span {display:none}
+@container (max-width:660px) {
+  .mitgliederliste, .mitgliederliste tbody {display:block}
+  .mitgliederliste thead {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+  .personenreihe {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:13px 0; border-top:1px solid var(--linie)}
+  .personenreihe :is(th,td) {padding:0; height:auto; border:0}
+  .personenreihe th:first-child {padding:0; align-self:center}
+  .personenreihe .angaben {display:none}
+  .personenreihe td:not(.postspalte) {grid-column:1/-1; display:grid; grid-template-columns:104px minmax(0,1fr); gap:8px}
+  .personenreihe .feldname {display:block; color:var(--leise); font-size:12px}
+  .personenreihe .postspalte {grid-area:1/2; width:auto; padding:0}
 }
 /* Nachrichten */
 .gespraech .beschreibung {flex:1; min-width:0; overflow-wrap:anywhere}
@@ -55,9 +76,6 @@
 .empfaenger select {margin:0; width:auto; max-width:calc(100% - 34px); color:var(--schrift)}
 .unterhaltung>small {font-size:12px; margin:0}
 @media (max-width:760px) {
-  .personenreihe:has(.teamlinks) {grid-template-columns:auto minmax(0,1fr) auto; row-gap:3px}
-  .teamlinks {grid-row:2; grid-column:2}
-  .schreiben {grid-row:1; grid-column:3; padding:9px}
-  .schreiben span,.gespraech time {display:none}
+  .gespraech time {display:none}
   .teamfotos .person:nth-child(n+4) {display:none}
 }
