@@ -131,7 +131,8 @@ async function speichern() {
       if ([400,403,409,413,422].includes(antwort.status)) {
         konflikt=true
         offen=true
-        const grund=antwort.status===409?'Eine neuere Fassung liegt vor.':antwort.status===403?'Die Berechtigung fehlt.':'Bitte prüfe deine Eingaben und Anhänge.'
+        const grund=antwort.status===413?'Die Übertragung ist zu groß. Insgesamt sind 32 MB möglich, davon bis zu 20 MB für Anhänge und 10 MB je Datei.':
+          antwort.status===409?'Eine neuere Fassung liegt vor.':antwort.status===403?'Die Berechtigung fehlt.':'Bitte prüfe deine Eingaben und Anhänge.'
         fehlerZeigen(grund+' Deine Änderungen wurden nicht gespeichert. Sichere sie vor dem Neuladen.',()=>{
           offen=false
           location.reload()
@@ -167,6 +168,7 @@ async function speichern() {
 function abgleichMoeglich() {
   return !verlassen && !document.hidden && !schreibt && !offen && !konflikt &&
     !document.querySelector('.schreibfeld[aria-busy="true"]') &&
+    !document.querySelector('#symbolknopf[aria-expanded=true]') &&
     !document.querySelector('#versandmeldung') && !document.activeElement.closest('#konto-formular input')
 }
 

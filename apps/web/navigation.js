@@ -225,6 +225,8 @@ function listeAbgleichen(liste,eintraege,pfad,motiv) {
   if (liste.children.length===eintraege.length && eintraege.every(passt)) {
     eintraege.forEach((eintrag,i)=>{
       const link=liste.children[i]
+      const symbol=link.firstElementChild?.dataset.projektsymbol
+      if (symbol && symbol!==projektmotiv(eintrag)) link.firstElementChild.outerHTML=motiv(eintrag)
       const name=eintrag.titel ?? eintrag.name
       if (link.title!==name) {
         link.title=name

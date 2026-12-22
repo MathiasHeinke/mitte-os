@@ -27,15 +27,16 @@ export function profilFelder(felder,esc) {
       <input id="profilbild" name="foto" type="file" accept="image/jpeg,image/png,image/webp" data-1p-ignore required>
     </label>
     <label for="wohnort">Ort</label>
-    <input id="wohnort" name="ort" autocomplete="address-level2" placeholder="Stadt oder Region" maxlength="60" required value="${esc(felder.ort||'')}">
+    <input id="wohnort" name="ort" autocomplete="address-level2" placeholder="Stadt oder Region" data-grenze="60" required value="${esc(felder.ort||'')}">
     <label for="beitrag">Wo möchtest du unterstützen? <span>Optional</span></label>
-    <textarea id="beitrag" name="beitrag" rows="2" maxlength="300" data-1p-ignore placeholder="Zum Beispiel bei der Recherche oder beim Testen">${esc(felder.beitrag||'')}</textarea>
+    <textarea id="beitrag" name="beitrag" rows="2" data-grenze="300" data-1p-ignore placeholder="Zum Beispiel bei der Recherche oder beim Testen">${esc(felder.beitrag||'')}</textarea>
     <p>Bild, Ort und dein Beitrag sind für alle Mitglieder sichtbar.</p>
   </div><script src="/os/profilbild.js" defer></script>`
 }
 
 export async function profilPruefen({ort,beitrag='',foto}) {
   if (typeof ort!=='string' || !ort.trim() || ort.length>60) return {fehler:'Bitte gib deine Stadt oder Region an.'}
+  if (typeof beitrag==='string') beitrag=beitrag.replaceAll('\r\n','\n')
   if (typeof beitrag!=='string' || beitrag.length>300) return {fehler:'Dein Beitrag darf höchstens 300 Zeichen lang sein.'}
   if (!foto?.size || foto.size>10*1024*1024) return {fehler:'Bitte wähle ein Profilbild mit höchstens 10 MB aus.'}
   try {

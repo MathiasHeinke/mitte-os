@@ -27,7 +27,9 @@ select:focus-visible {outline:1.5px solid var(--fokus);outline-offset:2px}
   select>button {display:contents}
   selectedcontent, option {display:flex;align-items:center;gap:8px;min-width:0}
   selectedcontent {gap:6px}
-  selectedcontent>.motiv-haken {display:none}
+  /* Manche Browser übernehmen die gesamte Option in die geschlossene Auswahl. */
+  selectedcontent option {display:contents}
+  selectedcontent .motiv-haken {display:none}
   selectedcontent .auswahltext {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .auswahlmotiv {width:16px;flex:none;display:grid;place-items:center}
   .auswahlmotiv .person {width:18px;height:18px;font-size:10px}

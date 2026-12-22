@@ -38,7 +38,7 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLa
   const weiter = titel => `<button type="submit" class="primaer">${titel}</button>`
   const zurueck = ziel => taste(ziel, 'Zurück')
   const adresse = person => `<strong>${text(person.name)}</strong><br>${text(person.mail)}`
-  const ortsfeld = (ort='',fokus=false) => `<label>Ort<input required name="ort" ${fokus?'autofocus':''} autocomplete="off" maxlength="60" placeholder="Stadt oder Region" value="${text(ort)}"></label>`
+  const ortsfeld = (ort='',fokus=false) => `<label>Ort<input required name="ort" ${fokus?'autofocus':''} autocomplete="off" data-grenze="60" placeholder="Stadt oder Region" value="${text(ort)}"></label>`
 
   function kontoSeite(ziel,wert) {
     if (profil().staging && profil().verwaltung && ['mitglieder','pruefen','freigabe'].includes(ziel)) return verwaltung()

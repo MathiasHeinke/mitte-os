@@ -220,7 +220,7 @@ const beitraege = (() => {
     let vorher = ''
     function anpassen() {
       const inhalt=volltext()
-      vorschauKnopf.disabled = !inhalt.trim()
+      vorschauKnopf.disabled = !laengePruefen(feld,inhalt,100000) || !inhalt.trim()
       if (ticket) {
         feld.required=!dateiliste.size
         const antwort=rahmen.querySelector('[type=submit]')

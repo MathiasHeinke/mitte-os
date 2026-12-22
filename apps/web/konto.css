@@ -90,3 +90,5 @@ header .aktionen form {margin:0}
 .zugang .fotokreis img {object-fit:cover;width:56px;height:56px;border-radius:50%}
 .zugang .fotokreis img:not([hidden])+span {display:none}
 .zugang .fotowahl:focus-within .fotokreis {outline:2px solid #857d70;outline-offset:3px}
+
+.zugang .laengenhinweis {display:block;margin:7px 0;color:#9e291c;font-size:13px;font-weight:450;line-height:1.4}

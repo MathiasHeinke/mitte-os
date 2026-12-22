@@ -28,7 +28,7 @@ const gemeinsam = (() => {
     const vorlage = teamentwuerfe.get(schluessel(team?.id || 'neu')) || team
     const auswahl = vorlage?.mitglieder || [profil().name]
     return `<form id="team-editor" class="objekt-editor" data-id="${team?.id || 'neu'}" aria-label="${team ? 'Team bearbeiten' : 'Neues Team'}">
-      <input class="objekttitel" name="titel" aria-label="Teamname" placeholder="Teamname" required maxlength="48" autocomplete="off" value="${text(vorlage?.name || '')}">
+      <input class="objekttitel" name="titel" aria-label="Teamname" placeholder="Teamname" required data-grenze="48" autocomplete="off" value="${text(vorlage?.name || '')}">
       <fieldset class="teamwahl"><legend>Mitglieder</legend>
         ${teamnamen().map(name => `<label><input type="checkbox" name="mitglied" value="${text(name)}" ${auswahl.includes(name)?'checked':''}>${bild(name)}${text(name)}</label>`).join('')}
       </fieldset>
@@ -106,7 +106,7 @@ const gemeinsam = (() => {
       <p>In der lokalen Version kannst du die Einladung ansehen. Der Versand ist deaktiviert.</p>${vorschau}`)
     return kontoinhalt('Mitglied einladen',`
       <p>Wir schicken eine persönliche Einladung zu MITTE OS. Die Person kann sich dann mit dieser Adresse registrieren.</p>
-      <label>E-Mail-Adresse<input type="email" name="mail" placeholder="name@beispiel.de" required maxlength="254" autocomplete="off" autofocus></label>
+      <label>E-Mail-Adresse<input type="email" name="mail" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off" autofocus></label>
       <small>Auf Staging sind nur freigegebene Testadressen erreichbar.</small>
       <p>${vorschau}</p>
       <p role="status" id="versandmeldung"></p>

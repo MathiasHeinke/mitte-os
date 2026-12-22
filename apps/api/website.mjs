@@ -40,7 +40,7 @@ function rahmen(titel,inhalt) {
   return `<!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${titel} · MITTE</title><link rel="icon" href="/os/medien/favicon.png">${stil}
+<title>${titel} · MITTE</title><link rel="icon" href="/os/medien/favicon.png">${stil}<script defer src="/os/eingaben.js"></script>
 </head><body class="zugang" data-konto="0">
 <header>${marke}</header><main>${inhalt}</main></body></html>`
 }
@@ -55,12 +55,12 @@ export function formular(neu,ziel,meldung='',felder=new URLSearchParams()) {
     <p>${neu?'Mit deinem Konto kannst du in MITTE OS mitarbeiten.':'Melde dich an, um MITTE OS zu öffnen.'}</p>
     <form method="post" ${neu?'enctype="multipart/form-data" ':''}action="/${neu?'registrieren':'anmelden'}${weiter}">
       ${meldung?`<p role="alert">${text(meldung)}</p>`:''}
-      ${neu?`<label>Anzeigename<input name="name" autocomplete="nickname" required maxlength="48" placeholder="Vor- und Nachname" value="${name}"></label>`:''}
+      ${neu?`<label>Anzeigename<input name="name" autocomplete="nickname" required data-grenze="48" placeholder="Vor- und Nachname" value="${name}"></label>`:''}
       ${neu?profilFelder(Object.fromEntries(felder),text):''}
-      <label>E-Mail-Adresse<input type="email" name="mail" autocomplete="username" required maxlength="254" value="${mail}" placeholder="name@beispiel.de"></label>
+      <label>E-Mail-Adresse<input type="email" name="mail" autocomplete="username" required data-grenze="254" value="${mail}" placeholder="name@beispiel.de"></label>
       <label for="passwort">Passwort</label>
       <div class="kennwort">
-        <input id="passwort" name="passwort" type="password" maxlength="256" required autocomplete="${neu?'new-password':'current-password'}" ${neu?'minlength="12" placeholder="Mindestens 12 Zeichen"':''}>
+        <input id="passwort" name="passwort" type="password" data-grenze="256" required autocomplete="${neu?'new-password':'current-password'}" ${neu?'minlength="12" placeholder="Mindestens 12 Zeichen"':''}>
         <button type="button" aria-controls="passwort" aria-label="Passwort anzeigen" hidden>Anzeigen</button>
       </div>
       <button class="weiter" type="submit">${neu?'Registrieren':'Anmelden'}</button>

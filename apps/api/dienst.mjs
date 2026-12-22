@@ -68,11 +68,12 @@ export function lokalerDienst(datei,website=nachbarseite) {
     const aktuell=konten.mitglieder()
     if (paket.daten.konten.some(p=>!p || typeof p.name!=='string')) return 400
     const profile=paket.daten.konten.filter(p=>p.konto)
+    if (profile.some(p=>typeof p.ort==='string' && p.ort.trim().length>60)) return 400
     if (profile.length!==aktuell.length || aktuell.some(k=>!profile.some(p=>p.konto===k.konto && p.name===k.name))) return 409
     paket.daten.konten=paket.daten.konten.map(p=>{
       if (!p.konto) return p
       const eintrag=aktuell.find(k=>k.konto===p.konto)
-      return {...eintrag,ort:typeof p.ort==='string' && p.ort.trim()?p.ort.trim().slice(0,60):eintrag.ort}
+      return {...eintrag,ort:typeof p.ort==='string' && p.ort.trim()?p.ort.trim():eintrag.ort}
     })
     const inhalt=JSON.stringify(paket.daten)
     const bilder=[]

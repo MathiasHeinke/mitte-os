@@ -14,10 +14,12 @@ const kommentar=z.strictObject({person,inhalt:inhalt.min(1),zeit})
 const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person)})
 const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschlossen:z.boolean().optional(),
   ergebnis:z.string().trim().min(1).max(500).optional(),grund:inhalt.optional()})
+const projektsymbol=z.enum(['projekte','maske','code','produkt','forschung','vergleich','daten','wolke',
+  'buch','diskussion','teams','zugang','finanzen','ort','post','einstellungen'])
 const projekt=z.union([z.literal(''),id])
 const formate={
   teams:z.strictObject({id,name:titel.max(48),mitglieder:z.array(person).min(1)}),
-  projekte:z.strictObject({id,titel:titel.max(60),person,ziel:inhalt.max(2000),team:id,phase:z.number().int().min(0).max(3),frage:bezug}),
+  projekte:z.strictObject({id,titel:titel.max(60),person,ziel:z.string(),symbol:projektsymbol.optional(),team:id,phase:z.number().int().min(0).max(3),frage:bezug}),
   dokumente:z.strictObject({id,fassungen:z.array(kommentar.extend({id,titel})).min(1)}),
   aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt,
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),

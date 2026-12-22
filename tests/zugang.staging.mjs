@@ -311,6 +311,19 @@ test('Der Postausgang wiederholt fehlgeschlagene E-Mails und überspringt gesper
   assert.equal(post.length,1)
 })
 
+test('Projekte erlauben lange Beschreibungen und nur bekannte Symbole',async t=>{
+  const {a}=await starten(t)
+  const team={id:randomUUID(),name:'Technik',mitglieder:['Kim']}
+  assert.equal((await schreiben(a,1,'teams',team)).status,200)
+  const projekt={id:randomUUID(),titel:'Projekt',phase:0,team:team.id,person:'Kim',
+    ziel:'x'.repeat(100005)+'Ende',symbol:'code'}
+  assert.equal((await schreiben(a,1,'projekte',{...projekt,symbol:'fremd'})).status,400)
+  assert.equal((await schreiben(a,1,'projekte',projekt)).status,200)
+  const gespeichert=(await lesen(a)).daten.projekte.find(p=>p.id===projekt.id)
+  assert.equal(gespeichert.symbol,projekt.symbol)
+  assert.equal(gespeichert.ziel,projekt.ziel)
+})
+
 test('Nur das zuständige Team kann sein Projekt ändern. Artikelhistorie ist unveränderlich',async t=>{
   const {a,b,c}=await starten(t)
   const team={id:randomUUID(),name:'Technik',mitglieder:['Kai']}

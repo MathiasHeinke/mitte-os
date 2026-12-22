@@ -3,16 +3,19 @@ const objektEntwuerfe = new Map()
 const entwurfSchluessel = () => JSON.stringify([profil().name,weg()+location.search])
 const vorlage = () => objektEntwuerfe.get(entwurfSchluessel())?.inhalt
 const titelFeld = (titel,wert='',laenge=160) =>
-  `<input class="objekttitel" name="titel" aria-label="${titel}" placeholder="${titel}" required maxlength="${laenge}" autocomplete="off" value="${text(wert)}">`
+  `<input class="objekttitel" name="titel" aria-label="${titel}" placeholder="${titel}" required data-grenze="${laenge}" autocomplete="off" value="${text(wert)}">`
 const editorAktionen = titel => `<div class="aktionen">
   ${knopf('verwerfen','Abbrechen','','weiter')}
   <button type="submit" class="primaer">${titel} ${icon('pfeil',15)}</button>
 </div>`
 const editorText = (name,bezeichnung,inhalt='',pflicht=false) =>
   beitraege.feld(`<textarea name="${name}" aria-label="${bezeichnung}" placeholder="${bezeichnung}" rows="5" ${pflicht?'required':''}>${text(inhalt)}</textarea>`)
+let groessenbeobachter
 function editorStart() {
+  groessenbeobachter?.disconnect()
   const form=$('form[data-editor]')
   if (!form) return
+  if (seite==='projekt') projektEingabe(form)
   const key=entwurfSchluessel()
   const aufgabe=aufgaben.find(a=>a.id===id)
   const quelle=()=>seite==='aufgabe'?aufgabe:seite==='beschluss'?frage?.verlauf:seite==='projekt'?findeProjekt(id):null
@@ -44,7 +47,7 @@ function editorStart() {
       }
     }
     const inhalt=werte()
-    for (const key of Object.keys(inhalt)) if (typeof inhalt[key]==='string') inhalt[key]=['inhalt','grund'].includes(key)?inhalt[key].trimEnd():inhalt[key].trim()
+    for (const key of Object.keys(inhalt)) if (typeof inhalt[key]==='string' && key!=='ziel') inhalt[key]=['inhalt','grund'].includes(key)?inhalt[key].trimEnd():inhalt[key].trim()
     const ziel=({feedback:speichereTicket,aufgabe:speichereAufgabe,frage:speichereFrage,projekt:speichereProjekt,beschluss:speichereBeschluss})[seite](inhalt)
     if (!ziel) return
     sichern()
@@ -67,20 +70,76 @@ function projektRueckweg(kennung) {
   const quelle=einstieg()
   return quelle.startsWith('projekt/'+kennung+'/')?quelle:mitEinstieg('projekt/'+kennung)
 }
+function symbolknopf(motiv) {
+  return icon(motiv,23,true)+icon('unten',13)
+}
+
+function projektEingabe(form) {
+  const knopf=form.querySelector('#symbolknopf')
+  const auswahl=form.querySelector('#symbolwahl')
+  function umschalten(offen) {
+    auswahl.hidden=!offen
+    knopf.setAttribute('aria-expanded',String(offen))
+    if (offen) auswahl.querySelector(':checked').focus({preventScroll:true})
+    else knopf.focus({preventScroll:true})
+  }
+  knopf.onclick=()=>umschalten(auswahl.hidden)
+  auswahl.onchange=e=>{knopf.innerHTML=symbolknopf(e.target.value)}
+  auswahl.onclick=e=>{
+    if (e.target.type==='radio' && e.detail) umschalten(false)
+  }
+  auswahl.onkeydown=e=>{
+    if (e.key==='Escape' || e.key==='Enter') {
+      e.preventDefault()
+      e.stopPropagation()
+      umschalten(false)
+    }
+  }
+
+  // Ältere Browser brauchen eine Höhenberechnung beim Schreiben und beim Wechsel der Breite.
+  if (CSS.supports('field-sizing','content')) return
+  const feld=form.elements.ziel
+  let breite
+  function anpassen() {
+    feld.style.height='auto'
+    feld.style.height=feld.scrollHeight+(feld.offsetHeight-feld.clientHeight)+'px'
+  }
+  feld.addEventListener('input',anpassen)
+  groessenbeobachter=new ResizeObserver(([eintrag])=>{
+    if (breite===eintrag.contentRect.width) return
+    breite=eintrag.contentRect.width
+    // Die neue Höhe erst nach der laufenden Größenmessung setzen.
+    requestAnimationFrame(()=>{if (feld.isConnected) anpassen()})
+  })
+  groessenbeobachter.observe(feld)
+  anpassen()
+}
+
 function projektEditor() {
   const alt=findeProjekt(id)
   const p=vorlage() || alt || {phase:0,team:daten.teams.find(t=>t.mitglieder.includes(profil().name))?.id,person:profil().name}
+  const motiv=projektmotiv(p)
   const teams=daten.teams.filter(t=>profil().verwaltung || t.mitglieder.includes(profil().name) || alt?.team===t.id)
   const herkunft=alt?null:findeFrage(reiter)
   const ziel=alt?projektRueckweg(id):einstieg() || (herkunft?'entscheidung/'+herkunft.id:'projekte')
   return `<form class="objekt-editor" data-editor id="projekt-editor" data-zurueck="${ziel}">
-    ${titelFeld('Projektname',p.titel,60)}
+    <div class="projekttitel">
+      <button id="symbolknopf" type="button" aria-controls="symbolwahl" aria-expanded="false" aria-label="Projektsymbol auswählen" title="Projektsymbol auswählen">${symbolknopf(motiv)}</button>
+      ${titelFeld('Projektname',p.titel,60)}
+    </div>
+    <div id="symbolwahl" role="radiogroup" aria-label="Projektsymbol" hidden>
+      ${[...projektsymbole].map(([wert,name])=>`<label title="${name}">
+        <input type="radio" name="symbol" value="${wert}" aria-label="${name}" ${wert===motiv?'checked':''}>
+        ${icon(wert,21,true)}
+      </label>`).join('')}
+    </div>
     <div class="metadaten eigenschaften">
       <label>Team<select name="team" required ${alt && !profil().verwaltung?'disabled':''}>${teams.map(t=>option(t.id,t.name,p.team)).join('')}</select></label>
       <label>Status<select name="phase">${phasentitel.map((n,i)=>option(i,n,Number(p.phase))).join('')}</select></label>
       ${zustaendig(p.person)}
     </div>
-    <textarea name="ziel" aria-label="Projektziel" placeholder="Was möchtest du erreichen?" maxlength="2000" rows="4">${text(p.ziel||'')}</textarea>
+    <textarea name="ziel" aria-label="Projektbeschreibung" placeholder="Beschreibe dein Projekt und seine Ziele …" rows="8">
+${text(p.ziel||'')}</textarea>
     ${herkunft?`<a class="weiter" href="/os/entscheidung/${herkunft.id}">${icon('entscheidung',16)}${text(herkunft.titel)}</a>`:''}
     ${teams.length?editorAktionen(alt?'Speichern':'Projekt erstellen'):knopf('team-neu','Zuerst ein Team erstellen')}
   </form>`
@@ -89,7 +148,7 @@ function speichereProjekt(inhalt) {
   const alt=findeProjekt(id)
   if (!inhalt.team) return hinweis('Erstelle zuerst ein Team.')
   const p=alt || {id:neuId(),frage:findeFrage(reiter)?.id}
-  Object.assign(p,{titel:inhalt.titel,ziel:inhalt.ziel,phase:Number(inhalt.phase),person:inhalt.person,team:inhalt.team})
+  Object.assign(p,{titel:inhalt.titel,ziel:inhalt.ziel,symbol:inhalt.symbol,phase:Number(inhalt.phase),person:inhalt.person,team:inhalt.team})
   if (!alt) projekte.unshift(p)
   return projektRueckweg(p.id)
 }
@@ -186,9 +245,9 @@ function entscheidungsEditor() {
     ${kopf(b?'Frage wieder öffnen':'Entscheidung festhalten')}
     <p>${text(frage.titel)}</p>
     ${b?'<p>Die bisherige Entscheidung bleibt im Verlauf sichtbar.</p>':
-    `<label>Was wurde entschieden?<textarea name="ergebnis" rows="2" required maxlength="500">${text(f.ergebnis||'')}</textarea></label>
-    <label>Warum? Welche Einwände bleiben?<textarea name="grund" rows="5" required>${text(f.grund||'')}</textarea></label>
-    <label>Entschieden von<input name="person" required maxlength="100" value="${text(f.person)}"></label>`}
+    `<label>Was wurde entschieden?<textarea name="ergebnis" rows="2" required data-grenze="500">${text(f.ergebnis||'')}</textarea></label>
+    <label>Warum? Welche Einwände bleiben?<textarea name="grund" rows="5" data-grenze="100000" required>${text(f.grund||'')}</textarea></label>
+    <label>Entschieden von<input name="person" required data-grenze="100" value="${text(f.person)}"></label>`}
     ${editorAktionen(b?'Wieder öffnen':'Festhalten')}
   </form>`
 }

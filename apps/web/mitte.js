@@ -129,8 +129,8 @@ function projektseite() {
   else if (aktuell==='entwuerfe' && projekt.id==='agenten') inhalt = kapitel.map((titel,g)=>abschnitt(titel)+
     `<div class="liste">${beispiele[g].map(([name,symbol],t)=>`<a href="/os/entwurf/${g}/${t}" class="reihe">${g===1?miniatur(t):icon(symbol,26)}<span class="beschreibung"><strong>${name}</strong>${g===2?`<small>${alternativen[t].join(' oder ')}</small>`:''}</span>${icon('rechts',18)}</a>`).join('')}</div>`).join('')
   else inhalt = aufgabenliste(aufgaben.filter(filter))+knopf('aufgabe',icon('plus',16)+' Neue Aufgabe')
-  return kopf(text(projekt.titel),darfProjektAendern(projekt)?taste('projekt','stift','Projekt bearbeiten',projekt.id):'')+
-    `<p>${text(projekt.ziel)}</p><div class="metadaten">
+  return kopf(`<span class="projektname">${zeichen(projekt,27)}${text(projekt.titel)}</span>`,darfProjektAendern(projekt)?taste('projekt','stift','Projekt bearbeiten',projekt.id):'')+
+    `<p class="projektbeschreibung">${text(projekt.ziel)}</p><div class="metadaten">
       <span>${standSymbol(projekt.phase)}${phasentitel[projekt.phase]}</span>
       <a href="/os/teams/${projekt.team}">${teambild(teamVon(projekt),16)} ${text(teamVon(projekt)?.name||'Team')}</a>
       <span>${bild(projekt.person)}${text(projekt.person||'Noch offen')}</span>
@@ -282,6 +282,7 @@ function zeichnen() {
   kontoAktion=null
   $('#seite').innerHTML = inhalt()
   auswahlGestalten()
+  eingabenPruefen(hauptteil)
   const h1=$('#seite>.kopf h1, #seite>form>.kopf h1, .doku-artikel>.kopf h1')
   const ersatz=id==='neu'?{projekt:'Neues Projekt',teams:'Neues Team'}[seite]:null
   document.title=(h1?.textContent || navigationspfad().at(-1)?.[0] || ersatz || 'Aufgaben')+' · MITTE OS'

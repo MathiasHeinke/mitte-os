@@ -13,16 +13,16 @@ export const adresse=z.string().trim().toLowerCase().max(254).pipe(z.email())
 const name=z.string().trim().min(2).max(48).regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'-]+$/u)
 const passwort=z.string().min(12).max(256)
 const mailfeld=(mail='',fest=false)=>`<label for="username">E-Mail-Adresse</label>
-  <input id="username" name="mail" type="email" autocomplete="username" maxlength="254" value="${text(mail)}" ${fest?'readonly':'required'}>`
+  <input id="username" name="mail" type="email" autocomplete="username" data-grenze="254" value="${text(mail)}" ${fest?'readonly':'required'}>`
 const kennwort=neu=>{
   const art=neu?'new-password':'current-password'
   return `<label for="${art}">${neu?'Neues Passwort':'Passwort'}</label>
-    <input id="${art}" name="passwort" type="password" minlength="12" maxlength="256" autocomplete="${art}"
+    <input id="${art}" name="passwort" type="password" minlength="12" data-grenze="256" autocomplete="${art}"
       ${neu?'passwordrules="minlength: 12; maxlength: 256;" placeholder="Mindestens 12 Zeichen"':''} required>`
 }
 const fehler=meldung=>meldung?`<p id="fehler" role="alert">${text(meldung)}</p>`:''
 const codefeld=(titel,meldung)=>`<label for="einmalcode">${titel}</label>
-  <input id="einmalcode" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+  <input id="einmalcode" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" data-grenze="6"
     autocomplete="one-time-code" data-1p-ignore required autofocus${meldung?' aria-invalid="true" aria-describedby="fehler"':''}>
   ${fehler(meldung)}`
 const formular=(ziel,inhalt,taste,mitBild=false)=>`<form method="post" action="${ziel}"${mitBild?' enctype="multipart/form-data"':''}>${inhalt}<button type="submit" class="weiter">${taste}</button></form>`
@@ -52,7 +52,7 @@ function mailcode(pfad,mail,meldung='',hinweis='') {
 function zugangsdaten(pfad,mail,felder={},meldung='') {
   const neu=pfad==='/registrieren'
   const anzeigename=neu?`<label for="anzeigename">Anzeigename</label>
-    <input id="anzeigename" name="name" autocomplete="nickname" data-1p-ignore value="${text(felder.name||'')}" minlength="2" maxlength="48" required>`:''
+    <input id="anzeigename" name="name" autocomplete="nickname" data-1p-ignore value="${text(felder.name||'')}" minlength="2" data-grenze="48" required>`:''
   return seite(neu?'Konto erstellen':'Neues Passwort wählen',fehler(meldung)+
     formular(pfad+'/abschliessen',anzeigename+(neu?profilFelder(felder,text):'')+mailfeld(mail,true)+kennwort(true),neu?'Konto erstellen':'Passwort ändern',neu)+anmeldung)
 }
@@ -65,7 +65,7 @@ async function appcode(v,meldung='') {
 
 export function seite(titel,inhalt) {
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${titel} · MITTE</title><link rel="icon" href="/os/medien/favicon.png"><link rel="stylesheet" href="/konto.css"></head>
+    <title>${titel} · MITTE</title><link rel="icon" href="/os/medien/favicon.png"><link rel="stylesheet" href="/konto.css"><script defer src="/os/eingaben.js"></script></head>
     <body class="zugang"><header><a class="marke" href="/"><img src="/os/medien/zeichen.webp" alt="">Mitte</a></header>
     <main><h1>${titel}</h1>${inhalt}<small>Staging · Bitte verwende nur Testinhalte.</small></main></body></html>`
 }

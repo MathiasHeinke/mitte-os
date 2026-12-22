@@ -106,7 +106,7 @@ const dokumentation = (() => {
     return `<form id="artikel-editor" class="doku-artikel" data-id="${id}" data-basis="${entwurf.basis || ''}">
       ${kopf(artikel ? 'Artikel bearbeiten' : 'Neuer Artikel',knoepfe)}
       ${konflikt ? `<p class="doku-konflikt" role="alert">${text(basis.person)} hat inzwischen eine neue Version gespeichert. Du kannst deinen Entwurf als eigenen Artikel sichern oder die <a href="/os/wissen/${id}">aktuelle Version ansehen</a>.</p>` : ''}
-      <input type="text" name="titel" required maxlength="160" aria-label="Titel" placeholder="Titel" value="${text(entwurf.titel)}">
+      <input type="text" name="titel" required data-grenze="160" aria-label="Titel" placeholder="Titel" value="${text(entwurf.titel)}">
       ${beitraege.feld(`<textarea name="inhalt" rows="12" required aria-label="Artikeltext" placeholder="Schreib deinen Artikel …">${text(entwurf.inhalt)}</textarea>`)}
     </form>`
   }
@@ -144,7 +144,14 @@ const dokumentation = (() => {
       const konflikt = alt && alt.id !== basis
       const fassung = {id:neuId(), titel:titel.value.trim(), inhalt:inhalt.value.trimEnd(), person:profil().name, zeit:Date.now()}
       if (!alt || konflikt) {
-        if (konflikt && fassung.titel === alt.titel) fassung.titel = fassung.titel.slice(0,152)+' (Kopie)'
+        if (konflikt && fassung.titel === alt.titel) {
+          const kopie=fassung.titel+' (Kopie)'
+          if (kopie.length>Number(titel.dataset.grenze)) {
+            titel.focus()
+            return hinweis('Bitte wähle für die Kopie einen eigenen Titel.')
+          }
+          fassung.titel=kopie
+        }
         artikel = {id:neuId(),fassungen:[]}
         daten.dokumente.unshift(artikel)
       }

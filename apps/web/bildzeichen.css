@@ -16,6 +16,12 @@ nav .motiv-post, .motiv-maske {color:var(--kobalt)}
 .motiv-produkt, .motiv-projekte {color:var(--ocker)}
 .motiv-forschung {color:var(--himbeere)}
 
+[data-projektsymbol]:is(.motiv-wolke,.motiv-post) {color:var(--kobalt)}
+[data-projektsymbol]:is(.motiv-buch,.motiv-einstellungen) {color:var(--jade)}
+[data-projektsymbol].motiv-diskussion {color:var(--veilchen)}
+[data-projektsymbol].motiv-ort {color:var(--himbeere)}
+[data-projektsymbol].motiv-daten {color:var(--petrol)}
+
 @media (forced-colors:active) {
   svg[class^="motiv-"] {color:inherit}
 }

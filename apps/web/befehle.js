@@ -20,7 +20,7 @@ function palettenEintraege(wert='') {
   const liste=[...aktionen,...seiten.filter(e=>passt(e.titel))]
   const hinzufuegen=(ziel,titel,symbol,art)=>liste.push({ziel,titel,symbol,art})
   for (const p of projekte) {
-    if (passt(p.titel,p.ziel,p.person)) hinzufuegen('projekt/'+p.id,p.titel,'projekte','Projekt')
+    if (passt(p.titel,p.ziel,p.person)) hinzufuegen('projekt/'+p.id,p.titel,projektmotiv(p),'Projekt')
   }
   for (const a of aufgaben) {
     if (passt(kuerzel(a),a.titel,a.person,a.inhalt,...a.kommentare.map(k=>k.inhalt))) {
@@ -78,7 +78,7 @@ const befehlspalette=(()=>{
       const kopf=!suche && gruppe!==rubrik?`<div role="presentation" class="befehlsgruppe">${rubrik}</div>`:''
       gruppe=rubrik
       return `${kopf}<div id="treffer-${i}" role="option" data-index="${i}" aria-selected="false">
-        ${icon(symbol,17)}<span class="kurz">${text(titel)}</span>
+        ${icon(symbol,17,art==='Projekt')}<span class="kurz">${text(titel)}</span>
         ${suche?`<small>${text(art)}</small>`:''}</div>`
     }).join('')
     liste.scrollTop=0
