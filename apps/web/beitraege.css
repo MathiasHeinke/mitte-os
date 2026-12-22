@@ -21,7 +21,7 @@
 .lesefassung li>p {margin-bottom:.28em}
 .lesefassung blockquote {border-left:3px solid var(--kontur);color:var(--leise);padding-left:.95em}
 .lesefassung hr {border:none;border-top:1px solid var(--linie)}
-.lesefassung a {color:var(--blau);text-decoration:underline;text-underline-offset:3px}
+.lesefassung a, a.textlink {color:var(--blau);overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}
 .lesefassung :is(code,pre) {font-size:.92em;background:var(--hover);padding:.1em .3em;border-radius:4px}
 .lesefassung pre {padding:.78em 1em;overflow:auto;tab-size:2;border-radius:8px}
 .lesefassung pre code {background:none;padding:0;font:inherit}

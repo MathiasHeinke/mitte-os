@@ -133,7 +133,7 @@ function projektseite() {
     `<div class="liste">${beispiele[g].map(([name,symbol],t)=>`<a href="/os/entwurf/${g}/${t}" class="reihe">${g===1?miniatur(t):icon(symbol,26)}<span class="beschreibung"><strong>${name}</strong>${g===2?`<small>${alternativen[t].join(' oder ')}</small>`:''}</span>${icon('rechts',18)}</a>`).join('')}</div>`).join('')
   else inhalt = aufgabenliste(aufgaben.filter(filter))+knopf('aufgabe',icon('plus',16)+' Neue Aufgabe')
   return kopf(`<span class="projektname">${zeichen(projekt,27)}${text(projekt.titel)}</span>`,darfProjektAendern(projekt)?taste('projekt','stift','Projekt bearbeiten',projekt.id):'')+
-    `<p class="projektbeschreibung">${text(projekt.ziel)}</p><div class="metadaten">
+    `<p class="projektbeschreibung">${beitraege.mitLinks(projekt.ziel)}</p><div class="metadaten">
       <span>${standSymbol(projekt.phase)}${phasentitel[projekt.phase]}</span>
       ${team?`<a href="/os/teams/${team.id}">${teambild(team,16)} ${text(team.name)}</a>`:`<span>${icon('team',16)} Team noch offen</span>`}
       <span>${projekt.person?bild(projekt.person)+text(projekt.person):icon('person',16)+' Verantwortung noch offen'}</span>
@@ -162,8 +162,8 @@ function umsetzung(f) {
 }
 function entscheidungsseite() {
   const b=beschluss(frage)
-  return kopf(text(b.ergebnis))+`<div class="autor">${bild(b.person)}${text(b.person)} ${punkt} ${datum(b.zeit)}</div>
-    ${abschnitt('Begründung')}<p>${text(b.grund)}</p>
+  return kopf(beitraege.mitLinks(b.ergebnis))+`<div class="autor">${bild(b.person)}${text(b.person)} ${punkt} ${datum(b.zeit)}</div>
+    ${abschnitt('Begründung')}<p>${beitraege.mitLinks(b.grund)}</p>
     <a class="weiter ursprung" href="/os/${ausListe('frage/'+frage.id)}">${icon('diskussion',16)}${text(frage.titel)} ${icon('rechts',15)}</a>
     ${umsetzung(frage)}
     <div class="optionen">
@@ -174,7 +174,7 @@ function entscheidungsseite() {
 function frageVerlauf(e) {
   const angabe=`${text(e.person)} ${punkt} ${datum(e.zeit)}`
   if (e.ergebnis) return `<section class="beschluss"><h3>${icon('entscheidung')} Entscheidung</h3>
-    <p><strong>${text(e.ergebnis)}</strong></p><p>${text(e.grund)}</p><small>${angabe}</small></section>`
+    <p><strong>${beitraege.mitLinks(e.ergebnis)}</strong></p><p>${beitraege.mitLinks(e.grund)}</p><small>${angabe}</small></section>`
   return `<small>${e.abgeschlossen?'Abgeschlossen':'Wieder geöffnet'} von ${angabe}</small>`
 }
 function gespraech() {

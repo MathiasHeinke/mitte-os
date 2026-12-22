@@ -95,7 +95,7 @@ const gemeinsam = (() => {
         <div><strong>${text(name)}</strong>${ich?' <span class="leise">(du)</span>':''}<small>${text(rolle)}${ort ? ' · '+text(ort) : ''}</small></div>
         ${zuordnung ? `<span class="teamlinks">${links || 'Kein Team'}</span>` : ''}
         ${ich || !teamnamen().includes(name) ? '' : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}">${icon('post',16)} <span>Nachricht</span></a>`}
-        ${beitrag?`<div class="mitwirkung"><span>Unterstützung</span> ${text(beitrag)}</div>`:''}
+        ${beitrag?`<div class="mitwirkung"><span>Unterstützung</span> ${beitraege.mitLinks(beitrag)}</div>`:''}
       </div>`
     }).join('')}</div>`
   }

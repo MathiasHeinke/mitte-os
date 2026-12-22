@@ -2,6 +2,15 @@
 const beitraege = (() => {
   // https://www.npmjs.com/package/markdown-it/v/15.0.3, Lizenz in markdown-it/LICENSE.
   const markdown = markdownit({html:false, breaks:true, linkify:true})
+  // Auch Domains ohne Protokoll erkennen. Ein ausdrücklich gesetztes http:// bleibt erhalten.
+  const links = markdown.linkify
+  links.set({fuzzyLink:true})
+  links.tlds(['app','berlin','cloud','dev','digital','network','online','social','tech','tools','xyz'],true)
+  const normalisieren = links.normalize.bind(links)
+  links.normalize = treffer => {
+    if (!treffer.schema) treffer.url='https://'+treffer.url
+    else normalisieren(treffer)
+  }
   const bildadresse = /^(?:bild|video):([a-f0-9]{16})$/
   const verweis = /!\[([^\]\n]*)\]\((?:bild|video):([a-f0-9]{16})\)/g
   const erlaubt = /^(https?:\/\/|mailto:|\/os\/|#)/i
@@ -17,6 +26,18 @@ const beitraege = (() => {
   }
   function lesen(inhalt='') {
     return `<div class="lesefassung">${markdown.render(inhalt)}</div>`
+  }
+  // In reinen Textfeldern nur die Webadressen verlinken und den übrigen Text unverändert anzeigen.
+  function mitLinks(inhalt='') {
+    let html='', anfang=0
+    for (const treffer of links.match(inhalt) || []) {
+      const ziel=markdown.normalizeLink(treffer.url)
+      if (!/^https?:\/\//i.test(ziel) || !markdown.validateLink(ziel)) continue
+      html+=text(inhalt.slice(anfang,treffer.index))
+      html+=`<a class="textlink" href="${text(ziel)}" rel="noreferrer">${text(treffer.raw)}</a>`
+      anfang=treffer.lastIndex
+    }
+    return html+text(inhalt.slice(anfang))
   }
   function kurz(inhalt='') {
     const abschnitte = markdown.parse(inhalt.replace(verweis, 'Bild'), {})
@@ -311,5 +332,5 @@ const beitraege = (() => {
     alle('.schreibfeld').forEach(verbinden)
     bilderAnzeigen()
   }
-  return {lesen,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren}
+  return {lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren}
 })()

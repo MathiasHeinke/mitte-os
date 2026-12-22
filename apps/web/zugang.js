@@ -107,7 +107,7 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLa
     if (person.status !== 'offen') return mitglieder()
     return kontoinhalt('Anfrage prüfen', `
       <p>${adresse(person)}</p><p class="zeile">${icon('haken')} E-Mail bestätigt</p>
-      <p>„${text(person.beitrag)}“</p>
+      <p>„${beitraege.mitLinks(person.beitrag)}“</p>
       <p class="leise">Die Freigabe gilt nur für die Mitarbeit. Eine @mitte.de-Adresse ist dafür weder erforderlich noch automatisch enthalten.</p>
       <div class="aktionen">${zurueck('mitglieder')}${taste('ablehnen', 'Ablehnen', i)}${weiter('Mitarbeit freigeben')}</div>`, () => {
       if (team[i] !== person) return ersetzeSeite('konto/mitglieder')
