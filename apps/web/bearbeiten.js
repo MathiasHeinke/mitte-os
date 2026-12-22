@@ -1,0 +1,200 @@
+// Ein Entwurf gehört zum Profil und zur Seite, bis die Person ihn bestätigt oder verwirft.
+const objektEntwuerfe = new Map()
+const entwurfSchluessel = () => JSON.stringify([profil().name,weg()+location.search])
+const vorlage = () => objektEntwuerfe.get(entwurfSchluessel())?.inhalt
+const titelFeld = (titel,wert='',laenge=160) =>
+  `<input class="objekttitel" name="titel" aria-label="${titel}" placeholder="${titel}" required maxlength="${laenge}" autocomplete="off" value="${text(wert)}">`
+const editorAktionen = titel => `<div class="aktionen">
+  ${knopf('verwerfen','Abbrechen','','weiter')}
+  <button type="submit" class="primaer">${titel} ${icon('pfeil',15)}</button>
+</div>`
+const editorText = (name,bezeichnung,inhalt='',pflicht=false) =>
+  beitraege.feld(`<textarea name="${name}" aria-label="${bezeichnung}" placeholder="${bezeichnung}" rows="5" ${pflicht?'required':''}>${text(inhalt)}</textarea>`)
+function editorStart() {
+  const form=$('form[data-editor]')
+  if (!form) return
+  const key=entwurfSchluessel()
+  const aufgabe=aufgaben.find(a=>a.id===id)
+  const quelle=()=>seite==='aufgabe'?aufgabe:seite==='beschluss'?frage?.verlauf:seite==='projekt'?findeProjekt(id):null
+  const stand=objektEntwuerfe.get(key)?.stand ?? JSON.stringify(quelle())
+  function werte() {
+    const daten=Object.fromEntries(new FormData(form))
+    if (form.elements.team?.disabled) daten.team=form.elements.team.value
+    if (form.elements.bezug) daten.bezug=form.elements.bezug.checked
+    return daten
+  }
+  form.oninput=()=>objektEntwuerfe.set(key,{stand,inhalt:werte()})
+  form.onkeydown=e=>{
+    if (e.isComposing) return
+    if (e.key==='Enter' && e.target.name==='titel' && !(e.metaKey||e.ctrlKey) && seite!=='projekt') {
+      e.preventDefault()
+      form.querySelector('textarea').focus()
+    } else if ((e.ctrlKey||e.metaKey) && (e.key==='Enter'||e.key.toLowerCase()==='s')) {
+      e.preventDefault()
+      form.requestSubmit()
+    }
+  }
+  form.onsubmit=e=>{
+    e.preventDefault()
+    if (stand!==JSON.stringify(quelle())) return hinweis('Der Inhalt hat sich inzwischen geändert. Prüfe die aktuelle Fassung, bevor du speicherst.')
+    for (const feld of form.querySelectorAll('[required]')) {
+      if (!feld.value.trim()) {
+        feld.focus()
+        return hinweis('Bitte fülle das Feld aus.')
+      }
+    }
+    const inhalt=werte()
+    for (const key of Object.keys(inhalt)) if (typeof inhalt[key]==='string') inhalt[key]=['inhalt','grund'].includes(key)?inhalt[key].trimEnd():inhalt[key].trim()
+    const ziel=({aufgabe:speichereAufgabe,frage:speichereFrage,projekt:speichereProjekt,beschluss:speichereBeschluss})[seite](inhalt)
+    if (!ziel) return
+    sichern()
+    objektEntwuerfe.delete(key)
+    ersetzeSeite(ziel)
+  }
+  if ([document.body,hauptteil].includes(document.activeElement)) {
+    form.querySelector('.objekttitel,textarea,button[type=submit]')?.focus({preventScroll:true})
+  }
+}
+function verwerfen() {
+  const zurueck=$('form[data-editor]')?.dataset.zurueck
+  if (!zurueck) return
+  objektEntwuerfe.delete(entwurfSchluessel())
+  ersetzeSeite(zurueck)
+}
+
+function projektRueckweg(kennung) {
+  const quelle=einstieg()
+  return quelle.startsWith('projekt/'+kennung+'/')?quelle:mitEinstieg('projekt/'+kennung)
+}
+function projektEditor() {
+  const alt=findeProjekt(id)
+  const p=vorlage() || alt || {phase:0,team:daten.teams.find(t=>t.mitglieder.includes(profil().name))?.id,person:profil().name}
+  const teams=daten.teams.filter(t=>profil().verwaltung || t.mitglieder.includes(profil().name) || alt?.team===t.id)
+  const herkunft=alt?null:findeFrage(reiter)
+  const ziel=alt?projektRueckweg(id):einstieg() || (herkunft?'entscheidung/'+herkunft.id:'projekte')
+  return `<form class="objekt-editor" data-editor id="projekt-editor" data-zurueck="${ziel}">
+    ${titelFeld('Projektname',p.titel,60)}
+    <div class="metadaten eigenschaften">
+      <label>Team<select name="team" required ${alt && !profil().verwaltung?'disabled':''}>${teams.map(t=>option(t.id,t.name,p.team)).join('')}</select></label>
+      <label>Status<select name="phase">${phasentitel.map((n,i)=>option(i,n,Number(p.phase))).join('')}</select></label>
+      ${zustaendig(p.person)}
+    </div>
+    <textarea name="ziel" aria-label="Projektziel" placeholder="Was möchtest du erreichen?" maxlength="2000" rows="4">${text(p.ziel||'')}</textarea>
+    ${herkunft?`<a class="weiter" href="/os/entscheidung/${herkunft.id}">${icon('entscheidung',16)}${text(herkunft.titel)}</a>`:''}
+    ${teams.length?editorAktionen(alt?'Speichern':'Projekt erstellen'):knopf('team-neu','Zuerst ein Team erstellen')}
+  </form>`
+}
+function speichereProjekt(inhalt) {
+  const alt=findeProjekt(id)
+  if (!inhalt.team) return hinweis('Erstelle zuerst ein Team.')
+  const p=alt || {id:neuId(),frage:findeFrage(reiter)?.id}
+  Object.assign(p,{titel:inhalt.titel,ziel:inhalt.ziel,phase:Number(inhalt.phase),person:inhalt.person,team:inhalt.team})
+  if (!alt) projekte.unshift(p)
+  return projektRueckweg(p.id)
+}
+
+const eigenschaft = (name,titel,optionen) =>
+  `<select name="${name}" aria-label="${titel}">${optionen}</select>`
+function aufgabenFelder(a) {
+  const auswahl = (name,liste) => Object.entries(liste).map(([k,t])=>option(k,t,a[name])).join('')
+  return eigenschaft('status','Status',auswahl('status',aufgabenStatus))+
+    eigenschaft('prioritaet','Priorität',auswahl('prioritaet',prioritaeten))+
+    eigenschaft('person','Verantwortlich',option('','Nicht zugewiesen',a.person)+teamnamen().map(n=>option(n,n,a.person)).join(''))+
+    eigenschaft('projekt','Projekt',option('','Ohne Projekt',a.projekt)+projektOptionen(a.projekt))
+}
+function eigenschaftAendern(feld) {
+  // Entwürfe sichert das Formular. In der Detailansicht gilt die Auswahl sofort.
+  if (feld.form) return
+  const aufgabe=aufgaben.find(a=>a.id===id)
+  if (!aufgabe) return
+  aufgabe[feld.name]=feld.value
+  aufgabe.fertig=aufgabe.status==='fertig'
+  sichern()
+  leiste()
+}
+function aufgabenEditor() {
+  const alt=aufgaben.find(a=>a.id===id)
+  const quelle=!alt && reiter?.startsWith('aus-')?findeFrage(reiter.slice(4)):null
+  const p=alt?null:findeProjekt(reiter)
+  const filter=einstieg().split('/')
+  const a=vorlage()||alt||{
+    projekt:p?.id||quelle?.projekt||'',prioritaet:'normal',
+    person:filter[0]==='aufgaben' && filter[1]==='meine'?profil().name:'',
+    status:filter[0]==='aufgaben' && filter[1]==='arbeit'?'arbeit':'offen'
+  }
+  const ziel=alt?mitEinstieg('aufgabe/'+id):einstieg() || (p?'projekt/'+p.id+'/arbeit':quelle?'entscheidung/'+quelle.id:'aufgaben')
+  return `<form class="objekt-editor" data-editor id="aufgaben-editor" data-zurueck="${ziel}">
+    ${titelFeld('Aufgabentitel',a.titel)}
+    <div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
+    ${editorText('inhalt','Was möchtest du erreichen?',a.inhalt)}
+    ${quelle?`<a class="weiter ursprung" href="/os/entscheidung/${quelle.id}">${icon('entscheidung',16)}${text(quelle.titel)}</a>`:''}
+    ${editorAktionen(alt?'Speichern':'Aufgabe erstellen')}
+  </form>`
+}
+function speichereAufgabe({titel,inhalt,projekt,prioritaet,status,person}) {
+  let a=aufgaben.find(a=>a.id===id)
+  if (!a) {
+    const ursprung=reiter?.startsWith('aus-') && findeFrage(reiter.slice(4))
+    a={id:neuId(),nummer:Math.max(0,...aufgaben.map(a=>a.nummer))+1,erstelltVon:profil().name,kommentare:[],frage:ursprung?.id}
+    aufgaben.unshift(a)
+  }
+  Object.assign(a,{titel,inhalt,projekt,prioritaet,status,person,fertig:status==='fertig'})
+  return mitEinstieg('aufgabe/'+a.id)
+}
+
+function neueFrage() {
+  const quelle=seite==='entwurf'?'entwurf-'+id+'-'+reiter:
+    seite==='projekt'?(reiter==='ansicht'?'ansicht':projekt.id):id
+  navigieren(ausListe('frage/neu'+themenpfad(quelle)))
+}
+function frageQuelle() {
+  const entwurf=/^entwurf-([012])-([0-3])$/.exec(reiter)
+  const bezug=entwurf?entwurf[1]+'/'+entwurf[2]:''
+  const ansicht=reiter==='ansicht'
+  const thema=bezug?'agenten':ansicht?'werkstatt':findeProjekt(reiter)?.id || (reiter==='allgemein'?'allgemein':'')
+  const zurueck=einstieg() || (bezug?'entwurf/'+bezug:ansicht?'projekt/werkstatt/ansicht':'fragen'+themenpfad(thema))
+  return {bezug,ansicht,thema,zurueck}
+}
+function fragenEditor() {
+  const {bezug,thema,zurueck}=frageQuelle()
+  const f=vorlage() || {projekt:thema,bezug:true}
+  const [g,t]=bezug.split('/')
+  return `<form class="objekt-editor" data-editor id="fragen-editor" data-zurueck="${zurueck}">
+    ${titelFeld('Was möchtest du klären?',f.titel)}
+    <div class="metadaten eigenschaften">
+      ${eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
+      ${bezug?`<label class="zeile" ${f.projekt!=='agenten'?'hidden':''}><input type="checkbox" name="bezug" ${f.bezug?'checked':''}> Mit Entwurf „${beispiele[g][t][0]}“ verbinden</label>`:''}
+    </div>
+    ${editorText('grund','Hintergrund der Frage (optional)',f.grund)}
+    ${editorAktionen('Frage stellen')}
+  </form>`
+}
+function speichereFrage({titel,grund,projekt,bezug}) {
+  const quelle=frageQuelle()
+  const f={id:neuId(),titel,grund,projekt,entwurf:bezug && projekt==='agenten'?quelle.bezug:'',
+    person:profil().name,zeit:Date.now(),beitraege:[],verlauf:[]}
+  if (quelle.ansicht && projekt==='werkstatt') f.ansicht=true
+  fragen.unshift(f)
+  return mitEinstieg('frage/'+f.id+(zumThema(quelle.thema)(f)?themenpfad(quelle.thema):''))
+}
+function entscheidungsEditor() {
+  const b=beschluss(frage)
+  const f=vorlage() || {person:profil().name}
+  const ziel=mitEinstieg((b?'entscheidung/':'frage/')+frage.id)
+  return `<form class="objekt-editor" data-editor id="entscheidung-editor" data-zurueck="${ziel}">
+    ${kopf(b?'Frage wieder öffnen':'Entscheidung festhalten')}
+    <p>${text(frage.titel)}</p>
+    ${b?'<p>Die bisherige Entscheidung bleibt im Verlauf sichtbar.</p>':
+    `<label>Was wurde entschieden?<textarea name="ergebnis" rows="2" required maxlength="500">${text(f.ergebnis||'')}</textarea></label>
+    <label>Warum? Welche Einwände bleiben?<textarea name="grund" rows="5" required>${text(f.grund||'')}</textarea></label>
+    <label>Entschieden von<input name="person" required maxlength="100" value="${text(f.person)}"></label>`}
+    ${editorAktionen(b?'Wieder öffnen':'Festhalten')}
+  </form>`
+}
+function speichereBeschluss({person,grund,ergebnis}) {
+  if (!profil().verwaltung) return
+  const b=beschluss(frage)
+  frage.zeit=Date.now()
+  frage.verlauf.push(b?{zeit:frage.zeit,person:profil().name}:{zeit:frage.zeit,person,grund,ergebnis})
+  return (b?'frage/':'entscheidung/')+frage.id
+}

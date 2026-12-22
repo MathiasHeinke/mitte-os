@@ -1,0 +1,134 @@
+import { createServer } from 'node:http'
+import { ZodError } from 'zod'
+import { dateiLesen } from '../api/website.mjs'
+import { bildLesen, laden, speichern } from './daten.mjs'
+import { postausgang } from './postausgang.mjs'
+import { pruefe } from './regeln.mjs'
+import { seite, zugang } from './zugang.mjs'
+
+async function lesen(req,grenze) {
+  const stuecke=[]
+  let groesse=0
+  for await (const teil of req) {
+    groesse+=teil.length
+    pruefe(groesse<=grenze,413)
+    stuecke.push(teil)
+  }
+  return Buffer.concat(stuecke).toString('utf8')
+}
+
+const meldungen={
+  400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
+  403:'Der Zugriff wurde verweigert.',404:'Die Seite wurde nicht gefunden.',
+  409:'Der Name oder die Adresse ist schon vergeben. Bitte prüfe deine Angaben.',
+  413:'Der Inhalt ist zu groß.',422:'Diese Adresse ist für den Versandtest nicht freigegeben.',
+  429:'Zu viele Versuche. Bitte warte zehn Minuten.'
+}
+
+export function dienst({pool,anbieter,speicher,versand,ursprung}) {
+  const konto=zugang(pool,anbieter,versand,ursprung)
+  const senden=postausgang(pool,versand,ursprung)
+  const sicher=ursprung.startsWith('https://')
+  const praefix=sicher?'__Host-mitte-':'mitte-'
+  const server=createServer(async(req,res)=>{
+    const antwort=(status,inhalt,format='text/plain; charset=utf-8')=>{
+      res.writeHead(status,{'Content-Type':format})
+      res.end(inhalt)
+    }
+    const html=(inhalt,status=200)=>antwort(status,inhalt,'text/html; charset=utf-8')
+    const json=wert=>antwort(200,JSON.stringify(wert),'application/json; charset=utf-8')
+    const weiter=ziel=>{
+      res.writeHead(303,{Location:ziel})
+      res.end()
+    }
+    res.setHeader('Cache-Control','private, no-store')
+    res.setHeader('X-Robots-Tag','noindex, nofollow')
+    res.setHeader('X-Content-Type-Options','nosniff')
+    res.setHeader('Referrer-Policy','same-origin')
+    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'")
+    if (sicher) res.setHeader('Strict-Transport-Security','max-age=31536000')
+    try {
+      const url=new URL(req.url,ursprung)
+      const pfad=url.pathname
+      const {method,headers}=req
+      const lesenAnfrage=method==='GET' || method==='HEAD'
+      pruefe(url.origin===ursprung && (lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung)),403)
+      if (pfad==='/gesundheit' && lesenAnfrage) {
+        await pool.query('SELECT version FROM mitte.stand')
+        return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
+      }
+      if (sicher) pruefe(headers.host===new URL(ursprung).host,403)
+      const wert=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(praefix+name+'='))?.split('=')[1]||''
+      const keks=wert('sitzung'),vorstufe=wert('anmeldung')
+      if (lesenAnfrage && pfad==='/os/beispiele.js') {
+        return antwort(200,'const personen = [], beispiele = []','text/javascript; charset=utf-8')
+      }
+      if (lesenAnfrage && (pfad==='/konto.css' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
+        const datei=await dateiLesen(pfad)
+        pruefe(datei,404)
+        return antwort(200,datei.inhalt,datei.format)
+      }
+      if (!anbieter) {
+        res.setHeader('Retry-After','300')
+        return html(seite('Geschlossene Beta','<p>Wir richten den Zugang gerade ein. Bitte versuche es später erneut.</p>'),503)
+      }
+      const profil=await konto.sitzung(keks)
+      if (pfad==='/api/sitzung' && lesenAnfrage) return json({id:profil?.id||0})
+      if (pfad.startsWith('/api/')) {
+        pruefe(profil,401)
+        if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/stand') {
+          if (lesenAnfrage) {
+            const stand=await laden(pool,profil,url.searchParams.get('seit'),versand)
+            return stand?json(stand):antwort(204)
+          }
+          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          const inhalt=await lesen(req,32*1024*1024)
+          let paket
+          try { paket=JSON.parse(inhalt) } catch { pruefe(false) }
+          const stand=await speichern(pool,profil,paket,speicher,versand)
+          void senden()
+          return json(stand)
+        }
+        if (lesenAnfrage && /^\/api\/bilder\/[a-f0-9]{16}$/.test(pfad)) {
+          const bild=await bildLesen(pool,profil,pfad.split('/').at(-1),speicher)
+          return antwort(200,bild.inhalt,bild.format)
+        }
+        pruefe(false,404)
+      }
+      if (pfad==='/os' || pfad.startsWith('/os/')) {
+        pruefe(lesenAnfrage)
+        if (pfad==='/os') return weiter('/os/')
+        if (!profil) return weiter('/anmelden?weiter='+encodeURIComponent(pfad+url.search))
+        const datei=await dateiLesen('/os/index.html')
+        return antwort(200,datei.inhalt,datei.format)
+      }
+      pruefe(lesenAnfrage || method==='POST')
+      const felder=lesenAnfrage?null:Object.fromEntries(new URLSearchParams(await lesen(req,8192)))
+      if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)
+      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,ip:req.socket.remoteAddress})
+      if (typeof ergebnis==='string') return html(ergebnis)
+      const cookies=[]
+      for (const [feld,name,dauer] of [['keks','sitzung',43200],['vorstufe','anmeldung',300]]) {
+        const token=ergebnis[feld]
+        if (token!==undefined) cookies.push(`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`)
+      }
+      if (cookies.length) res.setHeader('Set-Cookie',cookies)
+      return weiter(ergebnis.ziel)
+    } catch (e) {
+      const status=e instanceof ZodError?400:e.code==='ENOENT'?404:e.code==='23505'?409:meldungen[e.status]?e.status:503
+      if (status===503) console.error('Staging-Anfrage fehlgeschlagen',e.name)
+      const meldung=meldungen[status]||'Der Dienst ist vorübergehend nicht erreichbar.'
+      if (req.url.startsWith('/api/')) return antwort(status,meldung)
+      return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
+    }
+  })
+  server.on('listening',()=>{
+    if (!anbieter) return
+    void senden()
+    const takt=setInterval(senden,30000)
+    takt.unref()
+    server.once('close',()=>clearInterval(takt))
+  })
+  return server
+}

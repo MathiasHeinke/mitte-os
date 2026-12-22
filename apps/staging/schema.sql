@@ -1,0 +1,56 @@
+-- Diese Tabellen sind allein über den Staging-Dienst erreichbar.
+CREATE SCHEMA IF NOT EXISTS mitte;
+REVOKE ALL ON SCHEMA mitte FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS mitte.stand (
+  id boolean PRIMARY KEY CHECK(id), version integer NOT NULL DEFAULT 0
+);
+INSERT INTO mitte.stand(id) VALUES (true) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS mitte.konto (
+  id serial PRIMARY KEY, mail text UNIQUE NOT NULL, name text,
+  uid uuid UNIQUE, verwaltung boolean NOT NULL DEFAULT false,
+  aktiv boolean NOT NULL DEFAULT true, ort text NOT NULL DEFAULT '', generation integer NOT NULL DEFAULT 0,
+  CHECK ((name IS NULL) = (uid IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS anzeigename ON mitte.konto(lower(name));
+CREATE TABLE IF NOT EXISTS mitte.sitzung (
+  kennung text PRIMARY KEY, konto integer NOT NULL REFERENCES mitte.konto, bis timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mitte.einmal (
+  konto integer PRIMARY KEY REFERENCES mitte.konto, zweck text NOT NULL, wert text NOT NULL,
+  bis timestamptz NOT NULL, versuche integer NOT NULL DEFAULT 0
+);
+CREATE SEQUENCE IF NOT EXISTS mitte.aufgabennummer;
+CREATE TABLE IF NOT EXISTS mitte.eintrag (
+  bereich text NOT NULL CHECK(bereich IN ('projekte','aufgaben','fragen','teams','dokumente','nachrichten')),
+  id uuid NOT NULL, fassung integer NOT NULL, autor integer NOT NULL REFERENCES mitte.konto,
+  empfang integer REFERENCES mitte.konto, inhalt jsonb NOT NULL,
+  erstellt bigint GENERATED ALWAYS AS IDENTITY,
+  PRIMARY KEY(bereich,id), CHECK ((bereich='nachrichten') = (empfang IS NOT NULL))
+);
+CREATE TABLE IF NOT EXISTS mitte.bild (
+  id text PRIMARY KEY, bereich text NOT NULL, eintrag uuid NOT NULL,
+  format text NOT NULL, pfad text UNIQUE NOT NULL,
+  FOREIGN KEY(bereich,eintrag) REFERENCES mitte.eintrag(bereich,id)
+);
+CREATE TABLE IF NOT EXISTS mitte.hinweis (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  konto integer NOT NULL REFERENCES mitte.konto, art text NOT NULL, ziel text NOT NULL,
+  zeit timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'vorschau',
+  versuche integer NOT NULL DEFAULT 0, ab timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS eingang ON mitte.hinweis(konto,id);
+CREATE INDEX IF NOT EXISTS ausgang ON mitte.hinweis(ab) WHERE status='offen';
+CREATE TABLE IF NOT EXISTS mitte.protokoll (
+  zeit timestamptz NOT NULL DEFAULT now(), konto integer REFERENCES mitte.konto,
+  aktion text NOT NULL, ziel text NOT NULL
+);
+REVOKE ALL ON ALL TABLES IN SCHEMA mitte FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA mitte FROM PUBLIC;
+ALTER TABLE mitte.stand ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.konto ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.einmal ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.sitzung ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.eintrag ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.bild ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.hinweis ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.protokoll ENABLE ROW LEVEL SECURITY;

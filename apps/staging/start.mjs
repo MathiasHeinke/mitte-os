@@ -1,0 +1,48 @@
+import pg from 'pg'
+import { sesVersand } from '../api/versand.mjs'
+import { dienst } from './dienst.mjs'
+import { anbieter } from './supabase.mjs'
+import { adresse } from './zugang.mjs'
+
+const env=process.env
+function erforderlich(name) {
+  if (!env[name]) throw new Error('Staging-Einstellung fehlt – '+name)
+  return env[name]
+}
+const ursprung='https://staging.mitte.de'
+const projekt=erforderlich('MITTE_STAGING_PROJEKT')
+const datenbank=erforderlich('MITTE_STAGING_DATENBANK')
+if (!URL.canParse(datenbank)) throw new Error('Datenbankadresse ungültig.')
+const url=new URL(datenbank)
+const direkt=url.hostname==='db.'+projekt+'.supabase.co'
+const pooler=url.hostname.endsWith('.pooler.supabase.com') && url.username.endsWith('.'+projekt)
+if (!/^[a-z0-9]{20}$/.test(projekt) || !['postgresql:','postgres:'].includes(url.protocol) ||
+    !(direkt || pooler) || url.search || url.hash || url.pathname!=='/postgres') {
+  throw new Error('Datenbank und Staging-Projekt prüfen. Die Verbindung muss ohne URL-Optionen angegeben sein.')
+}
+const verwaltung=adresse.parse(erforderlich('MITTE_STAGING_VERWALTUNG'))
+const versand=sesVersand(env)
+if (!versand.erlaubt(verwaltung)) throw new Error('Die Verwaltung braucht ein freigegebenes Testpostfach.')
+const schluessel=env.MITTE_SUPABASE_SECRET
+const oeffentlich=erforderlich('MITTE_SUPABASE_PUBLIC')
+const supabase=schluessel?anbieter('https://'+projekt+'.supabase.co',oeffentlich,schluessel):null
+const pool=new pg.Pool({connectionString:url.href,max:5,connectionTimeoutMillis:10000,
+  ssl:{rejectUnauthorized:true,...(env.MITTE_STAGING_CA?{ca:env.MITTE_STAGING_CA.replaceAll('\\n','\n')}:{})}})
+pool.on('error',()=>console.error('Verbindung zur Datenbank unterbrochen'))
+
+try {
+  const speicher=await supabase?.speicher()
+  await pool.query(`INSERT INTO mitte.konto(mail,verwaltung)
+    SELECT $1,true WHERE NOT EXISTS (SELECT 1 FROM mitte.konto WHERE verwaltung)
+    ON CONFLICT DO NOTHING`,[verwaltung])
+  const pruefung=await pool.query('SELECT 1 FROM mitte.konto WHERE mail=$1 AND verwaltung AND aktiv',[verwaltung])
+  if (!pruefung.rowCount) throw new Error('Die Staging-Verwaltung stimmt nicht mit der Datenbank überein.')
+  const server=dienst({pool,anbieter:supabase,speicher,versand,ursprung})
+  server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE Staging bereit':'MITTE Staging geschlossen. Supabase-Schlüssel fehlt.'))
+  process.once('SIGTERM',()=>server.close(()=>pool.end()))
+} catch (fehler) {
+  console.error('Staging kann nicht starten. Bitte prüfe die Dienstkonfiguration.',fehler.name,
+    /^[A-Z0-9_]{3,48}$/.test(fehler.code)?fehler.code:'',Number(fehler.statusCode)||'')
+  await pool.end()
+  process.exitCode=1
+}

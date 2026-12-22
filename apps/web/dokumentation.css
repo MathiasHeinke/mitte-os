@@ -1,0 +1,65 @@
+.doku-knopf,.doku-titel,.doku-autor,.doku-angaben {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.doku-knopf {flex:none}
+.doku-autor,.doku-angaben,.doku-historie {
+  color:var(--leise);
+  font-weight:420;
+  font-size:13px;
+}
+.doku-titel {gap:12px;min-height:48px}
+.doku-titel>svg {color:var(--leise)}
+.doku-autor .person {width:22px;height:22px}
+.doku-artikel {max-width:760px;margin:auto}
+.doku-artikel .kopf {margin-bottom:10px}
+.doku-angaben {flex-wrap:wrap;gap:4px 8px}
+.doku-angaben .weiter {margin-left:auto;font-size:inherit;gap:6px}
+.doku-angaben .weiter[aria-expanded=true] {color:var(--schrift)}
+.doku-historie {
+  margin:12px 0 0;
+  padding:6px;
+  max-height:35vh;
+  overflow:auto;
+  border:1px solid var(--linie);
+  border-radius:14px;
+  list-style:none;
+}
+.doku-historie a {
+  display:grid;
+  grid-template-columns:1fr 1fr auto;
+  align-items:center;
+  gap:8px;
+  padding:10px 12px;
+  border-radius:9px;
+}
+.doku-historie a:hover,.doku-historie a[aria-current] {background:var(--hover);color:var(--schrift)}
+.doku-historie a[aria-current]>span:first-child {color:var(--blau)}
+.doku-inhalt .lesefassung,#artikel-editor textarea,#artikel-editor .lesefassung {font-size:1rem;font-weight:400;line-height:20px;max-width:none}
+.doku-inhalt {margin:28px 0 20px}
+#artikel-editor input[type=text] {
+  background:transparent;
+  border-radius:0;
+  border-top:1px solid var(--linie);
+  padding:18px 0;
+  color:var(--schrift);
+}
+#artikel-editor input[type=text] {margin-top:24px;font-size:23px;font-weight:550}
+#artikel-editor .schreibfeld {display:flex;flex-direction:column}
+#artikel-editor .schreibleiste {order:-2;padding:6px 10px;gap:4px;border-bottom:1px solid var(--linie)}
+#artikel-editor .schreibvorschau {padding:15px;max-height:none;min-height:44vh}
+#artikel-editor .anhaenge {order:-1}
+#artikel-editor textarea {min-height:44vh;padding:15px;resize:vertical}
+@media (max-width:760px) {#artikel-editor textarea {font-size:16px;line-height:1.5}}
+#artikel-editor :is(input,textarea):focus {outline:none}
+.doku-konflikt {padding:12px 16px;background:var(--karte);border-radius:12px}
+.doku-konflikt a {text-decoration:underline;text-underline-offset:3px}
+
+@container (max-width:630px) {
+  .doku-artikel .kopf {flex-wrap:wrap}
+  .doku-angaben .trenner {display:none}
+  .doku-angaben .weiter {margin-left:0}
+  .doku-historie a {grid-template-columns:1fr auto;gap:4px}
+  .doku-historie time {grid-column:1/-1}
+}

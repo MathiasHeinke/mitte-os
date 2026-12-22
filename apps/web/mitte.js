@@ -1,0 +1,465 @@
+const $ = s => document.querySelector(s)
+const alle = s => [...document.querySelectorAll(s)]
+const text = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+
+let daten, projekte, fragen, aufgaben
+const findeProjekt = id => projekte.find(p=>p.id===id)
+const findeFrage = id => fragen.find(f=>f.id===id)
+const zurWerkstatt = f => f.ansicht || f.id==='kommentar'
+const beschluss = f => f.verlauf.at(-1)?.ergebnis ? f.verlauf.at(-1) : null
+const projektname = id => text(findeProjekt(id)?.titel || 'Allgemein')
+// Eine Frage kann auch ohne förmliche Entscheidung erledigt sein.
+const istAbgeschlossen = f => !!(beschluss(f) || f.verlauf.at(-1)?.abgeschlossen)
+const offene = () => fragen.filter(f=>!istAbgeschlossen(f)).sort((a,b)=>b.zeit-a.zeit)
+const abgeschlossene = () => fragen.filter(istAbgeschlossen).sort((a,b)=>b.verlauf.at(-1).zeit-a.verlauf.at(-1).zeit)
+const entschieden = () => fragen.filter(beschluss).sort((a,b)=>beschluss(b).zeit-beschluss(a).zeit)
+const neuId = () => crypto.randomUUID()
+const notizen = new Map()
+const hauptteil = $('main')
+let projekt, seite, id, reiter, frage, meldung, kontoAktion
+function hinweis(inhalt) {
+  const feld = $('#meldung')
+  feld.textContent = inhalt
+  clearTimeout(meldung)
+  meldung = setTimeout(()=>feld.textContent='',3600)
+}
+function kontoinhalt(titel, html, beimAbsenden) {
+  kontoAktion = beimAbsenden
+  return `<form id="konto-formular">${kopf(text(titel))}${html}</form>`
+}
+
+function taste(aktion,symbol,titel,wert='') {
+  return `<button type="button" class="symbol" data-aktion="${aktion}" data-wert="${text(wert)}" title="${titel}" aria-label="${titel}">${icon(symbol)}</button>`
+}
+function knopf(aktion,inhalt,wert='',stil='sekundaer') {
+  return `<button type="button" class="${stil}" data-aktion="${aktion}" data-wert="${text(wert)}">${inhalt}</button>`
+}
+function bild(name) {
+  const person = personen.find(p=>p[1]===name)
+  const initialen=name?.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
+  return `<span class="person" aria-hidden="true" data-profil="${person?.[0] || ''}">${text(initialen || '?')}</span>`
+}
+function datum(zeit) {
+  return new Date(zeit).toLocaleDateString('de-DE',{day:'numeric', month:'short',year:'numeric'})
+}
+function abstand(zeit) {
+  const min = Math.max(0,Math.floor((Date.now()-zeit)/60000))
+  if (min<1) return 'Gerade eben'
+  if (min<60) return `Vor ${min} Min.`
+  if (min<1440) return `Vor ${Math.floor(min/60)} Std.`
+  if (min<2880) return 'Gestern'
+  if (min<10080) return `Vor ${Math.floor(min/1440)} Tagen`
+  return datum(zeit)
+}
+const punkt = '<span class="trenner">·</span>'
+const kopf = (titel,rechts='') => `<div class="verteilt kopf"><h1>${titel}</h1>${rechts}</div>`
+const abschnitt = (titel,rechts='') => `<div class="verteilt abschnitt"><h2>${titel}</h2>${rechts}</div>`
+
+const zumThema = thema => f=>!thema || (thema==='allgemein'?!f.projekt:f.projekt===thema)
+const themenpfad = thema => thema?'/'+encodeURIComponent(thema):''
+function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
+  return `<div class="liste">${liste.map(f=>{
+    const fertig=istAbgeschlossen(f)
+    const anzahl=f.beitraege.length
+    const zeit=fertig?f.verlauf.at(-1).zeit:f.zeit
+    return `<a class="reihe" href="/os/${ausListe('frage/'+f.id+themenpfad(thema))}">
+      ${fertig?`<span class="ergebnis">${icon('haken',19)}</span>`:bild(f.person)}
+      <span class="beschreibung"><strong>${text(f.titel)}</strong>
+        <small>${projektname(f.projekt)} ${punkt} ${abstand(zeit)}${beschluss(f)?' · Mit Entscheidung':''}</small></span>
+      <span class="anzahl" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',17)} ${anzahl}</span>
+    </a>`
+  }).join('')||`<p class="leer">${leer}</p>`}</div>`
+}
+function themenfilter(titel) {
+  return `<select id="filter" aria-label="${titel} filtern"><option value="">Alle Themen</option>${option('allgemein','Allgemein',id)}${projektOptionen(id)}</select>`
+}
+function diskussionen() {
+  const archiv=seite==='abgeschlossen'
+  const offen=offene().filter(zumThema(id))
+  const filter=themenpfad(id)
+  return kopf('Diskussionen',knopf('frage',icon('plus',16)+' Neue Frage','','primaer'))+
+    `<div class="reiter">
+      <a href="/os/fragen${filter}" ${archiv?'':'aria-current="page"'}>Offene Fragen <span class="offen-zahl">${offen.length}</span></a>
+      <a href="/os/abgeschlossen${filter}" ${archiv?'aria-current="page"':''}>Abgeschlossen</a>
+      ${themenfilter('Diskussionen')}
+    </div>`+(archiv?fragenliste(abgeschlossene().filter(zumThema(id)),'Noch keine abgeschlossenen Fragen',id):fragenliste(offen,'Keine offenen Fragen',id))
+}
+function entscheidungsliste(liste) {
+  return `<div class="liste">${liste.map(f=>{
+    const b=beschluss(f)
+    return `<a class="reihe" href="/os/${ausListe('entscheidung/'+f.id)}">
+      <span class="ergebnis">${icon('entscheidung',18)}</span>
+      <span class="beschreibung"><strong>${text(b.ergebnis)}</strong>
+        <small>${projektname(f.projekt)} ${punkt} ${datum(b.zeit)}</small>
+      </span>
+    </a>`
+  }).join('')||'<p class="leer">Noch keine Entscheidungen</p>'}</div>`
+}
+function entscheidungen() {
+  return kopf('Entscheidungen',themenfilter('Entscheidungen'))+entscheidungsliste(entschieden().filter(zumThema(id)))
+}
+function darfProjektAendern(p) {
+  return !profil().staging || profil().verwaltung || teamVon(p)?.mitglieder.includes(profil().name)
+}
+function projektseite() {
+  if (id==='neu' || reiter==='bearbeiten') return projektEditor()
+  const basis = 'projekt/'+projekt.id
+  const filter = f=>f.projekt===projekt.id
+  const teile = {arbeit:'Aufgaben',fragen:'Fragen',entscheidungen:'Entscheidungen'}
+  if (projekt.id==='agenten') teile.entwuerfe='Entwürfe'
+  if (projekt.id==='werkstatt') teile.ansicht='Entwurf'
+  const aktuell=Object.hasOwn(teile,reiter)?reiter:'arbeit'
+  let inhalt
+  if (aktuell==='fragen') {
+    const anzahl=abgeschlossene().filter(filter).length
+    inhalt=fragenliste(offene().filter(filter),'Keine offenen Fragen',projekt.id)+`<div class="verteilt fragenoptionen">
+      ${knopf('frage','Frage zum Projekt stellen')}
+      ${anzahl?`<a class="weiter" href="/os/abgeschlossen/${projekt.id}">Abgeschlossen (${anzahl}) ${icon('rechts',16)}</a>`:''}
+    </div>`
+  }
+  else if (aktuell==='entscheidungen') inhalt = entscheidungsliste(entschieden().filter(filter))
+  else if (aktuell==='ansicht' && projekt.id==='werkstatt') {
+    inhalt = '<h3>Die erste Ansicht</h3><p>Die Projektliste zeigt den Fortschritt und die zuständigen Personen. Welche Angaben brauchst du, um direkt mitzuarbeiten?</p>'
+      + '<a href="/os/projekte" class="weiter">Zu den Projekten '+icon('rechts',16)+'</a>'
+      + fragenliste(fragen.filter(zurWerkstatt))
+      + knopf('frage','Frage zum Entwurf stellen')
+  }
+  else if (aktuell==='entwuerfe' && projekt.id==='agenten') inhalt = kapitel.map((titel,g)=>abschnitt(titel)+
+    `<div class="liste">${beispiele[g].map(([name,symbol],t)=>`<a href="/os/entwurf/${g}/${t}" class="reihe">${g===1?miniatur(t):icon(symbol,26)}<span class="beschreibung"><strong>${name}</strong>${g===2?`<small>${alternativen[t].join(' oder ')}</small>`:''}</span>${icon('rechts',18)}</a>`).join('')}</div>`).join('')
+  else inhalt = aufgabenliste(aufgaben.filter(filter))+knopf('aufgabe',icon('plus',16)+' Neue Aufgabe')
+  return kopf(text(projekt.titel),darfProjektAendern(projekt)?taste('projekt','stift','Projekt bearbeiten',projekt.id):'')+
+    `<p>${text(projekt.ziel)}</p><div class="metadaten">
+      <span>${standSymbol(projekt.phase)}${phasentitel[projekt.phase]}</span>
+      <a href="/os/teams/${projekt.team}">${teambild(teamVon(projekt),16)} ${text(teamVon(projekt)?.name||'Team')}</a>
+      <span>${bild(projekt.person)}${text(projekt.person||'Noch offen')}</span>
+    </div>
+    ${projekt.frage?`<a class="weiter" href="/os/entscheidung/${projekt.frage}">Zur Begründung ${icon('rechts',16)}</a>`:''}
+    <div class="reiter">${Object.entries(teile).map(([teil,titel])=>`<a href="/os/${mitEinstieg(basis+'/'+teil)}" ${teil===aktuell?'aria-current="page"':''}>${titel}</a>`).join('')}</div>${inhalt}`
+}
+function entwurf() {
+  const [titel,symbol,inhalt,idee,pruefung] = beispiele[id][reiter]
+  const auswahl = f=>f.entwurf===id+'/'+reiter
+  const archiv = abgeschlossene().filter(auswahl)
+  return kopf(titel,icon(symbol,28))+`<p>${inhalt}</p>${id==='1'?miniatur(reiter):''}
+    ${id==='0'?`<div class="architektur">${systembild(Number(reiter))}
+      <div>${beispiele[0].map(([name],i)=>`<a href="/os/entwurf/0/${i}" ${i===Number(reiter)?'aria-current="page"':''}>${name}</a>`).join('')}</div></div>`:''}
+    <h3>Vorschlag</h3><p>${idee}</p>
+    <h3>Prüffrage</h3><p>${pruefung}</p>`+
+    abschnitt('Offene Fragen',knopf('frage',icon('plus',18)+' Frage'))+fragenliste(offene().filter(auswahl))+
+    (archiv.length?abschnitt('Abgeschlossen')+fragenliste(archiv):'')
+}
+function umsetzung(f) {
+  const auftrag = aufgaben.filter(a=>a.frage===f.id)
+  const folge = projekte.filter(p=>p.frage===f.id)
+  if (!auftrag.length && !folge.length) return ''
+  return abschnitt('Umsetzung')+folge.map(p=>`<a class="weiter" href="/os/${ausListe('projekt/'+p.id)}">${text(p.titel)} ${icon('rechts',17)}</a>`).join('')+
+    (auftrag.length?aufgabenliste(auftrag):'')
+}
+function entscheidungsseite() {
+  const b=beschluss(frage)
+  return kopf(text(b.ergebnis))+`<div class="autor">${bild(b.person)}${text(b.person)} ${punkt} ${datum(b.zeit)}</div>
+    ${abschnitt('Begründung')}<p>${text(b.grund)}</p>
+    <a class="weiter ursprung" href="/os/${ausListe('frage/'+frage.id)}">${icon('diskussion',16)}${text(frage.titel)} ${icon('rechts',15)}</a>
+    ${umsetzung(frage)}
+    <div class="optionen">
+      ${knopf('aufgabe',icon('plus',16)+' Aufgabe')+knopf('projekt',icon('plus',16)+' Projekt','entscheidung')}
+      ${profil().verwaltung?knopf('beschluss','Wieder öffnen','','dezent'):''}
+    </div>`
+}
+function frageVerlauf(e) {
+  const angabe=`${text(e.person)} ${punkt} ${datum(e.zeit)}`
+  if (e.ergebnis) return `<section class="beschluss"><h3>${icon('entscheidung')} Entscheidung</h3>
+    <p><strong>${text(e.ergebnis)}</strong></p><p>${text(e.grund)}</p><small>${angabe}</small></section>`
+  return `<small>${e.abgeschlossen?'Abgeschlossen':'Wieder geöffnet'} von ${angabe}</small>`
+}
+function gespraech() {
+  const f=frage, b=beschluss(f)
+  const fertig=istAbgeschlossen(f)
+  const alt=fertig?f.verlauf.slice(0,-1):f.verlauf
+  const naechste=fertig && offene().find(zumThema(reiter))
+  const status=fertig&&!b?frageVerlauf(f.verlauf.at(-1)):''
+  return `${kopf(text(f.titel))}
+    <div class="autor">${bild(f.person)}${text(f.person)} ${punkt} ${f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</div>
+    ${f.grund?beitraege.lesen(f.grund):''}
+    ${b?`<a class="beschluss verweis" href="/os/${ausListe('entscheidung/'+f.id)}">
+      <strong>${icon('entscheidung',16)} Entscheidung ansehen ${icon('rechts',15)}</strong>${text(b.ergebnis)}</a>`:status}
+    ${alt.length?`<details><summary>Verlauf</summary>${alt.map(frageVerlauf).join('')}</details>`:''}
+    <div class="optionen">
+      ${!b && (!profil().staging || profil().verwaltung || f.person===profil().name)?knopf('frage-status',fertig?'Wieder öffnen':icon('haken',16)+' Abschließen','',fertig?'sekundaer':'primaer'):''}
+      ${profil().verwaltung&&!b?knopf('beschluss','Entscheidung festhalten') : ''}
+      ${naechste?`<a class="weiter" href="/os/frage/${naechste.id}${themenpfad(reiter)}">Nächste offene Frage ${icon('pfeil',16)}</a>`:''}
+    </div>
+    ${umsetzung(f)}
+
+    ${diskussionsverlauf(f.beitraege,true,fertig)}`
+}
+
+// Ein gemeinsamer Verlauf für Fragen und Aufgaben. Kurze Folgen derselben Person teilen eine Kopfzeile.
+function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
+  const typ=diskussion?'beitrag':'kommentar'
+  const wert=notizen.get(profil().name+id)||''
+  const verfasser=profil().name
+  const zeilen=eintraege.map((a,i)=>{
+    const davor=eintraege[i-1]
+    const folge=!diskussion && davor && a.person===davor.person && a.zeit-davor.zeit<300000
+    const zeit=`<time datetime="${new Date(a.zeit).toISOString()}" title="${datum(a.zeit)} · ${new Date(a.zeit).toLocaleTimeString('de-DE')}">${abstand(a.zeit)}</time>`
+    const aktionen=diskussion?`<div class="reaktionen">
+      <button data-aktion="zustimmen" data-wert="${i}" aria-label="Zustimmen" aria-pressed="${a.zustimmung.includes(verfasser)}" ${geschlossen?'disabled':''}>${icon('zustimmung',14)}${a.anzahl+a.zustimmung.length}</button>
+      ${geschlossen?'':knopf('antwort','Antworten',i,'antwort')}
+    </div>`:''
+    return `<article class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
+      ${folge?'':bild(a.person)}
+      <div class="wortlaut">
+        ${folge?'':`<div class="beitragskopf"><strong>${text(a.person)}</strong>${zeit}${aktionen}</div>`}
+        ${beitraege.lesen(a.inhalt)}
+      </div>
+    </article>`
+  }).join('')
+  const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':'Kommentar'}" placeholder="${diskussion?'Beitrag':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
+  const senden=`<button type="submit" class="primaer" aria-label="${diskussion?'Beitrag senden':'Kommentar senden'}" title="Senden (⌘ oder Strg + Eingabe)" ${wert.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
+  return `<section class="austausch">
+    <h2>${diskussion?'Diskussion':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}</h2>
+    ${zeilen}
+    ${geschlossen?'':`<form id="${typ}">${beitraege.feld(feld,senden)}</form>`}
+  </section>`
+}
+function frageUmschalten() {
+  if (!frage || beschluss(frage)) return
+  const abgeschlossen=!istAbgeschlossen(frage)
+  frage.zeit=Date.now()
+  frage.verlauf.push({person:profil().name,zeit:frage.zeit,abgeschlossen})
+  sichern()
+  wechselSeite()
+}
+function seiteBestimmen() {
+  [seite,id,reiter] = weg().split('/')
+  if (['architektur','funktionen','technologien'].includes(seite)) {
+    id = String(['architektur','funktionen','technologien'].indexOf(seite))
+    reiter = id==='0'?'1':'0'
+    seite = 'entwurf'
+  }
+
+  if (!seite || ['start','agenten'].includes(seite)) { seite='aufgaben'; id='' }
+  if (seite==='roadmap') seite='projekte'
+  if (seite==='entwurf' && profil().staging) seite='projekte'
+  if (seite==='projekt' && reiter==='bearbeiten' && !darfProjektAendern(findeProjekt(id))) reiter='arbeit'
+  if (seite==='projekt' && id!=='neu' && ((reiter==='ansicht' && id!=='werkstatt') || (reiter==='entwuerfe' && id!=='agenten'))) reiter='arbeit'
+  if (!angemeldet() && seite!=='konto') { seite='konto'; id='start'; reiter='' }
+  frage = ['frage','entscheidung','beschluss'].includes(seite)?findeFrage(id):null
+  if ((seite==='entscheidung' && (!frage || !beschluss(frage))) || (seite==='beschluss' && (!frage || !profil().verwaltung))) seite='frage'
+  if (seite==='frage' && id!=='neu' && !frage) { seite='fragen'; id='' }
+  if (seite==='aufgabe' && id!=='neu' && !aufgaben.some(a=>a.id===id)) { seite='aufgaben'; id='' }
+  if (seite==='projekt' && id!=='neu' && !findeProjekt(id) ||
+    seite==='entwurf' && !(/^[012]$/.test(id) && /^[0-3]$/.test(reiter))) seite='projekte'
+  const ansichten = {
+    projekte:projektuebersicht,projekt:projektseite,frage:id==='neu'?fragenEditor:gespraech,entwurf,
+    fragen:diskussionen,abgeschlossen:diskussionen,entscheidungen,entscheidung:entscheidungsseite,beschluss:entscheidungsEditor,
+    aufgaben:aufgabenSeite,aufgabe:aufgabenseite,teams:()=>gemeinsam.teams(id,reiter),mitglieder:gemeinsam.mitglieder,
+    nachrichten:()=>gemeinsam.nachrichten(id),wissen:()=>dokumentation.seite(id,reiter),
+    konto:()=>kontoSeite(id,reiter),info
+  }
+  if (!Object.hasOwn(ansichten,seite) || (seite==='aufgaben' && !Object.hasOwn(aufgabenfilter,id))) {
+    seite='aufgaben'; id=''
+  }
+  if (['fragen','abgeschlossen','entscheidungen'].includes(seite) && id!=='allgemein' && !findeProjekt(id)) id=''
+  if (seite==='wissen' && /^v\d+$/.test(reiter) && !daten.dokumente.find(a=>a.id===id)?.fassungen[Number(reiter.slice(1))-1]) reiter='historie'
+  if (seite==='frage' && id!=='neu' && reiter!=='allgemein' && !findeProjekt(reiter)) reiter=''
+  projekt=seite==='projekt'?findeProjekt(id):seite==='entwurf'?findeProjekt('agenten'):findeProjekt(frage?.projekt)
+  return ansichten[seite]
+}
+function zeichnen() {
+  const inhalt=seiteBestimmen()
+  document.body.dataset.seite=seite
+  document.body.classList.toggle('gast',!angemeldet())
+  if (angemeldet()) leiste()
+  else {
+    $('#navigation').replaceChildren()
+    $('header').replaceChildren()
+  }
+  kontoAktion=null
+  $('#seite').innerHTML = inhalt()
+  auswahlGestalten()
+  const h1=$('#seite>.kopf h1, #seite>form>.kopf h1, .doku-artikel>.kopf h1')
+  const ersatz=id==='neu'?{projekt:'Neues Projekt',teams:'Neues Team'}[seite]:null
+  document.title=(h1?.textContent || navigationspfad().at(-1)?.[0] || ersatz || 'Aufgaben')+' · MITTE OS'
+  gemeinsam.nachher()
+  dokumentation.nachher()
+  editorStart()
+  beitraege.nachher()
+  $('#seite [autofocus]')?.focus({preventScroll:true})
+}
+function wechselSeite() {
+  if (!daten) return
+  befehlspalette.schliessen()
+  // Alte Direktlinks öffnen die Palette über der Aufgabenliste.
+  const suchlink=weg()==='suche'
+  if (suchlink) history.replaceState(null,'','/os/aufgaben')
+  document.body.classList.remove('offen')
+  hauptteil.focus({preventScroll:true})
+  hauptteil.scrollTop = 0
+  zeichnen()
+  if (suchlink && angemeldet()) befehlspalette.umschalten()
+}
+
+function option(wert,titel,auswahl) {
+  return `<option value="${text(wert)}" ${wert===auswahl?'selected':''}>${text(titel)}</option>`
+}
+const projektOptionen = auswahl=>projekte.map(p=>option(p.id,p.titel,auswahl)).join('')
+const zustaendig = wer=>`<label>Verantwortlich<select name="person"><option value="">Noch offen</option>${teamnamen().map(n=>option(n,n,wer)).join('')}</select></label>`
+
+function info() {
+  if (profil().staging) return kontoinhalt('Über MITTE OS','<p>Staging · MITTE OS 0.1</p><p>Diese Umgebung dient dem gemeinsamen Test. Bitte verwende nur Testinhalte.</p>')
+  return kontoinhalt('Über MITTE OS',`<p>Version 0.1 · Lokaler Test mit fiktiven Profilen, Projekten und Entscheidungen.</p>
+    <p>Alle Testkonten auf diesem Rechner teilen sich eine lokale Datenbank. Bitte verwende auch in Direktnachrichten keine vertraulichen Inhalte.</p>
+    <p>Über das Mitte-Logo gelangst du zur Website. Im Profil unten links kannst du dich abmelden.</p>
+    <p>Symbole von <a class="quelle" href="https://hugeicons.com/icons/stroke-rounded" rel="noreferrer" target="_blank">Hugeicons · Stroke Rounded</a>.</p>
+    <a class="weiter" href="/os/wissen">Zur Dokumentation ${icon('pfeil',18)}</a>`)
+}
+document.addEventListener('input',e=>{
+  if(e.target.matches('.austausch textarea')) {
+    notizen.set(profil().name+id,e.target.value)
+    e.target.form.querySelector('[type=submit]').disabled=!e.target.value.trim()
+  }
+})
+document.addEventListener('change',e=>{
+  if(e.target.matches('#filter')) navigieren(seite+(e.target.value?'/'+e.target.value:''))
+  if(seite==='aufgabe' && e.target.matches('.eigenschaften select')) eigenschaftAendern(e.target)
+  if(e.target.matches('#fragen-editor select[name=projekt]')) {
+    const bezug=$('input[name="bezug"]')
+    if (bezug) bezug.parentElement.hidden=e.target.value!=='agenten'
+  }
+})
+hauptteil.addEventListener('submit',e=>{
+  e.preventDefault()
+  const form=e.target
+  if (form.id==='konto-formular') {
+    for(const feld of form.querySelectorAll('[required]')) {
+      if(!feld.value.trim()) { feld.focus(); return hinweis('Bitte fülle das Feld aus.') }
+    }
+    return kontoAktion?.(new FormData(form,e.submitter))
+  }
+  if (!form.closest('.austausch')) return
+  const person=profil().name, inhalt=form.elements.inhalt.value.trimEnd()
+  if (!inhalt.trim()) return
+  const zeit=Date.now()
+  if(form.id==='kommentar') aufgaben.find(a=>a.id===id).kommentare.push({zeit,person,inhalt})
+  else {
+    if (!frage || istAbgeschlossen(frage)) return
+    frage.zeit=zeit
+    frage.beitraege.push({person,inhalt,zeit,anzahl:0,zustimmung:[]})
+  }
+  notizen.delete(person+id)
+  sichern()
+  zeichnen()
+  hauptteil.scrollTop=hauptteil.scrollHeight
+  $('.austausch textarea')?.focus({preventScroll:true})
+})
+function menue() {
+  document.body.classList.toggle(matchMedia('(max-width:760px)').matches?'offen':'schmal')
+}
+document.addEventListener('keydown',e=>{
+  if (!daten || !angemeldet()) return
+  if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k' && !e.isComposing) {
+    e.preventDefault()
+    if (!e.repeat) befehlspalette.umschalten()
+    return
+  }
+  if (befehlspalette.offen()) return
+  if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.isComposing && e.target.closest('.austausch form')) {
+    e.preventDefault()
+    return e.target.form.requestSubmit()
+  }
+  if (e.key==='Escape') {
+    if (!$('#profilmenue').hidden) {
+      profilSchliessen()
+      $('#profilknopf').focus()
+    } else document.body.classList.remove('offen')
+  }
+})
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#profilknopf') && $('#profilmenue') && !$('#profilmenue').hidden) profilSchliessen()
+  if(e.target.closest('#navigation a')) document.body.classList.remove('offen')
+  if (internerLink(e)) return
+  const ziel=e.target.closest('[data-aktion], [data-teil]')
+  if (!ziel) return
+  if (ziel.dataset.teil) return navigieren('entwurf/0/'+ziel.dataset.teil)
+  const {aktion,wert}=ziel.dataset
+  if(aktion==='rubrik') return rubrikUmschalten(ziel)
+  if(aktion!=='menue' && aktion!=='profil') document.body.classList.remove('offen')
+  if(dokumentation.aktion(aktion,wert)) return
+  if(zugang(aktion,wert)||gemeinsam.aktion(aktion,wert)) return
+  switch(aktion) {
+    case 'profil': $('#profilmenue').hidden?profilOeffnen():profilSchliessen(); break
+    case 'info': navigieren('info'); break
+    case 'suche': befehlspalette.umschalten(); break
+    case 'menue': menue(); break
+    case 'frage': neueFrage(); break
+    case 'projekt':
+      if (wert==='entscheidung') navigieren(ausListe('projekt/neu/'+frage.id))
+      else if (wert) {
+        const ziel='projekt/'+wert+'/bearbeiten'
+        navigieren(reiter && reiter!=='arbeit'?ausListe(ziel):mitEinstieg(ziel))
+      }
+      else navigieren(seite==='projekte'?'projekt/neu?aus=projekte':'projekt/neu')
+      break
+    case 'verwerfen': verwerfen(); break
+    case 'aufgabe': {
+      const bezug=frage?'/aus-'+frage.id:seite==='projekt'?'/'+projekt.id:''
+      navigieren(wert?mitEinstieg('aufgabe/'+wert+'/bearbeiten'):ausListe('aufgabe/neu'+bezug))
+      break
+    }
+    case 'frage-status': frageUmschalten(); break
+    case 'beschluss': navigieren(mitEinstieg('beschluss/'+frage.id)); break
+    case 'fertig': {
+      const a=aufgaben.find(a=>a.id===wert)
+      a.status=({offen:'arbeit',arbeit:'fertig',fertig:'offen'})[a.status]
+      a.fertig=a.status==='fertig'
+      sichern()
+      zeichnen()
+      break
+    }
+    case 'zustimmen': {
+      const a=frage.beitraege[wert], ich=profil().name
+      a.zustimmung=a.zustimmung.includes(ich)?a.zustimmung.filter(n=>n!==ich):[...a.zustimmung,ich]
+      sichern()
+      ziel.ariaPressed=String(a.zustimmung.includes(ich))
+      ziel.innerHTML=icon('zustimmung',14)+(a.anzahl+a.zustimmung.length)
+      break
+    }
+    case 'antwort': {
+      const feld=$('#beitrag textarea')
+      if (feld.hidden) $('#beitrag [data-format=vorschau]').click()
+      feld.value='@'+frage.beitraege[wert].person+' '+feld.value
+      feld.dispatchEvent(new Event('input',{bubbles:true}))
+      feld.focus()
+      break
+    }
+  }
+})
+
+// Offene Formulare behalten beim Abgleich ihre Referenzen auf bearbeitete Objekte.
+function abgleichen(alt,neu) {
+  const bekannt=new Map(alt.map(eintrag=>[eintrag.id,eintrag]))
+  return neu.map(eintrag=>Object.assign(bekannt.get(eintrag.id)||{},eintrag))
+}
+function uebernehmen(stand,konto) {
+  kontenLaden(stand,konto)
+  const fokus=document.activeElement
+  const feld=fokus.closest('main form')?.id
+  const position=fokus.selectionStart
+  for(const key of ['aufgaben','projekte','fragen','teams','dokumente']) if(stand[key]) stand[key]=abgleichen(daten[key],stand[key])
+  Object.assign(daten,stand)
+  projekte=daten.projekte
+  aufgaben=daten.aufgaben
+  fragen=daten.fragen
+  zeichnen()
+  if (feld && ['TEXTAREA','INPUT','SELECT'].includes(fokus.tagName)) {
+    const eingabe=fokus.name?$('#'+feld)?.elements.namedItem(fokus.name):$('#'+feld+' textarea')
+    if (fokus.type==='checkbox' && eingabe && !eingabe.focus) {
+      Array.from(eingabe).find(f=>f.value===fokus.value)?.focus({preventScroll:true})
+    } else eingabe?.focus({preventScroll:true})
+    if (position!=null) eingabe?.setSelectionRange(position,position)
+  }
+}
+
+starten()

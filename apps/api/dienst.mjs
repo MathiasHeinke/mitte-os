@@ -1,0 +1,198 @@
+import { createServer } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
+import { kontodienst } from './konten.mjs'
+import { benachrichtigungen, betreff } from './benachrichtigungen.mjs'
+import { dateiLesen, ersatzseite, formular, integrieren, nachbarseite } from './website.mjs'
+
+const kennung = /^[a-z0-9-]+$/
+const sammlungen = ['projekte','fragen','teams','aufgaben','dokumente']
+
+// Nur Seiten des Arbeitsbereichs laden die Oberfläche. Fehlende Dateien bleiben 404.
+const osSeite = /^\/os\/(?:aufgaben?|projekte?|fragen?|abgeschlossen|entscheidungen|entscheidung|beschluss|teams|mitglieder|nachrichten|wissen|konto|suche|info|entwurf|start|roadmap|architektur|funktionen|technologien|agenten)(?:\/[^/]+){0,2}\/?$/
+function nachAnmeldung(ziel) {
+  if (!ziel?.startsWith('/os/')) return '/os/'
+  const {pathname,search}=new URL(ziel,'http://127.0.0.1')
+  return osSeite.test(pathname)?pathname+search:'/os/'
+}
+
+function gueltig(daten) {
+  return daten?.fassung===1 && Array.isArray(daten.nachrichten) &&
+    Array.isArray(daten.konten) && daten.konten.length>0 &&
+    sammlungen.every(name=>{
+      const liste=daten[name]
+      return Array.isArray(liste) && liste.every(e=>typeof e?.id==='string' && kennung.test(e.id)) &&
+        new Set(liste.map(e=>e.id)).size===liste.length
+    }) && daten.dokumente.every(d=>d.fassungen?.length) &&
+    daten.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege)) &&
+    daten.aufgaben.every(a=>Array.isArray(a.kommentare))
+}
+
+async function lesen(anfrage,grenze) {
+  const teile=[]
+  let groesse=0
+  for await (const teil of anfrage) {
+    groesse+=teil.length
+    if (groesse>grenze) throw new RangeError()
+    teile.push(teil)
+  }
+  return Buffer.concat(teile).toString()
+}
+
+export function lokalerDienst(datei,website=nachbarseite) {
+  const db=new DatabaseSync(datei)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS arbeitsbereich (
+      id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, inhalt TEXT
+    );
+    INSERT OR IGNORE INTO arbeitsbereich VALUES (1,0,NULL);
+    CREATE TABLE IF NOT EXISTS bilder (id TEXT PRIMARY KEY, format TEXT NOT NULL, inhalt BLOB NOT NULL);
+    CREATE TABLE IF NOT EXISTS vorschau (konto INTEGER,art TEXT,ziel TEXT,zeit INTEGER);
+    CREATE INDEX IF NOT EXISTS vorschau_konto ON vorschau(konto);
+  `)
+  const konten=kontodienst(db)
+  const stand=db.prepare('SELECT version, inhalt FROM arbeitsbereich WHERE id=1')
+  const version=db.prepare('SELECT version FROM arbeitsbereich WHERE id=1')
+  const speichern=db.prepare('UPDATE arbeitsbereich SET inhalt=?, version=version+1 WHERE id=1 AND version=?')
+  const bildSpeichern=db.prepare('INSERT INTO bilder VALUES (?,?,?)')
+  const bildLesen=db.prepare('SELECT format, inhalt FROM bilder WHERE id=?')
+
+  // Ein Schreibvorgang umfasst den neuen Stand und alle neu verwendeten Bilder.
+  // Nur eine Änderung auf Grundlage der gelesenen Version kann gewinnen.
+  function schreiben(paket,profil) {
+    if (!Number.isSafeInteger(paket?.version) || !gueltig(paket.daten) || !Array.isArray(paket.bilder)) return 400
+    // Die Kontozuordnung stammt aus der Datenbank, nicht aus dem Formular.
+    const aktuell=konten.mitglieder()
+    if (paket.daten.konten.some(p=>!p || typeof p.name!=='string')) return 400
+    const profile=paket.daten.konten.filter(p=>p.konto)
+    if (profile.length!==aktuell.length || aktuell.some(k=>!profile.some(p=>p.konto===k.konto && p.name===k.name))) return 409
+    paket.daten.konten=paket.daten.konten.map(p=>{
+      if (!p.konto) return p
+      const eintrag=aktuell.find(k=>k.konto===p.konto)
+      return {...eintrag,ort:typeof p.ort==='string'?p.ort.slice(0,60):''}
+    })
+    const inhalt=JSON.stringify(paket.daten)
+    const bilder=[]
+    for (const bild of paket.bilder) {
+      if (!/^[a-f0-9]{16}$/.test(bild?.id) || !inhalt.includes('bild:'+bild.id) ||
+        !/^image\/(png|jpeg|webp|gif|avif)$/.test(bild.format) || typeof bild.inhalt!=='string') return 400
+      const bytes=Buffer.from(bild.inhalt,'base64')
+      if (!bytes.length || bytes.length>10*1024*1024) return 413
+      bilder.push([bild.id,bild.format,bytes])
+    }
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const vorher=stand.get()
+      if (!speichern.run(inhalt,paket.version).changes) {
+        db.exec('ROLLBACK')
+        return 409
+      }
+      for (const bild of bilder) bildSpeichern.run(...bild)
+      const ereignisse=benachrichtigungen(JSON.parse(vorher.inhalt),paket.daten,profil,aktuell)
+      for (const {konto,art,ziel} of ereignisse) {
+        db.prepare('INSERT INTO vorschau VALUES (?,?,?,?)').run(konto,art,ziel,Date.now())
+      }
+      for (const konto of new Set(ereignisse.map(e=>e.konto))) {
+        db.prepare('DELETE FROM vorschau WHERE rowid IN (SELECT rowid FROM vorschau WHERE konto=? ORDER BY rowid DESC LIMIT -1 OFFSET 20)').run(konto)
+      }
+      db.exec('COMMIT')
+      return 200
+    } catch (fehler) {
+      db.exec('ROLLBACK')
+      throw fehler
+    }
+  }
+
+  const dienst=createServer(async (anfrage,antwort)=>{
+    const senden=(status,inhalt='',format='text/plain; charset=utf-8')=>{
+      antwort.writeHead(status,{'Content-Type':format})
+      antwort.end(inhalt)
+    }
+    const json=daten=>senden(200,JSON.stringify(daten),'application/json')
+    const html=(inhalt,status=200)=>senden(status,inhalt,'text/html; charset=utf-8')
+    const weiter=ziel=>{
+      antwort.setHeader('Location',ziel)
+      senden(303)
+    }
+    antwort.setHeader('X-Robots-Tag','noindex, nofollow')
+    antwort.setHeader('Referrer-Policy','same-origin')
+    antwort.setHeader('Cache-Control','no-store')
+    antwort.setHeader('X-Content-Type-Options','nosniff')
+    antwort.setHeader('Cross-Origin-Resource-Policy','same-origin')
+    antwort.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+    const host='127.0.0.1:'+dienst.address().port
+    const {origin}=anfrage.headers
+    if (anfrage.headers.host!==host || (origin && origin!=='http://'+host)) return senden(403)
+    try {
+      const url=new URL(anfrage.url,'http://'+host)
+      const pfad=url.pathname
+      const sitzung=konten.sitzung(anfrage,antwort)
+      const {profil}=sitzung
+      if (anfrage.method!=='GET' && origin!=='http://'+host) return senden(403)
+      if (anfrage.method==='POST' && pfad==='/abmelden') {
+        sitzung.setzen(null)
+        return weiter('/')
+      }
+      if (pfad==='/registrieren' || pfad==='/anmelden') {
+        const ziel=nachAnmeldung(url.searchParams.get('weiter'))
+        if (profil) return weiter(ziel)
+        const neu=pfad==='/registrieren'
+        if (anfrage.method==='GET') return html(formular(neu,ziel))
+        if (anfrage.method!=='POST') return senden(405)
+        if (anfrage.headers['content-type']?.split(';')[0]!=='application/x-www-form-urlencoded') return senden(415)
+        const felder=new URLSearchParams(await lesen(anfrage,8192))
+        const ergebnis=await konten.anmelden(neu,felder)
+        if (ergebnis.meldung) return html(formular(neu,ziel,ergebnis.meldung,felder),ergebnis.status)
+        sitzung.setzen(ergebnis.id)
+        return weiter(ziel)
+      }
+      if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
+      if (pfad.startsWith('/api/') && !profil) return senden(401)
+      if (anfrage.method==='PUT' && pfad==='/api/stand') {
+        if (anfrage.headers['content-type']!=='application/json') return senden(415)
+        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
+        const paket=JSON.parse(await lesen(anfrage,32*1024*1024))
+        if (!sitzung.gueltig()) return senden(401)
+        const status=schreiben(paket,profil)
+        return status===200?json({version:paket.version+1}):senden(status)
+      }
+      if (anfrage.method!=='GET') return senden(405)
+      if (['/werkstatt','/werkstatt/','/werkstatt/index.html'].includes(pfad)) return weiter('/os/'+url.search)
+      const unterseite=osSeite.test(pfad)
+      if (unterseite || ['/os','/os/','/os/index.html'].includes(pfad)) {
+        if (!profil) return weiter(unterseite?'/anmelden?weiter='+encodeURIComponent(pfad+url.search):'/anmelden')
+        if (pfad!=='/os/' && !unterseite) return weiter('/os/'+url.search)
+        const seite=await dateiLesen('/os/index.html',website)
+        return html(seite.inhalt)
+      }
+      if (pfad==='/api/stand') {
+        if (anfrage.headers['x-mitte-profil'] && anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
+        if (url.searchParams.get('seit')===String(version.get().version)) return senden(204)
+        const aktuell=stand.get()
+        profil.hinweise=db.prepare('SELECT art,ziel,zeit FROM vorschau WHERE konto=? ORDER BY rowid DESC LIMIT 20').all(profil.id)
+          .map(({art,ziel,zeit})=>({betreff:betreff[art],ziel,zeit}))
+        return json({profil,version:aktuell.version,daten:JSON.parse(aktuell.inhalt),mitglieder:aktuell.inhalt?undefined:konten.mitglieder()})
+      }
+      const bild=/^\/api\/bilder\/([a-f0-9]{16})$/.exec(pfad)
+      if (bild) {
+        const eintrag=bildLesen.get(bild[1])
+        return eintrag?senden(200,eintrag.inhalt,eintrag.format):senden(404)
+      }
+      if (['/bibliothek','/datenschutz','/impressum','/statistik'].includes(pfad)) return weiter(pfad+'/')
+      const datei=await dateiLesen(pfad,website).catch(fehler=>{
+        if (fehler.code==='ENOENT' && pfad==='/') return null
+        throw fehler
+      })
+      if (datei===null) return html(ersatzseite(profil))
+      if (!datei) return senden(404)
+      if (datei.oeffentlich) return html(integrieren(datei.inhalt.toString(),profil))
+      return senden(200,datei.inhalt,datei.format)
+    } catch (fehler) {
+      if (fehler.code==='ENOENT') return senden(404)
+      if (fehler instanceof SyntaxError) return senden(400)
+      if (fehler instanceof RangeError) return senden(413)
+      senden(500)
+    }
+  })
+  dienst.on('close',()=>db.close())
+  return dienst
+}

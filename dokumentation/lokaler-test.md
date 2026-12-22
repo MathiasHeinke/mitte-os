@@ -1,0 +1,35 @@
+# MITTE OS 0.1 lokal testen
+
+Starte im Projektordner `npm start` und öffne [die lokale Website](http://127.0.0.1:4322/). MITTE OS liest die öffentliche Website aus dem benachbarten Ordner `../mitte/website`. Mit der Umgebungsvariable `MITTE_WEBSITE` kannst du einen anderen lokalen Website-Ordner angeben. Ohne diese Dateien erscheint eine einfache Startseite mit den Kontofunktionen. Das Testen ändert die öffentliche Website nicht.
+
+## Registrierung und Anmeldung
+
+1. Wähle **Registrieren**. Nutze einen freien Anzeigenamen, eine erfundene E-Mail-Adresse und ein eigenes Testpasswort mit mindestens zwölf Zeichen. Eine Adresse von MITTE ist nicht erforderlich.
+2. Nach der Registrierung öffnet sich [der Arbeitsbereich](http://127.0.0.1:4322/os/). Die erste registrierte Person kann lokal auch die Verwaltung ausprobieren. Weitere Testkonten starten als Mitglieder. Das ist eine Testeinstellung. Sie vergibt keine Rechte bei MITTE.
+3. Das Mitte-Logo führt zur Website. Oben rechts führt **Dashboard** zurück in den Arbeitsbereich. Mit **Abmelden** kehrst du zur Ansicht mit **Anmelden** und **Registrieren** zurück. Im Arbeitsbereich findest du denselben Befehl unten links im Profil. Alle Tabs desselben Browserprofils teilen diese Anmeldung.
+4. Öffne den Arbeitsbereich erneut. Du wirst zur Anmeldung geführt. Prüfe ein falsches Passwort und melde dich anschließend mit den richtigen Daten an. Eine Bestätigung per E-Mail und einen zweiten Faktor gibt es lokal noch nicht.
+
+## Wege durch die Anwendung
+
+Mit ⌘ K oder Strg K öffnest du die Befehlspalette. Die Pfeiltasten wechseln den Treffer, die Eingabetaste öffnet ihn. Mit Escape kehrst du zur Eingabe zurück. Prüfe das während des Schreibens und suche anschließend nach „MIT-01“. Die Zurück-Taste des Browsers führt von der Aufgabe direkt zur vorherigen Seite.
+
+1. **Rückweg prüfen.** Öffne [Diskussionen](http://127.0.0.1:4322/os/fragen) direkt und lade die Seite neu. Auch nach der Anmeldung bleibt das Ziel erhalten. Öffne [MIT-01 direkt](http://127.0.0.1:4322/os/aufgabe/a1). Oben führt „Aufgaben“ zur Liste. Gehe anschließend über „Modellvergleich“ in dieselbe Aufgabe. Jetzt führt der Projektname zurück zu den Aufgaben des Projekts. Wiederhole die Prüfung über „Meine Aufgaben“ mit einer selbst angelegten Aufgabe und lade die Detailseite neu. Der Filter bleibt im Rückweg erhalten.
+2. **Ohne Projekt arbeiten.** Lege unter „Meine Aufgaben“ eine Aufgabe an. Dein Profil ist vorausgewählt und das Projekt bleibt frei. Die Zahl in der Seitenleiste und bei „Meine Aufgaben“ steigt um eins. Sie zählt deine offenen Aufgaben und die Aufgaben in Arbeit. Setzt du den Status auf „Erledigt“, sinken beide Zahlen wieder. Füge einen Kommentar mit `**Fettdruck**` und über das Plus ein Testbild hinzu.
+3. **Eine Frage klären.** Erstelle unter „Diskussionen“ eine allgemeine Frage. Schließe sie ab und prüfe den Zähler und den Reiter „Abgeschlossen“. Öffne sie wieder. Mit dem ersten Testkonto kannst du eine Entscheidung mit Begründung festhalten und daraus eine Aufgabe erstellen. Das ist ein Beispiel für einen möglichen Ablauf.
+4. **Eine Fassung vergleichen.** Erstelle unter „Dokumentation“ einen Artikel mit Bild, ändere ihn und öffne über „Historie“ die erste Fassung.
+5. **Zusammenarbeit testen.** Registriere in einem zweiten Browser oder privaten Fenster ein weiteres Testkonto. Änderungen werden in sichtbaren Tabs regelmäßig abgeglichen. Nutze für Nachrichten nur erfundene Inhalte.
+6. **Neustart prüfen.** Beende den Dienst mit Strg+C und starte ihn erneut. Gespeicherte Einträge und Bilder bleiben verfügbar. Ungespeicherte Eingaben bleiben beim Wechsel der Ansicht im Tab und gehen beim Neuladen verloren.
+
+## Speicherung und Grenzen
+
+Alle lokalen Konten teilen dieselben Arbeitsdaten. Auch Direktnachrichten sind im gemeinsamen Datenbestand enthalten. Nutze daher ausschließlich erfundene Inhalte. Die Datenbank liegt unter `daten/mitte.sqlite`. Git ignoriert diesen Ordner. Der Browser der früheren Designstudie behält seine eigenen Daten. Es findet kein Import statt. Zum Sichern kannst du bei gestopptem Dienst den Ordner `daten` kopieren.
+
+Für den lokalen Test verwenden wir eine zentrale SQLite-Datei. So können mehrere Browser denselben Stand lesen und der Start benötigt keine zusätzliche Datenbankinstallation. Ein reiner Browserspeicher würde die Browser voneinander trennen. Ein externer Dienst würde Einrichtung und Betrieb erfordern.
+
+Text und Verweise bilden eine gemeinsame Fassung. Bilder werden separat in derselben Datei abgelegt und zusammen mit dem Text gespeichert. Ein Bild darf höchstens 10 MB groß sein, pro Beitrag sind 20 MB neue Bilder möglich. Die gesamte Übertragung ist auf 32 MB begrenzt.
+
+Bei gleichzeitigen Änderungen kann auch die Bearbeitung verschiedener Aufgaben einen Versionskonflikt auslösen. Dann kannst du den ungespeicherten Stand als Datei herunterladen, neu laden und deine Änderungen anhand der Datei von Hand übertragen. Die Datei enthält den gesamten Textbestand und die noch ungespeicherten Bilder. Behandle sie als privat.
+
+## Benachrichtigungen testen
+
+Öffne zwei Browserprofile mit unterschiedlichen Testkonten. Weise dem zweiten Konto eine Aufgabe zu. Öffne dort unten links das Profil und wähle **Benachrichtigungen**. Der Hinweis führt zur Aufgabe. Prüfe danach eine Antwort und eine Direktnachricht. Lokal gibt es nur die Vorschau. Die getrennte [Staging-Umgebung](staging.md) prüft Zugriffsrechte auf dem Server und verwendet Amazon SES.

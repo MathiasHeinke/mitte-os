@@ -1,0 +1,16 @@
+-- Diese Rolle darf mit Anwendungsdaten arbeiten, aber kein Schema ändern.
+CREATE ROLE mitte_staging NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+GRANT USAGE ON SCHEMA mitte TO mitte_staging;
+GRANT SELECT, INSERT, UPDATE ON mitte.stand, mitte.konto, mitte.eintrag, mitte.hinweis TO mitte_staging;
+GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.sitzung, mitte.einmal TO mitte_staging;
+GRANT SELECT, INSERT ON mitte.bild TO mitte_staging;
+GRANT INSERT ON mitte.protokoll TO mitte_staging;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA mitte TO mitte_staging;
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['stand','konto','eintrag','hinweis','sitzung','einmal','bild','protokoll']
+  LOOP
+    EXECUTE format('CREATE POLICY anwendungsdienst ON mitte.%I TO mitte_staging USING (true) WITH CHECK (true)',t);
+  END LOOP;
+END $$;

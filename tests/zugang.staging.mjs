@@ -1,0 +1,178 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as warten } from 'node:timers/promises'
+import { pruefumgebung } from './pruefumgebung.mjs'
+import { postausgang } from '../apps/staging/postausgang.mjs'
+
+const passwort=randomUUID()
+const mail='kim@example.org'
+const zweite='kai@example.org'
+const dritte='lea@example.org'
+
+test('Ohne Supabase-Schlüssel bleiben Anmeldung, Daten und Postausgang gesperrt',async t=>{
+  const {browser,post}=await pruefumgebung(t,0,true)
+  const b=browser()
+  assert.equal(await (await b('/gesundheit')).text(),'Einrichtung läuft')
+  assert.equal((await b('/api/stand')).status,503)
+  assert.equal((await b('/registrieren',{mail})).status,503)
+  assert.equal(post.length,0)
+})
+
+async function starten(t) {
+  const u=await pruefumgebung(t)
+  await u.pool.query('INSERT INTO mitte.konto(mail,verwaltung) VALUES($1,true)',[mail])
+  const anmelden=async (b,mail,name)=>{
+    const r=await b('/registrieren',{mail})
+    assert.equal(r.status,200)
+    const code=u.post.at(-1).text.match(/\d{6}/)[0]
+    assert.equal((await b('/registrieren',{mail,name,code,passwort})).status,303)
+    assert.equal((await b('/anmelden',{mail,passwort,weiter:'//example.org'})).status,303)
+    assert.equal((await b('/api/stand')).status,401)
+    const ok=await b('/zweiter-faktor',{code:'123456'})
+    assert.equal(ok.headers.get('location'),'/os/')
+  }
+  const a=u.browser(),b=u.browser(),c=u.browser()
+  await anmelden(a,mail,'Kim')
+  for (const [adresse,name,browser] of [[zweite,'Kai',b],[dritte,'Lea',c]]) {
+    assert.equal((await a('/verwaltung',{aktion:'einladen',mail:adresse})).status,303)
+    await anmelden(browser,adresse,name)
+  }
+  u.post.length=0
+  return {...u,a,b,c}
+}
+const lesen=async b=>(await b('/api/stand')).json()
+const schreiben=async (b,id,bereich,wert,fassung=0,bilder=[])=>b('/api/stand',{aenderungen:[{bereich,wert,fassung}],bilder},id)
+const aufgabe=()=>({id:randomUUID(),nummer:1,titel:'Termin abstimmen',person:'Kai',erstelltVon:'Kim',kommentare:[],
+  projekt:'',inhalt:'',status:'offen',prioritaet:'normal',fertig:false})
+
+test('Geschlossene Registrierung, Einmalcode, zweiter Faktor, sichere Weiterleitung und Abmeldung',async t=>{
+  const {browser,pool,post}=await pruefumgebung(t)
+  const b=browser()
+  assert.equal((await b('/gesundheit')).status,200)
+  assert.equal((await b('/os/fragen')).status,303)
+  assert.equal((await b('/registrieren',{mail})).status,200)
+  assert.equal(post.length,0)
+  assert.equal((await b('/registrieren',{mail},null,'https://example.org')).status,403)
+  await pool.query('INSERT INTO mitte.konto(mail) VALUES($1)',[mail])
+  await b('/registrieren',{mail})
+  const code=post[0].text.match(/\d{6}/)[0]
+  const daten={mail,name:'Kim',passwort,code}
+  assert.equal((await b('/registrieren',{...daten,code:'000000'})).status,401)
+  assert.equal((await b('/registrieren',daten)).status,303)
+  assert.equal((await b('/registrieren',daten)).status,401)
+  assert.equal((await b('/anmelden',{mail,passwort:randomUUID()})).status,401)
+  await b('/anmelden',{mail,passwort,weiter:'/os/fragen'})
+  assert.match(await (await b('/zweiter-faktor')).text(),/data:image\/png/)
+  assert.equal((await b('/zweiter-faktor',{code:'000000'})).status,401)
+  assert.equal((await b('/api/stand')).status,401)
+  assert.equal((await b('/zweiter-faktor',{code:'123456'})).headers.get('location'),'/os/fragen')
+  assert.equal((await b('/zweiter-faktor',{code:'123456'})).status,401)
+  const stand=await lesen(b)
+  assert.equal(stand.profil.verwaltung,false)
+  assert.deepEqual(stand.daten.aufgaben,[])
+  assert.equal(stand.daten.konten.length,1)
+  assert.equal((await b('/verwaltung')).status,403)
+  assert.equal((await b('/abmelden',{})).status,303)
+  assert.equal((await b('/api/stand')).status,401)
+})
+
+test('Sperre und Passwortwechsel beenden Sitzungen einschließlich laufender Anmeldungen',async t=>{
+  const {a,b,c,browser,post}=await starten(t)
+  const neu=browser()
+  await neu('/anmelden',{mail:zweite,passwort})
+  assert.equal((await a('/verwaltung',{aktion:'sperren',id:1})).status,403)
+  assert.equal((await a('/verwaltung',{aktion:'sperren',id:2})).status,303)
+  assert.equal((await b('/api/stand')).status,401)
+  await a('/verwaltung',{aktion:'aktivieren',id:2})
+  assert.equal((await neu('/zweiter-faktor',{code:'123456'})).status,401)
+  await neu('/passwort',{mail:dritte})
+  const code=post.at(-1).text.match(/\d{6}/)[0]
+  assert.equal((await neu('/passwort',{mail:dritte,code,passwort:randomUUID()})).status,303)
+  assert.equal((await c('/api/stand')).status,401)
+  assert.equal((await neu('/anmelden',{mail:dritte,passwort})).status,401)
+})
+
+test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennung wird abgelehnt',async t=>{
+  const {a,b,c,post}=await starten(t)
+  const id='1234567812345678'
+  const bild={id,format:'image/png',inhalt:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvNAAAAAElFTkSuQmCC'}
+  const m={id:randomUUID(),von:'Kai',an:'Lea',inhalt:'privat @Kim ![Foto](bild:'+id+')',zeit:Date.now(),gelesen:[]}
+  assert.equal((await schreiben(b,1,'nachrichten',m)).status,401)
+  assert.equal((await schreiben(b,2,'nachrichten',m,0,[{...bild,format:'image/jpeg'}])).status,400)
+  assert.equal((await schreiben(b,2,'nachrichten',m,0,[bild])).status,200)
+  assert.equal((await a('/api/bilder/'+id)).status,404)
+  assert.equal((await c('/api/bilder/'+id)).status,200)
+  assert.doesNotMatch(JSON.stringify(await lesen(a)),/privat|kai@example|lea@example/)
+  assert.equal((await lesen(c)).profil.hinweise.length,1)
+  assert.equal((await schreiben(a,1,'nachrichten',{...m,von:'Kim'})).status,409)
+  assert.equal((await schreiben(c,3,'nachrichten',{...m,gelesen:['Lea']},1)).status,200)
+  for (let i=0;i<20 && post.length===0;i++) await warten(20)
+  assert.deepEqual(post.map(p=>p.mail),[dritte])
+  assert.doesNotMatch(JSON.stringify(post),/privat|Foto|Kim/)
+})
+test('Gleichzeitige Aufgaben, Konflikte, keine doppelten Hinweise bei Wiederholung',async t=>{
+  const {a,b}=await starten(t)
+  const x=aufgabe(),y=aufgabe()
+  const ergebnisse=await Promise.all([x,y].map(e=>schreiben(a,1,'aufgaben',e)))
+  assert.deepEqual(ergebnisse.map(r=>r.status),[200,200])
+  const stand=await lesen(b)
+  assert.equal(stand.profil.hinweise.length,2)
+  assert.equal(new Set(stand.daten.aufgaben.map(a=>a.nummer)).size,2)
+  assert.equal((await b('/api/stand?seit='+stand.version)).status,204)
+  assert.equal((await schreiben(a,1,'aufgaben',x)).status,409)
+  const aktuell=stand.daten.aufgaben[0]
+  const versuch=await Promise.all([a,b].map((br,i)=>schreiben(br,i+1,'aufgaben',{...aktuell,titel:'Neu '+i},1)))
+  assert.deepEqual(versuch.map(r=>r.status).sort(),[200,409])
+  const fremd={...stand.daten.aufgaben[1],kommentare:[{person:'Kim',inhalt:'Fremd',zeit:Date.now()}]}
+  assert.equal((await schreiben(b,2,'aufgaben',fremd,1)).status,403)
+})
+test('Nur die Verwaltung darf Entscheidungen festhalten. Der bisherige Verlauf bleibt erhalten',async t=>{
+  const {a,b,c}=await starten(t)
+  const f={id:randomUUID(),titel:'Welche Aufgabe?',zeit:Date.now(),projekt:'',grund:'',person:'Kai',entwurf:'',beitraege:[],verlauf:[]}
+  assert.equal((await schreiben(b,2,'fragen',f)).status,200)
+  const neu={...f,verlauf:[{zeit:Date.now(),person:'Kim',grund:'Testlauf',ergebnis:'Erste Aufgabe'}]}
+  assert.equal((await schreiben(c,3,'fragen',neu,1)).status,403)
+  assert.equal((await schreiben(a,1,'fragen',neu,1)).status,200)
+  assert.equal((await schreiben(a,1,'fragen',f,2)).status,403)
+  assert.equal((await lesen(c)).profil.hinweise.length,2)
+})
+
+test('Der Postausgang wiederholt fehlgeschlagene E-Mails und überspringt gesperrte Personen',async t=>{
+  const {pool,a,versand,post}=await starten(t)
+  const anlegen=()=>pool.query("INSERT INTO mitte.hinweis(konto,art,ziel,status) VALUES(2,'direkt','nachrichten','offen')")
+  const status=async ()=>(await pool.query('SELECT status FROM mitte.hinweis ORDER BY id DESC LIMIT 1')).rows[0].status
+  await anlegen()
+  const fehler=postausgang(pool,{...versand,senden:async()=>{throw new Error('Test')}} ,'https://staging.mitte.de')
+  await fehler()
+  assert.equal(await status(),'offen')
+  const senden=postausgang(pool,versand,'https://staging.mitte.de')
+  await senden()
+  assert.equal(post.length,0)
+  await pool.query('UPDATE mitte.hinweis SET ab=now()')
+  await Promise.all([senden(),postausgang(pool,versand,'https://staging.mitte.de')()])
+  assert.equal(await status(),'versandt')
+  assert.equal(post.length,1)
+  await anlegen()
+  await a('/verwaltung',{id:'2',aktion:'sperren'})
+  await senden()
+  assert.equal(await status(),'gesperrt')
+  assert.equal(post.length,1)
+})
+
+test('Nur das zuständige Team kann sein Projekt ändern. Artikelhistorie ist unveränderlich',async t=>{
+  const {a,b,c}=await starten(t)
+  const team={id:randomUUID(),name:'Technik',mitglieder:['Kai']}
+  assert.equal((await schreiben(b,2,'teams',team)).status,200)
+  assert.equal((await schreiben(c,3,'teams',{...team,mitglieder:['Lea']},1)).status,403)
+  const projekt={id:randomUUID(),titel:'Projekt',phase:0,team:team.id,person:'Kai',ziel:''}
+  assert.equal((await schreiben(b,2,'projekte',projekt)).status,200)
+  assert.equal((await schreiben(c,3,'projekte',{...projekt,phase:2},1)).status,403)
+  assert.equal((await schreiben(a,1,'projekte',{...projekt,phase:2},1)).status,200)
+  const f={id:randomUUID(),person:'Kai',zeit:Date.now(),titel:'Anleitung',inhalt:'Fassung eins'}
+  const d={id:randomUUID(),fassungen:[f]}
+  assert.equal((await schreiben(b,2,'dokumente',d)).status,200)
+  const neu={...f,id:randomUUID(),person:'Lea',inhalt:'Fassung zwei'}
+  assert.equal((await schreiben(c,3,'dokumente',{...d,fassungen:[neu]},1)).status,403)
+  assert.equal((await schreiben(c,3,'dokumente',{...d,fassungen:[f,neu]},1)).status,200)
+})

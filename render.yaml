@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: mitte-os-staging
+    runtime: node
+    branch: codex/staging
+    domains:
+      - staging.mitte.de
+    region: frankfurt
+    plan: free
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: npm run staging
+    healthCheckPath: /gesundheit
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MITTE_STAGING_PROJEKT
+        sync: false
+      - key: MITTE_STAGING_DATENBANK
+        sync: false
+      - key: MITTE_STAGING_VERWALTUNG
+        sync: false
+      - key: MITTE_SUPABASE_PUBLIC
+        sync: false
+      - key: MITTE_SUPABASE_SECRET
+        sync: false
+      - key: MITTE_SES_ID
+        sync: false
+      - key: MITTE_SES_SCHLUESSEL
+        sync: false
+      - key: MITTE_SES_TESTADRESSEN
+        sync: false

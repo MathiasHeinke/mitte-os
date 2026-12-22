@@ -1,0 +1,207 @@
+// Die Sitzung gilt für den Browser, ungespeicherte Eingaben bleiben im Tab.
+let verlassen=false
+function zurStartseite() {
+  verlassen=true
+  document.body.replaceChildren()
+  location.replace('/')
+}
+async function abmelden() {
+  if (offen || schreibt) return hinweis('Bitte warte, bis deine Änderungen gespeichert sind.')
+  try {
+    const antwort=await fetch('/abmelden',{method:'POST'})
+    if (!antwort.ok) throw new Error()
+    zurStartseite()
+  } catch {
+    hinweis('Abmelden fehlgeschlagen. Bitte prüfe die Verbindung.')
+  }
+}
+async function sitzungPruefen() {
+  if (verlassen || document.hidden || !profil().id) return
+  try {
+    const antwort=await fetch('/api/sitzung')
+    if (antwort.ok && (await antwort.json()).id!==profil().id) zurStartseite()
+  } catch {}
+}
+window.addEventListener('pageshow',e=>{ if (e.persisted) sitzungPruefen() })
+document.addEventListener('visibilitychange',sitzungPruefen)
+
+let version=0, offen=false, schreibt=false, liest=false, konflikt=false
+let grundstand=new Map(), fassungen={}, gespeichertOrt='', abgleich=0
+const fachbereiche=['teams','projekte','aufgaben','fragen','dokumente','nachrichten']
+function merken(stand) {
+  if (!stand.profil.staging) return
+  fassungen=stand.fassungen
+  grundstand=new Map()
+  for (const bereich of fachbereiche) {
+    for (const wert of stand.daten[bereich]) grundstand.set(bereich+'/'+wert.id,JSON.stringify(wert))
+  }
+  gespeichertOrt=stand.daten.konten.find(k=>k.konto===stand.profil.id).ort
+}
+
+async function laden(seit) {
+  const headers=profil().id?{'X-Mitte-Profil':String(profil().id)}:{}
+  const antwort=await fetch(seit===undefined?'/api/stand':'/api/stand?seit='+seit,{headers})
+  if (antwort.status===401) {
+    zurStartseite()
+    return null
+  }
+  if (antwort.status===204) return null
+  if (!antwort.ok) throw new Error('Daten nicht verfügbar')
+  return antwort.json()
+}
+
+async function schreiben(paket) {
+  return fetch('/api/stand',{
+    method:'PUT',headers:{'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)},body:JSON.stringify(paket)
+  })
+}
+
+async function paketBauen() {
+  if (profil().staging) {
+    const aenderungen=[]
+    for (const bereich of fachbereiche) {
+      for (const wert of daten[bereich]) {
+        const key=bereich+'/'+wert.id, inhalt=JSON.stringify(wert)
+        if (grundstand.get(key)!==inhalt) aenderungen.push({bereich,wert:JSON.parse(inhalt),fassung:fassungen[key]||0})
+      }
+    }
+    const ort=mitgliedsort(profil().name)
+    const bilder=await Promise.all(beitraege.bildpaket(JSON.stringify(aenderungen)))
+    return {aenderungen,bilder,ort:ort===gespeichertOrt?undefined:ort}
+  }
+  const inhalt=JSON.stringify(daten)
+  return {version,daten:JSON.parse(inhalt),bilder:await Promise.all(beitraege.bildpaket(inhalt))}
+}
+
+function fehlerZeigen(text,aktion,beschriftung) {
+  $('#speicherhinweis').hidden=false
+  $('#speicherhinweis span').textContent=text
+  $('#erneut').textContent=beschriftung
+  $('#erneut').onclick=aktion
+  $('#sicherung').hidden=!offen
+}
+
+async function starten() {
+  try {
+    let stand=await laden()
+    if (!stand) return
+    if (!stand.daten) {
+      daten=ausgangslage()
+      ;({projekte,fragen,aufgaben}=daten)
+      kontenLaden(daten,stand.profil,stand.mitglieder)
+      vorbereiten()
+      const antwort=await schreiben(await paketBauen())
+      // Beim ersten Start können zwei Tabs gleichzeitig die Beispiele anlegen.
+      if (antwort.status===409) stand=await laden()
+      else if (antwort.ok) stand={profil:stand.profil,daten,version:(await antwort.json()).version}
+      else throw new Error('Arbeitsbereich konnte nicht angelegt werden')
+    }
+    daten=stand.daten
+    ;({projekte,fragen,aufgaben}=daten)
+    version=stand.version
+    merken(stand)
+    kontenLaden(daten,stand.profil)
+  } catch {
+    if (verlassen) return
+    daten=null
+    $('#seite').textContent='Der Arbeitsbereich konnte nicht geladen werden.'
+    fehlerZeigen('Bitte prüfe die Verbindung.',()=>location.reload(),'Erneut versuchen')
+    return
+  }
+  $('#seite').removeAttribute('aria-busy')
+  wechselSeite()
+  setInterval(aktualisieren,2000)
+  document.addEventListener('visibilitychange',aktualisieren)
+}
+
+function sichern() {
+  offen=true
+  if (!schreibt && !konflikt) speichern()
+}
+
+// Schnell aufeinanderfolgende Änderungen werden nacheinander bestätigt.
+async function speichern() {
+  schreibt=true
+  try {
+    while (offen) {
+      offen=false
+      const paket=await paketBauen()
+      const antwort=await schreiben(paket)
+      if (antwort.status===401) return zurStartseite()
+      if ([400,403,409,413,422].includes(antwort.status)) {
+        konflikt=true
+        offen=true
+        const grund=antwort.status===409?'Eine neuere Fassung liegt vor.':antwort.status===403?'Die Berechtigung fehlt.':'Bitte prüfe deine Eingaben und Anhänge.'
+        fehlerZeigen(grund+' Deine Änderungen wurden nicht gespeichert. Sichere sie vor dem Neuladen.',()=>{
+          offen=false
+          location.reload()
+        },'Neu laden')
+        return
+      }
+      if (!antwort.ok) throw new Error('Speichern fehlgeschlagen')
+      const ergebnis=await antwort.json()
+      abgleich++
+      if (profil().staging) {
+        Object.assign(fassungen,ergebnis.fassungen)
+        for (const {bereich,wert} of paket.aenderungen) {
+          if (bereich==='aufgaben' && ergebnis.nummern[wert.id]) {
+            wert.nummer=ergebnis.nummern[wert.id]
+            aufgaben.find(a=>a.id===wert.id).nummer=wert.nummer
+          }
+          grundstand.set(bereich+'/'+wert.id,JSON.stringify(wert))
+        }
+        gespeichertOrt=paket.ort??gespeichertOrt
+        // Erst nach dem nächsten vollständigen Lesen sind auch parallele Änderungen sichtbar.
+      } else version=ergebnis.version
+      beitraege.bestaetigen(paket.bilder)
+      $('#speicherhinweis').hidden=true
+    }
+  } catch {
+    offen=true
+    fehlerZeigen('Lokale Änderungen sind noch nicht gespeichert.',sichern,'Erneut versuchen')
+  } finally {
+    schreibt=false
+  }
+}
+
+function abgleichMoeglich() {
+  return !verlassen && !document.hidden && !schreibt && !offen && !konflikt &&
+    !document.querySelector('.schreibfeld[aria-busy="true"]') &&
+    !document.activeElement.closest('#konto-formular input')
+}
+
+async function aktualisieren() {
+  if (liest || !abgleichMoeglich()) return
+  liest=true
+  const vorher=version
+  const vorgang=abgleich
+  try {
+    const stand=await laden(vorher)
+    if (!abgleichMoeglich() || vorher!==version || vorgang!==abgleich) return
+    $('#speicherhinweis').hidden=true
+    if (stand && stand.version>version) {
+      version=stand.version
+      merken(stand)
+      uebernehmen(stand.daten,stand.profil)
+    }
+  } catch {
+    if (abgleichMoeglich()) fehlerZeigen('Der Dienst ist nicht erreichbar.',aktualisieren,'Erneut versuchen')
+  } finally {
+    liest=false
+  }
+}
+
+window.addEventListener('beforeunload',e=>{
+  if (!verlassen && (schreibt || offen)) {
+    e.preventDefault()
+    e.returnValue=true
+  }
+})
+
+document.querySelector('#sicherung').onclick=async()=>{
+  const link=document.createElement('a')
+  link.download='mitte-ungespeicherte-aenderungen.json'
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(await paketBauen(),null,2)],{type:'application/json'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}

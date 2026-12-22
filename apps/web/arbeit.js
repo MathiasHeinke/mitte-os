@@ -1,0 +1,129 @@
+// Eingänge, Navigation und projektübergreifende Ansichten von MITTE OS.
+function vorbereiten() {
+  gemeinsam.initialisieren()
+  for (const p of projekte) {
+    p.team ??= ({agenten:'technik',werkstatt:'produkt',zugang:'technik',finanzen:'forschung'})[p.id] || 'produkt'
+  }
+  if (!daten.fassung) {
+    const ergaenzungen = [
+      ['agenten','Quellen für den Modellvergleich prüfen',sara,'arbeit','hoch'],
+      ['agenten','Abbruch bei Erreichen des Budgets testen',jonas,'offen','hoch'],
+      ['agenten','Testfälle für widersprüchliche Antworten sammeln',paul,'fertig','normal'],
+      ['werkstatt','Projektansicht für kleine Bildschirme gestalten',lea,'arbeit','hoch'],
+      ['werkstatt','Zuständigkeiten im Team anzeigen',jonas,'fertig','normal'],
+      ['werkstatt','Diskussionen mit Entscheidungen verknüpfen',jonas,'fertig','normal'],
+      ['zugang','Ablauf bei Geräteverlust prüfen',david,'offen','normal'],
+      ['finanzen','Monatliche Kosten der Infrastruktur schätzen',paul,'offen','niedrig']
+    ]
+    for (const [projekt,titel,person,status,prioritaet] of ergaenzungen) {
+      aufgaben.push({id:neuId(),projekt,titel,person,status,prioritaet,fertig:status==='fertig'})
+    }
+    daten.fassung = 1
+  }
+  aufgaben.forEach((a,i)=>{
+    a.nummer ??= i+1
+    a.status ??= a.fertig?'fertig':'offen'
+    a.prioritaet ??= 'normal'
+    a.fertig = a.status==='fertig'
+    a.kommentare ??= []
+  })
+  dokumentation.initialisieren()
+}
+
+const bereiche = {
+  projekte:['Projekte','projekte'], aufgaben:['Aufgaben','aufgaben'],
+  fragen:['Diskussionen','diskussion'], entscheidungen:['Entscheidungen','entscheidung'], nachrichten:['Nachrichten','post'], wissen:['Dokumentation','buch'],
+  mitglieder:['Mitglieder','team'], teams:['Teams','teams']
+}
+const kuerzel = a=>'MIT-'+String(a.nummer).padStart(2,'0')
+const teamVon = p=>daten.teams.find(t=>t.id===p?.team)
+const phasentitel = ['In Arbeit','Als Nächstes','Später','Abgeschlossen']
+function standSymbol(i) {
+  return `<span class="zustand z${i}">${icon(i===3?'fertig':'kreis',15)}</span>`
+}
+function projektliste() {
+  const reihe = [...projekte].sort((a,b)=>a.phase-b.phase)
+  return `<section class="projekte">
+     <div class="spalten"> <span>Projekt</span><span>Status</span><span>Team</span><span>Verantwortlich</span><span>Fortschritt</span> </div>
+     ${reihe.map(p=>{
+       const liste=aufgaben.filter(a=>a.projekt===p.id)
+       const fertig=liste.filter(a=>a.fertig).length
+       const anteil=liste.length?Math.round(fertig/liste.length*100):0
+       return `<a class="spalten" href="/os/projekt/${p.id}?aus=projekte">
+         <span>${zeichen(p)}<strong class="kurz">${text(p.titel)}</strong></span>
+         <span>${standSymbol(p.phase)}${phasentitel[p.phase]}</span>
+         <span>${text(teamVon(p)?.name||'Offen')}</span>
+         <span>${p.person?bild(p.person):''}${text(p.person||'Offen')}</span>
+         <span class="fortschritt" title="${fertig} von ${liste.length} Aufgaben erledigt"><progress aria-hidden="true" value="${anteil}" max="100"></progress>${liste.length?anteil+' %':'–'}</span>
+       </a>`
+     }).join('')}
+   </section>`
+}
+function projektuebersicht() {
+  return kopf('Projekte',knopf('projekt',icon('plus',16)+' Neues Projekt','','primaer'))+projektliste()
+}
+const aufgabenStatus={offen:'Offen',arbeit:'In Arbeit',fertig:'Erledigt'}
+const prioritaeten={hoch:'Hoch',normal:'Normal',niedrig:'Niedrig'}
+function aufgabenliste(liste) {
+  const naechster = {offen:'In Arbeit',arbeit:'Erledigt',fertig:'Offen'}
+  const beschriftung = a=>`${aufgabenStatus[a.status]} · Auf „${naechster[a.status]}“ setzen`
+  return `<div class="liste vorgaenge">${liste.map(a=>`<div class="vorgang">
+    <button class="symbol" data-aktion="fertig" data-wert="${a.id}" data-fertig="${a.fertig}" data-hilfe="${beschriftung(a)}" aria-label="${beschriftung(a)} · ${text(a.titel)}">${standSymbol({offen:1,arbeit:0,fertig:3}[a.status])}</button>
+    <a href="/os/${ausListe('aufgabe/'+a.id)}">
+      <span class="nummer">${kuerzel(a)}</span><strong>${text(a.titel)}</strong>
+      <span class="zuordnung">${seite==='projekt'?aufgabenStatus[a.status]:a.projekt?projektname(a.projekt):'Ohne Projekt'}</span>
+      <span title="Priorität ${prioritaeten[a.prioritaet]}" class="prioritaet ${a.prioritaet}">${icon(a.prioritaet==='hoch'?'dringend':a.prioritaet,17)}</span>
+      <span title="${text(a.person||'Nicht zugewiesen')}">${a.person?bild(a.person):`<span class="person frei" aria-label="Nicht zugewiesen">${icon('person',14)}</span>`}</span>
+    </a></div>`).join('') || '<p class="leer">Keine Aufgaben in dieser Ansicht.</p>'}</div>`
+}
+const aufgabenfilter = {alle:'Alle',meine:'Meine Aufgaben',offen:'Offen',arbeit:'In Arbeit',fertig:'Erledigt'}
+function meineAufgaben() {
+  const name=profil().name
+  return aufgaben.filter(a=>a.person===name && a.status!=='fertig')
+}
+function aufgabenHinweis(anzahl) {
+  return anzahl===1?'1 unerledigte Aufgabe für dich':anzahl+' unerledigte Aufgaben für dich'
+}
+function aufgabenSeite() {
+  const meine=meineAufgaben()
+  const aktiv=id || 'alle'
+  const liste=aktiv==='meine'?meine:aktiv==='alle'?aufgaben:aufgaben.filter(a=>a.status===aktiv)
+  const reiter=Object.entries(aufgabenfilter).map(([ziel,titel])=>{
+    const aktuell=aktiv===ziel?'aria-current="page"':''
+    if (ziel==='meine') {
+      return `<a href="/os/aufgaben/meine" ${aktuell} aria-label="${titel}" aria-description="${aufgabenHinweis(meine.length)}">${titel}<span class="zahl aufgaben">${meine.length}</span></a>`
+    }
+    return `<a href="/os/aufgaben/${ziel}" ${aktuell}>${titel}</a>`
+  })
+  return kopf('Aufgaben',knopf('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer'))+
+    `<div class="reiter">${reiter.join('')}</div>`+aufgabenliste(liste)
+}
+
+function aufgabenseite() {
+  if (id==='neu' || reiter==='bearbeiten') return aufgabenEditor()
+  const a=aufgaben.find(a=>a.id===id)
+  const ursprung=findeFrage(a.frage)
+  return kopf(text(a.titel),taste('aufgabe','stift','Aufgabe bearbeiten',a.id))+
+    `<div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
+    ${a.inhalt?beitraege.lesen(a.inhalt):knopf('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
+    ${ursprung?`<a class="weiter ursprung" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}
+    ${diskussionsverlauf(a.kommentare)}`
+}
+
+const handbuch = [
+  ['aufgaben','Aufgaben erstellen und kommentieren','aufgaben',
+    'Wähle „Neue Aufgabe“ und gib der Aufgabe einen Titel. Eine kurze Beschreibung hilft anderen, das Ziel zu verstehen. Ein Projekt ist optional. „Meine Aufgaben“ zeigt und zählt deine offenen Aufgaben und die Aufgaben, die du gerade bearbeitest. Erledigte Aufgaben findest du unter „Erledigt“.',
+    'Das Symbol vor einer Aufgabe zeigt ihren Status. Ein Klick wechselt von „Offen“ zu „In Arbeit“, dann zu „Erledigt“ und wieder zu „Offen“. In der Aufgabe kannst du jederzeit Projekt, Priorität und Zuständigkeit ändern.','/os/aufgaben','Zu den Aufgaben'],
+  ['schreiben','Texte formatieren und Bilder einfügen','stift',
+    'In Artikeln, Aufgaben und Beiträgen kannst du Text mit Markdown formatieren. Mit `**wichtig**` schreibst du **wichtig**, mit `*Hinweis*` schreibst du *Hinweis*. Eine Zeile mit `- ` beginnt eine Liste. Eine Leerzeile trennt zwei Absätze.',
+    'Bei einem Kommentar oder einer Nachricht fügst du mit dem Plus ein Bild hinzu. „Aa“ öffnet die Formatierung und die Vorschau. In Artikeln und Beschreibungen gibt es dafür eine Werkzeugleiste. Du kannst eine Bilddatei auch ins Textfeld ziehen. Den Text zwischen den eckigen Klammern kannst du durch eine Bildbeschreibung ersetzen. Die Eingabetaste beginnt eine neue Zeile. Mit ⌘ und Eingabe oder Strg und Eingabe sendest du einen Kommentar.','/os/wissen/neu','Artikel erstellen'],
+  ['projekte','Projekt und Aufgabe','projekte',
+    'Klicke neben „Projekte“ auf das Plus. Gib einen Namen ein und bestätige mit der Eingabetaste. Das Ziel kannst du später ergänzen. Im Projekt siehst du, welches Team und welche Person zuständig sind. „In Arbeit“, „Als Nächstes“ und „Später“ zeigen die Reihenfolge. Der Fortschritt berechnet sich aus dem Anteil erledigter Aufgaben.',
+    'Wählst du in einem Projekt „Neue Aufgabe“, ist dieses Projekt vorausgewählt. Du kannst die Zuordnung vor oder nach dem Erstellen ändern.','/os/projekte','Zu den Projekten'],
+  ['fragen','Von der Frage zur Entscheidung','diskussion',
+    'Wähle „Allgemein“, wenn deine Frage mehrere Projekte betrifft. Sobald die Frage geklärt ist, kannst du sie abschließen. Unter „Abgeschlossen“ findest du die Beiträge und kannst die Diskussion bei Bedarf wieder öffnen.',
+    'Ein Abschluss allein ist noch kein Beschluss. Im lokalen Test kann die Verwaltung mit „Entscheidung festhalten“ das Ergebnis und die Begründung dokumentieren. Unter „Entscheidungen“ lässt sich daraus eine Aufgabe oder ein Projekt anlegen. Öffnet die Verwaltung die Frage wieder, bleibt die frühere Entscheidung im Verlauf erhalten.','/os/fragen','Zu den Diskussionen'],
+  ['teams','Teams, Nachrichten und Zugang','team',
+    'Unter „Mitglieder“ kannst du einer Person direkt schreiben. Deinen Ort änderst oder entfernst du über „Ort bearbeiten“ im Profil. Ein Team bündelt Mitglieder und Projekte. Wer dazugehört, kann seine Zusammensetzung bearbeiten.',
+    'Im Profil unten links siehst du dein Konto und kannst dich abmelden. In einem zweiten Browser kannst du ein weiteres Testkonto registrieren. Die Testkonten teilen sich einen Arbeitsbereich. Verwende keine vertraulichen Inhalte.','/os/teams','Zu den Teams']
+]

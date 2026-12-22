@@ -1,0 +1,157 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { arbeitsbereich } from './arbeitsbereich.mjs'
+
+test('Direktlinks bleiben unabhängig von der Projektzuordnung',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  assert.deepEqual(oeffnen('aufgabe/a1').map(t=>t[0]),['Aufgaben','MIT-01'])
+  ausfuehren('aufgaben[0].projekt=""')
+  assert.deepEqual(oeffnen('aufgabe/a1')[0],['Aufgaben','aufgaben'])
+  assert.deepEqual(oeffnen('aufgabe/a1?aus=projekt/fremd/arbeit')[0],['Aufgaben','aufgaben'])
+  assert.deepEqual(oeffnen('aufgabe/a1?aus=//fremd')[0],['Aufgaben','aufgaben'])
+})
+
+test('Filter bleiben beim Öffnen, Bearbeiten und Speichern erhalten',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  for (const [filter,name] of Object.entries({meine:'Meine Aufgaben',arbeit:'In Arbeit',fertig:'Erledigt',offen:'Offen',alle:'Aufgaben'})) {
+    const liste='aufgaben/'+filter
+    oeffnen(liste)
+    const link=ausfuehren("ausListe('aufgabe/a2')")
+    assert.deepEqual(oeffnen(link)[0],[name,liste])
+    const bearbeiten=ausfuehren("mitEinstieg('aufgabe/a2/bearbeiten')")
+    assert.deepEqual(oeffnen(bearbeiten),[[name,liste],['MIT-02',link],['Bearbeiten']])
+    assert.equal(ausfuehren("speichereAufgabe(aufgaben[1])"),link)
+  }
+})
+
+test('Die Projektübersicht erscheint nur nach dem Einstieg über die Liste',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  assert.deepEqual(oeffnen('projekt/agenten?aus=projekte')[0],['Projekte','projekte'])
+  assert.deepEqual(oeffnen('projekt/agenten'),[])
+  const link=ausfuehren("ausListe('aufgabe/a1')")
+  assert.deepEqual(oeffnen(link)[0],['Modellvergleich','projekt/agenten/arbeit'])
+  ausfuehren("aufgaben[0].projekt='finanzen'")
+  assert.deepEqual(oeffnen(link)[0],['Modellvergleich','projekt/agenten/arbeit'])
+  assert.equal(oeffnen('aufgabe/a1?aus=suche')[0][1],'aufgaben')
+})
+
+test('Eine Frage hat je nach Einstieg einen anderen Rückweg',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  assert.equal(oeffnen('frage/modelle').length,2)
+  for (const liste of ['fragen/agenten','projekt/agenten/fragen','entwurf/0/2','abgeschlossen/agenten']) {
+    oeffnen(liste)
+    const link=ausfuehren("ausListe('frage/modelle')")
+    assert.equal(oeffnen(link).at(-2)[1],liste)
+  }
+  assert.equal(oeffnen('aufgabe/a2?aus=entscheidung/freigabe').at(-2)[1],'entscheidung/freigabe')
+})
+
+test('Team und Dokumenthistorie haben erreichbare Zwischenziele',()=>{
+  const {oeffnen}=arbeitsbereich()
+  assert.deepEqual(oeffnen('teams/technik'),[])
+  assert.equal(oeffnen('projekt/agenten?aus=teams/technik')[0][1],'teams/technik')
+  assert.equal(oeffnen('wissen/aufgaben/v1?aus=suche').at(-2)[1],'wissen/aufgaben/historie')
+})
+
+test('Projekt bearbeiten führt zum bisherigen Reiter zurück',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  const quelle='projekt/agenten/fragen'
+  oeffnen(quelle)
+  const ziel=ausfuehren("ausListe('projekt/agenten/bearbeiten')")
+  assert.deepEqual(oeffnen(ziel).map(t=>t[0]),['Modellvergleich','Fragen','Bearbeiten'])
+  assert.equal(ausfuehren("projektRueckweg('agenten')"),quelle)
+})
+
+test('Unbekannte oder veraltete Links führen zu einer gültigen Ansicht',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  for (const [link,ansicht] of [
+    ['aufgabe/fehlend','aufgaben'],['aufgaben/unbekannt','aufgaben'],['projekt/weg','projekte'],
+    ['entscheidung/weg','fragen'],['entscheidung/modelle','frage'],['entwurf/7/8','projekte']
+  ]) {
+    oeffnen(link)
+    assert.equal(ausfuehren('seite'),ansicht)
+  }
+  assert.equal(oeffnen('wissen/aufgaben/v123').at(-1)[0],'Historie')
+})
+
+test('Beim Projektwechsel bleiben die Menüeinträge samt Symbolen erhalten',()=>{
+  const {oeffnen,ausfuehren,daten}=arbeitsbereich()
+  const projekte=daten.projekte.sort((a,b)=>a.phase-b.phase)
+  const links=projekte.map(projekt=>{
+    const attribute=new Map([['href','/os/projekt/'+projekt.id]])
+    return {
+      title:projekt.titel,
+      getAttribute:name=>attribute.get(name),
+      setAttribute:(name,wert)=>attribute.set(name,wert),
+      removeAttribute:name=>attribute.delete(name)
+    }
+  })
+  const markiert=link=>link.getAttribute('aria-current')==='page'
+  const navigation={querySelector:()=>links.find(markiert),querySelectorAll:()=>links}
+  const liste={children:links,set innerHTML(_) {assert.fail('Die Projektliste wurde neu aufgebaut.')}}
+  for (const [ziel,erwartet] of [
+    ['projekt/werkstatt',['/os/projekt/werkstatt']],
+    ['projekt/agenten',['/os/projekt/agenten']],
+    ['aufgabe/a1?aus=projekt/agenten/arbeit',['/os/projekt/agenten']],
+    ['projekt/zugang',['/os/projekt/zugang']],
+    ['aufgabe/a1',[]]
+  ]) {
+    oeffnen(ziel)
+    ausfuehren('listeAbgleichen')(liste,projekte,'projekt/',()=>assert.fail('Ein Symbol wurde neu erstellt.'))
+    ausfuehren('markiereMenue')(navigation,ausfuehren('menueZiel()'))
+    assert.deepEqual(links.filter(markiert).map(link=>link.getAttribute('href')),erwartet)
+  }
+})
+
+test('Alte Lesezeichen wechseln zum Seitenpfad und behalten den Rückweg',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  assert.deepEqual(oeffnen('#aufgabe/a1?aus=projekt/agenten/arbeit')[0],['Modellvergleich','projekt/agenten/arbeit'])
+  assert.equal(ausfuehren('location.pathname+location.search+location.hash'),'/os/aufgabe/a1?aus=projekt/agenten/arbeit')
+  assert.deepEqual(oeffnen('fragen/'),[])
+  assert.equal(ausfuehren('menueZiel()'),'fragen')
+  assert.match(ausfuehren('diskussionen()'),/href="\/os\/frage\//)
+  assert.doesNotMatch(ausfuehren('diskussionen()'),/href="#/)
+})
+
+test('Meine Aufgaben zählt eigene unerledigte Aufgaben mit und ohne Projekt',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  oeffnen('aufgaben/meine')
+  const liste=()=>ausfuehren('aufgabenSeite()')
+  assert.match(liste(),/class="zahl aufgaben">0</)
+  ausfuehren(`
+    aufgaben[0].person=profil().name
+    aufgaben[0].status='arbeit'
+    aufgaben[1].person=profil().name
+    aufgaben[1].projekt=''
+    aufgaben[1].status='offen'
+    aufgaben[2].person=profil().name
+    aufgaben[2].status='fertig'
+  `)
+  assert.match(liste(),/class="zahl aufgaben">2</)
+  assert.match(liste(),/MIT-01/)
+  assert.match(liste(),/MIT-02/)
+  assert.doesNotMatch(liste(),/MIT-03|\/aufgaben\/frei/)
+  ausfuehren("aufgaben[0].status='fertig'")
+  assert.match(liste(),/class="zahl aufgaben">1</)
+  ausfuehren("aufgaben[1].person=''")
+  assert.match(liste(),/class="zahl aufgaben">0</)
+  oeffnen('aufgaben/frei')
+  assert.equal(ausfuehren('location.pathname'),'/os/aufgaben')
+  assert.match(liste(),/MIT-02/)
+})
+
+test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechsel',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  oeffnen('projekt/agenten/fragen')
+  const vorher=ausfuehren('location.href')
+  const suche=ausfuehren('palettenEintraege')
+  assert.equal(suche('Neue Aufgabe')[0].ziel,'aufgabe/neu')
+  assert.equal(suche(' meine AUFGABEN ')[0].ziel,'aufgaben/meine')
+  assert.equal(suche('Diskussionen')[0].ziel,'fragen')
+  assert.equal(suche('mit-01')[0].ziel,'aufgabe/a1')
+  assert.equal(suche('Modellvergleich')[0].ziel,'projekt/agenten')
+  assert.ok(suche('Lea Wagner').some(e=>e.ziel.startsWith('nachrichten/')))
+  assert.ok(suche('Status').some(e=>e.ziel.startsWith('wissen/')))
+  assert.equal(suche('OhneTreffer123456').length,0)
+  assert.equal(ausfuehren('location.href'),vorher)
+})

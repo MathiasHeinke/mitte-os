@@ -1,0 +1,103 @@
+import { z } from 'zod'
+import { isDeepStrictEqual as gleich } from 'node:util'
+
+export function pruefe(ok,status=400) {
+  if (!ok) throw Object.assign(new Error('Anfrage abgelehnt'),{status})
+}
+const titel=z.string().trim().min(1).max(160)
+const id=z.uuid()
+const bezug=id.optional()
+const person=z.string().max(48)
+const inhalt=z.string().max(100000)
+const zeit=z.number().int().positive().max(8640000000000000)
+const kommentar=z.strictObject({person,inhalt:inhalt.min(1),zeit})
+const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person)})
+const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschlossen:z.boolean().optional(),
+  ergebnis:z.string().trim().min(1).max(500).optional(),grund:inhalt.optional()})
+const projekt=z.union([z.literal(''),id])
+const formate={
+  teams:z.strictObject({id,name:titel.max(48),mitglieder:z.array(person).min(1)}),
+  projekte:z.strictObject({id,titel:titel.max(60),person,ziel:inhalt.max(2000),team:id,phase:z.number().int().min(0).max(3),frage:bezug}),
+  dokumente:z.strictObject({id,fassungen:z.array(kommentar.extend({id,titel})).min(1)}),
+  aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt,
+    prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
+    fertig:z.boolean(),frage:bezug,kommentare:z.array(kommentar)}),
+  fragen:z.strictObject({id,titel,grund:inhalt,projekt,person,zeit,entwurf:z.literal(''),
+    verlauf:z.array(schritt),beitraege:z.array(beitrag)}),
+  nachrichten:z.strictObject({id,an:person,von:person,zeit,inhalt:inhalt.min(1),gelesen:z.array(person).max(1)})
+}
+export const bereiche=Object.keys(formate)
+export const paket=z.strictObject({
+  aenderungen:z.array(z.strictObject({bereich:z.enum(bereiche),fassung:z.number().int().nonnegative(),wert:z.object({id}).passthrough()})).max(100),
+  ort:z.string().max(60).optional(),
+  bilder:z.array(z.strictObject({id:z.string().regex(/^[a-f0-9]{16}$/),format:z.string(),inhalt:z.string()})).max(20)
+})
+
+function nurAnhaengen(alt,neu,ich) {
+  pruefe(gleich(alt,neu.slice(0,alt.length)) && neu.slice(alt.length).every(e=>e.person===ich),403)
+}
+function fragePruefen(f,alt,profil) {
+  const ich=profil.name
+  if (!alt) {
+    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length,403)
+    return
+  }
+  for (const k of ['titel','grund','projekt','person']) pruefe(alt[k]===f[k],403)
+  const historie=alt.verlauf
+  const vorher=historie.at(-1)
+  const fertig=!!(vorher?.ergebnis || vorher?.abgeschlossen)
+  if (f.verlauf.length!==historie.length) {
+    const b=f.verlauf.at(-1)
+    pruefe(f.verlauf.length===historie.length+1 && gleich(f.verlauf.slice(0,-1),historie) &&
+      gleich(alt.beitraege,f.beitraege),403)
+    if (b.ergebnis) pruefe(!vorher?.ergebnis && profil.verwaltung && b.grund?.trim() && b.abgeschlossen===undefined,403)
+    else {
+      pruefe(!b.grund && b.person===ich,403)
+      if (vorher?.ergebnis) pruefe(profil.verwaltung && b.abgeschlossen===undefined,403)
+      else pruefe((profil.verwaltung || ich===f.person) && b.abgeschlossen===!fertig,403)
+    }
+    return
+  }
+  pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length,403)
+  for (const [i,b] of f.beitraege.entries()) {
+    const v=alt.beitraege[i]
+    if (!v) pruefe(b.person===ich && !b.zustimmung.length,403)
+    else {
+      const fremde=b=>b.zustimmung.filter(n=>n!==ich)
+      pruefe(gleich({...b,zustimmung:fremde(b)},{...v,zustimmung:fremde(v)}) &&
+        new Set(b.zustimmung).size===b.zustimmung.length,403)
+    }
+  }
+}
+
+export function validieren(bereich,wert,alt,daten,profil) {
+  const e=formate[bereich].parse(wert)
+  const ich=profil.name
+  const admin=profil.verwaltung
+  const bekannt=n=>daten.konten.some(k=>k.name===n)
+  const team=daten.teams.find(t=>t.id===e.team)
+  if (e.projekt) pruefe(daten.projekte.some(p=>p.id===e.projekt))
+  if (e.frage) pruefe(daten.fragen.some(f=>f.id===e.frage))
+  if (bereich==='teams') {
+    pruefe(admin || (alt||e).mitglieder.includes(ich),403)
+    pruefe(e.mitglieder.every(bekannt) && new Set(e.mitglieder).size===e.mitglieder.length)
+    pruefe(!daten.teams.some(t=>t.id!==e.id && t.name.toLowerCase()===e.name.toLowerCase()),409)
+  } else if (bereich==='projekte') {
+    if (alt) pruefe(e.frage===alt.frage,403)
+    pruefe(team && (admin || (team.mitglieder.includes(ich) && (!alt || alt.team===e.team))),403)
+    pruefe(!e.person || alt?.person===e.person || bekannt(e.person))
+  } else if (bereich==='nachrichten') {
+    if (!alt) pruefe(e.von===ich && e.an!==ich && bekannt(e.an) && e.gelesen.length===0,403)
+    else pruefe(alt.an===ich && gleich(e,{...alt,gelesen:[ich]}),403)
+  } else if (bereich==='aufgaben') {
+    pruefe(!e.person || alt?.person===e.person || bekannt(e.person))
+    pruefe(e.erstelltVon===(alt?.erstelltVon??ich) && e.fertig===(e.status==='fertig'),403)
+    if (alt) pruefe(e.nummer===alt.nummer && e.frage===alt.frage,403)
+    nurAnhaengen(alt?.kommentare||[],e.kommentare,ich)
+  } else if (bereich==='fragen') fragePruefen(e,alt,profil)
+  else if (bereich==='dokumente') {
+    pruefe(new Set(e.fassungen.map(f=>f.id)).size===e.fassungen.length)
+    nurAnhaengen(alt?.fassungen||[],e.fassungen,ich)
+  }
+  return e
+}

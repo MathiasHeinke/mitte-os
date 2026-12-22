@@ -1,0 +1,144 @@
+import { randomUUID } from 'node:crypto'
+import { fileTypeFromBuffer } from 'file-type'
+import { benachrichtigungen, betreff } from '../api/benachrichtigungen.mjs'
+import { bereiche, paket, pruefe, validieren } from './regeln.mjs'
+
+export async function transaktion(pool,arbeit) {
+  const db=await pool.connect()
+  try {
+    await db.query('BEGIN')
+    const ergebnis=await arbeit(db)
+    await db.query('COMMIT')
+    return ergebnis
+  } catch (fehler) {
+    await db.query('ROLLBACK')
+    throw fehler
+  } finally { db.release() }
+}
+
+const sichtbar='(empfang IS NULL OR autor=$1 OR empfang=$1)'
+async function datenLesen(db,profil) {
+  const {rows:konten}=await db.query(`SELECT id AS konto,name,ort,verwaltung,'aktiv' AS status
+    FROM mitte.konto WHERE aktiv AND uid IS NOT NULL ORDER BY id`)
+  pruefe(konten.some(k=>k.konto===profil.id),401)
+  const daten={fassung:1,konten}
+  const fassungen={}
+  for (const bereich of bereiche) daten[bereich]=[]
+  const {rows}=await db.query(`SELECT bereich,inhalt,fassung FROM mitte.eintrag WHERE ${sichtbar} ORDER BY erstellt`,[profil.id])
+  for (const {bereich,inhalt,fassung} of rows) {
+    daten[bereich].push(inhalt)
+    fassungen[bereich+'/'+inhalt.id]=fassung
+  }
+  daten.aufgaben.reverse()
+  daten.projekte.reverse()
+  return {daten,fassungen}
+}
+
+export async function laden(pool,profil,seit,versand) {
+  return transaktion(pool,async db=>{
+    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    const {version}=(await db.query('SELECT version FROM mitte.stand')).rows[0]
+    if (String(version)===seit) return null
+    const stand=await datenLesen(db,profil)
+    const {rows}=await db.query('SELECT art,ziel,zeit FROM mitte.hinweis WHERE konto=$1 ORDER BY id DESC LIMIT 20',[profil.id])
+    const hinweise=rows.map(({art,ziel,zeit})=>({ziel,zeit:zeit.getTime(),betreff:betreff[art]}))
+    const {id,name,mail,verwaltung}=profil
+    return {...stand,version,profil:{id,name,mail,verwaltung,staging:true,versand:versand.erlaubt(mail),hinweise}}
+  })
+}
+
+async function bildPruefen(bild,aenderungen) {
+  const {format,id,inhalt}=bild
+  const puffer=Buffer.from(inhalt,'base64')
+  pruefe(puffer.length<=10*1024*1024,413)
+  pruefe(/^image\/(png|gif|webp|jpeg|avif)$/.test(format))
+  const typ=await fileTypeFromBuffer(puffer).catch(()=>null)
+  pruefe(typ?.mime===format)
+  const treffer=aenderungen.filter(a=>JSON.stringify(a.wert).includes('bild:'+id))
+  pruefe(treffer.length===1)
+  return {id,format,puffer,pfad:randomUUID(),bereich:treffer[0].bereich,eintrag:treffer[0].wert.id}
+}
+
+export async function bildLesen(pool,profil,id,speicher) {
+  const {rows}=await pool.query(`SELECT b.format,b.pfad FROM mitte.bild b JOIN mitte.eintrag e
+    ON e.bereich=b.bereich AND e.id=b.eintrag WHERE ${sichtbar} AND b.id=$2`,[profil.id,id])
+  pruefe(rows.length,404)
+  return {format:rows[0].format,inhalt:await speicher.lesen(rows[0].pfad)}
+}
+
+async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
+  const {bereich,wert,fassung}=aenderung
+  const key=bereich+'/'+wert.id
+  pruefe(!Object.hasOwn(antwort.fassungen,key))
+  pruefe(fassung===(stand[key]??0),409)
+  const liste=jetzt[bereich]
+  const i=liste.findIndex(e=>e.id===wert.id)
+  const alt=liste[i]
+  const e=validieren(bereich,wert,alt,jetzt,profil)
+  if (bereich==='aufgaben' && !alt) {
+    e.nummer=(await db.query("SELECT nextval('mitte.aufgabennummer')::integer AS nr")).rows[0].nr
+    antwort.nummern[e.id]=e.nummer
+  }
+  if (bereich==='fragen' && e.verlauf.length>(alt?.verlauf.length||0)) {
+    await db.query('INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,$2,$3)',
+      [profil.id,e.verlauf.at(-1).ergebnis?'Entscheidung':'Fragenstatus',e.id])
+  }
+  if (alt) {
+    liste[i]=e
+    await db.query('UPDATE mitte.eintrag SET inhalt=$3,fassung=fassung+1 WHERE bereich=$1 AND id=$2',[bereich,e.id,e])
+  } else {
+    liste.push(e)
+    const an=bereich==='nachrichten'?jetzt.konten.find(k=>k.name===e.an).konto:null
+    const r=await db.query(`INSERT INTO mitte.eintrag(bereich,id,autor,empfang,inhalt,fassung)
+      VALUES ($1,$2,$3,$4,$5,1) ON CONFLICT DO NOTHING`,[bereich,e.id,profil.id,an,e])
+    pruefe(r.rowCount,409)
+  }
+  antwort.fassungen[key]=fassung+1
+}
+
+export async function speichern(pool,profil,anfrage,speicher,versand) {
+  const {aenderungen,ort,bilder}=paket.parse(anfrage)
+  const hochgeladen=[]
+  let groesse=0
+  try {
+    // Beim Hochladen bleibt die Datenbank für andere Mitglieder frei.
+    for (const bild of bilder) {
+      const b=await bildPruefen(bild,aenderungen)
+      groesse+=b.puffer.length
+      pruefe(groesse<=20*1024*1024,413)
+      await speicher.schreiben(b)
+      hochgeladen.push(b)
+    }
+    return await transaktion(pool,async db=>{
+      // Erst lesen, wenn vorherige Schreibvorgänge abgeschlossen sind.
+      await db.query('SELECT version FROM mitte.stand FOR UPDATE')
+      const gueltig=await db.query(`SELECT 1 FROM mitte.konto k JOIN mitte.sitzung s ON k.id=s.konto
+        WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND s.kennung=$3 AND s.bis>now()`,
+        [profil.id,profil.generation,profil.kennung])
+      pruefe(gueltig.rowCount,401)
+      const {daten,fassungen}=await datenLesen(db,profil)
+      const jetzt=structuredClone(daten)
+      const antwort={fassungen:{},nummern:{}}
+      for (const a of aenderungen) await eintragen(db,profil,a,jetzt,fassungen,antwort)
+      if (ort!==undefined) await db.query('UPDATE mitte.konto SET ort=$1 WHERE id=$2',[ort,profil.id])
+      for (const b of hochgeladen) {
+        await db.query('INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad) VALUES($1,$2,$3,$4,$5)',
+          [b.id,b.bereich,b.eintrag,b.format,b.pfad])
+      }
+      const hinweise=benachrichtigungen(daten,jetzt,profil,daten.konten)
+      if (hinweise.length) {
+        const {rows}=await db.query('SELECT id,mail FROM mitte.konto WHERE aktiv')
+        const erlaubt=new Set(rows.filter(k=>versand.erlaubt(k.mail)).map(k=>k.id))
+        for (const {konto,art,ziel} of hinweise) {
+          await db.query('INSERT INTO mitte.hinweis(konto,art,ziel,status) VALUES($1,$2,$3,$4)',
+            [konto,art,ziel,erlaubt.has(konto)?'offen':'vorschau'])
+        }
+      }
+      if (aenderungen.length || ort!==undefined) await db.query('UPDATE mitte.stand SET version=version+1')
+      return antwort
+    })
+  } catch (fehler) {
+    await Promise.allSettled(hochgeladen.map(b=>speicher.entfernen(b.pfad)))
+    throw fehler
+  }
+}

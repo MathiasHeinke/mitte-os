@@ -1,0 +1,226 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { DatabaseSync } from 'node:sqlite'
+import { lokalerDienst } from '../apps/api/dienst.mjs'
+import { arbeitsbereich } from './arbeitsbereich.mjs'
+
+async function starten(t,datei=':memory:',neuesKonto=true,passwort=randomUUID()) {
+  const dienst=lokalerDienst(datei,process.env.MITTE_WEBSITE)
+  dienst.listen(0,'127.0.0.1')
+  await once(dienst,'listening')
+  const ort='http://127.0.0.1:'+dienst.address().port
+  const beenden=()=>new Promise(resolve=>dienst.close(resolve))
+  t.after(()=>dienst.listening && beenden())
+  const konto={mail:'kim@example.invalid',name:'Kim Beispiel',passwort}
+  const senden=(ziel,felder,cookie='',origin=ort)=>fetch(ort+ziel,{
+    method:'POST',headers:{origin,cookie},body:new URLSearchParams(felder),redirect:'manual'
+  })
+  const anmeldung=await senden(neuesKonto?'/registrieren':'/anmelden',konto)
+  assert.equal(anmeldung.status,303)
+  const cookie=anmeldung.headers.get('set-cookie').split(';')[0]
+  const holen=pfad=>fetch(ort+pfad,{headers:{cookie}})
+  const lesen=async()=>{
+    const {version,daten}=await (await holen('/api/stand')).json()
+    return {version,daten}
+  }
+  const schreiben=(daten,version=0,bilder=[],origin=ort)=>fetch(ort+'/api/stand',{
+    method:'PUT',headers:{origin,cookie,'X-Mitte-Profil':'1','Content-Type':'application/json'},body:JSON.stringify({daten,version,bilder})
+  })
+  return {ort,lesen,schreiben,beenden,holen,senden,cookie,konto,anmeldung}
+}
+
+test('Aufgabe, Kommentar und Bild überstehen einen Neustart',async t=>{
+  const ordner=await mkdtemp(join(tmpdir(),'mitte-test-'))
+  const datei=join(ordner,'test.sqlite')
+  t.after(()=>rm(ordner,{recursive:true,force:true}))
+  const erster=await starten(t,datei)
+  assert.deepEqual(await erster.lesen(),{version:0,daten:null})
+  const {daten}=arbeitsbereich()
+  const bild={id:'123456789abced01',format:'image/png',inhalt:'iVBORw0KGgo='}
+  daten.aufgaben[0].kommentare.push({inhalt:'![Beispiel](bild:'+bild.id+')'})
+  assert.equal((await erster.schreiben(daten,0,[bild])).status,200)
+  await erster.beenden()
+  const zweiter=await starten(t,datei,false,erster.konto.passwort)
+  assert.deepEqual(await zweiter.lesen(),{version:1,daten})
+  assert.equal((await zweiter.holen('/api/stand?seit=1')).status,204)
+  const antwort=await zweiter.holen('/api/bilder/'+bild.id)
+  assert.equal(antwort.headers.get('content-type'),bild.format)
+  assert.equal(Buffer.from(await antwort.arrayBuffer()).toString('base64'),bild.inhalt)
+})
+
+test('Zwei Änderungen derselben Fassung überschreiben sich nicht',async t=>{
+  const {schreiben,lesen}=await starten(t)
+  const {daten}=arbeitsbereich()
+  const antworten=await Promise.all([schreiben(daten),schreiben({...daten,aufgaben:[]})])
+  assert.deepEqual(antworten.map(a=>a.status).sort(),[200,409])
+  const stand=await lesen()
+  assert.equal(stand.version,1)
+  assert.equal(stand.daten.aufgaben.length,antworten[0].ok?daten.aufgaben.length:0)
+  assert.equal((await schreiben(stand.daten,1)).status,200)
+})
+
+test('Fremde Seiten und ungültige Daten ändern den Arbeitsbereich nicht',async t=>{
+  const {holen,schreiben,lesen}=await starten(t)
+  const {daten}=arbeitsbereich()
+  assert.equal((await schreiben(daten,0,[],'https://example.org')).status,403)
+  assert.equal((await schreiben({...daten,fragen:null})).status,400)
+  assert.equal((await schreiben(daten,0,[{id:'123456789abced01',format:'text/html',inhalt:'AAAA'}])).status,400)
+  assert.deepEqual(await lesen(),{version:0,daten:null})
+  for (const pfad of ['/daten/mitte.sqlite','/api/dienst.mjs','/.git/config','/README.md']) {
+    assert.equal((await holen(pfad)).status,404)
+  }
+})
+
+test('Die Webversion liefert alle Skripte und Stile lokal aus',async t=>{
+  const {ort,holen}=await starten(t)
+  const html=await (await holen('/os/')).text()
+  const dateien=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(t=>t[1])
+  assert.ok(dateien.includes('/os/mitte.js'))
+  for (const pfad of [...dateien,'/os/bildzeichen/hugeicons.svg','/os/medien/zeichen.webp','/os/medien/geist.woff2']) {
+    const url=new URL(pfad,ort+'/os/projekt/agenten/fragen')
+    assert.equal(url.origin,ort)
+    assert.equal((await fetch(url)).status,200,pfad)
+  }
+})
+
+test('Die Startseite ist öffentlich, Arbeitsbereich und Bilder erfordern eine Sitzung',async t=>{
+  const {ort,holen,anmeldung}=await starten(t)
+  const html=await (await fetch(ort)).text()
+  assert.match(html,/href="\/registrieren"/)
+  assert.match(html,/href="\/anmelden"/)
+  assert.doesNotMatch(html,/href="\/os\/">Dashboard/)
+  const angemeldet=await (await holen('/')).text()
+  assert.match(angemeldet,/action="\/abmelden"/)
+  assert.match(angemeldet,/href="\/os\/">Dashboard/)
+  assert.doesNotMatch(angemeldet,/href="\/(?:anmelden|registrieren)"/)
+  assert.match(anmeldung.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/)
+  for (const pfad of ['/os/','/os/index.html']) {
+    const antwort=await fetch(ort+pfad,{redirect:'manual'})
+    assert.equal(antwort.status,303)
+    assert.equal(antwort.headers.get('location'),'/anmelden')
+  }
+  for (const pfad of ['/api/stand','/api/bilder/123456789abced01']) {
+    assert.equal((await fetch(ort+pfad)).status,401)
+  }
+})
+
+test('Registrieren, Abmelden, falsches Passwort, erneutes Anmelden',async t=>{
+  const {senden,holen,konto,cookie,ort}=await starten(t)
+  const stand=await (await holen('/api/stand')).json()
+  assert.equal(stand.profil.name,konto.name)
+  assert.ok(!JSON.stringify(stand).includes(konto.passwort))
+  assert.equal((await senden('/abmelden',{},cookie,'https://example.org')).status,403)
+  const aus=await senden('/abmelden',{},cookie)
+  assert.equal(aus.status,303)
+  assert.match(aus.headers.get('set-cookie'),/Max-Age=0/)
+  assert.equal((await holen('/api/stand')).status,401)
+  const falsch=await senden('/anmelden',{...konto,passwort:'Nicht mein Passwort'})
+  assert.equal(falsch.status,401)
+  assert.equal(falsch.headers.get('set-cookie'),null)
+  assert.ok(!(await falsch.text()).includes('Nicht mein Passwort'))
+  const ein=await senden('/anmelden',{mail:konto.mail.toUpperCase(),passwort:konto.passwort})
+  assert.equal(ein.status,303)
+  const neu=ein.headers.get('set-cookie').split(';')[0]
+  assert.notEqual(neu,cookie)
+  assert.equal((await fetch(ort+'/api/stand',{headers:{cookie:neu}})).status,200)
+  assert.equal((await holen('/api/stand')).status,401)
+})
+
+test('Doppelte Konten, Leerzeichen und kurze Passwörter werden abgewiesen',async t=>{
+  const {senden,konto}=await starten(t)
+  for (const [feld,wert] of [['name',' '],['mail','keine Adresse'],['passwort','kurz']]) {
+    const antwort=await senden('/registrieren',{...konto,[feld]:wert})
+    assert.equal(antwort.status,400)
+    assert.equal(antwort.headers.get('set-cookie'),null)
+  }
+  assert.equal((await senden('/registrieren',{...konto,name:'Anderer Name',mail:konto.mail.toUpperCase()})).status,409)
+  assert.equal((await senden('/registrieren',{...konto,mail:'zwei@example.invalid'})).status,409)
+})
+
+test('Ein zweites Testkonto erscheint ohne Zugangsdaten im bestehenden Arbeitsbereich',async t=>{
+  const {senden,schreiben,holen,konto,ort}=await starten(t)
+  const {daten}=arbeitsbereich()
+  assert.equal((await schreiben(daten)).status,200)
+  const zweite={...konto,name:'Noa Beispiel',mail:'noa@example.invalid'}
+  const antwort=await senden('/registrieren',zweite)
+  assert.equal(antwort.status,303)
+  const cookie=antwort.headers.get('set-cookie').split(';')[0]
+  const stand=await (await holen('/api/stand')).json()
+  assert.equal(stand.version,2)
+  assert.equal(stand.daten.konten.at(-1).name,zweite.name)
+  assert.equal(stand.daten.konten.at(-1).verwaltung,false)
+  assert.ok(!JSON.stringify(stand).includes(zweite.mail))
+  const veraltet=await fetch(ort+'/api/stand',{headers:{cookie,'X-Mitte-Profil':'1'}})
+  assert.equal(veraltet.status,401)
+})
+
+test('Die lokale Vorschau zeigt nur eigene Hinweise und versendet keine Nachrichten',async t=>{
+  const {senden,schreiben,holen,konto,ort}=await starten(t)
+  await schreiben(arbeitsbereich().daten)
+  const name='Noa Beispiel'
+  const zweite=await senden('/registrieren',{...konto,name,mail:'noa@example.invalid'})
+  const cookie=zweite.headers.get('set-cookie').split(';')[0]
+  const {daten,version}=await (await holen('/api/stand')).json()
+  daten.nachrichten.push({von:konto.name,an:name,inhalt:'Nur ein Test',zeit:Date.now(),gelesen:[]})
+  assert.equal((await schreiben(daten,version)).status,200)
+  assert.equal((await schreiben(daten,version)).status,409)
+  const stand=await (await fetch(ort+'/api/stand',{headers:{cookie}})).json()
+  assert.deepEqual(stand.profil.hinweise.map(h=>h.ziel),['nachrichten'])
+  assert.deepEqual((await (await holen('/api/stand')).json()).profil.hinweise,[])
+})
+
+test('Die erste Registrierung erhält den bisherigen Arbeitsstand ohne Beispielanmeldung',async t=>{
+  const ordner=await mkdtemp(join(tmpdir(),'mitte-alt-'))
+  const datei=join(ordner,'test.sqlite')
+  t.after(()=>rm(ordner,{recursive:true,force:true}))
+  const {daten}=arbeitsbereich()
+  daten.konten=daten.konten.filter(p=>!p.konto)
+  daten.aufgaben[0].kommentare.push({inhalt:'Vor der Registrierung gespeichert'})
+  const db=new DatabaseSync(datei)
+  db.exec('CREATE TABLE arbeitsbereich (id INTEGER PRIMARY KEY, version INTEGER NOT NULL, inhalt TEXT)')
+  db.prepare('INSERT INTO arbeitsbereich VALUES (1,7,?)').run(JSON.stringify(daten))
+  db.close()
+  const {lesen,schreiben}=await starten(t,datei)
+  const stand=await lesen()
+  assert.equal(stand.version,8)
+  assert.deepEqual(stand.daten.aufgaben,daten.aufgaben)
+  assert.deepEqual(stand.daten.konten.slice(0,-1),daten.konten)
+  assert.equal(stand.daten.konten.at(-1).name,'Kim Beispiel')
+  assert.equal((await schreiben(stand.daten,8)).status,200)
+})
+
+test('Direkte Seitenpfade laden den Arbeitsbereich, fehlende Dateien bleiben unerreichbar',async t=>{
+  const {holen,ort}=await starten(t)
+  const start=await (await holen('/os/')).text()
+  for (const pfad of ['fragen','aufgaben/meine','frage/modelle?aus=fragen','projekt/agenten/fragen','wissen/aufgaben/v1','nachrichten/mitglied-Lea%20Wagner','teams/technik/']) {
+    const antwort=await holen('/os/'+pfad)
+    assert.equal(antwort.status,200,pfad)
+    assert.equal(await antwort.text(),start,pfad)
+  }
+  assert.equal((await holen('/os/medien/fehlt.png')).status,404)
+  assert.equal((await holen('/werkstatt/')).url,ort+'/os/')
+})
+
+test('Ein Direktlink bleibt bei Anmeldung, Kontowechsel und Eingabefehlern erhalten',async t=>{
+  const {ort,senden,konto,cookie}=await starten(t)
+  await senden('/abmelden',{},cookie)
+  const ziel='/os/aufgabe/a1?aus=projekt/agenten/arbeit'
+  const anfrage=await fetch(ort+ziel)
+  const weiter='?weiter='+encodeURIComponent(ziel)
+  assert.equal(anfrage.url,ort+'/anmelden'+weiter)
+  assert.ok((await anfrage.text()).includes('href="/registrieren'+weiter+'"'))
+  const falsch=await senden('/anmelden'+weiter,{...konto,passwort:'falsch'})
+  assert.ok((await falsch.text()).includes('action="/anmelden'+weiter+'"'))
+  const ein=await senden('/anmelden'+weiter,konto)
+  assert.equal(ein.headers.get('location'),ziel)
+  const headers={cookie:ein.headers.get('set-cookie').split(';')[0]}
+  for (const fremd of ['//example.invalid','/os/../abmelden','/api/stand','https://example.invalid/os/fragen']) {
+    const antwort=await fetch(ort+'/anmelden?weiter='+encodeURIComponent(fremd),{headers,redirect:'manual'})
+    assert.equal(antwort.headers.get('location'),'/os/')
+  }
+})

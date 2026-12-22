@@ -1,0 +1,64 @@
+# Geschlossene Beta testen
+
+[Zur Architektur](../README.md) · [Lokalen Prototyp starten](lokaler-test.md)
+
+## Umgebung einrichten
+
+Verwende ein separates Supabase-Projekt und eigene Schlüssel für Staging. Das Ziel ist `https://staging.mitte.de/os/`. Die öffentliche Website und die lokale SQLite-Datei werden weder benötigt noch importiert.
+
+1. **Supabase in Frankfurt** – Öffentliche Selbstregistrierung abschalten. Passwortanmeldung und [zeitbasierte Einmalcodes per Authenticator-App](https://supabase.com/docs/guides/auth/auth-mfa/totp) aktivieren. Das [Schema](../apps/staging/schema.sql) und anschließend einmalig die [Zugriffsrechte](../apps/staging/zugriffsrechte.sql) mit der Verwaltungsrolle einrichten. Für `mitte_staging` ein zufälliges Passwort und die Anmeldung freigeben. Der Dienst benötigt keine Rechte zum Ändern der Tabellen. Er prüft den privaten Bildspeicher `mitte-staging` beim Start und legt ihn bei Bedarf an.
+2. **Amazon SES in Frankfurt** – `updates@mitte.de` als Absender verifizieren, die von SES angegebenen Einträge zur Bestätigung der Domain in Cloudflare prüfen und den Schlüssel auf `ses:SendEmail` für diesen Absender begrenzen. Im [SES-Testbetrieb](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) die Empfänger ebenfalls verifizieren. Der Server verwendet die [HTTPS-Schnittstelle](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html). Damit entfallen die [im kostenlosen Render-Tarif gesperrten Mailports](https://render.com/docs/free).
+3. **Render in Frankfurt** – Den [Bauplan](../render.yaml) mit der freigegebenen Codequelle verbinden. Eine Instanz genügt für den Test. Die laufende Anmeldung bis zum zweiten Faktor liegt fünf Minuten im Arbeitsspeicher. Ein Neustart erfordert dann eine erneute Anmeldung. Die erste Anfrage nach einer Ruhephase kann im kostenlosen Tarif länger dauern.
+4. **Cloudflare** – Der Bauplan verbindet Render mit `codex/staging` und der Domain `staging.mitte.de`. Nur den DNS-Eintrag für `staging` mit dem von Render angegebenen Ziel verbinden. HTTPS und `/gesundheit` prüfen. Erst die Antwort „Bereit“ zeigt den eingerichteten Zugang an. „Einrichtung läuft“ bedeutet, dass die Datenbank erreichbar ist, aber der geheime Supabase-Schlüssel fehlt. Dann bleiben Anmeldungen, Anwendungsdaten und E-Mail-Versand gesperrt.
+
+### Einstellungen bei Render
+
+Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in Protokolle oder Testberichte.
+
+| Variable | Wert |
+| --- | --- |
+| `MITTE_STAGING_PROJEKT` | Kennung des Supabase-Testprojekts |
+| `MITTE_STAGING_DATENBANK` | PostgreSQL-Verbindungsadresse dieses Projekts mit Datenbank `postgres`, ohne URL-Optionen. Direktverbindung oder Sitzungspool auf Port 5432. |
+| `MITTE_STAGING_CA` | Falls erforderlich das Stammzertifikat des Projekts für die verschlüsselte Datenbankverbindung. Die Zertifikatsprüfung bleibt aktiv. |
+| `MITTE_SUPABASE_PUBLIC` und `MITTE_SUPABASE_SECRET` | Öffentlicher und geheimer Schlüssel des Testprojekts. Beide bleiben auf dem Server. |
+| `MITTE_STAGING_VERWALTUNG` | Vorab festgelegte E-Mail-Adresse der ersten Verwaltung. Die Reihenfolge der Registrierungen ist unerheblich. |
+| `MITTE_SES_ID` und `MITTE_SES_SCHLUESSEL` | Kennung und geheimer AWS-Zugriffsschlüssel für die SES-Schnittstelle |
+| `MITTE_SES_TESTADRESSEN` | Durch Kommas getrennte Testpostfächer einschließlich der Verwaltung. Andere Adressen erhalten keine E-Mail. |
+
+Die Verwaltung registriert sich zuerst auf `/registrieren` und gibt unter **Profil → Verwaltung** weitere Testadressen frei. Der Link zur Registrierung wird persönlich geteilt. Das Freigeben selbst löst keine E-Mail aus. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
+
+## Wer bekommt sofort eine E-Mail?
+
+| Ereignis | Empfänger |
+| --- | --- |
+| Direktnachricht | Ausschließlich die angeschriebene Person |
+| Erwähnung mit `@Anzeigename` | Die erwähnte Person im gemeinsamen Arbeitsbereich |
+| Zuweisung | Die neu zuständige Person |
+| Antwort | Verfasser und bisherige Beteiligte |
+| Änderung einer Aufgabe | Zuständige, Ersteller, Beteiligte und zugehörige Projektgruppe |
+| Neue Diskussion | Projektgruppe, bei allgemeinen Fragen alle aktiven Mitglieder |
+| Entscheidung | Alle aktiven Mitglieder |
+| Projektaktivität | Projektverantwortliche und zugehöriges Team bei Änderungen am Projekt und zugehörigen Aufgaben |
+
+Die eigene Aktion erzeugt keine eigene E-Mail. Bei mehreren Gründen für dasselbe Ereignis gilt der persönlichste Hinweis. Zwei verschiedene Beiträge lösen zwei Hinweise aus. Lesebestätigungen und Zustimmungen bleiben still. Es gibt keine tägliche Zusammenfassung.
+
+Der [Postausgang](../apps/staging/postausgang.mjs) wird nach dem Speichern sofort angestoßen und prüft beim Start sowie alle 30 Sekunden offene Aufträge. Nach fünf fehlgeschlagenen Versuchen ist der Status `fehlgeschlagen`. `versandt` bedeutet von SES angenommen. Bei einem Verbindungsabbruch nach Annahme durch SES kann die Wiederholung zu einer zweiten E-Mail führen.
+
+## Qualitätssicherung
+
+`npm ci` und `npm test` prüfen den lokalen Dienst, Navigation und Benachrichtigungsregeln. Für die weiteren Prüfungen wird ein lokaler PostgreSQL-Server benötigt. Das lokale Benutzerkonto muss leere Testdatenbanken erstellen dürfen. `MITTE_TEST_SOCKET` ist der absolute Pfad zum Ordner des lokalen Datenbankanschlusses. `MITTE_TEST_PORT` ist optional und steht standardmäßig auf 5432.
+
+```sh
+MITTE_TEST_SOCKET=/tmp npm run test:staging
+MITTE_TEST_SOCKET=/tmp npm run test:browser
+```
+
+Die Tests erstellen eigene zufällig benannte Datenbanken und entfernen sie wieder. Die Browserprüfung braucht Chrome, die PostgreSQL-Werkzeuge und den freien lokalen Port 4347. Sie verwendet zwei getrennte Browserprofile und vergleicht die gespeicherten Einträge mit einer wiederhergestellten Kopie. Anmeldung beim Anbieter, Bildspeicher und Mailzustellung sind in diesen Tests simuliert.
+
+**Vor einer Freigabe auf dem echten Staging-System** mit zwei erlaubten Postfächern Registrierung, QR-Code, erneutes Anmelden, Passwortwechsel, Abmeldung und Sperre prüfen. Eine Aufgabe zuweisen, eine Diskussion beantworten, eine Entscheidung festhalten und einen privaten Bildanhang versenden. Mit einem dritten Konto den Zugriff auf Nachricht und Bild ausschließen. Eingehende E-Mails und Links prüfen. Bei unberechtigtem Zugriff, Datenverlust oder Fehlversand den Test stoppen und den Dienst sperren.
+
+## Betrieb und Wiederherstellung
+
+- `/gesundheit` prüft den Datenbankzugriff. Für Fehler die Render-Protokolle und `SELECT status, count(*) FROM mitte.hinweis GROUP BY status` prüfen. Keine Nachrichteninhalte oder Schlüssel protokollieren.
+- Vor Änderungen an der Datenstruktur gesonderte Sicherungen von PostgreSQL, Benutzerkonten und privaten Bildern vorsehen. [Supabase-Datenbanksicherungen enthalten die Bilddateien nicht](https://supabase.com/docs/guides/platform/backups). Wiederherstellungen in einer isolierten Umgebung ohne Mailversand prüfen. Alte Sitzungen und Einmalcodes verwerfen und frühere Versandaufträge deaktivieren.
+- Bei einem reinen Fehler der Anwendung die vorherige kompatible Version auf Render wiederherstellen. Automatische Veröffentlichungen sind im Bauplan aus. Für echten Betrieb fehlen bis zum Nachweis im Zielsystem unter anderem ein regelmäßiger Sicherungslauf, die Prüfung von Rückläufern und ein erprobter Löschablauf.

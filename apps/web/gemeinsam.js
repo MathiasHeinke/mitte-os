@@ -1,0 +1,281 @@
+// Teams und Direktnachrichten im gemeinsamen lokalen Datenbestand von MITTE OS.
+const gemeinsam = (() => {
+  const teamentwuerfe = new Map()
+  const nachrichtentwuerfe = new Map()
+  const schluessel = ziel => JSON.stringify([profil().name,ziel])
+  const direkt = name => 'nachrichten/mitglied-' + encodeURIComponent(name)
+  const darfBearbeiten = team => profil().verwaltung || team.mitglieder.includes(profil().name)
+  const projektliste = team => daten.projekte.filter(p => p.team === team.id)
+
+  function initialisieren() {
+    const [lea, jonas, sara, david, paul] = personen.map(p => p[1])
+    daten.teams ??= [
+      {id:'produkt', name:'Produkt', mitglieder:[lea, paul, jonas]},
+      {id:'technik', name:'Technik', mitglieder:[jonas, david, lea]},
+      {id:'forschung', name:'Forschung', mitglieder:[sara, paul, lea]}
+    ]
+    const vor = minuten => Date.now() - minuten * 60000
+    daten.nachrichten ??= [
+      {von:sara, an:lea, inhalt:'Welche Quellen nehmen wir für den ersten Vergleich?', zeit:vor(165), gelesen:[lea]},
+      {von:lea, an:sara, inhalt:'Nehmen wir einen kurzen Gesetzentwurf und die Stellungnahme eines Verbands dazu.', zeit:vor(133), gelesen:[sara]},
+      {von:jonas, an:lea, inhalt:'Hast du kurz Zeit für den Entwurf zur Freigabe?', zeit:vor(67), gelesen:[lea]},
+      {von:lea, an:jonas, inhalt:'Ja. Mir ist wichtig, dass man auch sieht, wer die Freigabe erteilt hat.', zeit:vor(45), gelesen:[jonas]},
+      {von:jonas, an:lea, inhalt:'Der neue Verlauf ist fertig. Kannst du ihn dir ansehen?', zeit:vor(8), gelesen:[]}
+    ]
+  }
+
+  function teamEditor(team) {
+    const vorlage = teamentwuerfe.get(schluessel(team?.id || 'neu')) || team
+    const auswahl = vorlage?.mitglieder || [profil().name]
+    return `<form id="team-editor" class="objekt-editor" data-id="${team?.id || 'neu'}" aria-label="${team ? 'Team bearbeiten' : 'Neues Team'}">
+      <input class="objekttitel" name="titel" aria-label="Teamname" placeholder="Teamname" required maxlength="48" autocomplete="off" value="${text(vorlage?.name || '')}">
+      <fieldset class="teamwahl"><legend>Mitglieder</legend>
+        ${teamnamen().map(name => `<label><input type="checkbox" name="mitglied" value="${text(name)}" ${auswahl.includes(name)?'checked':''}>${bild(name)}${text(name)}</label>`).join('')}
+      </fieldset>
+      <div class="aktionen">
+        ${knopf('team-abbrechen','Abbrechen',team?.id || 'neu','weiter')}
+        <button type="submit" class="primaer">${team ? 'Speichern' : 'Team erstellen'}</button>
+      </div>
+    </form>`
+  }
+
+  function teamEingabe(formular) {
+    const id = formular.dataset.id
+    const key = schluessel(id)
+    const team = daten.teams.find(t => t.id === id)
+    const stand = teamentwuerfe.get(key)?.stand || JSON.stringify(team)
+    const titel = formular.elements.titel
+    const werte = () => ({
+      name:titel.value, mitglieder:new FormData(formular).getAll('mitglied'), stand
+    })
+    formular.oninput = () => teamentwuerfe.set(key, werte())
+    formular.onkeydown = e => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's') && !e.isComposing) {
+        e.preventDefault()
+        formular.requestSubmit()
+      }
+    }
+    formular.onsubmit = e => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (key !== schluessel(id)) return
+      if (team && !darfBearbeiten(team)) return hinweis('Du kannst dieses Team nicht mehr bearbeiten.')
+      if (JSON.stringify(team) !== stand) return hinweis('Das Team wurde geändert. Verwirf den Entwurf über „Abbrechen“ und öffne das Team erneut.')
+      const name = titel.value.trim()
+      if (!name) return titel.focus()
+      const mitglieder = werte().mitglieder.filter(n => teamnamen().includes(n))
+      if (!mitglieder.length) return hinweis('Bitte wähle mindestens ein Mitglied aus.')
+      if (daten.teams.some(t => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) {
+        titel.focus()
+        return hinweis('Diesen Teamnamen gibt es schon.')
+      }
+      if (!profil().verwaltung && !team && !mitglieder.includes(profil().name)) {
+        return hinweis('Wähle auch dich selbst aus, damit du das neue Team verwalten kannst.')
+      }
+      const aktuell = team || {id:neuId()}
+      Object.assign(aktuell, {name, mitglieder})
+      if (!team) daten.teams.push(aktuell)
+      teamentwuerfe.delete(key)
+      sichern()
+      ersetzeSeite(mitEinstieg('teams/' + aktuell.id))
+    }
+    fokusBeiEinstieg(titel)
+  }
+
+  function personenliste(namen, zuordnung) {
+    return `<div class="liste">${namen.map(name => {
+      const ich = name === profil().name
+      const rolle = personen.find(p => p[1] === name)?.[2] || 'Mitglied'
+      const ort = mitgliedsort(name)
+      const gruppen = daten.teams.filter(t => t.mitglieder.includes(name))
+      const links = gruppen.map(t => `<a href="/os/teams/${t.id}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
+      return `<div class="personenreihe">
+        ${bild(name)}
+        <div><strong>${text(name)}</strong>${ich?' <span class="leise">(du)</span>':''}<small>${text(rolle)}${ort ? ' · '+text(ort) : ''}</small></div>
+        ${zuordnung ? `<span class="teamlinks">${links || 'Kein Team'}</span>` : ''}
+        ${ich || !teamnamen().includes(name) ? '' : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}">${icon('post',16)} <span>Nachricht</span></a>`}
+      </div>`
+    }).join('')}</div>`
+  }
+
+  function mitglieder() {
+    const verwaltung = profil().verwaltung ? knopf('konto-mitglieder','Mitglieder verwalten') : ''
+    return kopf('Mitglieder', verwaltung) + personenliste(teamnamen(), true)
+  }
+
+  function teams(id, reiter) {
+    const team = daten.teams.find(t => t.id === id)
+    if (id === 'neu' || (team && reiter === 'bearbeiten' && darfBearbeiten(team))) return teamEditor(team)
+    if (!team) {
+      return kopf('Teams', knopf('team-neu', icon('plus',16) + ' Neues Team', '', 'primaer')) +
+        `<div class="liste">${daten.teams.map(t => {
+          const anzahl = projektliste(t).length
+          const bilder = t.mitglieder.slice(0,5).map(bild).join('')
+          return `<a class="reihe" href="/os/teams/${t.id}?aus=teams">
+            ${teambild(t)}
+            <span class="beschreibung"><strong>${text(t.name)}</strong>
+              <small>${t.mitglieder.length} ${t.mitglieder.length === 1 ? 'Mitglied' : 'Mitglieder'} · ${anzahl} ${anzahl === 1 ? 'Projekt' : 'Projekte'}</small>
+            </span>
+            <span class="teamfotos">${bilder}</span>${icon('rechts',16)}
+          </a>`
+        }).join('')}</div>`
+    }
+    const bearbeiten = darfBearbeiten(team) ? taste('team-bearbeiten','stift','Team bearbeiten',team.id) : ''
+    const projekte = projektliste(team).map(p => `<a class="reihe" href="/os/projekt/${p.id}?aus=teams/${team.id}">
+      ${zeichen(p)}<span class="beschreibung">${text(p.titel)}</span><span class="zeile leise">${standSymbol(p.phase)}${phasentitel[p.phase]}</span>${icon('rechts',16)}
+    </a>`).join('')
+    return kopf(text(team.name), bearbeiten) +
+      abschnitt('Mitglieder') + personenliste(team.mitglieder, false) +
+      abschnitt('Projekte') + `<div class="liste">${projekte || '<p class="leer">Noch keine Projekte zugeordnet.</p>'}</div>`
+  }
+
+  // Bisherige Gruppennachrichten bleiben lokal erhalten, erscheinen aber nicht im Postfach.
+  function gespraeche() {
+    const ich = profil().name
+    return teamnamen().filter(n => n !== ich).map(name => {
+      const verlauf = daten.nachrichten.filter(m => (m.von === ich && m.an === name) || (m.von === name && m.an === ich))
+      return {name, ziel:direkt(name), verlauf, neu:verlauf.filter(m => m.von !== ich && !m.gelesen.includes(ich))}
+    })
+  }
+  function ungelesen() {
+    return gespraeche().reduce((summe,g) => summe + (g.ziel === weg() && !document.hidden ? 0 : g.neu.length), 0)
+  }
+
+  function postfach(liste) {
+    const letzteZeit = g => g.verlauf.at(-1).zeit
+    const reihen = liste.filter(g => g.verlauf.length)
+      .sort((a,b) => letzteZeit(b) - letzteZeit(a))
+      .map(g => {
+        const m = g.verlauf.at(-1)
+        const von = m.von === profil().name ? 'Du · ' : ''
+        const kurz = beitraege.kurz(m.inhalt)
+        return `<a class="reihe gespraech" href="/os/${g.ziel}">
+          ${bild(g.name)}
+          <span class="beschreibung"><strong>${text(g.name)}</strong>
+            <small>${text(von + (kurz.length > 180 ? kurz.slice(0,180) + '…' : kurz))}</small>
+          </span>
+          ${g.neu.length ? `<span class="ungelesen" aria-label="${g.neu.length} ungelesen">${g.neu.length}</span>` : ''}
+          <time class="leise">${abstand(m.zeit)}</time>
+        </a>`
+      }).join('')
+    return kopf('Nachrichten', `<a href="/os/nachrichten/neu" class="primaer schreiben-neu">${icon('stift',15)} Neue Nachricht</a>`) +
+      `<div class="liste">${reihen || '<p class="leer">Du hast noch keine Nachrichten.</p>'}</div>`
+  }
+
+  function nachricht(m) {
+    const zeit = new Date(m.zeit)
+    const tag = zeit.toDateString() === new Date().toDateString() ? '' : datum(m.zeit) + ' · '
+    const uhr = zeit.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
+    return `<div class="nachricht">
+      ${bild(m.von)}<div>
+        <strong>${m.von === profil().name ? 'Du' : text(m.von)}</strong> <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>
+        ${beitraege.lesen(m.inhalt)}
+      </div>
+    </div>`
+  }
+
+  function nachrichten(id) {
+    const liste = gespraeche()
+    const ziel = 'nachrichten/' + id
+    const g = liste.find(raum => raum.ziel === ziel)
+    if (!g && id !== 'neu') return postfach(liste)
+    const eingabe = nachrichtentwuerfe.get(schluessel(ziel)) || {}
+    const an = g ? '' : `<label class="empfaenger">An
+        <select name="an" required><option value="">Mitglied auswählen</option>
+          ${liste.map(k => option(k.name,k.name,eingabe.an)).join('')}
+        </select>
+      </label>`
+    const feld = `<textarea name="inhalt" aria-label="${g ? 'Nachricht an '+text(g.name) : 'Nachricht'}" placeholder="Nachricht schreiben …" rows="1" required>${text(eingabe.inhalt || '')}</textarea>`
+    const senden = `<button type="submit" class="primaer" aria-label="Senden" title="Senden (⌘ oder Strg + Eingabe)" ${eingabe.inhalt?.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
+    return kopf(g ? text(g.name) : 'Neue Nachricht', g ? '' : knopf('nachricht-abbrechen','Abbrechen','','weiter')) +
+      `<div class="unterhaltung">
+        ${g ? `<div id="nachrichtenverlauf" role="log" aria-label="Verlauf" tabindex="0">${g.verlauf.map(nachricht).join('') || '<p class="leer">Schreibe die erste Nachricht.</p>'}</div>` : ''}
+        <form id="direktnachricht" data-ziel="${ziel}">
+          ${an}${beitraege.feld(feld,senden)}
+        </form>
+        <small>Direktnachricht · ${profil().staging?'Staging':'Lokaler Test'} · Keine vertraulichen Inhalte</small>
+      </div>`
+  }
+
+  function gelesen() {
+    if (document.hidden || !$('#nachrichtenverlauf')) return
+    const neu = gespraeche().find(g=>g.ziel===weg())?.neu
+    if (!neu?.length) return
+    neu.forEach(m => m.gelesen.push(profil().name))
+    sichern()
+    leiste()
+  }
+  document.addEventListener('visibilitychange', gelesen)
+
+  function fokusBeiEinstieg(feld) {
+    queueMicrotask(() => {
+      if (feld.isConnected && [document.body,hauptteil].includes(document.activeElement)) feld.focus({preventScroll:true})
+    })
+  }
+
+  function nachher() {
+    const team = $('#team-editor')
+    if (team) return teamEingabe(team)
+    const formular = $('#direktnachricht')
+    if (!formular) return
+    const ziel = formular.dataset.ziel
+    const key = schluessel(ziel)
+    const {an,inhalt} = formular.elements
+    const verlauf = $('#nachrichtenverlauf')
+    if (verlauf) {
+      // Nachgeladene Bilder verschieben das Ende. Wer hochgescrollt hat, liest ungestört weiter.
+      let ende = 0
+      function zeigeEnde() {
+        if (verlauf.scrollTop < ende - 1) return
+        verlauf.scrollTop = verlauf.scrollHeight
+        ende = verlauf.scrollTop
+      }
+      zeigeEnde()
+      verlauf.addEventListener('load', zeigeEnde, true)
+      gelesen()
+    }
+    if (an) fokusBeiEinstieg(an.value ? inhalt : an)
+    formular.oninput = e => {
+      if (e.target !== inhalt && e.target !== an) return
+      nachrichtentwuerfe.set(key, {an:an?.value, inhalt:inhalt.value})
+      formular.querySelector('[type=submit]').disabled = !inhalt.value.trim()
+    }
+    inhalt.onkeydown = e => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
+        e.preventDefault()
+        formular.requestSubmit()
+      }
+    }
+    formular.onsubmit = e => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (key !== schluessel(ziel) || !inhalt.value.trim()) return
+      const g = gespraeche().find(raum => an ? raum.name === an.value : raum.ziel === ziel)
+      if (!g) return hinweis('Bitte wähle ein Mitglied aus.')
+      daten.nachrichten.push({id:neuId(),von:profil().name, an:g.name, inhalt:inhalt.value.trimEnd(), zeit:Date.now(), gelesen:[]})
+      nachrichtentwuerfe.delete(key)
+      sichern()
+      if (an) ersetzeSeite(g.ziel)
+      else zeichnen()
+      $('#direktnachricht textarea')?.focus()
+    }
+  }
+
+  function aktion(name,wert) {
+    switch (name) {
+      case 'team-neu': navigieren(seite==='teams' && !id?'teams/neu?aus=teams':'teams/neu'); break
+      case 'team-bearbeiten': navigieren(mitEinstieg('teams/' + wert + '/bearbeiten')); break
+      case 'team-abbrechen':
+        teamentwuerfe.delete(schluessel(wert))
+        ersetzeSeite(wert === 'neu' ? einstieg() || 'teams' : mitEinstieg('teams/' + wert))
+        break
+      case 'nachricht-abbrechen':
+        nachrichtentwuerfe.delete(schluessel('nachrichten/neu'))
+        ersetzeSeite('nachrichten')
+        break
+      default: return false
+    }
+    return true
+  }
+  return {initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,nachher,direkt,gespraeche}
+})()

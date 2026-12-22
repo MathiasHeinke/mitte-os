@@ -6,9 +6,36 @@ Mit MITTE OS wollen wir einen gemeinsamen Arbeitsraum für [MITTE](https://mitte
 
 KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übersehene Einwände hinweisen. Die Entscheidungen treffen Menschen.
 
-## Stand
+## Architektur der geschlossenen Beta
 
-Wir entwerfen gerade die ersten Funktionen und die Systemarchitektur. Geplant sind eine Webanwendung und Apps für iOS, iPadOS, macOS, Windows, Android und Linux. Es gibt noch keine installierbare Version.
+Die Testumgebung ist für `staging.mitte.de/os/` vorbereitet. Die öffentliche Website bleibt unabhängig. Der Code allein schaltet die Umgebung nicht frei.
+
+| Baustein | Aufgabe |
+| --- | --- |
+| Cloudflare | Verweist die Subdomain `staging.mitte.de` auf Render. |
+| [Webanwendung](apps/web/) und [Server](apps/staging/dienst.mjs) | Ein Node.js-Dienst in Frankfurt liefert die Oberfläche aus, prüft die Sitzung und entscheidet, welche Einträge sichtbar und bearbeitbar sind. |
+| [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder liegen in einem privaten Speicherbereich. |
+| [Amazon SES](apps/api/versand.mjs) | Verschickt Bestätigungscodes und Benachrichtigungen an freigegebene Testadressen über Frankfurt. |
+
+**Zugang.** Die Verwaltung gibt eine Adresse frei. Das Mitglied bestätigt sie per Code, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
+
+**Zusammenarbeit.** Zwei Personen können verschiedene Aufgaben gleichzeitig ändern. Ändern beide denselben Eintrag, bleibt die zuerst gespeicherte Fassung erhalten. Der zweite Entwurf lässt sich herunterladen. Direktnachrichten und ihre Bilder sind in der Anwendung nur für die beiden Beteiligten sichtbar.
+
+**Benachrichtigungen.** Der Server speichert die Änderung und den [Versandauftrag](apps/staging/postausgang.mjs) gemeinsam. Direkt danach stößt er den Versand an. Die E-Mail enthält einen Hinweis und einen Link. Der eigentliche Beitrag bleibt im Arbeitsbereich. Im Profil zeigt **Benachrichtigungen** die letzten 20 Hinweise.
+
+Die [Staging-Anleitung](dokumentation/staging.md) beschreibt Einrichtung, Empfänger, Tests und Wiederherstellung.
+
+## Version 0.1 lokal ausprobieren
+
+Die erste Webversion enthält Aufgaben, Projekte, Diskussionen, Entscheidungen, Dokumentation, Teams und Direktnachrichten. KI-Agenten und eigener KI-Chat sind Zukunftsideen. Die nativen Apps sind noch in Planung.
+
+1. Öffne den Projektordner in einem Terminal mit Node.js ab Version 24 und installiere die Pakete mit `npm ci`.
+2. Starte die Webversion mit `npm start`.
+3. Öffne [die lokale Startseite](http://127.0.0.1:4322/) und wähle „Registrieren“. Mit Strg+C im Terminal beendest du den Dienst.
+
+**Bitte verwende nur Testdaten.** Der lokale Prototyp verwendet SQLite auf diesem Rechner, startet mit Beispielen und simuliert den Posteingang. Das erste Testkonto erhält die lokale Verwaltung. Hier genügt ein Passwort und auch Direktnachrichten sind im gemeinsamen Datenbestand einsehbar. Dieser Modus ist ausschließlich für lokale Tests vorgesehen.
+
+Die [Anleitung zum lokalen Test](dokumentation/lokaler-test.md) beschreibt typische Wege, Speicherort und Grenzen der Version. Mit `npm test` prüfst du Anmeldung, Navigation und Speicherung unabhängig von deinem Arbeitsbereich.
 
 ## Mitmachen
 

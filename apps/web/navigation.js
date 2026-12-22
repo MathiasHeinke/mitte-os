@@ -1,0 +1,276 @@
+// Der Rückweg steht im Link. Auch neue Tabs und neu geladene Seiten behalten ihn.
+// Die Zuordnung zu einem Projekt ist unabhängig vom Einstieg.
+const projektbereiche = {arbeit:'Aufgaben',fragen:'Fragen',entscheidungen:'Entscheidungen',ansicht:'Entwurf',entwuerfe:'Entwürfe'}
+const weg = () => location.pathname.slice('/os/'.length).replace(/\/$/,'')
+function adresseBereinigen() {
+  // Alte Lesezeichen behalten ihr Ziel, ohne einen zusätzlichen Schritt im Verlauf.
+  if (/^#[a-z][a-z-]*(?:[/?]|$)/.test(location.hash)) {
+    history.replaceState(null,'','/os/'+location.hash.slice(1))
+  } else if (location.pathname==='/os/index.html' || location.pathname.startsWith('/werkstatt/')) {
+    history.replaceState(null,'','/os/'+location.search)
+  }
+  if (location.search==='?aus=suche') history.replaceState(null,'',location.pathname)
+  if (weg()==='aufgaben/frei') history.replaceState(null,'','/os/aufgaben')
+}
+function navigieren(ziel) {
+  const pfad='/os/'+ziel
+  if (location.pathname+location.search!==pfad) history.pushState(null,'',pfad)
+  wechselSeite()
+}
+function ersetzeSeite(ziel) {
+  history.replaceState(null,'','/os/'+ziel)
+  wechselSeite()
+}
+function internerLink(e) {
+  if (e.defaultPrevented || e.button!==0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false
+  const link=e.target.closest('a[href^="/os/"]')
+  if (!link || link.target || link.hasAttribute('download') || link.hash) return false
+  e.preventDefault()
+  navigieren(link.pathname.slice('/os/'.length)+link.search)
+  return true
+}
+adresseBereinigen()
+window.addEventListener('popstate',()=>{
+  adresseBereinigen()
+  wechselSeite()
+})
+
+function einstieg() {
+  const quelle=new URLSearchParams(location.search).get('aus') || ''
+  if (!/^[a-z0-9-]+(?:\/[a-z0-9-]+){0,2}$/.test(quelle)) return ''
+  const [bereich,nummer,teil]=quelle.split('/')
+  if (bereich==='projekt' && findeProjekt(nummer) && Object.hasOwn(projektbereiche,teil)) return quelle
+  if (!profil().staging && bereich==='entwurf' && /^[012]$/.test(nummer) && /^[0-3]$/.test(teil)) return quelle
+  if (teil) return ''
+  if (bereich==='aufgaben' && Object.hasOwn(aufgabenfilter,nummer)) return quelle
+  if (['fragen','abgeschlossen','entscheidungen'].includes(bereich) && (!nummer || nummer==='allgemein' || findeProjekt(nummer))) return quelle
+  if (bereich==='frage' && findeFrage(nummer)) return quelle
+  if (bereich==='entscheidung' && findeFrage(nummer) && beschluss(findeFrage(nummer))) return quelle
+  if (bereich==='teams' && daten.teams.some(t=>t.id===nummer)) return quelle
+  return ['projekte','teams','mitglieder'].includes(quelle)?quelle:''
+}
+function mitEinstieg(ziel,quelle=einstieg()) {
+  return quelle?ziel+'?aus='+quelle:ziel
+}
+function ausListe(ziel) {
+  let quelle=weg()
+  if (seite==='projekt') quelle='projekt/'+id+'/'+(Object.hasOwn(projektbereiche,reiter)?reiter:'arbeit')
+  if (seite==='frage' || seite==='entscheidung') quelle=seite+'/'+id
+  return mitEinstieg(ziel,/^[a-z0-9/-]+$/.test(quelle) && quelle!=='aufgaben'?quelle:'')
+}
+function rueckweg(quelle) {
+  const [bereich,nummer,teil]=quelle.split('/')
+  if (bereich==='projekt') {
+    const name=findeProjekt(nummer).titel
+    // Der Aufgabenreiter ist bereits die Startseite des Projekts.
+    if (teil==='arbeit') return [[name,quelle]]
+    return [[name,'projekt/'+nummer],[projektbereiche[teil],quelle]]
+  }
+  if (bereich==='entwurf') return [['Entwürfe','projekt/agenten/entwuerfe'],[beispiele[nummer][teil][0],quelle]]
+  if (bereich==='frage') return [['Diskussionen','fragen'],[findeFrage(nummer).titel,quelle]]
+  if (bereich==='entscheidung') return [['Entscheidungen','entscheidungen'],[beschluss(findeFrage(nummer)).ergebnis,quelle]]
+  if (bereich==='aufgaben') return [[nummer==='alle'?'Aufgaben':aufgabenfilter[nummer],quelle]]
+  if (bereich==='abgeschlossen') return [['Diskussionen','fragen'+themenpfad(nummer)],['Abgeschlossen',quelle]]
+  if (bereich==='teams' && nummer) return [[daten.teams.find(t=>t.id===nummer).name,quelle]]
+  if (Object.hasOwn(bereiche,bereich)) return [[bereiche[bereich][0],quelle]]
+  return []
+}
+function navigationspfad() {
+  const artikel = seite==='wissen' && dokumentation.titel(id)
+  const team = seite==='teams' && daten.teams.find(t=>t.id===id)
+  const raum = seite==='nachrichten' && gemeinsam.gespraeche().find(g=>g.ziel===weg())
+  const quelle=einstieg()
+  const pfad=rueckweg(quelle)
+  const von=(titel,ziel)=>pfad.length?pfad:[[titel,ziel]]
+  if (seite==='projekt') {
+    if (id==='neu') return pfad.length?[...pfad,['Neues Projekt']]:[]
+    if (reiter==='bearbeiten' && quelle.startsWith('projekt/'+id+'/')) return [...pfad,['Bearbeiten']]
+    const teil = reiter==='bearbeiten'?'Bearbeiten':Object.hasOwn(projektbereiche,reiter)?projektbereiche[reiter]:''
+    if (!pfad.length && (!teil || reiter==='arbeit')) return []
+    return [...pfad,[projekt.titel,mitEinstieg('projekt/'+id)],...(teil && reiter!=='arbeit'?[[teil]]:[])]
+  }
+  if (seite==='aufgabe') {
+    const a=aufgaben.find(a=>a.id===id)
+    const basis=von('Aufgaben','aufgaben')
+    if (!a) return [...basis,['Neue Aufgabe']]
+    return [...basis,[kuerzel(a),mitEinstieg('aufgabe/'+id)],...(reiter==='bearbeiten'?[['Bearbeiten']]:[])]
+  }
+  if (seite==='entwurf') return [...(pfad.length?pfad:[[projekt.titel,'projekt/agenten'],['Entwürfe','projekt/agenten/entwuerfe']]),[beispiele[id][reiter][0]]]
+  if (seite==='entscheidung') return [...von('Entscheidungen','entscheidungen'),[beschluss(frage).ergebnis]]
+  if (seite==='frage' && id==='neu') return [...von('Diskussionen','fragen'),['Neue Frage']]
+  if (seite==='beschluss') {
+    const b=beschluss(frage)
+    const basis=b?von('Entscheidungen','entscheidungen'):von('Diskussionen','fragen')
+    return [...basis,[b?b.ergebnis:frage.titel,mitEinstieg((b?'entscheidung/':'frage/')+frage.id)],[b?'Wieder öffnen':'Entscheidung festhalten']]
+  }
+  if (frage) {
+    const filter=themenpfad(reiter)
+    const basis=pfad.length?pfad:rueckweg((istAbgeschlossen(frage)?'abgeschlossen':'fragen')+filter)
+    return [...basis,[frage.titel]]
+  }
+  if (artikel && id) {
+    const teil = {historie:'Historie',bearbeiten:'Bearbeiten'}[reiter]
+    const pfad = [...von('Dokumentation','wissen'),[artikel,mitEinstieg('wissen/'+id)]]
+    if (/^v\d+$/.test(reiter)) return [...pfad,['Historie',mitEinstieg('wissen/'+id+'/historie')],['Version '+reiter.slice(1)]]
+    return teil?[...pfad,[teil]]:pfad
+  }
+  if (seite==='teams' && id==='neu') return pfad.length?[...pfad,['Neues Team']]:[]
+  if (team && !pfad.length && reiter!=='bearbeiten') return []
+  if (team) return [...pfad,[team.name,mitEinstieg('teams/'+id)],...(reiter==='bearbeiten'?[['Bearbeiten']]:[])]
+  if (seite==='nachrichten' && id==='neu') return [['Nachrichten','nachrichten'],['Neue Nachricht']]
+  if (seite==='konto' && id==='pruefen') return [['Mitglieder','mitglieder'],['Verwaltung','konto/mitglieder'],['Anfrage prüfen']]
+  if (raum) return [['Nachrichten','nachrichten'],[raum.name]]
+  return []
+}
+
+function profilOeffnen() {
+  if (matchMedia('(max-width:760px)').matches) document.body.classList.add('offen')
+  else document.body.classList.remove('schmal')
+  $('#profilmenue').hidden=false
+  $('#profilknopf').ariaExpanded='true'
+  $('#profilmenue button').focus({preventScroll:true})
+}
+function profilSchliessen() {
+  if (!$('#profilmenue')) return
+  $('#profilmenue').hidden=true
+  $('#profilknopf').ariaExpanded='false'
+}
+function profilmenue(konto) {
+  const punkt = (aktion,symbol,titel)=>knopf(aktion,icon(symbol,16)+titel,'','menuepunkt')
+  return `<div class="personenwahl">
+    <button id="profilknopf" data-aktion="profil" aria-label="Mein Profil" aria-expanded="false" aria-controls="profilmenue">
+      ${bild(konto.name)}<span class="kurz">${text(konto.name)}</span>${icon('obenunten',16)}
+    </button>
+    <div id="profilmenue" aria-label="Profil" hidden>
+      ${punkt('konto-ort','ort','Ort bearbeiten')}
+      ${punkt('konto-sicherheit','person','Mein Konto')}
+      ${punkt('konto-benachrichtigungen','post','Benachrichtigungen')}
+      ${konto.verwaltung?punkt('konto-verwaltung','einstellungen','Verwaltung'):''}
+      ${punkt('info','info','Über MITTE OS')}
+      ${punkt('konto-abmelden','aus','Abmelden')}
+    </div>
+  </div>`
+}
+// Eingeklappte Bereiche bleiben pro Profil auch beim Seitenwechsel geschlossen.
+const gefaltet = new Set()
+function rubrikSchluessel(ziel) {
+  return JSON.stringify([profil().name,ziel])
+}
+function rubrik(ziel,aktion,titel) {
+  const name=bereiche[ziel][0]
+  const offen=!gefaltet.has(rubrikSchluessel(ziel))
+  return `<div class="rubrik">
+    <button class="aufklappen" data-aktion="rubrik" aria-expanded="${offen}" aria-controls="liste-${ziel}" data-wert="${ziel}">${name}${icon('rechts',14)}</button>
+    <a class="symbol" href="/os/${ziel}" aria-label="Alle ${name}" title="Alle ${name}">${icon('liste',16)}</a>
+    ${taste(aktion,'plus',titel)}
+  </div>
+  <nav id="liste-${ziel}" aria-label="${name}" ${offen?'':'hidden'}></nav>`
+}
+function rubrikUmschalten(knopf) {
+  const key=rubrikSchluessel(knopf.dataset.wert)
+  const liste=document.getElementById(knopf.getAttribute('aria-controls'))
+  liste.hidden=!liste.hidden
+  knopf.setAttribute('aria-expanded',String(!liste.hidden))
+  if (liste.hidden) gefaltet.add(key)
+  else gefaltet.delete(key)
+  try { sessionStorage.setItem('mitte-navigation',JSON.stringify([...gefaltet])) } catch {}
+}
+try {
+  for (const key of JSON.parse(sessionStorage.getItem('mitte-navigation') || '[]')) gefaltet.add(key)
+} catch {}
+
+function menueZiel() {
+  const [quelle,nummer]=einstieg().split('/')
+  if (seite==='projekt') return 'projekt/'+id
+  if (seite==='entwurf' || quelle==='entwurf') return 'projekt/agenten'
+  if (quelle==='projekt') return 'projekt/'+nummer
+  if (seite==='teams' && id) return 'teams/'+id
+  if (quelle==='entscheidung') return 'entscheidungen'
+  if (quelle==='frage') return 'fragen'
+  const bereich = {
+    beschluss:frage && beschluss(frage)?'entscheidungen':'fragen',frage:'fragen',
+    abgeschlossen:'fragen',entscheidung:'entscheidungen',aufgabe:'aufgaben'
+  }
+  return bereich[seite] || seite
+}
+
+function leisteAufbauen(navigation,konto) {
+  function eintrag(ziel) {
+    const [name,symbol]=bereiche[ziel]
+    const zaehler=['aufgaben','fragen','nachrichten'].includes(ziel)
+    return `<a href="/os/${ziel}" ${zaehler && ziel!=='nachrichten'?`aria-label="${name}"`:''}>${icon(symbol,18)} ${name}
+      ${zaehler?`<span class="zahl ${ziel}"></span>`:''}</a>`
+  }
+  navigation.innerHTML=`<div class="marke">
+    <a href="/" aria-label="Mitte, Startseite"><img src="/os/medien/zeichen.webp" alt="">Mitte</a>
+    <button class="suche" data-aktion="suche" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k" title="Suchen und Befehle" aria-label="Suchen und Befehle">${icon('suche',16)} <kbd>⌘ K</kbd></button>
+    ${taste('menue','seite','Seitenleiste schließen')}</div>
+    <div class="gruppen">
+      <nav aria-label="Arbeitsbereich">${['aufgaben','fragen','entscheidungen','wissen','mitglieder'].map(eintrag).join('')}</nav>
+      ${rubrik('projekte','projekt','Neues Projekt')}
+      ${rubrik('teams','team-neu','Team erstellen')}
+    </div>
+    <nav aria-label="Persönlich">${eintrag('nachrichten')}</nav>
+    ${profilmenue(konto)}`
+}
+
+// Ein Seitenwechsel darf die Links und ihre externen SVG-Symbole nicht neu laden.
+function listeAbgleichen(liste,eintraege,pfad,motiv) {
+  const passt=(eintrag,i)=>liste.children[i].getAttribute('href')==='/os/'+pfad+eintrag.id
+  if (liste.children.length===eintraege.length && eintraege.every(passt)) {
+    eintraege.forEach((eintrag,i)=>{
+      const link=liste.children[i]
+      const name=eintrag.titel ?? eintrag.name
+      if (link.title!==name) {
+        link.title=name
+        link.querySelector('.kurz').textContent=name
+      }
+    })
+    return
+  }
+  liste.innerHTML=eintraege.map(eintrag=>{
+    const name=text(eintrag.titel ?? eintrag.name)
+    return `<a href="/os/${pfad}${eintrag.id}" title="${name}">${motiv(eintrag)}<span class="kurz">${name}</span></a>`
+  }).join('')
+}
+
+function markiereMenue(navigation,ziel) {
+  const bisher=navigation.querySelector('a[aria-current]')
+  if (bisher?.getAttribute('href')==='/os/'+ziel) return
+  bisher?.removeAttribute('aria-current')
+  const link=Array.from(navigation.querySelectorAll('a[href]')).find(a=>a.getAttribute('href')==='/os/'+ziel)
+  link?.setAttribute('aria-current','page')
+}
+
+function zaehlerAktualisieren(feld,anzahl,ausblenden=false) {
+  if (feld.textContent===String(anzahl)) return
+  feld.textContent=anzahl
+  feld.hidden=ausblenden && !anzahl
+  if (feld.classList.contains('aufgaben')) {
+    feld.parentElement.setAttribute('aria-description',aufgabenHinweis(anzahl))
+  } else if (feld.classList.contains('fragen')) {
+    feld.parentElement.setAttribute('aria-description',anzahl===1?'1 offene Diskussion':`${anzahl} offene Diskussionen`)
+  }
+}
+
+let leistenProfil
+function leiste() {
+  const konto=profil()
+  const navigation=$('#navigation')
+  if (!navigation.firstElementChild || leistenProfil?.name!==konto.name || leistenProfil?.verwaltung!==konto.verwaltung) {
+    leisteAufbauen(navigation,konto)
+    leistenProfil=konto
+  }
+  listeAbgleichen($('#liste-projekte'),[...projekte].sort((a,b)=>a.phase-b.phase),'projekt/',zeichen)
+  listeAbgleichen($('#liste-teams'),daten.teams,'teams/',teambild)
+  markiereMenue(navigation,menueZiel())
+  zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)
+  zaehlerAktualisieren($('.zahl.fragen'),offene().length)
+  zaehlerAktualisieren($('.zahl.nachrichten'),gemeinsam.ungelesen(),true)
+  const pfad = navigationspfad()
+  $('header').innerHTML=`<div class="zeile pfad" role="navigation" aria-label="Seitenpfad">
+    ${taste('menue','seite','Seitenleiste öffnen')}
+    ${pfad.map(([titel,ziel],i)=>i<pfad.length-1?`<a class="kurz" href="/os/${text(ziel)}">${text(titel)}</a>`:`<span class="kurz" aria-current="page">${text(titel)}</span>`).join(icon('rechts',13))}
+  </div>
+  <div class="zeile oben">${taste('suche','suche','Suchen')}</div>`
+}
