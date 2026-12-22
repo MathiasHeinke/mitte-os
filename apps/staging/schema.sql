@@ -38,6 +38,22 @@ ALTER TABLE mitte.eintrag
     ('projekte','aufgaben','fragen','teams','dokumente','nachrichten','feedback','profil'));
 CREATE UNIQUE INDEX IF NOT EXISTS ein_profil_pro_konto ON mitte.eintrag(autor) WHERE bereich='profil';
 ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS eingeladen_am timestamptz;
+ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS eingeladen_von integer REFERENCES mitte.konto(id);
+CREATE INDEX IF NOT EXISTS einladende ON mitte.konto(eingeladen_von);
+
+-- Persönliche Links und noch nicht bestätigte Adressen bleiben außerhalb der Datensicherung.
+CREATE TABLE IF NOT EXISTS mitte.einladungslink (
+  konto integer PRIMARY KEY REFERENCES mitte.konto(id),
+  schluessel text NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS mitte.linkcode (
+  mail text NOT NULL, einlader integer NOT NULL REFERENCES mitte.einladungslink(konto) ON DELETE CASCADE,
+  wert text NOT NULL, bis timestamptz NOT NULL, versuche integer NOT NULL DEFAULT 0,
+  geprueft boolean NOT NULL DEFAULT false, PRIMARY KEY(mail,einlader)
+);
+ALTER TABLE mitte.einladungslink ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.linkcode ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON mitte.einladungslink, mitte.linkcode FROM PUBLIC;
 CREATE TABLE IF NOT EXISTS mitte.bild (
   id text PRIMARY KEY, bereich text NOT NULL, eintrag uuid NOT NULL,
   format text NOT NULL, pfad text UNIQUE NOT NULL,

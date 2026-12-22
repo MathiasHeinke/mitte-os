@@ -56,7 +56,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
       const headers={cookie:[...cookies].map(([k,v])=>k+'='+v).join('; '),origin}
       let method='GET',body
       if (profil) {
-        method=weg==='/api/einladung'?'POST':'PUT'
+        method=['/api/einladung','/api/einladungslink'].includes(weg)?'POST':'PUT'
         headers['content-type']='application/json'
         headers['x-mitte-profil']=String(profil)
         if (felder instanceof FormData) {

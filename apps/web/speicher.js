@@ -226,7 +226,7 @@ function abgleichMoeglich() {
   return !verlassen && !document.hidden && !schreibt && !offen && !konflikt &&
     !document.querySelector('.schreibfeld[aria-busy="true"]') &&
     !document.querySelector(':is(select:open)') &&
-    !document.querySelector('#versandmeldung, #konto-formular[data-geaendert]') && !document.activeElement.closest('#konto-formular input')
+    !document.querySelector('#einladungslink, #konto-formular[data-geaendert]') && !document.activeElement.closest('#konto-formular input')
 }
 
 async function aktualisieren() {

@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { z } from 'zod'
 import { transaktion } from './daten.mjs'
+import { absender, linkAnnehmen, linkcodePruefen, linkcodeSenden } from './einladungslink.mjs'
 import { pruefe } from './regeln.mjs'
 
 const kennung=()=>randomBytes(32).toString('hex')
@@ -38,18 +39,26 @@ function anmelden(ziel,mail='',meldung='') {
 // Die gespeicherten Bestätigungen unterscheiden weiterhin Registrierung und Passwortwechsel.
 const zweckFuer=pfad=>pfad==='/einladung'?'registrieren':'passwort'
 
-function anfordern(pfad,meldung='') {
+function anfordern(pfad,meldung='',link='',von='') {
+  const hinweis=link?`<p><strong>${text(von)}</strong> lädt dich zu MITTE OS ein. Bestätige deine E-Mail-Adresse, um mitzumachen.</p>
+    <p>Die einladende Person und die Verwaltung sehen, dass du beigetreten bist. Nur die Verwaltung sieht deine E-Mail-Adresse.</p>`:
+    '<p>Du brauchst eine freigegebene E-Mail-Adresse.</p>'
   return seite(pfad==='/einladung'?'Einladung annehmen':'Passwort zurücksetzen',
-    fehler(meldung)+'<p>Du brauchst eine freigegebene E-Mail-Adresse.</p>'+formular(pfad,mailfeld(),'Code anfordern')+anmeldung)
+    fehler(meldung)+hinweis+formular(pfad,(link?verborgen('link',link):'')+mailfeld(),'Code anfordern')+anmeldung+
+    (pfad==='/einladung' && !link?'<script defer src="/os/einladung.js"></script>':''))
 }
 
-function mailcode(pfad,mail,meldung='',hinweis='') {
-  const feld=verborgen('mail',mail)
-  return seite('E-Mail bestätigen',`<p>Gib den sechsstelligen Code für <strong>${text(mail)}</strong> ein. Er gilt zehn Minuten.</p>`+
+function mailcode(pfad,mail,meldung='',hinweis='',link='') {
+  const feld=verborgen('mail',mail)+(link?verborgen('link',link):'')
+  const empfang=link?`Wenn du noch kein Konto hast, schicken wir einen sechsstelligen Code an <strong>${text(mail)}</strong>.`:
+    `Gib den sechsstelligen Code für <strong>${text(mail)}</strong> ein.`
+  return seite('E-Mail bestätigen',`<p>${empfang} Er gilt zehn Minuten.</p>`+
     formular(pfad,feld+codefeld('Code aus der E-Mail',meldung),'Weiter')+
     (hinweis?`<p class="wechsel" role="status">${text(hinweis)}</p>`:'')+
     `<form class="wechsel" method="post" action="${pfad}">${feld}
-      <button type="submit" name="erneut" value="ja">Neuen Code anfordern</button> · <a href="${pfad}">Adresse ändern</a></form>`+anmeldung)
+      <button type="submit" name="erneut" value="ja">Neuen Code anfordern</button> · ${link?
+        '<button type="submit" name="wechsel" value="ja">Adresse ändern</button>':'<a href="'+pfad+'">Adresse ändern</a>'}</form>`+
+    anmeldung)
 }
 
 function zugangsdaten(pfad,mail,felder={},meldung='') {
@@ -93,28 +102,29 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       JOIN mitte.konto k ON k.id=s.konto WHERE s.kennung=$1 AND s.bis>now() AND k.aktiv`,[hash(wert)])
     return rows[0]
   }
-  async function codeSenden(mail,zweck) {
+  async function codeSenden(mail,zweck,link) {
     const code=String(randomInt(100000,1000000))
+    const senden=()=>versand.senden(mail,'Dein Bestätigungscode',
+      `Dein Code für ${ursprung} lautet ${code}. Er gilt zehn Minuten. Gib ihn nicht weiter.`)
+    if (link) return linkcodeSenden(pool,link,mail,hash(mail+link+code),senden)
     const {rows}=await pool.query(`INSERT INTO mitte.einmal(konto,zweck,wert,bis)
       SELECT id,$2,$3,now()+interval '10 minutes' FROM mitte.konto
       WHERE aktiv AND mail=$1 AND (uid IS NULL)=($2='registrieren')
       ON CONFLICT(konto) DO UPDATE SET zweck=$2,wert=$3,bis=excluded.bis,versuche=0
       WHERE mitte.einmal.bis<now()+interval '9 minutes' RETURNING konto`,
       [mail,zweck,hash(mail+zweck+code)])
-    if (rows.length && versand.erlaubt(mail)) {
-      await versand.senden(mail,'Dein Bestätigungscode',
-        `Dein Code für ${ursprung} lautet ${code}. Er gilt zehn Minuten. Gib ihn nicht weiter.`)
-    }
+    if (rows.length && versand.erlaubt(mail)) await senden()
   }
-  async function codePruefen(mail,zweck,code) {
+  async function codePruefen(mail,zweck,code,link) {
     if (!/^[0-9]{6}$/.test(code)) return null
     return transaktion(pool,async db=>{
+      const nachweis=kennung()
+      if (link) return await linkcodePruefen(db,link,mail,hash(mail+link+code),hash(nachweis))?nachweis:null
       // Auch ein falscher Code zählt. Der gültige wird im selben Schritt verbraucht.
       const {rows}=await db.query(`UPDATE mitte.einmal e SET versuche=versuche+1
         FROM mitte.konto k WHERE k.id=e.konto AND k.mail=$1 AND k.aktiv AND e.zweck=$2
         AND e.bis>now() AND e.versuche<5 RETURNING e.konto,e.wert=$3 AS passt`,[mail,zweck,hash(mail+zweck+code)])
       if (!rows[0]?.passt) return null
-      const nachweis=kennung()
       await db.query(`UPDATE mitte.einmal SET zweck=$2,wert=$3,bis=now()+interval '10 minutes'
         WHERE konto=$1`,[rows[0].konto,zweck+'-geprueft',hash(nachweis)])
       return nachweis
@@ -132,11 +142,16 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
   async function abschliessen(pfad,felder,nachweis) {
     const neu=pfad==='/einladung'
     const zweck=zweckFuer(pfad)+'-geprueft'
-    const ablauf=()=>({status:401,html:anfordern(pfad,'Die Bestätigung ist abgelaufen. Fordere einen neuen Code an.')})
+    const ablauf=()=>({status:401,html:anfordern(pfad,neu?
+      'Die Bestätigung ist abgelaufen oder ungültig. Öffne deinen aktuellen Einladungslink erneut oder fordere für eine freigegebene Adresse einen neuen Code an.':
+      'Die Bestätigung ist abgelaufen. Fordere einen neuen Code an.')})
     if (!nachweis) return ablauf()
-    const {rows}=await pool.query(`SELECT k.mail FROM mitte.konto k JOIN mitte.einmal e ON e.konto=k.id
-      WHERE k.aktiv AND e.zweck=$1 AND e.wert=$2 AND e.bis>now()`,[zweck,hash(nachweis)])
+    const {rows}=await pool.query(`SELECT k.mail,NULL::integer AS einlader FROM mitte.konto k JOIN mitte.einmal e ON e.konto=k.id
+      WHERE k.aktiv AND e.zweck=$1 AND e.wert=$2 AND e.bis>now()
+      UNION ALL SELECT mail,einlader FROM mitte.linkcode WHERE $1='registrieren-geprueft'
+      AND geprueft AND wert=$2 AND bis>now()`,[zweck,hash(nachweis)])
     const mail=rows[0]?.mail
+    const einlader=rows[0]?.einlader
     if (!mail || (felder && mail!==felder.mail)) return ablauf()
     if (!felder) return zugangsdaten(pfad,mail)
     const anzeige=neu?name.safeParse(felder.name):null
@@ -150,13 +165,15 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     let hochgeladen=false
     try {
       const ok=await transaktion(pool,async db=>{
-        const {rows}=await db.query('SELECT id,uid FROM mitte.konto WHERE mail=$1 AND aktiv FOR UPDATE',[mail])
-        const k=rows[0]
+        const k=einlader?await linkAnnehmen(db,mail,einlader,hash(nachweis)):
+          (await db.query('SELECT id,uid FROM mitte.konto WHERE mail=$1 AND aktiv FOR UPDATE',[mail])).rows[0]
         if (!k || Boolean(k.uid)===neu) return false
         // Nur dieser Browser darf die bestätigte Adresse einmalig für diesen Zweck verwenden.
-        const freigabe=await db.query(`DELETE FROM mitte.einmal
-          WHERE konto=$1 AND zweck=$2 AND wert=$3 AND bis>now()`,[k.id,zweck,hash(nachweis)])
-        if (!freigabe.rowCount) return false
+        if (!einlader) {
+          const freigabe=await db.query(`DELETE FROM mitte.einmal
+            WHERE konto=$1 AND zweck=$2 AND wert=$3 AND bis>now()`,[k.id,zweck,hash(nachweis)])
+          if (!freigabe.rowCount) return false
+        }
         if (neu) {
           await db.query('SELECT pg_advisory_xact_lock(hashtext(lower($1)))',[anzeige.data])
           pruefe(!(await db.query('SELECT 1 FROM mitte.konto WHERE lower(name)=lower($1)',[anzeige.data])).rowCount,409)
@@ -197,6 +214,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     pruefe((await db.query('UPDATE mitte.konto SET aktiv=$2,generation=generation+1 WHERE id=$1 RETURNING id',[id,aktiv])).rowCount)
     await db.query('DELETE FROM mitte.sitzung WHERE konto=$1',[id])
     await db.query('DELETE FROM mitte.einmal WHERE konto=$1',[id])
+    if (!aktiv) await db.query('DELETE FROM mitte.einladungslink WHERE konto=$1',[id])
     if (!aktiv) await db.query("UPDATE mitte.hinweis SET status='gesperrt' WHERE konto=$1 AND status='offen'",[id])
   }
   async function einladen(profil,empfang) {
@@ -207,9 +225,9 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     const brief=einladung(ursprung,profil.name)
     await transaktion(pool,async db=>{
       // Offene Einladungen können erneut verschickt werden. Gesperrte Konten bleiben gesperrt.
-      const {rows}=await db.query(`INSERT INTO mitte.konto AS k(mail) VALUES($1)
+      const {rows}=await db.query(`INSERT INTO mitte.konto AS k(mail,eingeladen_von) VALUES($1,$2)
         ON CONFLICT(mail) DO UPDATE SET mail=excluded.mail WHERE k.aktiv AND k.uid IS NULL
-        RETURNING id,eingeladen_am>now()-interval '1 minute' AS gerade`,[mail])
+        RETURNING id,eingeladen_am>now()-interval '1 minute' AS gerade`,[mail,profil.id])
       pruefe(rows.length,409)
       pruefe(!rows[0].gerade,429)
       const ziel=String(rows[0].id)
@@ -227,7 +245,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       await transaktion(pool,async db=>{
         let id
         if (einladen) {
-          const r=await db.query('INSERT INTO mitte.konto(mail) VALUES($1) ON CONFLICT DO NOTHING RETURNING id',[mail])
+          const r=await db.query('INSERT INTO mitte.konto(mail,eingeladen_von) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[mail,profil.id])
           pruefe(r.rowCount,409)
           id=r.rows[0].id
         } else {
@@ -240,11 +258,12 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       })
       return {ziel:'/verwaltung'}
     }
-    const {rows}=await pool.query('SELECT id,name,mail,aktiv FROM mitte.konto ORDER BY id')
+    const {rows}=await pool.query(`SELECT k.id,k.name,k.mail,k.aktiv,e.name AS von FROM mitte.konto k
+      LEFT JOIN mitte.konto e ON k.eingeladen_von=e.id ORDER BY k.id`)
     return seite('Zugänge',`<p><a href="/os/mitglieder">Zurück zu den Mitgliedern</a></p>
-      <p>Nur freigegebene Adressen können ein Konto erstellen. Teile den Link zu <a href="/einladung">Einladung annehmen</a> persönlich.</p>`+
+      <p>Alle Mitglieder haben einen <a href="/os/mitglieder/einladen">persönlichen Einladungslink</a>. Hier kannst du auch einzelne Adressen für die <a href="/einladung">Registrierung</a> freigeben.</p>`+
       formular('/verwaltung',verborgen('aktion','einladen')+mailfeld(),'Adresse freigeben')+
-      rows.map(k=>`<small>${text(k.name||'Eingeladen')} · ${text(k.mail)}${!k.aktiv?' · gesperrt':''}</small>`+
+      rows.map(k=>`<small>${text(k.name||'Eingeladen')} · ${text(k.mail)}${k.von?' · Eingeladen von '+text(k.von):''}${!k.aktiv?' · gesperrt':''}</small>`+
         (k.id===profil.id?'':formular('/verwaltung',verborgen('aktion',k.aktiv?'sperren':'aktivieren')+verborgen('id',k.id),
           k.aktiv?'Sperren':'Wieder freigeben'))).join(''))
   }
@@ -304,28 +323,48 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       if (profil && !felder && pfad==='/einladung') return {ziel:'/os/'}
       if (!felder) return anfordern(pfad)
       const zweck=zweckFuer(pfad)
+      const link=felder.link??''
+      let von
+      if (felder.link!==undefined) {
+        pruefe(pfad==='/einladung')
+        von=await absender(pool,link)
+        if (!von) return {status:410,html:seite('Einladung nicht mehr gültig',
+          '<p>Bitte die Person, die dich eingeladen hat, um ihren aktuellen Link.</p>'+anmeldung)}
+        if (felder.mail===undefined || felder.wechsel) return anfordern(pfad,'',link,von.name)
+      }
       const mail=adresse.parse(felder.mail)
+      const eingabe=(meldung,hinweis)=>mailcode(pfad,mail,meldung,hinweis,link)
       begrenzen('ip'+ip,90)
       if (felder.code!==undefined) {
-        const freigabe=await codePruefen(mail,zweck,felder.code)
-        if (!freigabe) return {status:401,html:mailcode(pfad,mail,
+        const freigabe=await codePruefen(mail,zweck,felder.code,link)
+        if (!freigabe) return {status:401,html:eingabe(
           'Dieser Code ist ungültig. Gib den Code aus der neuesten E-Mail ein oder fordere einen neuen an.')}
         return {ziel:pfad+'/abschliessen',nachweis:freigabe}
       }
-      const schluessel='code:'+zweck+':'+mail
+      if (link && !versand.erlaubt(mail)) return {status:422,html:anfordern(pfad,
+        'Zurzeit können nur freigegebene Testadressen einen Code empfangen.',link,von.name)}
+      const schluessel='code:'+(link?'link':zweck)+':'+mail
       const letzter=versuche.get(schluessel)?.versand
       if (letzter && Date.now()-letzter<60000) {
-        return mailcode(pfad,mail,'','Pro Minute ist nur eine E-Mail möglich. Verwende den letzten Code oder warte kurz.')
+        return eingabe('','Pro Minute ist nur eine E-Mail möglich. Verwende den letzten Code oder warte kurz.')
       }
       try {
         begrenzen(schluessel,5)
+        if (link) begrenzen('link:'+von.id,20)
       } catch (e) {
         if (e.status!==429) throw e
-        return {status:429,html:mailcode(pfad,mail,'','Bitte warte zehn Minuten, bevor du einen neuen Code anforderst.')}
+        return {status:429,html:eingabe('','Bitte warte zehn Minuten, bevor du einen neuen Code anforderst.')}
       }
-      versuche.get(schluessel).versand=Date.now()
-      await codeSenden(mail,zweck)
-      return mailcode(pfad,mail,'',felder.erneut?'Für eine freigegebene Adresse kommt der neue Code per E-Mail.':'')
+      const versuch=versuche.get(schluessel)
+      versuch.versand=Date.now()
+      try {
+        await codeSenden(mail,zweck,link)
+      } catch (fehler) {
+        if (!link) throw fehler
+        delete versuch.versand
+        return {status:503,html:anfordern(pfad,'Der Code konnte nicht verschickt werden. Bitte versuche es erneut.',link,von.name)}
+      }
+      return eingabe('',felder.erneut?'Der neue Code kommt per E-Mail, sofern die Adresse berechtigt ist.':'')
     }
     pruefe(false,404)
   }

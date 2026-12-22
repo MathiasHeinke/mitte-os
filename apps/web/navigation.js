@@ -81,7 +81,7 @@ function navigationspfad() {
     const ticket=daten.feedback.find(t=>t.id===id)
     return [['Feedback',ticket?.erledigt?'feedback/erledigt':'feedback'],[id==='neu'?'Neues Ticket':ticket?.titel||'Ticket']]
   }
-  if (seite==='mitglieder' && id==='einladen' && profil().verwaltung) return [['Mitglieder','mitglieder'],['Einladen']]
+  if (seite==='mitglieder' && id==='einladen') return [['Mitglieder','mitglieder'],['Einladen']]
   const artikel = seite==='wissen' && dokumentation.titel(id)
   const team = seite==='teams' && daten.teams.find(t=>t.id===id)
   const raum = seite==='nachrichten' && gemeinsam.gespraeche().find(g=>g.ziel===weg())

@@ -117,16 +117,42 @@ const gemeinsam = (() => {
     const vorschau='<a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a>'
     if (!profil().staging) return kontoinhalt('Mitglied einladen',`
       <p>In der lokalen Version kannst du die Einladung ansehen. Der Versand ist deaktiviert.</p>${vorschau}`)
+    const perMail=profil().verwaltung?`<section class="einladebereich">
+      <div class="verteilt"><h2>Per E-Mail einladen</h2>${vorschau}</div>
+      <div class="einladezeile">
+        <input type="email" name="mail" aria-label="E-Mail-Adresse" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off">
+        <button type="submit" class="sekundaer">Einladung senden</button>
+      </div>
+      <small>Bitte lade nur Personen ein, die darum gebeten haben.</small>
+      <div role="status" id="versandmeldung"></div>
+    </section>`:''
     return kontoinhalt('Mitglied einladen',`
-      <p>Wir schicken eine persönliche Einladung zu MITTE OS. Die Person kann sich dann mit dieser Adresse registrieren.</p>
-      <label>E-Mail-Adresse<input type="email" name="mail" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off" autofocus></label>
-      <small>${profil().produktiverVersand?'Bitte lade nur Personen ein, die darum gebeten haben.':'Der Versand ist derzeit auf freigegebene Testadressen beschränkt.'}</small>
-      <p>${vorschau}</p>
-      <p role="status" id="versandmeldung"></p>
-      <div class="aktionen">
-        <a class="weiter" href="/os/mitglieder">Zurück</a>
-        <button type="submit" class="primaer">Einladung senden</button>
-      </div>`,async felder=>{
+      <section id="einladungslink" class="einladebereich">
+        <div class="verteilt">
+          <h2>Dein persönlicher Link</h2>
+          <button type="button" class="weiter" id="erneuern" aria-expanded="false" aria-controls="linkwechsel" disabled>Link erneuern</button>
+        </div>
+        <div class="einladezeile">
+          <input readonly aria-label="Dein persönlicher Einladungslink" placeholder="Link wird geladen …" autocomplete="off" data-1p-ignore>
+          <button type="button" id="kopieren" class="primaer" disabled>${icon('link',16)}Link kopieren</button>
+        </div>
+        <small>Du kannst den Link mehrmals verwenden. Alle mit diesem Link können beitreten. Teile ihn nur persönlich.</small>
+        ${profil().produktiverVersand?'':'<p>Zurzeit können nur freigegebene Testadressen Bestätigungscodes empfangen.</p>'}
+        <div id="linkwechsel" hidden>
+          <p>Der bisherige Link und laufende Registrierungen darüber werden ungültig. Bestehende Konten bleiben erhalten.</p>
+          <div class="zeile"><button type="button" class="sekundaer" id="bestaetigen">Neuen Link erstellen</button>
+          <button type="button" class="weiter" id="behalten">Abbrechen</button></div>
+        </div>
+        <div role="status" id="linkmeldung"></div>
+        <button type="button" class="weiter" id="linkladen" hidden>Erneut laden</button>
+      </section>
+      ${perMail}
+      <section class="einladebereich">
+        <h2>${profil().verwaltung?'Wer hat wen eingeladen?':'Von dir eingeladen'}</h2>
+        <div id="eingeladene" aria-live="polite"></div>
+      </section>
+      <a class="weiter" href="/os/mitglieder">Zurück zu den Mitgliedern</a>`,async felder=>{
+      if (!profil().verwaltung) return
       const form=$('#konto-formular')
       const taste=form.querySelector('button[type=submit]')
       if (taste.disabled) return
@@ -157,10 +183,69 @@ const gemeinsam = (() => {
     })
   }
 
+  function linkVerbinden(bereich) {
+    const feld=bereich.querySelector('input')
+    const kopieren=$('#kopieren'), erneuern=$('#erneuern'), bestaetigen=$('#bestaetigen')
+    const wechsel=$('#linkwechsel'), laden=$('#linkladen'), meldung=$('#linkmeldung')
+    const liste=$('#eingeladene')
+    const konto=profil()
+    function bestaetigung(zeigen) {
+      wechsel.hidden=!zeigen
+      erneuern.setAttribute('aria-expanded',String(zeigen))
+      if (zeigen) $('#behalten').focus()
+      else erneuern.focus()
+    }
+    async function abrufen(ersetzen=false) {
+      const body=new URLSearchParams()
+      if (ersetzen) body.set('ersetzen',new URL(feld.value).hash.slice(1))
+      laden.hidden=kopieren.disabled=erneuern.disabled=true
+      meldung.textContent=ersetzen?'Link wird erneuert …':''
+      feld.value=''
+      try {
+        const antwort=await fetch('/api/einladungslink',{method:'POST',headers:{'X-Mitte-Profil':String(konto.id)},body})
+        if (!bereich.isConnected) return
+        if (antwort.status===401) return zurStartseite()
+        if (!antwort.ok) throw new Error()
+        const {link,einladungen}=await antwort.json()
+        feld.value=link
+        kopieren.disabled=erneuern.disabled=false
+        liste.innerHTML=einladungen.length?`<ul>${einladungen.map(e=>`<li>
+          <span class="zeile">${bild(e.name)}${text(e.name)}</span>
+          ${konto.verwaltung?`<span class="leise">Eingeladen von ${e.von===konto.name?'dir':text(e.von)}</span>`:''}
+        </li>`).join('')}</ul>`:'<p class="leise">Noch niemand beigetreten.</p>'
+        if (ersetzen) {
+          meldung.textContent='Dein neuer Link ist bereit. Der alte ist ungültig.'
+          kopieren.focus()
+        }
+      } catch {
+        feld.placeholder='Link nicht verfügbar'
+        meldung.textContent='Der aktuelle Link konnte nicht geladen werden.'
+        laden.hidden=false
+      }
+    }
+    feld.onclick=()=>feld.select()
+    kopieren.onclick=async()=>{
+      try {
+        await navigator.clipboard.writeText(feld.value)
+        meldung.textContent='Link kopiert.'
+      } catch {
+        feld.focus()
+        feld.select()
+        meldung.textContent='Bitte kopiere den markierten Link manuell.'
+      }
+    }
+    erneuern.onclick=()=>bestaetigung(wechsel.hidden)
+    $('#behalten').onclick=()=>bestaetigung(false)
+    bestaetigen.onclick=()=>{bestaetigung(false); void abrufen(true)}
+    laden.onclick=()=>abrufen()
+    void abrufen()
+  }
+
   function mitglieder() {
-    if (profil().verwaltung && id==='einladen') return einladen()
-    const verwaltung = profil().verwaltung ? `<div class="zeile">
-      ${taste('konto-mitglieder','einstellungen','Mitglieder verwalten')}
+    const einladenErlaubt=profil().staging || profil().verwaltung
+    if (einladenErlaubt && id==='einladen') return einladen()
+    const verwaltung = einladenErlaubt ? `<div class="zeile">
+      ${profil().verwaltung?taste('konto-mitglieder','einstellungen','Mitglieder verwalten'):''}
       <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
     </div>` : ''
     return kopf('Mitglieder', verwaltung) + personenliste(teamnamen(), true)
@@ -304,6 +389,8 @@ const gemeinsam = (() => {
   function nachher() {
     listenbeobachter?.disconnect()
     listenbeobachter = null
+    const einladung=$('#einladungslink')
+    if (einladung) return linkVerbinden(einladung)
     const liste = $('.mitgliederliste')
     if (liste) return mitgliederVerbinden(liste)
     const team = $('#team-editor')

@@ -452,6 +452,96 @@ test('Nur die Verwaltung versendet Einladungen für freigegebene Testadressen',a
   assert.equal((await pool.query("SELECT id FROM mitte.konto WHERE mail='ausfall@example.org'")).rowCount,0)
 })
 
+const linkziel='/api/einladungslink'
+const holen=async (b,id,daten={})=>{
+  const r=await b(linkziel,daten,id)
+  assert.equal(r.status,200)
+  const antwort=await r.json()
+  return {...antwort,link:new URL(antwort.link).hash.slice(1)}
+}
+test('Jedes Mitglied hat einen eigenen wiederverwendbaren Link. Nur die Verwaltung sieht alle Zuordnungen',async t=>{
+  const {a,b,c,browser,post,pool}=await starten(t)
+  assert.equal((await browser()(linkziel)).status,401)
+  assert.equal((await b(linkziel,{})).status,403)
+  assert.equal((await b(linkziel,{},1)).status,401)
+  assert.equal((await b(linkziel,{},2,'https://example.org')).status,403)
+  const {link}=await holen(b,2)
+  assert.match(link,/^[\w-]{32}$/)
+  assert.equal((await holen(b,2)).link,link)
+  assert.notEqual((await holen(c,3)).link,link)
+  assert.ok(!JSON.stringify(await lesen(a)).includes(link))
+  assert.equal((await browser()('/einladung',{link:'x'.repeat(32)})).status,410)
+  assert.equal((await browser()('/passwort',{link,mail})).status,400)
+  assert.equal((await browser()('/einladung',{link,mail:'test@example.invalid'})).status,422)
+  assert.equal(post.length,0)
+  for (const name of ['Jan','Ida']) {
+    const gast=browser()
+    const ziel=name.toLowerCase()+'@example.org'
+    assert.match(await (await gast('/einladung',{link})).text(),/Kai<\/strong> lädt dich zu MITTE OS ein/)
+    const daten={link,mail:ziel}
+    await gast('/einladung',daten)
+    const code=post.at(-1).text.match(/\d{6}/)[0]
+    assert.equal((await pool.query('SELECT id FROM mitte.konto WHERE mail=$1',[ziel])).rowCount,0)
+    assert.equal((await gast('/einladung',{mail:ziel,code})).status,401)
+    assert.equal((await gast('/einladung',{...daten,link:(await holen(c,3)).link,code})).status,401)
+    const fehler=await gast('/einladung',{...daten,code:'000000'})
+    assert.equal(fehler.status,401)
+    assert.ok((await fehler.text()).includes(link))
+    assert.equal((await gast('/einladung',{...daten,code})).status,303)
+    assert.equal((await gast('/einladung',{...daten,code})).status,401)
+    assert.equal((await gast('/passwort/abschliessen')).status,401)
+    assert.equal((await gast('/einladung/abschliessen',{mail:ziel,name,passwort,eingeladen_von:3,verwaltung:true})).headers.get('location'),'/zweiter-faktor')
+    assert.equal((await gast('/api/stand')).status,401)
+    assert.equal((await gast('/zweiter-faktor',{code:'123456'})).status,303)
+    assert.equal((await lesen(gast)).profil.verwaltung,false)
+  }
+  const erwartet=[{name:'Ida',von:'Kai'},{name:'Jan',von:'Kai'}]
+  assert.deepEqual((await holen(b,2)).einladungen,erwartet)
+  assert.deepEqual((await holen(c,3)).einladungen,[])
+  assert.deepEqual((await holen(a,1)).einladungen.slice(0,2),erwartet)
+  assert.match(await (await a('/verwaltung')).text(),/Eingeladen von Kai/)
+  assert.equal((await pool.query('SELECT * FROM mitte.linkcode')).rowCount,0)
+})
+
+test('Über einen Link können nur neue und noch offene Konten beitreten. Kein Versand an registrierte oder gesperrte Personen',async t=>{
+  const {a,b,browser,pool,post}=await starten(t)
+  const {link}=await holen(b,2)
+  const gast=browser()
+  await a('/verwaltung',{aktion:'sperren',id:3})
+  for (const mail of [zweite,dritte]) await gast('/einladung',{mail,link})
+  assert.equal(post.length,0)
+  const ziel='auchpermail@example.org'
+  await a('/verwaltung',{aktion:'einladen',mail:ziel})
+  await gast('/einladung',{mail:ziel,link})
+  assert.equal(post.length,1)
+  await gast('/einladung',{mail:ziel,link,code:post[0].text.match(/\d{6}/)[0]})
+  const ok=await gast('/einladung/abschliessen',{mail:ziel,name:'Leonie',passwort})
+  assert.equal(ok.headers.get('location'),'/zweiter-faktor')
+  assert.deepEqual((await holen(b,2)).einladungen,[{name:'Leonie',von:'Kai'}])
+  assert.equal((await pool.query('SELECT eingeladen_von FROM mitte.konto WHERE mail=$1',[dritte])).rows[0].eingeladen_von,1)
+})
+
+test('Linkwechsel und Sperre entwerten alte Links und laufende Anmeldungen',async t=>{
+  const {a,b,browser,pool,post}=await starten(t)
+  const {link}=await holen(b,2)
+  const gast=browser()
+  const daten={mail:'neu@example.org',link}
+  await gast('/einladung',daten)
+  const code=post[0].text.match(/\d{6}/)[0]
+  await gast('/einladung',{...daten,code})
+  const neu=await holen(b,2,{ersetzen:link})
+  assert.notEqual(neu.link,link)
+  assert.equal((await b(linkziel,{ersetzen:link},2)).status,409)
+  assert.equal((await gast('/einladung',daten)).status,410)
+  assert.equal((await gast('/einladung/abschliessen',{mail:daten.mail,name:'Neu',passwort})).status,401)
+  assert.equal((await pool.query('SELECT id FROM mitte.konto WHERE mail=$1',[daten.mail])).rowCount,0)
+  await a('/verwaltung',{aktion:'sperren',id:2})
+  assert.equal((await gast('/einladung',{link:neu.link})).status,410)
+  await a('/verwaltung',{aktion:'aktivieren',id:2})
+  assert.equal((await gast('/einladung',{link:neu.link})).status,410)
+  assert.equal(post.length,1)
+})
+
 test('Mitglieder antworten auch auf abgeschlossene Tickets. Nur Autor und Verwaltung ändern den Status',async t=>{
   const {a,b,c,browser}=await starten(t)
   const ticket={id:randomUUID(),titel:'Karte',art:'wunsch',zeit:Date.now(),inhalt:'Orte anzeigen',person:'Kai',kommentare:[],erledigt:false}

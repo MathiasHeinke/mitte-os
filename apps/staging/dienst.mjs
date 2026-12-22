@@ -8,6 +8,7 @@ import { bildLesen, laden, profilSpeichern, speichern } from './daten.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
+import { eigenerLink } from './einladungslink.mjs'
 
 async function lesen(req,grenze) {
   const stuecke=[]
@@ -116,6 +117,12 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           const aenderung=await profilAenderung(req)
           if (aenderung.fehler) return antwort(400,aenderung.fehler)
           return json(await profilSpeichern(pool,profil,aenderung,speicher))
+        }
+        if (pfad==='/api/einladungslink') {
+          pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
+          pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
+          const felder=new URLSearchParams(await lesen(req,256))
+          return json(await eigenerLink(pool,profil,links,felder.get('ersetzen')))
         }
         if (pfad==='/api/einladung') {
           pruefe(profil.verwaltung,403)

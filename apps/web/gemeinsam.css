@@ -1,3 +1,22 @@
+/* Persönliche Einladungen */
+.einladebereich {padding:20px 0; border-top:1px solid var(--linie)}
+.einladebereich:first-of-type {border:0; padding-top:0}
+.einladebereich h2 {font-size:15px; margin:0}
+.einladebereich .verteilt {gap:4px 12px; flex-wrap:wrap}
+.einladezeile {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; margin:10px 0 7px}
+.einladezeile button {min-width:145px; min-height:40px}
+.einladebereich [role=status]:not(:empty) {margin-top:8px; font-weight:480}
+#linkwechsel {padding:12px 16px; background:var(--hover); border-radius:12px; margin-top:12px}
+#linkwechsel p {margin-top:0}
+#eingeladene ul {list-style:none; padding:0; margin:12px 0 0}
+#eingeladene li {display:flex; align-items:center; justify-content:space-between; gap:4px 12px; padding:6px 0; flex-wrap:wrap; overflow-wrap:anywhere}
+#eingeladene .person {width:24px; height:24px}
+@media (max-width:560px) {
+  .einladezeile {grid-template-columns:1fr}
+  .einladezeile input {font-size:16px}
+  #eingeladene .leise {width:100%; padding-left:36px}
+}
+
 /* Teams und Mitglieder */
 .schreiben-neu, .schreiben, .teamfotos, .teamwahl label {
   display:inline-flex; align-items:center; gap:7px;

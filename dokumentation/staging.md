@@ -34,6 +34,14 @@ Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in P
 
 Unter `/registrieren` steht ausschließlich der Hinweis zur Bewerbung. Die vorab freigegebene Verwaltung erstellt ihr Konto unter `/einladung`. Unter **Mitglieder → Einladen** kann sie die Willkommensmail vorab ansehen. **Einladung senden** gibt die Adresse zur Registrierung frei und versendet die Mail mit einem öffentlichen Beispielbild. Im Testbetrieb müssen Empfänger in `MITTE_SES_TESTADRESSEN` stehen und von AWS zugelassen sein. Im Produktivbetrieb nur angeforderte Einladungen verschicken. Die Verwaltung bleibt für die Freigabe verantwortlich. Nach einer Minute kann die Verwaltung eine offene Einladung erneut versenden. Unter **Profil → Verwaltung** lässt sich eine Adresse auch ohne Versand freigeben. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
 
+### Persönliche Einladungslinks
+
+Jedes angemeldete Mitglied kann unter **Mitglieder → Einladen** den eigenen Link kopieren. Nur die Verwaltung darf Adressen direkt freigeben oder Willkommensmails verschicken. Für bestehende Installationen vor dem Update die Ergänzungen für `eingeladen_von`, `einladungslink` und `linkcode` aus dem Schema und die zugehörigen Rechte und Richtlinien aus `zugriffsrechte.sql` einspielen.
+
+Der zufällige Schlüssel steht hinter dem `#` im Link. Der Browser entfernt ihn aus der Adresszeile und übermittelt ihn per Formular an `/einladung`. Dafür muss JavaScript aktiv sein. Die Anwendung [prüft den Link](../apps/staging/einladungslink.mjs) und zeigt den Namen der einladenden Person. Das Öffnen verschickt keine Mail. Erst nach Eingabe der Adresse wird ein Code angefordert. Für einen Link sind pro laufender Instanz bis zu 20 Anforderungen in zehn Minuten möglich. Die bisherigen Versandbeschränkungen gelten auch hier.
+
+Erst die Kontoerstellung speichert die Zuordnung zur einladenden Person. Bei einer offenen E-Mail-Einladung zählt der tatsächlich zur Registrierung benutzte Weg. Wer einen Link weiterleitet, ändert dessen Zuordnung nicht. Die Verwaltung sieht sie unter **Mitglieder → Einladen** und **Zugänge**. Der Link und alle zugehörigen Bestätigungen verfallen beim Erneuern oder Sperren des einladenden Kontos. Die tägliche Sicherung umfasst die Zuordnung, aber keine Links oder Codes.
+
 ### Einmalcodes und Passwörter
 
 Bei der Registrierung und beim Zurücksetzen des Passworts bestätigt das Mitglied zuerst den sechsstelligen E-Mail-Code. Ein falscher Code lässt das Feld für den nächsten Versuch offen. Der Code gilt zehn Minuten und erlaubt fünf Versuche. Nach einer Minute lässt sich ein neuer anfordern. Damit verfällt der alte.

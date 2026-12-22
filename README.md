@@ -14,7 +14,7 @@ Nach der ersten Anmeldung führt ein ausblendbarer Hinweis von den Aufgaben zu P
 
 [mitte.de](https://mitte.de/) und [staging.mitte.de](https://staging.mitte.de/) nutzen während des internen Tests denselben Dienst, dieselben Konten, Dateien und Projekte. Änderungen auf Staging wirken sich unmittelbar auf den [Arbeitsbereich](https://mitte.de/os/) aus. Die Anmeldung gilt jeweils nur für die gewählte Domain. Für automatisierte Tests gibt es eine getrennte lokale Datenbank.
 
-Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](https://mitte.de/registrieren) erklärt den internen Test und verlinkt die E-Mail-Adresse für Bewerbungen. Die freie Registrierung ist auf beiden Domains gesperrt. Nur ausdrücklich freigegebene Adressen können eine Einladung annehmen. Nach dem Anmelden erscheinen **Dashboard** und **Abmelden**.
+Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](https://mitte.de/registrieren) erklärt den internen Test und verlinkt die E-Mail-Adresse für Bewerbungen. Die freie Registrierung ist auf beiden Domains gesperrt. Für ein Konto brauchst du einen gültigen Einladungslink oder eine freigegebene E-Mail-Adresse. Nach dem Anmelden erscheinen **Dashboard** und **Abmelden**.
 
 | Baustein | Aufgabe |
 | --- | --- |
@@ -25,7 +25,9 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 | [Amazon SES](apps/api/versand.mjs) | Verschickt Einladungen, Bestätigungscodes und Benachrichtigungen über Frankfurt. Bis Amazon den Versand freigibt, gilt die Testliste. |
 | [Amazon S3](dokumentation/datensicherung.md) | Tägliche Sicherung der Arbeitsdaten und Anhänge in Frankfurt, getrennt vom laufenden System. Aufbewahrung für 30 Tage. |
 
-**Zugang.** Unter **Mitglieder → Einladen** kann die Verwaltung die [Willkommensmail](apps/api/einladung.mjs) ansehen und auf Wunsch persönlich verschicken. Das neue Mitglied bestätigt seine Adresse per Code, hinterlegt Bild und Ort, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
+**Einladen.** Unter [Mitglieder → Einladen](https://mitte.de/os/mitglieder/einladen) hat jedes Mitglied einen eigenen wiederverwendbaren Link. Teile ihn nur persönlich. Auch wer den Link weitergeleitet bekommt, kann beitreten. **Link erneuern** macht den bisherigen Link und laufende Registrierungen darüber ungültig. Bestehende Konten bleiben erhalten. Mitglieder sehen, wer über sie beigetreten ist. Die Verwaltung sieht alle Zuordnungen und kann weiterhin die [Willkommensmail](apps/api/einladung.mjs) verschicken.
+
+**Zugang.** Das neue Mitglied bestätigt seine Adresse per Code, hinterlegt Bild und Ort, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
 
 **Profile und Feedback.** Mitglieder sehen untereinander Bild und Ort sowie die freiwillige Angabe zur Mitarbeit. Unter **Mein Konto** kannst du dein Profilfoto und deinen Ort ändern sowie die freiwillige Angabe ergänzen oder leeren. Das neue Foto erscheint vor dem Speichern als Vorschau. Unter [Feedback](apps/web/feedback.js) können alle Mitglieder Fehler melden, Funktionen vorschlagen und auf jedes Ticket antworten. Wer das Ticket erstellt hat oder die Zugänge verwaltet, kann es schließen und wieder öffnen.
 
