@@ -117,7 +117,7 @@ test('Meine Aufgaben zählt eigene unerledigte Aufgaben mit und ohne Projekt',()
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('aufgaben/meine')
   const liste=()=>ausfuehren('aufgabenSeite()')
-  assert.match(liste(),/class="zahl aufgaben">0</)
+  assert.doesNotMatch(liste(),/class="zahl aufgaben"/)
   ausfuehren(`
     aufgaben[0].person=profil().name
     aufgaben[0].status='arbeit'
@@ -134,7 +134,7 @@ test('Meine Aufgaben zählt eigene unerledigte Aufgaben mit und ohne Projekt',()
   ausfuehren("aufgaben[0].status='fertig'")
   assert.match(liste(),/class="zahl aufgaben">1</)
   ausfuehren("aufgaben[1].person=''")
-  assert.match(liste(),/class="zahl aufgaben">0</)
+  assert.doesNotMatch(liste(),/class="zahl aufgaben"/)
   oeffnen('aufgaben/frei')
   assert.equal(ausfuehren('location.pathname'),'/os/aufgaben')
   assert.match(liste(),/MIT-02/)

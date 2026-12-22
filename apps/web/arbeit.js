@@ -90,7 +90,7 @@ function aufgabenSeite() {
   const liste=aktiv==='meine'?meine:aktiv==='alle'?aufgaben:aufgaben.filter(a=>a.status===aktiv)
   const reiter=Object.entries(aufgabenfilter).map(([ziel,titel])=>{
     const aktuell=aktiv===ziel?'aria-current="page"':''
-    if (ziel==='meine') {
+    if (ziel==='meine' && meine.length>0) {
       return `<a href="/os/aufgaben/meine" ${aktuell} aria-label="${titel}" aria-description="${aufgabenHinweis(meine.length)}">${titel}<span class="zahl aufgaben">${meine.length}</span></a>`
     }
     return `<a href="/os/aufgaben/${ziel}" ${aktuell}>${titel}</a>`

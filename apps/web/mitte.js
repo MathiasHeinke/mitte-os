@@ -81,7 +81,7 @@ function diskussionen() {
   const filter=themenpfad(id)
   return kopf('Diskussionen',knopf('frage',icon('plus',16)+' Neue Frage','','primaer'))+
     `<div class="reiter">
-      <a href="/os/fragen${filter}" ${archiv?'':'aria-current="page"'}>Offene Fragen <span class="offen-zahl">${offen.length}</span></a>
+      <a href="/os/fragen${filter}" ${archiv?'':'aria-current="page"'}>Offene Fragen${offen.length>0?` <span class="offen-zahl">${offen.length}</span>`:''}</a>
       <a href="/os/abgeschlossen${filter}" ${archiv?'aria-current="page"':''}>Abgeschlossen</a>
       ${themenfilter('Diskussionen')}
     </div>`+(archiv?fragenliste(abgeschlossene().filter(zumThema(id)),'Noch keine abgeschlossenen Fragen',id):fragenliste(offen,'Keine offenen Fragen',id))

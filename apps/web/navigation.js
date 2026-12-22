@@ -204,7 +204,7 @@ function leisteAufbauen(navigation,konto) {
     const [name,symbol]=bereiche[ziel]
     const zaehler=['aufgaben','fragen','nachrichten'].includes(ziel)
     return `<a href="/os/${ziel}" ${zaehler && ziel!=='nachrichten'?`aria-label="${name}"`:''}>${icon(symbol,18)} ${name}
-      ${zaehler?`<span class="zahl ${ziel}"></span>`:''}</a>`
+      ${zaehler?`<span class="zahl ${ziel}" hidden></span>`:''}</a>`
   }
   navigation.innerHTML=`<div class="marke">
     <a href="/" aria-label="Mitte, Startseite"><img src="/os/medien/zeichen.webp" alt="">Mitte</a>
@@ -247,10 +247,15 @@ function markiereMenue(navigation,ziel) {
   link?.setAttribute('aria-current','page')
 }
 
-function zaehlerAktualisieren(feld,anzahl,ausblenden=false) {
-  if (feld.textContent===String(anzahl)) return
-  feld.textContent=anzahl
-  feld.hidden=ausblenden && !anzahl
+function zaehlerAktualisieren(feld,anzahl) {
+  const wert=anzahl>0?String(anzahl):''
+  if (feld.textContent===wert) return
+  feld.textContent=wert
+  feld.hidden=!wert
+  if (feld.hidden) {
+    feld.parentElement.removeAttribute('aria-description')
+    return
+  }
   if (feld.classList.contains('aufgaben')) {
     feld.parentElement.setAttribute('aria-description',aufgabenHinweis(anzahl))
   } else if (feld.classList.contains('fragen')) {
@@ -271,7 +276,7 @@ function leiste() {
   markiereMenue(navigation,menueZiel())
   zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)
   zaehlerAktualisieren($('.zahl.fragen'),offene().length)
-  zaehlerAktualisieren($('.zahl.nachrichten'),gemeinsam.ungelesen(),true)
+  zaehlerAktualisieren($('.zahl.nachrichten'),gemeinsam.ungelesen())
   const pfad = navigationspfad()
   $('header').innerHTML=`<div class="zeile pfad" role="navigation" aria-label="Seitenpfad">
     ${taste('menue','seite','Seitenleiste öffnen')}
