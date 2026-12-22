@@ -113,6 +113,30 @@ test('Alte Lesezeichen wechseln zum Seitenpfad und behalten den Rückweg',()=>{
   assert.doesNotMatch(ausfuehren('diskussionen()'),/href="#/)
 })
 
+test('Aufgabenlisten zeigen laufende vor offenen und erledigten Aufgaben, ohne die Daten umzusortieren',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  ausfuehren(`
+    aufgaben.length=4
+    aufgaben.forEach((a,i)=>{
+      a.status=['offen','offen','fertig','arbeit'][i]
+      a.fertig=a.status==='fertig'
+      a.nummer=4-i
+      a.person=profil().name
+      a.projekt='agenten'
+    })
+  `)
+  function nummern(ziel) {
+    oeffnen(ziel)
+    return ausfuehren('seiteBestimmen()()').match(/MIT-\d+/g)
+  }
+  const alle=['MIT-01','MIT-04','MIT-03','MIT-02']
+  assert.deepEqual(nummern('aufgaben'),alle)
+  assert.deepEqual(nummern('projekt/agenten/arbeit'),alle)
+  assert.deepEqual(nummern('aufgaben/meine'),alle.slice(0,3))
+  assert.deepEqual(nummern('aufgaben/offen'),['MIT-04','MIT-03'])
+  assert.equal(ausfuehren('aufgaben.map(kuerzel).join()'),'MIT-04,MIT-03,MIT-02,MIT-01')
+})
+
 test('Meine Aufgaben zählt eigene unerledigte Aufgaben mit und ohne Projekt',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('aufgaben/meine')
