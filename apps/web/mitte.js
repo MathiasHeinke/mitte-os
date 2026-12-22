@@ -184,7 +184,8 @@ function gespraech() {
   const naechste=fertig && offene().find(zumThema(reiter))
   const status=fertig&&!b?frageVerlauf(f.verlauf.at(-1)):''
   return `${kopf(text(f.titel))}
-    <div class="autor">${bild(f.person)}${text(f.person)} ${punkt} ${f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</div>
+    <div class="autor">${bild(f.person)}${text(f.person)} ${punkt} ${f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}
+      <div class="reaktionen">${zustimmungsknopf(f,fertig)}</div></div>
     ${f.grund?beitraege.lesen(f.grund):''}
     ${b?`<a class="beschluss verweis" href="/os/${ausListe('entscheidung/'+f.id)}">
       <strong>${icon('entscheidung',16)} Entscheidung ansehen ${icon('rechts',15)}</strong>${text(b.ergebnis)}</a>`:status}
@@ -201,18 +202,22 @@ function gespraech() {
 
 // Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
 const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
+const zustimmungen = a=>icon('zustimmung',14)+((a.anzahl||0)+(a.zustimmung?.length||0))
+// Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Liste.
+function zustimmungsknopf(a,geschlossen,nummer='') {
+  return `<button data-aktion="zustimmen" data-wert="${nummer}" aria-label="Zustimmen" aria-pressed="${!!a.zustimmung?.includes(profil().name)}" ${geschlossen?'disabled':''}>${zustimmungen(a)}</button>`
+}
 // Kurze Folgen derselben Person teilen eine Kopfzeile.
 function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   const ticket=seite==='feedback'
   const typ=diskussion?'beitrag':'kommentar'
   const wert=notizen.get(notizSchluessel())||''
-  const verfasser=profil().name
   const zeilen=eintraege.map((a,i)=>{
     const davor=eintraege[i-1]
     const folge=!diskussion && davor && a.person===davor.person && a.zeit-davor.zeit<300000
     const zeit=`<time datetime="${new Date(a.zeit).toISOString()}" title="${datum(a.zeit)} · ${new Date(a.zeit).toLocaleTimeString('de-DE')}">${abstand(a.zeit)}</time>`
     const aktionen=diskussion?`<div class="reaktionen">
-      <button data-aktion="zustimmen" data-wert="${i}" aria-label="Zustimmen" aria-pressed="${a.zustimmung.includes(verfasser)}" ${geschlossen?'disabled':''}>${icon('zustimmung',14)}${a.anzahl+a.zustimmung.length}</button>
+      ${zustimmungsknopf(a,geschlossen,i)}
       ${geschlossen?'':knopf('antwort','Antworten',i,'antwort')}
     </div>`:''
     return `<article class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
@@ -492,11 +497,12 @@ document.addEventListener('click',e=>{
       break
     }
     case 'zustimmen': {
-      const a=frage.beitraege[wert], ich=profil().name
-      a.zustimmung=a.zustimmung.includes(ich)?a.zustimmung.filter(n=>n!==ich):[...a.zustimmung,ich]
+      const a=wert?frage.beitraege[wert]:frage, ich=profil().name
+      const bisher=a.zustimmung||[]
+      a.zustimmung=bisher.includes(ich)?bisher.filter(n=>n!==ich):[...bisher,ich]
       sichern()
       ziel.ariaPressed=String(a.zustimmung.includes(ich))
-      ziel.innerHTML=icon('zustimmung',14)+(a.anzahl+a.zustimmung.length)
+      ziel.innerHTML=zustimmungen(a)
       break
     }
     case 'antwort': {

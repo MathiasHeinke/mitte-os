@@ -1,4 +1,5 @@
 import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
+import { zustimmungGueltig } from '../api/zustimmung.mjs'
 import { z } from 'zod'
 import { isDeepStrictEqual as gleich } from 'node:util'
 
@@ -28,7 +29,7 @@ const formate={
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
     fertig:z.boolean(),frage:bezug,kommentare:z.array(kommentar)}),
   fragen:z.strictObject({id,titel,grund:inhalt,projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
-    verlauf:z.array(schritt),beitraege:z.array(beitrag)}),
+    verlauf:z.array(schritt),beitraege:z.array(beitrag),zustimmung:z.array(person).optional()}),
   feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
     erledigt:z.boolean(),kommentare:z.array(kommentar)}),
   nachrichten:z.strictObject({id,an:person,von:person,zeit,inhalt:inhalt.min(1),gelesen:z.array(person).max(1)})
@@ -46,17 +47,20 @@ function nurAnhaengen(alt,neu,ich) {
 function fragePruefen(f,alt,profil) {
   const ich=profil.name
   if (!alt) {
-    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length,403)
+    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length && !f.zustimmung?.length,403)
     return
   }
   for (const k of ['titel','grund','projekt','person']) pruefe(alt[k]===f[k],403)
+  // Ältere Diskussionen und Oberflächen kennen die Zustimmung zum Ausgangsbeitrag noch nicht.
+  const zustimmung=alt.zustimmung??[]
+  f.zustimmung??=zustimmung
   const historie=alt.verlauf
   const vorher=historie.at(-1)
   const fertig=!!(vorher?.ergebnis || vorher?.abgeschlossen)
   if (f.verlauf.length!==historie.length) {
     const b=f.verlauf.at(-1)
     pruefe(f.verlauf.length===historie.length+1 && gleich(f.verlauf.slice(0,-1),historie) &&
-      gleich(alt.beitraege,f.beitraege),403)
+      gleich(alt.beitraege,f.beitraege) && gleich(zustimmung,f.zustimmung),403)
     if (b.ergebnis) pruefe(!vorher?.ergebnis && profil.verwaltung && b.grund?.trim() && b.abgeschlossen===undefined,403)
     else {
       pruefe(!b.grund && b.person===ich,403)
@@ -65,15 +69,12 @@ function fragePruefen(f,alt,profil) {
     }
     return
   }
-  pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length,403)
+  pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length &&
+    zustimmungGueltig(f.zustimmung,zustimmung,ich),403)
   for (const [i,b] of f.beitraege.entries()) {
     const v=alt.beitraege[i]
     if (!v) pruefe(b.person===ich && !b.zustimmung.length,403)
-    else {
-      const fremde=b=>b.zustimmung.filter(n=>n!==ich)
-      pruefe(gleich({...b,zustimmung:fremde(b)},{...v,zustimmung:fremde(v)}) &&
-        new Set(b.zustimmung).size===b.zustimmung.length,403)
-    }
+    else pruefe(gleich({...b,zustimmung:v.zustimmung},v) && zustimmungGueltig(b.zustimmung,v.zustimmung,ich),403)
   }
 }
 

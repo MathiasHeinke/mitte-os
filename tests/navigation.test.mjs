@@ -181,3 +181,20 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(suche('OhneTreffer123456').length,0)
   assert.equal(ausfuehren('location.href'),vorher)
 })
+
+test('Ausgangsbeitrag und Antworten einer Diskussion haben denselben Knopf für die Zustimmung',()=>{
+  const {oeffnen,ausfuehren,daten}=arbeitsbereich()
+  const {id,beitraege}=daten.fragen.find(f=>!f.verlauf.length && f.beitraege.length)
+  const knoepfe=()=>{
+    oeffnen('frage/'+id)
+    return ausfuehren('gespraech()').match(/<button data-aktion="zustimmen".*?<\/button>/g)
+  }
+  // Die Beispiele haben wie ältere Diskussionen noch keine Zustimmung zum Ausgangsbeitrag.
+  const vorher=knoepfe()
+  assert.equal(vorher.length,1+beitraege.length)
+  assert.match(vorher[0],/data-wert="" aria-label="Zustimmen" aria-pressed="false" >.*0<\/button>$/)
+  ausfuehren(`fragen.find(f=>f.id==='${id}').zustimmung=['Kim Beispiel','Kai']`)
+  assert.match(knoepfe()[0],/aria-pressed="true" >.*2<\/button>$/)
+  ausfuehren(`fragen.find(f=>f.id==='${id}').verlauf.push({zeit:1,person:'Kai',abgeschlossen:true})`)
+  assert.ok(knoepfe().every(k=>/ disabled>/.test(k)))
+})

@@ -320,6 +320,36 @@ test('Nur die Verwaltung darf Entscheidungen festhalten. Der bisherige Verlauf b
   assert.equal((await lesen(c)).profil.hinweise.length,2)
 })
 
+test('Auch der Ausgangsbeitrag einer Diskussion erhält Zustimmung. Jede Person ändert nur ihre eigene',async t=>{
+  const {pool,a,b,c}=await starten(t)
+  const f={id:randomUUID(),titel:'Welche Aufgabe?',zeit:Date.now(),projekt:'',grund:'',person:'Kai',entwurf:'',beitraege:[],verlauf:[]}
+  const frage=async()=>(await lesen(c)).daten.fragen.find(x=>x.id===f.id)
+  assert.equal((await schreiben(b,2,'fragen',{...f,zustimmung:['Kai']})).status,403)
+  // Bestehende Diskussionen haben noch kein Feld für die Zustimmung.
+  assert.equal((await schreiben(b,2,'fragen',f)).status,200)
+  assert.equal((await frage()).zustimmung,undefined)
+  const hinweise=async()=>(await pool.query('SELECT count(*)::int n FROM mitte.hinweis')).rows[0].n
+  const vorher=await hinweise()
+  assert.equal((await schreiben(c,3,'fragen',{...f,zustimmung:['Kai']},1)).status,403)
+  assert.equal((await schreiben(c,3,'fragen',{...f,zustimmung:['Lea','Lea']},1)).status,403)
+  assert.equal((await schreiben(c,3,'fragen',{...f,zustimmung:'Lea'},1)).status,400)
+  assert.equal((await schreiben(c,3,'fragen',{...f,zustimmung:['Lea']},1)).status,200)
+  assert.equal((await schreiben(b,2,'fragen',{...f,zustimmung:['Kai']},1)).status,409)
+  assert.equal((await schreiben(b,2,'fragen',{...f,zustimmung:['Kai']},2)).status,403)
+  assert.equal((await schreiben(b,2,'fragen',{...f,zustimmung:['Lea','Kai']},2)).status,200)
+  assert.equal((await schreiben(c,3,'fragen',{...f,zustimmung:['Kai']},3)).status,200)
+  assert.equal(await hinweise(),vorher)
+  // Eine ältere Oberfläche sendet das Feld beim Antworten und Abschließen nicht mit.
+  const antwort={person:'Lea',inhalt:'Die erste.',zeit:Date.now(),anzahl:0,zustimmung:[]}
+  assert.equal((await schreiben(c,3,'fragen',{...f,beitraege:[antwort]},4)).status,200)
+  assert.deepEqual((await frage()).zustimmung,['Kai'])
+  const zu={...f,beitraege:[antwort],verlauf:[{zeit:Date.now(),person:'Kim',grund:'Testlauf',ergebnis:'Erste Aufgabe'}]}
+  assert.equal((await schreiben(a,1,'fragen',{...zu,zustimmung:['Kai','Kim']},5)).status,403)
+  assert.equal((await schreiben(a,1,'fragen',zu,5)).status,200)
+  assert.deepEqual((await frage()).zustimmung,['Kai'])
+  assert.equal((await schreiben(c,3,'fragen',{...zu,zustimmung:['Kai','Lea']},6)).status,403)
+})
+
 test('Der Postausgang wiederholt fehlgeschlagene E-Mails und überspringt gesperrte Personen',async t=>{
   const {pool,a,versand,post}=await starten(t)
   const anlegen=()=>pool.query("INSERT INTO mitte.hinweis(konto,art,ziel,status) VALUES(2,'direkt','nachrichten','offen')")
