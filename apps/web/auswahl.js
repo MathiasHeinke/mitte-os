@@ -7,7 +7,7 @@ function auswahlmotiv(feld, wert) {
     case 'prioritaet': return `<span class="prioritaet ${wert}">${icon(wert==='hoch'?'dringend':wert,16)}</span>`
     case 'an':
     case 'person': return wert ? bild(wert) : icon('person',16)
-    case 'team': return teambild(daten.teams.find(t=>t.id===wert),16)
+    case 'team': return wert ? teambild(daten.teams.find(t=>t.id===wert),16) : icon('team',16)
     case 'filter':
     case 'projekt':
       if (wert==='allgemein' || (!wert && feld.closest('#fragen-editor'))) return icon('diskussion',16)

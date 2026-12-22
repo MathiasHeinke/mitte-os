@@ -1,3 +1,4 @@
+import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
 import { z } from 'zod'
 import { isDeepStrictEqual as gleich } from 'node:util'
 
@@ -16,15 +17,16 @@ const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschloss
   ergebnis:z.string().trim().min(1).max(500).optional(),grund:inhalt.optional()})
 const projektsymbol=z.enum(['projekte','maske','code','produkt','forschung','vergleich','daten','wolke',
   'buch','diskussion','teams','zugang','finanzen','ort','post','einstellungen'])
-const projekt=z.union([z.literal(''),id])
+const optionalerBezug=z.union([z.literal(''),id])
 const formate={
   teams:z.strictObject({id,name:titel.max(48),mitglieder:z.array(person).min(1)}),
-  projekte:z.strictObject({id,titel:titel.max(60),person,ziel:z.string(),symbol:projektsymbol.optional(),team:id,phase:z.number().int().min(0).max(3),frage:bezug}),
+  projekte:z.strictObject({id,titel:titel.max(60),person:person.default(''),ziel:z.string(),symbol:projektsymbol.optional(),
+    team:optionalerBezug.default(''),phase:z.number().int().default(geplant),frage:bezug}),
   dokumente:z.strictObject({id,fassungen:z.array(kommentar.extend({id,titel})).min(1)}),
-  aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt,
+  aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt:optionalerBezug,
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
     fertig:z.boolean(),frage:bezug,kommentare:z.array(kommentar)}),
-  fragen:z.strictObject({id,titel,grund:inhalt,projekt,person,zeit,entwurf:z.literal(''),
+  fragen:z.strictObject({id,titel,grund:inhalt,projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
     verlauf:z.array(schritt),beitraege:z.array(beitrag)}),
   feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
     erledigt:z.boolean(),kommentare:z.array(kommentar)}),
@@ -88,8 +90,13 @@ export function validieren(bereich,wert,alt,daten,profil) {
     pruefe(!daten.teams.some(t=>t.id!==e.id && t.name.toLowerCase()===e.name.toLowerCase()),409)
   } else if (bereich==='projekte') {
     if (alt) pruefe(e.frage===alt.frage,403)
-    pruefe(team && (admin || (team.mitglieder.includes(ich) && (!alt || alt.team===e.team))),403)
+    if (alt && !admin) {
+      // Ohne Team bleibt das Projekt bei der Person, die es angelegt hat.
+      pruefe(alt.team ? alt.team===e.team : profil.eigeneProjekte.includes(alt.id),403)
+    }
+    if (e.team) pruefe(team && (admin || team.mitglieder.includes(ich)),403)
     pruefe(!e.person || alt?.person===e.person || bekannt(e.person))
+    pruefe(projektstatusGueltig(e,alt,daten))
   } else if (bereich==='nachrichten') {
     if (!alt) pruefe(e.von===ich && e.an!==ich && bekannt(e.an) && e.gelesen.length===0,403)
     else pruefe(alt.an===ich && gleich(e,{...alt,gelesen:[ich]}),403)

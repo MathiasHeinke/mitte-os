@@ -22,16 +22,18 @@ function editorStart() {
   const stand=objektEntwuerfe.get(key)?.stand ?? JSON.stringify(quelle())
   function werte() {
     const daten=Object.fromEntries(new FormData(form))
-    if (form.elements.team?.disabled) daten.team=form.elements.team.value
+    // Deaktivierte Felder fehlen sonst in den Formulardaten und im Entwurf.
+    for (const feld of form.querySelectorAll('select:disabled')) daten[feld.name]=feld.value
     if (form.elements.bezug) daten.bezug=form.elements.bezug.checked
     return daten
   }
   form.oninput=()=>objektEntwuerfe.set(key,{stand,inhalt:werte()})
   form.onkeydown=e=>{
     if (e.isComposing) return
-    if (e.key==='Enter' && e.target.name==='titel' && !(e.metaKey||e.ctrlKey) && seite!=='projekt') {
+    if (e.key==='Enter' && e.target.name==='titel' && !(e.metaKey||e.ctrlKey)) {
       e.preventDefault()
-      form.querySelector('textarea').focus()
+      const feld=seite==='projekt'?form.elements.ziel:form.querySelector('textarea')
+      feld.focus()
     } else if ((e.ctrlKey||e.metaKey) && (e.key==='Enter'||e.key.toLowerCase()==='s')) {
       e.preventDefault()
       form.requestSubmit()
@@ -74,7 +76,39 @@ function symbolknopf(motiv) {
   return icon(motiv,23,true)+icon('unten',13)
 }
 
+function projektstatusVerbinden(form) {
+  const {team,person,phase}=form.elements
+  const hilfe=form.querySelector('#status-hinweis')
+  const alt=findeProjekt(id)
+  let auswahl=phase.value
+  function pruefen() {
+    const mitTeam=!!team.value
+    const mitPerson=teamnamen().includes(person.value)
+    phase.disabled=!mitTeam || !mitPerson
+    hilfe.hidden=!phase.disabled
+    if (!phase.disabled) {
+      phase.value=auswahl
+      phase.removeAttribute('aria-describedby')
+      return
+    }
+    const unveraendert=alt && alt.team===team.value && alt.person===person.value
+    phase.value=String(unveraendert?alt.phase:geplant)
+    const fehlt=!mitTeam && !mitPerson?'ein Team und eine verantwortliche Person':!mitTeam?'ein Team':'eine verantwortliche Person'
+    hilfe.textContent=alt && alt.phase!==geplant && !unveraendert
+      ? 'Ohne vollständige Zuordnung wird das Projekt beim Speichern auf „Geplant“ zurückgesetzt.'
+      : 'Wähle noch '+fehlt+', um den Status zu ändern.'
+    phase.setAttribute('aria-describedby',hilfe.id)
+  }
+  for (const feld of [team,person]) {
+    feld.addEventListener('input',pruefen)
+    feld.addEventListener('change',pruefen)
+  }
+  phase.addEventListener('change',()=>{auswahl=phase.value})
+  pruefen()
+}
+
 function projektEingabe(form) {
+  projektstatusVerbinden(form)
   const knopf=form.querySelector('#symbolknopf')
   const auswahl=form.querySelector('#symbolwahl')
   function umschalten(offen) {
@@ -98,26 +132,29 @@ function projektEingabe(form) {
 
   // Ältere Browser brauchen eine Höhenberechnung beim Schreiben und beim Wechsel der Breite.
   if (CSS.supports('field-sizing','content')) return
-  const feld=form.elements.ziel
-  let breite
-  function anpassen() {
+  const breiten=new Map()
+  function anpassen(feld) {
     feld.style.height='auto'
     feld.style.height=feld.scrollHeight+(feld.offsetHeight-feld.clientHeight)+'px'
   }
-  feld.addEventListener('input',anpassen)
-  groessenbeobachter=new ResizeObserver(([eintrag])=>{
-    if (breite===eintrag.contentRect.width) return
-    breite=eintrag.contentRect.width
-    // Die neue Höhe erst nach der laufenden Größenmessung setzen.
-    requestAnimationFrame(()=>{if (feld.isConnected) anpassen()})
+  groessenbeobachter=new ResizeObserver(eintraege=>{
+    for (const {target:feld,contentRect} of eintraege) {
+      if (breiten.get(feld)===contentRect.width) continue
+      breiten.set(feld,contentRect.width)
+      // Die neue Höhe erst nach der laufenden Größenmessung setzen.
+      requestAnimationFrame(()=>{if (feld.isConnected) anpassen(feld)})
+    }
   })
-  groessenbeobachter.observe(feld)
-  anpassen()
+  for (const feld of [form.elements.titel,form.elements.ziel]) {
+    feld.addEventListener('input',()=>anpassen(feld))
+    groessenbeobachter.observe(feld)
+    anpassen(feld)
+  }
 }
 
 function projektEditor() {
   const alt=findeProjekt(id)
-  const p=vorlage() || alt || {phase:0,team:daten.teams.find(t=>t.mitglieder.includes(profil().name))?.id,person:profil().name}
+  const p=vorlage() || alt || {phase:geplant,team:'',person:''}
   const motiv=projektmotiv(p)
   const teams=daten.teams.filter(t=>profil().verwaltung || t.mitglieder.includes(profil().name) || alt?.team===t.id)
   const herkunft=alt?null:findeFrage(reiter)
@@ -125,7 +162,7 @@ function projektEditor() {
   return `<form class="objekt-editor" data-editor id="projekt-editor" data-zurueck="${ziel}">
     <div class="projekttitel">
       <button id="symbolknopf" type="button" aria-controls="symbolwahl" aria-expanded="false" aria-label="Projektsymbol auswählen" title="Projektsymbol auswählen">${symbolknopf(motiv)}</button>
-      ${titelFeld('Projektname',p.titel,60)}
+      <textarea class="objekttitel" rows="1" name="titel" aria-label="Projektname" placeholder="Projektname" required data-grenze="60" autocomplete="off">${text(p.titel||'')}</textarea>
     </div>
     <div id="symbolwahl" role="radiogroup" aria-label="Projektsymbol" hidden>
       ${[...projektsymbole].map(([wert,name])=>`<label title="${name}">
@@ -134,22 +171,31 @@ function projektEditor() {
       </label>`).join('')}
     </div>
     <div class="metadaten eigenschaften">
-      <label>Team<select name="team" required ${alt && !profil().verwaltung?'disabled':''}>${teams.map(t=>option(t.id,t.name,p.team)).join('')}</select></label>
-      <label>Status<select name="phase">${phasentitel.map((n,i)=>option(i,n,Number(p.phase))).join('')}</select></label>
+      <label>Team<select name="team" ${alt?.team && !profil().verwaltung?'disabled':''}>
+        ${option('','Noch offen',p.team)}${teams.map(t=>option(t.id,t.name,p.team)).join('')}
+      </select></label>
       ${zustaendig(p.person)}
+      <label>Status<select name="phase">${[geplant,0,1,2,3].map(i=>option(i,phasentitel[i],Number(p.phase))).join('')}</select></label>
     </div>
+    <p id="status-hinweis" role="status" hidden></p>
     <textarea name="ziel" aria-label="Projektbeschreibung" placeholder="Beschreibe dein Projekt und seine Ziele …" rows="8">
 ${text(p.ziel||'')}</textarea>
     ${herkunft?`<a class="weiter" href="/os/entscheidung/${herkunft.id}">${icon('entscheidung',16)}${text(herkunft.titel)}</a>`:''}
-    ${teams.length?editorAktionen(alt?'Speichern':'Projekt erstellen'):knopf('team-neu','Zuerst ein Team erstellen')}
+    ${editorAktionen(alt?'Speichern':'Projekt erstellen')}
   </form>`
 }
 function speichereProjekt(inhalt) {
   const alt=findeProjekt(id)
-  if (!inhalt.team) return hinweis('Erstelle zuerst ein Team.')
+  const unveraendert=alt && alt.team===inhalt.team && alt.person===inhalt.person && alt.phase===Number(inhalt.phase)
+  if (!unveraendert && Number(inhalt.phase)!==geplant && (!teamVon(inhalt) || !teamnamen().includes(inhalt.person))) {
+    return hinweis('Wähle ein Team und eine verantwortliche Person oder behalte „Geplant“ bei.')
+  }
   const p=alt || {id:neuId(),frage:findeFrage(reiter)?.id}
   Object.assign(p,{titel:inhalt.titel,ziel:inhalt.ziel,symbol:inhalt.symbol,phase:Number(inhalt.phase),person:inhalt.person,team:inhalt.team})
-  if (!alt) projekte.unshift(p)
+  if (!alt) {
+    projekte.unshift(p)
+    profil().eigeneProjekte?.push(p.id)
+  }
   return projektRueckweg(p.id)
 }
 

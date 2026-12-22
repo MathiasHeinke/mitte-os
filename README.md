@@ -22,6 +22,8 @@ Auf [staging.mitte.de](https://staging.mitte.de/) beginnt der Test mit der Websi
 
 **Profile und Feedback.** Mitglieder sehen untereinander Bild und Ort sowie die freiwillige Angabe zur Mitarbeit. Unter [Feedback](apps/web/feedback.js) können alle Mitglieder Fehler melden, Funktionen vorschlagen und auf jedes Ticket antworten. Wer das Ticket erstellt hat oder die Zugänge verwaltet, kann es schließen und wieder öffnen.
 
+**Projekte.** Ein Titel genügt, um ein Projekt als „Geplant“ anzulegen. Team und Verantwortung können zunächst offenbleiben. Solange kein Team zugeordnet ist, können die Person, die das Projekt erstellt hat, und die Verwaltung es bearbeiten. Danach sind das Team und die Verwaltung zuständig. Für einen anderen Status müssen ein Team und eine verantwortliche Person ausgewählt sein. Wer eine Zuordnung entfernt, sieht vor dem Speichern den Hinweis, dass das Projekt wieder auf „Geplant“ wechselt.
+
 **Zusammenarbeit.** Zwei Personen können verschiedene Aufgaben gleichzeitig ändern. Ändern beide denselben Eintrag, bleibt die zuerst gespeicherte Fassung erhalten. Der zweite Entwurf lässt sich herunterladen. Direktnachrichten und ihre Bilder sind in der Anwendung nur für die beiden Beteiligten sichtbar.
 
 **Benachrichtigungen.** Der Server speichert die Änderung und den [Versandauftrag](apps/staging/postausgang.mjs) gemeinsam. Direkt danach stößt er den Versand an. Die E-Mail enthält einen Hinweis und einen Link. Der eigentliche Beitrag bleibt im Arbeitsbereich. Im Profil zeigt **Benachrichtigungen** die letzten 20 Hinweise.

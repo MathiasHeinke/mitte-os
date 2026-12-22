@@ -101,10 +101,13 @@ function entscheidungen() {
   return kopf('Entscheidungen',themenfilter('Entscheidungen'))+entscheidungsliste(entschieden().filter(zumThema(id)))
 }
 function darfProjektAendern(p) {
-  return !profil().staging || profil().verwaltung || teamVon(p)?.mitglieder.includes(profil().name)
+  const ich=profil()
+  if (!ich.staging || ich.verwaltung) return true
+  return p?.team ? teamVon(p)?.mitglieder.includes(ich.name) : ich.eigeneProjekte?.includes(p?.id)
 }
 function projektseite() {
   if (id==='neu' || reiter==='bearbeiten') return projektEditor()
+  const team=teamVon(projekt)
   const basis = 'projekt/'+projekt.id
   const filter = f=>f.projekt===projekt.id
   const teile = {arbeit:'Aufgaben',fragen:'Fragen',entscheidungen:'Entscheidungen'}
@@ -132,8 +135,8 @@ function projektseite() {
   return kopf(`<span class="projektname">${zeichen(projekt,27)}${text(projekt.titel)}</span>`,darfProjektAendern(projekt)?taste('projekt','stift','Projekt bearbeiten',projekt.id):'')+
     `<p class="projektbeschreibung">${text(projekt.ziel)}</p><div class="metadaten">
       <span>${standSymbol(projekt.phase)}${phasentitel[projekt.phase]}</span>
-      <a href="/os/teams/${projekt.team}">${teambild(teamVon(projekt),16)} ${text(teamVon(projekt)?.name||'Team')}</a>
-      <span>${bild(projekt.person)}${text(projekt.person||'Noch offen')}</span>
+      ${team?`<a href="/os/teams/${team.id}">${teambild(team,16)} ${text(team.name)}</a>`:`<span>${icon('team',16)} Team noch offen</span>`}
+      <span>${projekt.person?bild(projekt.person)+text(projekt.person):icon('person',16)+' Verantwortung noch offen'}</span>
     </div>
     ${projekt.frage?`<a class="weiter" href="/os/entscheidung/${projekt.frage}">Zur Begründung ${icon('rechts',16)}</a>`:''}
     <div class="reiter">${Object.entries(teile).map(([teil,titel])=>`<a href="/os/${mitEinstieg(basis+'/'+teil)}" ${teil===aktuell?'aria-current="page"':''}>${titel}</a>`).join('')}</div>${inhalt}`
@@ -309,7 +312,11 @@ function option(wert,titel,auswahl) {
   return `<option value="${text(wert)}" ${wert===auswahl?'selected':''}>${text(titel)}</option>`
 }
 const projektOptionen = auswahl=>projekte.map(p=>option(p.id,p.titel,auswahl)).join('')
-const zustaendig = wer=>`<label>Verantwortlich<select name="person"><option value="">Noch offen</option>${teamnamen().map(n=>option(n,n,wer)).join('')}</select></label>`
+function zustaendig(wer) {
+  const namen=teamnamen()
+  const bisher=wer && !namen.includes(wer)?option(wer,wer+' (inaktiv)',wer):''
+  return `<label>Verantwortlich<select name="person">${option('','Noch offen',wer)}${bisher}${namen.map(n=>option(n,n,wer)).join('')}</select></label>`
+}
 
 function info() {
   if (profil().staging) return kontoinhalt('Über MITTE OS','<p>Staging · MITTE OS 0.1</p><p>Diese Umgebung dient dem gemeinsamen Test. Bitte verwende nur Testinhalte.</p>')

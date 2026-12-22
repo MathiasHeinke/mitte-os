@@ -187,6 +187,7 @@ main {grid-area:2/2/3/3;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar
 .z1 {color:#b66e19}
 .z2 svg {stroke-dasharray:4 4}
 .z3 {color:var(--blau)}
+.z4 {color:var(--leise)}
 /* Die Projekte erscheinen in der Reihenfolge ihrer Bearbeitung. */
 .spalten {display:grid;grid-template-columns:30fr 17fr 15fr 21fr 17fr;gap:14px;align-items:center;padding:0 14px;min-height:53px;font-size:13px;border-bottom:1px solid var(--linie);font-weight:440}
 .spalten>span {min-width:0;gap:8px}
@@ -309,7 +310,7 @@ body:is([data-seite=aufgabe],[data-seite=frage],[data-seite=beschluss],[data-sei
   max-width:calc(clamp(640px,60vw,720px) + 2 * var(--rand))
 }
 .objekt-editor {max-width:780px;margin:0 auto}
-.objekt-editor input.objekttitel {
+.objekt-editor :is(input,textarea).objekttitel {
   font-size:26px;font-weight:550;line-height:1.28;padding:0 0 6px;
   background:none;border:0;border-radius:0;outline:none
 }
@@ -320,8 +321,13 @@ body:is([data-seite=aufgabe],[data-seite=frage],[data-seite=beschluss],[data-sei
 .eigenschaften label {max-width:100%;margin:0;position:relative;font-size:13px;font-weight:445;gap:8px}
 #projekt-editor .eigenschaften {gap:12px 24px;color:var(--leise)}
 #projekt-editor select {max-width:min(100%,240px)}
+#projekt-editor select[name=phase]:disabled {opacity:1;color:var(--leise);background:transparent;box-shadow:none}
+#projekt-editor select[name=phase]:disabled .motiv-unten {visibility:hidden}
+#status-hinweis {margin:-9px 0 18px;font-size:13px;color:var(--leise);line-height:1.45}
 .projekttitel,.projektname {display:flex;align-items:center;gap:12px}
-#projekt-editor .objekttitel {padding:0}
+#projekt-editor .objekttitel {
+  padding:0;field-sizing:content;resize:none;min-height:1lh;overflow-wrap:anywhere
+}
 #symbolknopf {
   display:flex;align-items:center;gap:4px;padding:7px 8px;flex:none;
   background:var(--eingabe);border:1px solid var(--kontur);border-radius:11px;color:var(--leise)
@@ -398,7 +404,7 @@ body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 body.gast {grid-template-columns:0 1fr}
 body.gast :is(header,#navigation) {display:none}
 @container(max-width:490px) {
-  .objekt-editor input.objekttitel {font-size:22px}
+  .objekt-editor :is(input,textarea).objekttitel {font-size:22px}
   body[data-seite=aufgaben] .reiter {gap:0 10px;justify-content:space-between}
   .eigenschaften {margin:11px 0 18px;gap:6px}
   .eigenschaften select {font-size:12.5px}

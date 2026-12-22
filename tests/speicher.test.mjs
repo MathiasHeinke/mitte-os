@@ -56,6 +56,21 @@ test('Aufgabe, Kommentar und Bild überstehen einen Neustart',async t=>{
   assert.equal(Buffer.from(await antwort.arrayBuffer()).toString('base64'),bild.inhalt)
 })
 
+test('Auch lokal kann ein Projekt ohne Zuordnung geplant und später gestartet werden',async t=>{
+  const {schreiben,lesen}=await starten(t)
+  const {daten}=arbeitsbereich()
+  const p={id:randomUUID(),titel:'Neues Vorhaben',ziel:'',phase:4,team:'',person:''}
+  daten.projekte.push(p)
+  assert.equal((await schreiben(daten)).status,200)
+  p.phase=0
+  assert.equal((await schreiben(daten,1)).status,400)
+  p.person='Kim Beispiel'
+  assert.equal((await schreiben(daten,1)).status,400)
+  p.team=daten.teams[0].id
+  assert.equal((await schreiben(daten,1)).status,200)
+  assert.deepEqual((await lesen()).daten.projekte.at(-1),p)
+})
+
 test('Zwei Änderungen derselben Fassung überschreiben sich nicht',async t=>{
   const {schreiben,lesen}=await starten(t)
   const {daten}=arbeitsbereich()

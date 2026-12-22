@@ -273,7 +273,7 @@ function leiste() {
     leisteAufbauen(navigation,konto)
     leistenProfil=konto
   }
-  listeAbgleichen($('#liste-projekte'),[...projekte].sort((a,b)=>a.phase-b.phase),'projekt/',zeichen)
+  listeAbgleichen($('#liste-projekte'),sortierteProjekte(),'projekt/',zeichen)
   listeAbgleichen($('#liste-teams'),daten.teams,'teams/',teambild)
   markiereMenue(navigation,menueZiel())
   zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)

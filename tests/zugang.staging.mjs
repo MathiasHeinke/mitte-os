@@ -311,6 +311,41 @@ test('Der Postausgang wiederholt fehlgeschlagene E-Mails und überspringt gesper
   assert.equal(post.length,1)
 })
 
+test('Projekte starten offen. Nur mit Team und Verantwortung ist ein anderer Status möglich',async t=>{
+  const {a,b,c}=await starten(t)
+  const id=randomUUID()
+  const neu={id,titel:'Vorhaben',ziel:''}
+  assert.equal((await schreiben(b,2,'projekte',neu)).status,200)
+  const offen={...neu,team:'',person:'',phase:4}
+  const meinStand=await lesen(b)
+  assert.deepEqual(meinStand.daten.projekte,[offen])
+  assert.deepEqual(meinStand.profil.eigeneProjekte,[id])
+  assert.deepEqual((await lesen(c)).profil.eigeneProjekte,[])
+  const team={id:randomUUID(),name:'Technik',mitglieder:['Kai']}
+  const fremd={id:randomUUID(),name:'Forschung',mitglieder:['Lea']}
+  assert.equal((await schreiben(b,2,'teams',team)).status,200)
+  assert.equal((await schreiben(c,3,'teams',fremd)).status,200)
+  const speichern=async (wert,nr=1)=> (await schreiben(b,2,'projekte',{...offen,...wert},nr)).status
+  assert.equal(await speichern({phase:0}),400)
+  assert.equal(await speichern({phase:1,team:team.id}),400)
+  assert.equal(await speichern({phase:2,person:'Kai'}),400)
+  assert.equal(await speichern({phase:3,team:team.id,person:'Unbekannt'}),400)
+  assert.equal(await speichern({phase:5,team:team.id,person:'Kai'}),400)
+  assert.equal(await speichern({team:fremd.id}),403)
+  assert.equal((await schreiben(c,3,'projekte',{...offen,team:fremd.id},1)).status,403)
+  assert.equal((await schreiben(c,3,'projekte',{...offen,ziel:'Fremder Text'},1)).status,403)
+  assert.equal((await schreiben(a,1,'projekte',{...offen,phase:3},1)).status,400)
+  assert.equal(await speichern({person:'Kai'}),200)
+  assert.equal(await speichern({team:team.id},2),200)
+  const aktiv={team:team.id,person:'Kai',phase:0}
+  assert.equal(await speichern(aktiv,3),200)
+  assert.equal(await speichern({team:team.id,phase:0},4),400)
+  assert.equal(await speichern({},4),403)
+  assert.equal((await schreiben(a,1,'projekte',offen,4)).status,200)
+  assert.deepEqual((await lesen(c)).daten.projekte,[offen])
+  assert.equal(await speichern({ziel:'Ergänzung'},5),200)
+})
+
 test('Projekte erlauben lange Beschreibungen und nur bekannte Symbole',async t=>{
   const {a}=await starten(t)
   const team={id:randomUUID(),name:'Technik',mitglieder:['Kim']}

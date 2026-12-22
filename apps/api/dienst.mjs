@@ -1,3 +1,4 @@
+import { projektstatusGueltig } from './projektstatus.mjs'
 import { einladung } from './einladung.mjs'
 import { profilFormular } from './profil.mjs'
 import { mediumSenden } from './medien.mjs'
@@ -75,6 +76,10 @@ export function lokalerDienst(datei,website=nachbarseite) {
       const eintrag=aktuell.find(k=>k.konto===p.konto)
       return {...eintrag,ort:typeof p.ort==='string' && p.ort.trim()?p.ort.trim():eintrag.ort}
     })
+    const vorher=stand.get()
+    const alt=JSON.parse(vorher.inhalt)
+    const projekte=new Map(alt?.projekte.map(p=>[p.id,p]))
+    if (!paket.daten.projekte.every(p=>projektstatusGueltig(p,projekte.get(p.id),paket.daten))) return 400
     const inhalt=JSON.stringify(paket.daten)
     const bilder=[]
     let groesse=0
@@ -90,13 +95,12 @@ export function lokalerDienst(datei,website=nachbarseite) {
     }
     db.exec('BEGIN IMMEDIATE')
     try {
-      const vorher=stand.get()
       if (!speichern.run(inhalt,paket.version).changes) {
         db.exec('ROLLBACK')
         return 409
       }
       for (const bild of bilder) bildSpeichern.run(...bild)
-      const ereignisse=benachrichtigungen(JSON.parse(vorher.inhalt),paket.daten,profil,aktuell)
+      const ereignisse=benachrichtigungen(alt,paket.daten,profil,aktuell)
       for (const {konto,art,ziel} of ereignisse) {
         db.prepare('INSERT INTO vorschau VALUES (?,?,?,?)').run(konto,art,ziel,Date.now())
       }

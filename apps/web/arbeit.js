@@ -2,7 +2,7 @@
 function vorbereiten() {
   gemeinsam.initialisieren()
   for (const p of projekte) {
-    p.team ??= ({agenten:'technik',werkstatt:'produkt',zugang:'technik',finanzen:'forschung'})[p.id] || 'produkt'
+    p.team ??= ({agenten:'technik',werkstatt:'produkt',zugang:'technik',finanzen:'forschung'})[p.id] || ''
   }
   if (!daten.fassung) {
     const ergaenzungen = [
@@ -37,12 +37,16 @@ const bereiche = {
 }
 const kuerzel = a=>'MIT-'+String(a.nummer).padStart(2,'0')
 const teamVon = p=>daten.teams.find(t=>t.id===p?.team)
-const phasentitel = ['In Arbeit','Als Nächstes','Später','Abgeschlossen']
+const phasentitel = ['In Arbeit','Als Nächstes','Später','Abgeschlossen','Geplant']
+const geplant = 4
+// Planungen ohne Priorisierung bleiben vor den abgeschlossenen Projekten sichtbar.
+const reihenfolge = [0,1,2,geplant,3]
+const sortierteProjekte = ()=>[...projekte].sort((a,b)=>reihenfolge.indexOf(a.phase)-reihenfolge.indexOf(b.phase))
 function standSymbol(i) {
   return `<span class="zustand z${i}">${icon(i===3?'fertig':'kreis',15)}</span>`
 }
 function projektliste() {
-  const reihe = [...projekte].sort((a,b)=>a.phase-b.phase)
+  const reihe = sortierteProjekte()
   return `<section class="projekte">
      <div class="spalten"> <span>Projekt</span><span>Status</span><span>Team</span><span>Verantwortlich</span><span>Fortschritt</span> </div>
      ${reihe.map(p=>{
@@ -52,8 +56,8 @@ function projektliste() {
        return `<a class="spalten" href="/os/projekt/${p.id}?aus=projekte">
          <span>${zeichen(p)}<strong class="kurz">${text(p.titel)}</strong></span>
          <span>${standSymbol(p.phase)}${phasentitel[p.phase]}</span>
-         <span>${text(teamVon(p)?.name||'Offen')}</span>
-         <span>${p.person?bild(p.person):''}${text(p.person||'Offen')}</span>
+         <span>${text(teamVon(p)?.name||'Noch offen')}</span>
+         <span>${p.person?bild(p.person):''}${text(p.person||'Noch offen')}</span>
          <span class="fortschritt" title="${fertig} von ${liste.length} Aufgaben erledigt"><progress aria-hidden="true" value="${anteil}" max="100"></progress>${liste.length?anteil+' %':'–'}</span>
        </a>`
      }).join('')}

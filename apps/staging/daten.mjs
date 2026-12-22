@@ -25,15 +25,17 @@ async function datenLesen(db,profil) {
   pruefe(konten.some(k=>k.konto===profil.id),401)
   const daten={fassung:1,konten}
   const fassungen={}
+  const eigeneProjekte=[]
   for (const bereich of bereiche) daten[bereich]=[]
-  const {rows}=await db.query(`SELECT bereich,inhalt,fassung FROM mitte.eintrag WHERE bereich<>'profil' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
-  for (const {bereich,inhalt,fassung} of rows) {
+  const {rows}=await db.query(`SELECT bereich,inhalt,fassung,autor=$1 AS eigen FROM mitte.eintrag WHERE bereich<>'profil' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
+  for (const {bereich,inhalt,fassung,eigen} of rows) {
+    if (bereich==='projekte' && eigen) eigeneProjekte.push(inhalt.id)
     daten[bereich].push(inhalt)
     fassungen[bereich+'/'+inhalt.id]=fassung
   }
   daten.aufgaben.reverse()
   daten.projekte.reverse()
-  return {daten,fassungen}
+  return {daten,fassungen,eigeneProjekte}
 }
 
 export async function laden(pool,profil,seit,versand) {
@@ -41,11 +43,11 @@ export async function laden(pool,profil,seit,versand) {
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
     const {version}=(await db.query('SELECT version FROM mitte.stand')).rows[0]
     if (String(version)===seit) return null
-    const stand=await datenLesen(db,profil)
+    const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil)
     const {rows}=await db.query('SELECT art,ziel,zeit FROM mitte.hinweis WHERE konto=$1 ORDER BY id DESC LIMIT 20',[profil.id])
     const hinweise=rows.map(({art,ziel,zeit})=>({ziel,zeit:zeit.getTime(),betreff:betreff[art]}))
     const {id,name,mail,verwaltung}=profil
-    return {...stand,version,profil:{id,name,mail,verwaltung,staging:true,versand:versand.erlaubt(mail),hinweise}}
+    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,versand:versand.erlaubt(mail),hinweise}}
   })
 }
 
@@ -120,10 +122,11 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
         WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND s.kennung=$3 AND s.bis>now()`,
         [profil.id,profil.generation,profil.kennung])
       pruefe(gueltig.rowCount,401)
-      const {daten,fassungen}=await datenLesen(db,profil)
+      const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil)
       const jetzt=structuredClone(daten)
       const antwort={fassungen:{},nummern:{}}
-      for (const a of aenderungen) await eintragen(db,profil,a,jetzt,fassungen,antwort)
+      const bearbeiter={...profil,eigeneProjekte}
+      for (const a of aenderungen) await eintragen(db,bearbeiter,a,jetzt,fassungen,antwort)
       if (ort!==undefined) await db.query('UPDATE mitte.konto SET ort=$1 WHERE id=$2',[ort,profil.id])
       for (const b of hochgeladen) {
         await db.query('INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad) VALUES($1,$2,$3,$4,$5)',
