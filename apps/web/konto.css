@@ -71,6 +71,9 @@ header .aktionen form {margin:0}
 .zugang #einmalcode {font-size:20px;letter-spacing:.18em;font-variant-numeric:tabular-nums}
 .zugang #einmalcode[aria-invalid] {border-color:#a63828;outline-color:#a63828;outline-offset:0}
 .zugang #einmalcode + [role=alert] {padding:0;border:0;margin-top:8px}
+.einrichtung { margin: 12px 0 20px; }
+.einrichtung summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.einrichtung code { overflow-wrap: anywhere; user-select: all; }
 .zugang .qr {display:block;margin:16px auto 0}
 .zugang [role=alert] {color:#9e291c;border-left:2px solid;padding-left:12px;font-size:14px}
 .zugang small {display:block;border-top:1px solid #e5dfd4;margin-top:30px;padding:16px 0 0;color:#706b64;font-size:13px}

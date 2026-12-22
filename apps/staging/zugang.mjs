@@ -61,9 +61,13 @@ function zugangsdaten(pfad,mail,felder={},meldung='') {
 }
 
 async function appcode(v,meldung='') {
+  const schluessel=v.faktor.uri?new URL(v.faktor.uri).searchParams.get('secret'):null
+  const manuell=schluessel?`<details class="einrichtung"><summary>Auf diesem Gerät einrichten</summary>
+    <p>Lege in deiner Authenticator-App einen zeitbasierten Eintrag für MITTE an. Gib dort diesen Schlüssel ein und halte ihn geheim.</p>
+    <code>${text(schluessel)}</code></details>`:''
   const bild=v.faktor.uri?`<p>Scanne den QR-Code einmal mit deiner Authenticator-App.</p>
     <img class="qr" width="220" height="220" alt="QR-Code zum Einrichten der App" src="${await QRCode.toDataURL(v.faktor.uri,{width:440})}">`:''
-  return seite('Zweiter Faktor',bild+formular('/zweiter-faktor',codefeld('Code aus der App',meldung),'Anmelden')+anmeldung)
+  return seite('Zweiter Faktor',bild+manuell+formular('/zweiter-faktor',codefeld('Code aus der App',meldung),'Anmelden')+anmeldung)
 }
 
 export function seite(titel,inhalt) {

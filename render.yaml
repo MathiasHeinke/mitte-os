@@ -2,7 +2,7 @@ services:
   - type: web
     name: mitte-os-staging
     runtime: node
-    branch: codex/staging
+    branch: main
     domains:
       - staging.mitte.de
     region: frankfurt
@@ -28,5 +28,15 @@ services:
         sync: false
       - key: MITTE_SES_SCHLUESSEL
         sync: false
+      - key: MITTE_ANSCHRIFT
+        sync: false
+      - key: MITTE_SICHERUNG_ID
+        sync: false
+      - key: MITTE_SICHERUNG_SCHLUESSEL
+        sync: false
+      - key: MITTE_SICHERUNG_SPEICHER
+        sync: false
+      - key: MITTE_SES_MODUS
+        value: automatisch
       - key: MITTE_SES_TESTADRESSEN
         sync: false

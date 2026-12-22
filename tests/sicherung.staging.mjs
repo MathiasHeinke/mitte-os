@@ -1,0 +1,44 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { pruefumgebung } from './pruefumgebung.mjs'
+import { sichern,wiederherstellen } from '../apps/staging/sicherung.mjs'
+
+test('Tagesstand mit Historie, Medien und Konten ist vollständig und nur getrennt wiederherstellbar',async t=>{
+  const u=await pruefumgebung(t)
+  const ziel=await pruefumgebung(t)
+  const id=randomUUID()
+  const datei=Buffer.from('Beispielbild')
+  const bild='0123456789abcdef'
+  const pfad=randomUUID()
+  const artikel={id,fassungen:['Alt','Neu'].map(titel=>({titel,inhalt:'![Foto](bild:'+bild+')'}))}
+  await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('ada@example.org','Ada',$1)",[randomUUID()])
+  await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('dokumente',$1,2,1,$2)",[id,artikel])
+  await u.pool.query("INSERT INTO mitte.bild VALUES ($1,'dokumente',$2,'image/jpeg',$3)",[bild,id,pfad])
+  await u.pool.query("INSERT INTO mitte.hinweis(konto,art,ziel,status) VALUES (1,'test','beispiel','offen')")
+  await u.pool.query("INSERT INTO mitte.sitzung VALUES ('beispiel',1,now())")
+  const archiv=new Map()
+  const schreiben=async (name,puffer)=>archiv.set(name.split('/').slice(3).join('/'),puffer)
+  const lauf=()=>sichern(u.pool,u.speicher,schreiben)
+  await assert.rejects(lauf(),/Anhang fehlt/)
+  assert.equal(archiv.has('stand.json.gz'),false)
+  assert.equal((await u.pool.query('SELECT * FROM mitte.sicherung')).rowCount,0)
+  u.dateien.set(pfad,datei)
+  const versuche=await Promise.all([lauf(),lauf()])
+  assert.equal(versuche.filter(Boolean).length,1)
+  assert.equal(await lauf(),false)
+  assert.equal(archiv.size,2)
+  const lesen=name=>archiv.get(name)
+  await assert.rejects(wiederherstellen(u.pool,lesen,u.speicher),/nicht leer/)
+  await assert.rejects(wiederherstellen(ziel.pool,name=>name.startsWith('dateien')?Buffer.from('Fehler'):lesen(name),ziel.speicher),/beschädigt/)
+  assert.equal((await ziel.pool.query('SELECT * FROM mitte.konto')).rowCount,0)
+  const bericht=await wiederherstellen(ziel.pool,lesen,ziel.speicher)
+  assert.equal(bericht.dateien,1)
+  assert.deepEqual(ziel.dateien.get(pfad),datei)
+  const wert=async sql=>(await ziel.pool.query(sql)).rows[0]
+  assert.deepEqual((await wert('SELECT inhalt FROM mitte.eintrag')).inhalt,artikel)
+  assert.equal((await wert('SELECT aktiv FROM mitte.konto')).aktiv,false)
+  assert.equal((await wert('SELECT status FROM mitte.hinweis')).status,'gesperrt')
+  assert.equal((await ziel.pool.query('SELECT * FROM mitte.sitzung')).rowCount,0)
+  assert.equal((await wert("INSERT INTO mitte.konto(mail) VALUES('neu@example.org') RETURNING id")).id,2)
+})

@@ -107,7 +107,7 @@ const gemeinsam = (() => {
     return kontoinhalt('Mitglied einladen',`
       <p>Wir schicken eine persönliche Einladung zu MITTE OS. Die Person kann sich dann mit dieser Adresse registrieren.</p>
       <label>E-Mail-Adresse<input type="email" name="mail" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off" autofocus></label>
-      <small>Während der internen Testphase sind nur freigegebene Adressen erreichbar.</small>
+      <small>${profil().produktiverVersand?'Bitte lade nur Personen ein, die darum gebeten haben.':'Der Versand ist derzeit auf freigegebene Testadressen beschränkt.'}</small>
       <p>${vorschau}</p>
       <p role="status" id="versandmeldung"></p>
       <div class="aktionen">

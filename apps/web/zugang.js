@@ -70,7 +70,10 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet,
         </div>
       </div>
       <label class="profilort">Ort<input name="ort" autocomplete="address-level2" data-grenze="60" placeholder="Stadt oder Region" ${person.ort?'required':''} value="${text(person.ort||'')}"></label>
-      <small>Profilfoto und Ort sind für alle Mitglieder sichtbar.</small>
+      <label class="profilort">Wo möchtest du unterstützen? (optional)
+        <textarea name="beitrag" rows="2" data-grenze="300" placeholder="Zum Beispiel bei der Recherche">${text(person.beitrag||'')}</textarea>
+      </label>
+      <small>Foto, Ort und dein Beitrag sind für alle Mitglieder sichtbar.</small>
       <div id="profilfehler" role="alert"></div>
       <div class="aktionen">
         <button type="reset" class="weiter" hidden>Abbrechen</button>
@@ -86,6 +89,8 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet,
       const ort=felder.get('ort').trim()
       if (ort===(person.ort||'')) felder.delete('ort')
       else felder.set('alterOrt',person.ort||'')
+      if (form.elements.beitrag.value.trim()===(person.beitrag||'')) felder.delete('beitrag')
+      else felder.set('alterBeitrag',person.beitrag||'')
       if (!form.elements.foto.files.length) felder.delete('foto')
       else felder.set('altesFoto',person.foto||'')
       for (const feld of form.elements) feld.disabled=true
@@ -119,7 +124,8 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet,
     const abbrechen=form.querySelector('[type=reset]')
     let laedt=false
     function pruefen() {
-      const geaendert=!!foto.files.length || ort.value.trim()!==ort.defaultValue
+      const geaendert=!!foto.files.length || ort.value.trim()!==ort.defaultValue ||
+        form.elements.beitrag.value.trim()!==form.elements.beitrag.defaultValue
       form.toggleAttribute('data-geaendert',geaendert)
       abbrechen.hidden=!geaendert
       speichern.disabled=!geaendert || laedt || !foto.validity.valid || !ort.validity.valid || (ort.required && !ort.value.trim())
@@ -128,6 +134,7 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet,
       zeichnen()
       aktualisieren()
     }
+    form.elements.beitrag.oninput=pruefen
     ort.oninput=()=>{
       if (foto.validity.valid) fehler.textContent=ort.required && !ort.value.trim()?'Gib deine Stadt oder Region an.':''
       pruefen()

@@ -9,3 +9,5 @@ node_modules/
 *.dump
 *.backup
 *.sql.gz
+stand.json.gz
+/sicherungen/

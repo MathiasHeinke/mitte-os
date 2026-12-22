@@ -5,7 +5,7 @@ export function einladung(ursprung,name) {
   const einleitung=name+' lädt dich ein, an MITTE mitzuarbeiten.'
   const idee='Wie können mehr Menschen politische Entscheidungen mitgestalten? Bei MITTE entwickeln wir dafür gemeinsam Software, deren Code allen offensteht.'
   const einstieg='In MITTE OS kannst du eine Frage stellen, einen Entwurf kommentieren oder eine Aufgabe übernehmen. Dafür brauchst du keine Programmierkenntnisse.'
-  const hinweis='Registriere dich mit der E-Mail-Adresse, an die diese Einladung ging.'
+  const hinweis='Registriere dich mit der E-Mail-Adresse, an die diese Einladung ging. Halte ein Profilfoto, deinen Ort und eine Authenticator-App für den zweiten Anmeldefaktor bereit. Du kannst den QR-Code am Computer anzeigen oder den Schlüssel auf deinem Smartphone eingeben.'
   const ende='Du hast keine Einladung erwartet? Dann kannst du diese E-Mail einfach ignorieren.'
   const text=['Willkommen bei MITTE.',einleitung,idee,einstieg,'Einladung annehmen → '+ziel,hinweis,ende].join('\n\n')
   const sicher=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')

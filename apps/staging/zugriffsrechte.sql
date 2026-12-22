@@ -1,6 +1,8 @@
 -- Diese Rolle darf mit Anwendungsdaten arbeiten, aber kein Schema ändern.
 CREATE ROLE mitte_staging NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 GRANT USAGE ON SCHEMA mitte TO mitte_staging;
+GRANT SELECT, INSERT ON mitte.sicherung TO mitte_staging;
+CREATE POLICY sicherungsdienst ON mitte.sicherung TO mitte_staging USING (true) WITH CHECK (true);
 GRANT SELECT, INSERT, UPDATE ON mitte.stand, mitte.konto, mitte.eintrag, mitte.hinweis TO mitte_staging;
 GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.sitzung, mitte.einmal TO mitte_staging;
 GRANT SELECT, INSERT ON mitte.bild TO mitte_staging;

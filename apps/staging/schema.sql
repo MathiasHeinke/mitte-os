@@ -1,10 +1,15 @@
--- Diese Tabellen sind allein über den Staging-Dienst erreichbar.
+-- Diese Tabellen sind allein über den MITTE-Dienst erreichbar.
 CREATE SCHEMA IF NOT EXISTS mitte;
 REVOKE ALL ON SCHEMA mitte FROM PUBLIC;
 CREATE TABLE IF NOT EXISTS mitte.stand (
   id boolean PRIMARY KEY CHECK(id), version integer NOT NULL DEFAULT 0
 );
 INSERT INTO mitte.stand(id) VALUES (true) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS mitte.sicherung (
+  tag date PRIMARY KEY, abgeschlossen timestamptz NOT NULL DEFAULT now(),
+  pfad text NOT NULL, dateien integer NOT NULL, eintraege integer NOT NULL
+);
+ALTER TABLE mitte.sicherung ENABLE ROW LEVEL SECURITY;
 CREATE TABLE IF NOT EXISTS mitte.konto (
   id serial PRIMARY KEY, mail text UNIQUE NOT NULL, name text,
   uid uuid UNIQUE, verwaltung boolean NOT NULL DEFAULT false,

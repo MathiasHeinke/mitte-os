@@ -88,6 +88,27 @@ function meineAufgaben() {
 function aufgabenHinweis(anzahl) {
   return anzahl===1?'1 unerledigte Aufgabe für dich':anzahl+' unerledigte Aufgaben für dich'
 }
+const startMarke=()=>'mitte.einstieg.v1.'+profil().id
+let einstiegErledigt=false
+function willkommensbereich() {
+  if (id || einstiegErledigt) return ''
+  try { if (localStorage.getItem(startMarke())) return '' } catch {}
+  const name=text(profil().name.split(' ')[0])
+  return `<section class="einstieg" aria-labelledby="willkommen">
+    <div class="verteilt"><h2 id="willkommen">Willkommen bei MITTE, ${name}.</h2>
+      <button type="button" class="weiter" data-aktion="einstieg-fertig">Ausblenden</button></div>
+    <p>Was ist dir noch unklar? Lies einen Projektentwurf und stell uns dazu eine Frage. Das ist ein guter erster Beitrag.</p>
+    <div class="startlinks"><a href="/os/projekte">Projekte ansehen</a><a href="/os/fragen">Mitdiskutieren</a><a href="/os/konto/sicherheit">Profil ergänzen</a></div>
+    <p class="leise">Projekte, Diskussionen, Dokumente und Feedback sind für alle Mitglieder sichtbar. Für eine persönliche Nachricht wähle unter <a href="/os/mitglieder">Mitglieder</a> eine Person aus.</p>
+  </section>`
+}
+function einstiegSchliessen() {
+  einstiegErledigt=true
+  try { localStorage.setItem(startMarke(),'1') } catch {}
+  document.querySelector('.einstieg')?.remove()
+  document.querySelector('.reiter a[aria-current]')?.focus()
+}
+
 function aufgabenSeite() {
   const meine=meineAufgaben()
   const aktiv=id || 'alle'
@@ -100,7 +121,7 @@ function aufgabenSeite() {
     return `<a href="/os/aufgaben/${ziel}" ${aktuell}>${titel}</a>`
   })
   return kopf('Aufgaben',knopf('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer'))+
-    `<div class="reiter">${reiter.join('')}</div>`+aufgabenliste(liste)
+    willkommensbereich()+`<div class="reiter">${reiter.join('')}</div>`+aufgabenliste(liste)
 }
 
 function aufgabenseite() {
@@ -126,8 +147,8 @@ const handbuch = [
     'Wählst du in einem Projekt „Neue Aufgabe“, ist dieses Projekt vorausgewählt. Du kannst die Zuordnung vor oder nach dem Erstellen ändern.','/os/projekte','Zu den Projekten'],
   ['fragen','Von der Frage zur Entscheidung','diskussion',
     'Wähle „Allgemein“, wenn deine Frage mehrere Projekte betrifft. Sobald die Frage geklärt ist, kannst du sie abschließen. Unter „Abgeschlossen“ findest du die Beiträge und kannst die Diskussion bei Bedarf wieder öffnen.',
-    'Ein Abschluss allein ist noch kein Beschluss. Im lokalen Test kann die Verwaltung mit „Entscheidung festhalten“ das Ergebnis und die Begründung dokumentieren. Unter „Entscheidungen“ lässt sich daraus eine Aufgabe oder ein Projekt anlegen. Öffnet die Verwaltung die Frage wieder, bleibt die frühere Entscheidung im Verlauf erhalten.','/os/fragen','Zu den Diskussionen'],
+    'Ein Abschluss allein ist noch kein Beschluss. Die Verwaltung kann mit „Entscheidung festhalten“ das Ergebnis und die Begründung dokumentieren. Unter „Entscheidungen“ lässt sich daraus eine Aufgabe oder ein Projekt anlegen. Öffnet die Verwaltung die Frage wieder, bleibt die frühere Entscheidung im Verlauf erhalten.','/os/fragen','Zu den Diskussionen'],
   ['teams','Teams, Nachrichten und Zugang','team',
     'Unter „Mitglieder“ kannst du einer Person direkt schreiben. Dein Profilfoto und deinen Ort änderst du unter „Mein Konto“. Ein Team bündelt Mitglieder und Projekte. Wer dazugehört, kann seine Zusammensetzung bearbeiten.',
-    'Im Profil unten links siehst du dein Konto und kannst dich abmelden. In einem zweiten Browser kannst du ein weiteres Testkonto registrieren. Die Testkonten teilen sich einen Arbeitsbereich. Verwende keine vertraulichen Inhalte.','/os/teams','Zu den Teams']
+    'Im Profil unten links siehst du dein Konto und kannst dich abmelden. Alle Mitglieder sehen die gemeinsamen Inhalte, auch frühere Dokumentfassungen und Feedback mit Anhängen. Persönliche Nachrichten sehen nur die Beteiligten.','/os/teams','Zu den Teams']
 ]

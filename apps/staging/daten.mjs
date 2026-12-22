@@ -48,7 +48,7 @@ export async function laden(pool,profil,seit,versand) {
     const {rows}=await db.query('SELECT art,ziel,zeit FROM mitte.hinweis WHERE konto=$1 ORDER BY id DESC LIMIT 20',[profil.id])
     const hinweise=rows.map(({art,ziel,zeit})=>({ziel,zeit:zeit.getTime(),betreff:betreff[art]}))
     const {id,name,mail,verwaltung}=profil
-    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,versand:versand.erlaubt(mail),hinweise}}
+    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,produktiverVersand:versand.produktiv?.()||false,versand:versand.erlaubt(mail),hinweise}}
   })
 }
 
@@ -114,7 +114,7 @@ async function schreibzugriff(db,profil) {
 }
 
 export async function profilSpeichern(pool,profil,aenderung,speicher) {
-  const {ort,foto}=aenderung
+  const {ort,foto,beitrag}=aenderung
   if (foto) {
     foto.pfad=randomUUID()
     await speicher.schreiben(foto)
@@ -123,23 +123,23 @@ export async function profilSpeichern(pool,profil,aenderung,speicher) {
   try {
     ergebnis=await transaktion(pool,async db=>{
       await schreibzugriff(db,profil)
-      const {rows:[alt]}=await db.query(`SELECT k.ort,p.inhalt->>'foto' AS foto,b.pfad FROM mitte.konto k
+      const {rows:[alt]}=await db.query(`SELECT k.ort,p.inhalt->>'beitrag' AS beitrag,p.inhalt->>'foto' AS foto,b.pfad FROM mitte.konto k
         LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
         LEFT JOIN mitte.bild b ON b.bereich='profil' AND b.eintrag=p.id AND b.id=p.inhalt->>'foto'
         WHERE k.id=$1`,[profil.id])
       pruefe(profilPasst(alt,aenderung),409)
       if (ort!==undefined) await db.query('UPDATE mitte.konto SET ort=$1 WHERE id=$2',[ort,profil.id])
-      if (foto) {
+      if (foto || beitrag!==undefined) {
         // Ältere Konten haben unter Umständen noch keinen Profileintrag.
         const {rows:[eintrag]}=await db.query(`INSERT INTO mitte.eintrag AS p(bereich,id,autor,inhalt,fassung)
           VALUES('profil',$1,$2,$3,1) ON CONFLICT (autor) WHERE bereich='profil'
           DO UPDATE SET inhalt=p.inhalt || EXCLUDED.inhalt,fassung=p.fassung+1 RETURNING id`,
-          [randomUUID(),profil.id,{foto:foto.id}])
-        await db.query(`INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad)
+          [randomUUID(),profil.id,{foto:foto?.id,beitrag}])
+        if (foto) await db.query(`INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad)
           VALUES($1,'profil',$2,$3,$4)`,[foto.id,eintrag.id,foto.format,foto.pfad])
       }
       await db.query('UPDATE mitte.stand SET version=version+1')
-      return {ort:ort??alt.ort,foto:foto?.id??alt.foto,alterPfad:alt.pfad}
+      return {ort:ort??alt.ort,beitrag:beitrag??alt.beitrag??'',foto:foto?.id??alt.foto,alterPfad:alt.pfad}
     })
   } catch (fehler) {
     if (foto) await speicher.entfernen(foto.pfad).catch(()=>console.warn('Neues Profilbild konnte nicht entfernt werden.'))
@@ -147,7 +147,7 @@ export async function profilSpeichern(pool,profil,aenderung,speicher) {
   }
   // Erst nach dem Speichern aufräumen. Über die Bildadresse ist nur das aktuelle Foto erreichbar.
   if (foto && ergebnis.alterPfad) await speicher.entfernen(ergebnis.alterPfad).catch(()=>console.warn('Altes Profilbild konnte nicht entfernt werden.'))
-  return {ort:ergebnis.ort,foto:ergebnis.foto}
+  return {ort:ergebnis.ort,beitrag:ergebnis.beitrag,foto:ergebnis.foto}
 }
 
 export async function speichern(pool,profil,anfrage,speicher,versand) {

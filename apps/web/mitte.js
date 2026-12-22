@@ -417,6 +417,7 @@ document.addEventListener('click',e=>{
   if(zugang(aktion,wert)||gemeinsam.aktion(aktion,wert)) return
   switch(aktion) {
     case 'profil': $('#profilmenue').hidden?profilOeffnen():profilSchliessen(); break
+    case 'einstieg-fertig': einstiegSchliessen(); break
     case 'info': navigieren('info'); break
     case 'suche': befehlspalette.umschalten(); break
     case 'menue': menue(); break

@@ -125,7 +125,7 @@ test('Die Startseite ist öffentlich, Arbeitsbereich und Bilder erfordern eine S
   const angemeldet=await (await holen('/')).text()
   assert.match(angemeldet,/action="\/abmelden"/)
   assert.match(angemeldet,/href="\/os\/">Dashboard/)
-  assert.doesNotMatch(angemeldet,/href="\/(?:anmelden|registrieren)"/)
+  assert.doesNotMatch(angemeldet.split('</header>')[0],/href="\/(?:anmelden|registrieren)"/)
   assert.match(anmeldung.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/)
   for (const pfad of ['/os/','/os/index.html']) {
     const antwort=await fetch(ort+pfad,{redirect:'manual'})

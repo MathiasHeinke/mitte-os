@@ -46,13 +46,19 @@ export async function profilPruefen({ort,beitrag='',foto}) {
 // Nur geänderte Felder vergleichen. Ein neues Foto und ein neuer Ort dürfen sich kreuzen.
 export async function profilAenderung(req) {
   const felder=await profilFormular(req)
-  const {ort,foto,alterOrt,altesFoto}=Object.fromEntries(felder)
-  if ([...felder.keys()].some(k=>!['ort','foto','alterOrt','altesFoto'].includes(k)) ||
-      (ort===undefined && !foto)) return {fehler:'Bitte prüfe deine Profilangaben.'}
+  const {ort,foto,alterOrt,altesFoto,beitrag,alterBeitrag}=Object.fromEntries(felder)
+  if ([...felder.keys()].some(k=>!['ort','foto','alterOrt','altesFoto','beitrag','alterBeitrag'].includes(k)) ||
+      (ort===undefined && beitrag===undefined && !foto)) return {fehler:'Bitte prüfe deine Profilangaben.'}
   if (ort!==undefined && (!ort.trim() || ort.length>60 || typeof alterOrt!=='string')) {
     return {fehler:'Gib eine Stadt oder Region mit höchstens 60 Zeichen an.'}
   }
   const aenderung={ort:ort?.trim(),alterOrt}
+  if (beitrag!==undefined) {
+    const eingabe=beitrag.replaceAll('\r\n','\n')
+    if (eingabe.length>300 || typeof alterBeitrag!=='string') return {fehler:'Bitte prüfe deinen Beitrag. Es sind bis zu 300 Zeichen möglich.'}
+    aenderung.beitrag=eingabe.trim()
+    aenderung.alterBeitrag=alterBeitrag.replaceAll('\r\n','\n')
+  }
   if (foto!==undefined) {
     if (typeof altesFoto!=='string') return {fehler:'Bitte lade das Profil neu.'}
     const bild=await fotoPruefen(foto)
@@ -65,6 +71,7 @@ export async function profilAenderung(req) {
 
 export function profilPasst(bisher,aenderung) {
   return (aenderung.ort===undefined || aenderung.alterOrt===(bisher.ort||'')) &&
+    (aenderung.beitrag===undefined || aenderung.alterBeitrag===(bisher.beitrag||'')) &&
     (!aenderung.foto || aenderung.altesFoto===(bisher.foto||''))
 }
 

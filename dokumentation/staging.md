@@ -8,12 +8,12 @@
 
 Die Website ist als Git-Submodul eingebunden. Das ist ein Verweis auf eine feste Fassung des öffentlichen Repositorys. [Render lädt die verknüpfte Fassung beim Bereitstellen](https://render.com/docs/git-provider). Für lokale Staging-Tests zuerst `git submodule update --init quellen/mitte.de` ausführen. Nur Dateien aus `quellen/mitte.de/website/` werden als Website ausgeliefert. Die Statistik zeigt den mitgelieferten Stand. Testaufrufe werden auf mitte.de nicht mitgezählt.
 
-Für ein Website-Update die gewünschte veröffentlichte Fassung in `quellen/mitte.de` auswählen, den Verweis im Staging-Zweig festhalten und die Tests wiederholen. Auf der Startseite und in der Bibliothek müssen ausgeloggte Besucher **Anmelden** und **Bewerben** sehen. Nach dem Anmelden müssen **Dashboard** und **Abmelden** erscheinen. Über das Mitte-Logo gelangt man aus dem Arbeitsbereich zurück zur Website.
+Für ein Website-Update die gewünschte veröffentlichte Fassung in `quellen/mitte.de` auswählen, den Verweis auf `main` festhalten und die Tests wiederholen. Auf der Startseite und in der Bibliothek müssen ausgeloggte Besucher **Anmelden** und **Bewerben** sehen. Nach dem Anmelden müssen **Dashboard** und **Abmelden** erscheinen. Über das Mitte-Logo gelangt man aus dem Arbeitsbereich zurück zur Website.
 
 1. **Supabase in Frankfurt** – Öffentliche Selbstregistrierung abschalten. Passwortanmeldung und [zeitbasierte Einmalcodes per Authenticator-App](https://supabase.com/docs/guides/auth/auth-mfa/totp) aktivieren. Das [Schema](../apps/staging/schema.sql) und anschließend einmalig die [Zugriffsrechte](../apps/staging/zugriffsrechte.sql) mit der Verwaltungsrolle einrichten. Für `mitte_staging` ein zufälliges Passwort und die Anmeldung freigeben. Der Dienst benötigt keine Rechte zum Ändern der Tabellen. Er prüft den privaten Medienspeicher `mitte-staging` beim Start und legt ihn bei Bedarf an. Ein bestehender privater Speicher erhält bei Bedarf die Freigabe für MP4, MOV und WebM.
 2. **Amazon SES in Frankfurt** – `updates@mitte.de` als Absender verifizieren, die von SES angegebenen Einträge zur Bestätigung der Domain in Cloudflare prüfen und den Schlüssel auf `ses:SendEmail` für diesen Absender begrenzen. Im [SES-Testbetrieb](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) die Empfänger ebenfalls verifizieren. Der Server verwendet die [HTTPS-Schnittstelle](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html). Damit entfallen die [im kostenlosen Render-Tarif gesperrten Mailports](https://render.com/docs/free).
 3. **Render in Frankfurt** – Den [Bauplan](../render.yaml) mit der freigegebenen Codequelle verbinden. Eine Instanz genügt für den Test. Die laufende Anmeldung bis zum zweiten Faktor liegt fünf Minuten im Arbeitsspeicher. Ein Neustart erfordert dann eine erneute Anmeldung. Die erste Anfrage nach einer Ruhephase kann im kostenlosen Tarif länger dauern.
-4. **Cloudflare** – Der Bauplan verbindet Render mit `codex/staging` und der Domain `staging.mitte.de`. Nur den DNS-Eintrag für `staging` mit dem von Render angegebenen Ziel verbinden. HTTPS und `/gesundheit` prüfen. Erst die Antwort „Bereit“ zeigt den eingerichteten Zugang an. „Einrichtung läuft“ bedeutet, dass die Datenbank erreichbar ist, aber der geheime Supabase-Schlüssel fehlt. Dann bleiben Anmeldungen, Anwendungsdaten und E-Mail-Versand gesperrt.
+4. **Cloudflare** – Der Bauplan für neue Dienste verbindet Render mit `main` und der Domain `staging.mitte.de`. Nur den DNS-Eintrag für `staging` mit dem von Render angegebenen Ziel verbinden. HTTPS und `/gesundheit` prüfen. Erst die Antwort „Bereit“ zeigt den eingerichteten Zugang an. „Einrichtung läuft“ bedeutet, dass die Datenbank erreichbar ist, aber der geheime Supabase-Schlüssel fehlt. Dann bleiben Anmeldungen, Anwendungsdaten und E-Mail-Versand gesperrt.
 
 ### Einstellungen bei Render
 
@@ -21,15 +21,18 @@ Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in P
 
 | Variable | Wert |
 | --- | --- |
-| `MITTE_STAGING_PROJEKT` | Kennung des Supabase-Testprojekts |
+| `MITTE_STAGING_PROJEKT` | Kennung des gemeinsamen Supabase-Projekts |
 | `MITTE_STAGING_DATENBANK` | PostgreSQL-Verbindungsadresse dieses Projekts mit Datenbank `postgres`, ohne URL-Optionen. Direktverbindung oder Sitzungspool auf Port 5432. |
 | `MITTE_STAGING_CA` | Falls erforderlich das Stammzertifikat des Projekts für die verschlüsselte Datenbankverbindung. Die Zertifikatsprüfung bleibt aktiv. |
-| `MITTE_SUPABASE_PUBLIC` und `MITTE_SUPABASE_SECRET` | Öffentlicher und geheimer Schlüssel des Testprojekts. Beide bleiben auf dem Server. |
+| `MITTE_SUPABASE_PUBLIC` und `MITTE_SUPABASE_SECRET` | Öffentlicher und geheimer Schlüssel des gemeinsamen Projekts. Beide bleiben auf dem Server. |
 | `MITTE_STAGING_VERWALTUNG` | Vorab festgelegte E-Mail-Adresse der ersten Verwaltung. Die Reihenfolge der Registrierungen ist unerheblich. |
 | `MITTE_SES_ID` und `MITTE_SES_SCHLUESSEL` | Kennung und geheimer AWS-Zugriffsschlüssel für die SES-Schnittstelle |
-| `MITTE_SES_TESTADRESSEN` | Durch Kommas getrennte Testpostfächer einschließlich der Verwaltung. Andere Adressen erhalten keine E-Mail. |
+| `MITTE_SES_TESTADRESSEN` | Durch Kommas getrennte Testpostfächer einschließlich der Verwaltung. Im Testmodus erreichen wir ausschließlich diese Adressen. |
+| `MITTE_SES_MODUS` | `automatisch` prüft alle fünf Minuten über `ses:GetAccount` die Freigabe und die Sperrlisten in Frankfurt. Ohne diese Einstellung bleibt die Begrenzung auf Testadressen aktiv. |
+| `MITTE_ANSCHRIFT` | Öffentliche Anschrift im Impressum, in zwei Zeilen wie bei Cloudflare |
+| `MITTE_SICHERUNG_SPEICHER`, `MITTE_SICHERUNG_ID`, `MITTE_SICHERUNG_SCHLUESSEL` | Privater Speicher und eigener Schreibzugang für die [Datensicherung](datensicherung.md) |
 
-Unter `/registrieren` steht ausschließlich der Hinweis zur Bewerbung. Die vorab freigegebene Verwaltung erstellt ihr Konto unter `/einladung`. Unter **Mitglieder → Einladen** kann sie die Willkommensmail vorab ansehen. **Einladung senden** gibt die Adresse zur Registrierung frei und versendet die Mail mit einem öffentlichen Beispielbild. Empfänger müssen in `MITTE_SES_TESTADRESSEN` stehen und in der AWS-Versandberechtigung erlaubt sein. Nach einer Minute kann die Verwaltung eine offene Einladung erneut versenden. Unter **Profil → Verwaltung** lässt sich eine Adresse auch ohne Versand freigeben. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
+Unter `/registrieren` steht ausschließlich der Hinweis zur Bewerbung. Die vorab freigegebene Verwaltung erstellt ihr Konto unter `/einladung`. Unter **Mitglieder → Einladen** kann sie die Willkommensmail vorab ansehen. **Einladung senden** gibt die Adresse zur Registrierung frei und versendet die Mail mit einem öffentlichen Beispielbild. Im Testbetrieb müssen Empfänger in `MITTE_SES_TESTADRESSEN` stehen und von AWS zugelassen sein. Im Produktivbetrieb nur angeforderte Einladungen verschicken. Die Verwaltung bleibt für die Freigabe verantwortlich. Nach einer Minute kann die Verwaltung eine offene Einladung erneut versenden. Unter **Profil → Verwaltung** lässt sich eine Adresse auch ohne Versand freigeben. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
 
 ### Einmalcodes und Passwörter
 
@@ -46,6 +49,12 @@ Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nac
 Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.
 
 Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 20 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
+
+## Freigabe für Kontomails
+
+Die laufende Instanz bezieht den geprüften Stand noch über `codex/staging`. Beide Zweige beim Veröffentlichen auf denselben Commit bringen, bis Render direkt von `main` liest. Danach die Version im Render-Dashboard und die Startmeldungen prüfen.
+
+Der Versandzugang darf nur als `updates@mitte.de` über Frankfurt senden und den Kontostatus lesen. Die [Produktivfreigabe](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) erfolgt durch Amazon. Die Anwendung verlangt zusätzlich aktiven Versand und die [Sperrlisten für dauerhafte Rückläufer und Beschwerden](https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html). Nach 15 Minuten ohne erfolgreiche Bestätigung gilt wieder die Testliste. Bei Störungen die Meldungen im Render-Protokoll sowie den Status im SES-Konto prüfen. Rückmeldungen zum Absenderpostfach kontrollieren. Bei einer Beschwerde weitere Einladungen stoppen und die Ursache klären. Gesperrte Empfänger erst nach Klärung und ausdrücklichem Wunsch erneut anschreiben. Kein Newsletterversand über diesen Zugang.
 
 ## Wer bekommt sofort eine E-Mail?
 
@@ -81,4 +90,4 @@ Die Tests erstellen eigene zufällig benannte Datenbanken und entfernen sie wied
 
 - `/gesundheit` prüft den Datenbankzugriff. Für Fehler die Render-Protokolle und `SELECT status, count(*) FROM mitte.hinweis GROUP BY status` prüfen. Keine Nachrichteninhalte oder Schlüssel protokollieren.
 - Vor Änderungen an der Datenstruktur gesonderte Sicherungen von PostgreSQL, Benutzerkonten und privaten Bildern vorsehen. [Supabase-Datenbanksicherungen enthalten die Bilddateien nicht](https://supabase.com/docs/guides/platform/backups). Wiederherstellungen in einer isolierten Umgebung ohne Mailversand prüfen. Alte Sitzungen und Einmalcodes verwerfen und frühere Versandaufträge deaktivieren.
-- Bei einem reinen Fehler der Anwendung die vorherige kompatible Version auf Render wiederherstellen. Automatische Veröffentlichungen sind im Bauplan aus. Für echten Betrieb fehlen bis zum Nachweis im Zielsystem unter anderem ein regelmäßiger Sicherungslauf, die Prüfung von Rückläufern und ein erprobter Löschablauf.
+- Bei einem reinen Fehler der Anwendung die vorherige kompatible Version auf Render wiederherstellen. Automatische Veröffentlichungen sind im Bauplan aus. Die [Wiederherstellungsanleitung](datensicherung.md) beschreibt den Tagesstand und die getrennte Probe. Rückläufer und Löschabläufe regelmäßig prüfen.

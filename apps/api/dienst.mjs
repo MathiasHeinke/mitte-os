@@ -78,12 +78,13 @@ export function lokalerDienst(datei,website=nachbarseite) {
         person.foto=foto.id
       }
       if (ort!==undefined) person.ort=ort
+      if (aenderung.beitrag!==undefined) person.beitrag=aenderung.beitrag
       db.prepare(`INSERT INTO profil(konto,foto,ort,beitrag) VALUES(?,?,?,?)
-        ON CONFLICT(konto) DO UPDATE SET foto=excluded.foto,ort=excluded.ort`)
+        ON CONFLICT(konto) DO UPDATE SET foto=excluded.foto,ort=excluded.ort,beitrag=excluded.beitrag`)
         .run(id,person.foto||'',person.ort||'',person.beitrag||'')
       speichern.run(daten?JSON.stringify(daten):null,aktuell.version)
       db.exec('COMMIT')
-      return {ort:person.ort||'',foto:person.foto||null,version:aktuell.version+1}
+      return {ort:person.ort||'',beitrag:person.beitrag||'',foto:person.foto||null,version:aktuell.version+1}
     } catch (fehler) {
       db.exec('ROLLBACK')
       throw fehler

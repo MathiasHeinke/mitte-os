@@ -53,3 +53,24 @@ test('SES lässt nur freigegebene Einzeladressen zu und verwendet Frankfurt',asy
   assert.equal(auftraege[1].Content.Simple.Body.Html.Data,'<p>Einladung</p>')
   assert.equal(auftraege[1].Content.Simple.Body.Text.Data,'Textfassung')
 })
+
+test('SES wechselt nur bei aktiver Freigabe und beiden Sperrlisten in den Produktivversand',async()=>{
+  const konto={ProductionAccessEnabled:false,SendingEnabled:true,SuppressionAttributes:{SuppressedReasons:['BOUNCE']}}
+  const post=[]
+  const v=sesVersand({MITTE_SES_ID:'test',MITTE_SES_SCHLUESSEL:'test',MITTE_SES_TESTADRESSEN:'ada@example.org',
+    MITTE_SES_MODUS:'automatisch'},()=>({send:async cmd=>cmd.input.Content?post.push(cmd.input):konto}))
+  const mail='kai@example.org'
+  await v.pruefen()
+  await assert.rejects(v.senden(mail,'Hallo','Text'))
+  konto.ProductionAccessEnabled=true
+  await v.pruefen()
+  assert.equal(v.erlaubt(mail),false)
+  konto.SuppressionAttributes.SuppressedReasons.push('COMPLAINT')
+  await v.pruefen()
+  await v.senden(mail,'Hallo','Text')
+  assert.equal(post[0].Content.Simple.Subject.Data,'Hallo')
+  assert.equal(v.erlaubt('kai@example.org,ada@example.org'),false)
+  konto.SendingEnabled=false
+  await v.pruefen()
+  assert.equal(v.erlaubt(mail),false)
+})

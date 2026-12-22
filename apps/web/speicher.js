@@ -71,6 +71,7 @@ async function profilSpeichern(felder) {
     abgleich++
     const person=daten.konten.find(k=>k.konto===profil().id)
     person.ort=ergebnis.ort
+    person.beitrag=ergebnis.beitrag
     person.foto=ergebnis.foto
     if (!profil().staging && ergebnis.version===version+1) version=ergebnis.version
   } catch {

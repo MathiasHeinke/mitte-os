@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { ziel, tageslauf } from './sicherung.mjs'
 import { sesVersand } from '../api/versand.mjs'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { dienst } from './dienst.mjs'
@@ -37,14 +38,20 @@ try {
     throw new Error('Das Kontomenü der Website fehlt.')
   }
   const speicher=await supabase?.speicher()
+  await versand.pruefen()
+  const versandpruefung=setInterval(versand.pruefen,5*60*1000)
+  versandpruefung.unref()
   await pool.query(`INSERT INTO mitte.konto(mail,verwaltung)
     SELECT $1,true WHERE NOT EXISTS (SELECT 1 FROM mitte.konto WHERE verwaltung)
     ON CONFLICT DO NOTHING`,[verwaltung])
   const pruefung=await pool.query('SELECT 1 FROM mitte.konto WHERE mail=$1 AND verwaltung AND aktiv',[verwaltung])
   if (!pruefung.rowCount) throw new Error('Die Staging-Verwaltung stimmt nicht mit der Datenbank überein.')
-  const server=dienst({pool,anbieter:supabase,speicher,versand,ursprung,links:'https://mitte.de'})
+  let beenden
+  if (speicher && env.MITTE_SICHERUNG_SPEICHER) beenden=tageslauf(pool,speicher,ziel(env))
+  else console.warn('Datensicherung nicht eingerichtet')
+  const server=dienst({pool,anbieter:supabase,speicher,versand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de'})
   server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE Staging bereit':'MITTE Staging geschlossen. Supabase-Schlüssel fehlt.'))
-  process.once('SIGTERM',()=>server.close(()=>pool.end()))
+  process.once('SIGTERM',()=>{beenden?.();server.close(()=>pool.end())})
 } catch (fehler) {
   console.error('Staging kann nicht starten. Bitte prüfe die Dienstkonfiguration.',fehler.name,
     /^[A-Z0-9_]{3,48}$/.test(fehler.code)?fehler.code:'',Number(fehler.statusCode)||'')

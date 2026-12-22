@@ -23,7 +23,8 @@ function auswahl(profil,bewerbung=false) {
 }
 
 // Die Website selbst bleibt unverändert. Nur die ausgelieferte Seite bekommt Kontolinks.
-export function integrieren(html,profil,bewerbung=false) {
+export function integrieren(html,profil,bewerbung=false,anschrift='') {
+  html=html.replace('<span data-anschrift></span>',()=>anschrift.split('\n').filter(Boolean).map(z=>text(z)+'<br>').join(''))
   const links=auswahl(profil,bewerbung)
   const kopf=html.replace('</head>',stil+'</head>')
     .replace('<body',`<body data-konto="${profil?.id || 0}"`)

@@ -41,7 +41,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
     async passwort(uid,pw){konten.set(uid,pw)},
     async anmelden(k,pw) {
       if (konten.get(k.uid)!==pw) throw Object.assign(new Error(),{status:401})
-      return {uri:'otpauth://totp/Test',bestaetigen:async code=>code==='123456'}
+      return {uri:'otpauth://totp/Test?secret=TESTWERT',bestaetigen:async code=>code==='123456'}
     }
   }
   const ursprung='http://127.0.0.1:'+port

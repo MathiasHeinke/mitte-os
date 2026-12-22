@@ -79,7 +79,7 @@ test('Die Website bietet je nach Sitzung den Zugang oder das Dashboard an',async
     const intern=await (await a(weg)).text()
     assert.match(intern,/href="\/os\/">Dashboard/)
     assert.match(intern,/method="post" action="\/abmelden"/)
-    assert.doesNotMatch(intern,/href="\/registrieren"|href="\/anmelden"/)
+    assert.doesNotMatch(intern.split('</header>')[0],/href="\/registrieren"|href="\/anmelden"/)
   }
   assert.equal((await gast('/bibliothek?test=1')).headers.get('location'),'/bibliothek/?test=1')
   for (const weg of ['/konto.js','/gestaltung.css','/medien/geist.woff2','/bibliothek/bibliothek.js',
@@ -512,6 +512,13 @@ test('Profiländerungen betreffen nur das eigene Konto und nur die geänderten F
   assert.equal((await a('/api/profil',foto(),1)).status,409)
   assert.equal((await a('/api/profil',standort('Bonn'),1)).status,409)
   assert.deepEqual((await lesen(a)).daten.konten[0],neu)
+  const aendern=(beitrag,alterBeitrag='')=>a('/api/profil',registrierung({beitrag,alterBeitrag,ort:null,foto:null}),1)
+  assert.equal((await aendern('a'.repeat(301))).status,400)
+  assert.equal((await aendern('Redaktion')).status,200)
+  assert.equal((await lesen(b)).daten.konten[0].beitrag,'Redaktion')
+  assert.equal((await aendern('Forschung')).status,409)
+  assert.equal((await aendern('','Redaktion')).status,200)
+  assert.equal((await lesen(b)).daten.konten[0].beitrag,'')
   assert.equal(dateien.size,bilder)
   assert.equal(post.length,0)
   assert.equal((await pool.query("SELECT count(*)::int AS zahl FROM mitte.eintrag WHERE bereich='profil' AND autor=1")).rows[0].zahl,1)

@@ -6,6 +6,10 @@ Mit MITTE OS wollen wir einen gemeinsamen Arbeitsraum für [MITTE](https://mitte
 
 KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übersehene Einwände hinweisen. Die Entscheidungen treffen Menschen.
 
+## Einstieg
+
+Nach der ersten Anmeldung führt ein ausblendbarer Hinweis von den Aufgaben zu Projekten, Diskussionen und dem eigenen Profil. Für die Einrichtung der Authenticator-App kannst du den QR-Code scannen oder auf demselben Gerät einen Schlüssel eingeben.
+
 ## Architektur der geschlossenen Beta
 
 [mitte.de](https://mitte.de/) und [staging.mitte.de](https://staging.mitte.de/) nutzen während des internen Tests denselben Dienst, dieselben Konten, Dateien und Projekte. Änderungen auf Staging wirken sich unmittelbar auf den [Arbeitsbereich](https://mitte.de/os/) aus. Die Anmeldung gilt jeweils nur für die gewählte Domain. Für automatisierte Tests gibt es eine getrennte lokale Datenbank.
@@ -18,11 +22,12 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 | [Website](https://github.com/christianreber/mitte.de/tree/main/website) | Eine fest verknüpfte Fassung liefert die Startseite, Bibliothek, Informationsseiten und Medien. Der Server ergänzt das Kontomenü. |
 | [Webanwendung](apps/web/) und [Server](apps/staging/dienst.mjs) | Ein Node.js-Dienst in Frankfurt liefert die Oberfläche aus, prüft die Sitzung und entscheidet, welche Einträge sichtbar und bearbeitbar sind. |
 | [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder und Videos liegen in einem privaten Speicherbereich. |
-| [Amazon SES](apps/api/versand.mjs) | Verschickt Einladungen, Bestätigungscodes und Benachrichtigungen an freigegebene Testadressen über Frankfurt. |
+| [Amazon SES](apps/api/versand.mjs) | Verschickt Einladungen, Bestätigungscodes und Benachrichtigungen über Frankfurt. Bis Amazon den Versand freigibt, gilt die Testliste. |
+| [Amazon S3](dokumentation/datensicherung.md) | Tägliche Sicherung der Arbeitsdaten und Anhänge in Frankfurt, getrennt vom laufenden System. Aufbewahrung für 30 Tage. |
 
-**Zugang.** Unter **Mitglieder → Einladen** kann die Verwaltung die [Willkommensmail](apps/api/einladung.mjs) ansehen und an ein freigegebenes Testpostfach schicken. Das neue Mitglied bestätigt seine Adresse per Code, hinterlegt Bild und Ort, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
+**Zugang.** Unter **Mitglieder → Einladen** kann die Verwaltung die [Willkommensmail](apps/api/einladung.mjs) ansehen und auf Wunsch persönlich verschicken. Das neue Mitglied bestätigt seine Adresse per Code, hinterlegt Bild und Ort, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
 
-**Profile und Feedback.** Mitglieder sehen untereinander Bild und Ort sowie die freiwillige Angabe zur Mitarbeit. Unter **Mein Konto** kannst du dein Profilfoto und deinen Ort unabhängig voneinander ändern. Das neue Foto erscheint vor dem Speichern als Vorschau. Unter [Feedback](apps/web/feedback.js) können alle Mitglieder Fehler melden, Funktionen vorschlagen und auf jedes Ticket antworten. Wer das Ticket erstellt hat oder die Zugänge verwaltet, kann es schließen und wieder öffnen.
+**Profile und Feedback.** Mitglieder sehen untereinander Bild und Ort sowie die freiwillige Angabe zur Mitarbeit. Unter **Mein Konto** kannst du dein Profilfoto und deinen Ort ändern sowie die freiwillige Angabe ergänzen oder leeren. Das neue Foto erscheint vor dem Speichern als Vorschau. Unter [Feedback](apps/web/feedback.js) können alle Mitglieder Fehler melden, Funktionen vorschlagen und auf jedes Ticket antworten. Wer das Ticket erstellt hat oder die Zugänge verwaltet, kann es schließen und wieder öffnen.
 
 **Projekte.** Ein Titel genügt, um ein Projekt als „Geplant“ anzulegen. Team und Verantwortung können zunächst offenbleiben. Solange kein Team zugeordnet ist, können die Person, die das Projekt erstellt hat, und die Verwaltung es bearbeiten. Danach sind das Team und die Verwaltung zuständig. Für einen anderen Status müssen ein Team und eine verantwortliche Person ausgewählt sein. Wer eine Zuordnung entfernt, sieht vor dem Speichern den Hinweis, dass das Projekt wieder auf „Geplant“ wechselt.
 
@@ -32,7 +37,7 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 
 **Benachrichtigungen.** Der Server speichert die Änderung und den [Versandauftrag](apps/staging/postausgang.mjs) gemeinsam. Direkt danach stößt er den Versand an. Die E-Mail enthält einen Hinweis und einen Link. Der eigentliche Beitrag bleibt im Arbeitsbereich. Im Profil zeigt **Benachrichtigungen** die letzten 20 Hinweise.
 
-Die [Staging-Anleitung](dokumentation/staging.md) beschreibt Einrichtung, Empfänger, Tests und Wiederherstellung.
+Die [Betriebsanleitung](dokumentation/staging.md) beschreibt Einrichtung, Mailversand und Tests. Die [Datensicherung](dokumentation/datensicherung.md) erklärt, wie du den Tagesstand kontrollierst und eine getrennte Wiederherstellungsprobe durchführst. Passwörter und zweite Faktoren sind nicht im Export enthalten.
 
 ## Version 0.1 lokal ausprobieren
 

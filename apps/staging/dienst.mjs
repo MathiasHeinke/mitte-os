@@ -29,7 +29,7 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,anbieter,speicher,versand,ursprung,links=ursprung}) {
+export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung}) {
   const konto=zugang(pool,anbieter,versand,links,speicher)
   const senden=postausgang(pool,versand,links)
   const sicher=ursprung.startsWith('https://')
@@ -57,6 +57,10 @@ export function dienst({pool,anbieter,speicher,versand,ursprung,links=ursprung})
       const {method,headers}=req
       const lesenAnfrage=method==='GET' || method==='HEAD'
       pruefe(url.origin===ursprung && (lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung)),403)
+      if (pfad==='/gesundheit/sicherung' && lesenAnfrage) {
+        const {rowCount}=await pool.query("SELECT 1 FROM mitte.sicherung WHERE tag=(now() AT TIME ZONE 'Europe/Berlin')::date")
+        return rowCount?antwort(200,'Gesichert'):antwort(503,'Ausstehend')
+      }
       if (pfad==='/gesundheit' && lesenAnfrage) {
         await pool.query('SELECT version FROM mitte.stand')
         return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
@@ -95,7 +99,7 @@ export function dienst({pool,anbieter,speicher,versand,ursprung,links=ursprung})
           const regeln=res.getHeader('Content-Security-Policy')
           res.setHeader('Content-Security-Policy',regeln+'; frame-src https://www.youtube-nocookie.com')
         }
-        let seiteWeb=integrieren(datei.inhalt.toString(),await konto.sitzung(keks),true)
+        let seiteWeb=integrieren(datei.inhalt.toString(),await konto.sitzung(keks),true,anschrift)
         if (pfad.startsWith('/statistik/')) {
           seiteWeb=seiteWeb.replace('<script defer src="/statistik/aktualisieren.js"></script>','')
             .replace('Stand vom ', 'Staging · Fester Stand vom ')
