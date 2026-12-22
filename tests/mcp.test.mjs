@@ -1,0 +1,194 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { readFile, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { lokalerDienst } from '../apps/api/dienst.mjs'
+import { abmelden, anmelden } from '../apps/mcp/anmeldung.mjs'
+import { bibliothek } from '../apps/mcp/bibliothek.mjs'
+import { ablage, adresse } from '../apps/mcp/sitzung.mjs'
+import { arbeitsbereich } from './arbeitsbereich.mjs'
+import { mcp, ordner } from './mcpverbindung.mjs'
+import { registrierung } from './profil.mjs'
+
+const bild=new URL('../apps/web/medien/favicon.png',import.meta.url).pathname
+const pfad=decodeURIComponent(bild)
+
+async function starten(t,befuellen=true) {
+  const dienst=lokalerDienst(':memory:',process.env.MITTE_WEBSITE)
+  dienst.listen(0,'127.0.0.1')
+  await once(dienst,'listening')
+  t.after(()=>new Promise(resolve=>dienst.close(resolve)))
+  const ort='http://127.0.0.1:'+dienst.address().port, konto={mail:'kim@example.invalid',name:'Kim Beispiel',passwort:randomUUID()}
+  const antwort=await fetch(ort+'/registrieren',{method:'POST',headers:{origin:ort},body:registrierung(konto),redirect:'manual'})
+  assert.equal(antwort.status,303)
+  const cookie=antwort.headers.get('set-cookie').split(';')[0]
+  const stand=async()=>(await fetch(ort+'/api/stand',{headers:{cookie}})).json()
+  const schreiben=async(daten,version)=>fetch(ort+'/api/stand',{method:'PUT',headers:{origin:ort,cookie,'X-Mitte-Profil':'1','Content-Type':'application/json'},body:JSON.stringify({daten,version,bilder:[]})})
+  if (befuellen) {
+    const {daten}=arbeitsbereich()
+    Object.assign(daten.konten.find(k=>k.konto===1),(await stand()).mitglieder[0])
+    assert.equal((await schreiben(daten,0)).status,200)
+  }
+  const konfiguration=await ordner(t), sitzung=ablage(ort,{XDG_CONFIG_HOME:konfiguration})
+  const antworten=[konto.mail,konto.passwort]
+  return {ort,konto,konfiguration,sitzung,stand,schreiben,anmelden:()=>anmelden(ort,sitzung,async()=>antworten.shift())}
+}
+
+test('Die Sitzung geht nur an sichere Adressen und bleibt für andere unlesbar',async t=>{
+  assert.equal(adresse(),'https://mitte.de')
+  assert.equal(adresse('http://127.0.0.1:4322/os/'),'http://127.0.0.1:4322')
+  for (const falsch of ['http://mitte.de','http://127.0.0.1.example.org','ftp://mitte.de','mitte.de']) assert.throws(()=>adresse(falsch),/https/)
+  const konfiguration=await ordner(t), a=ablage('https://mitte.de',{XDG_CONFIG_HOME:konfiguration})
+  a.schreiben({keks:'x=y',bis:Date.now()+1000})
+  assert.equal((await stat(a.datei)).mode&0o777,0o600)
+  assert.equal(a.lesen().keks,'x=y')
+  a.schreiben({keks:'x=y',bis:Date.now()-1})
+  assert.equal(a.lesen(),null)
+})
+
+test('Der MCP-Server erkennt An- und Abmeldung ohne Neustart',async t=>{
+  const u=await starten(t), {rufen,scheitert,client}=await mcp(t,u.ort,u.konfiguration)
+  assert.match(client.getInstructions(),/Menschen entscheiden/)
+  await scheitert('ueberblick',{},/start\.mjs" anmelden http:\/\/127/)
+  await assert.rejects(anmelden(u.ort,u.sitzung,async()=>'falsch@example.invalid'))
+  assert.equal(u.sitzung.lesen(),null)
+  await u.anmelden()
+  assert.doesNotMatch(await readFile(u.sitzung.datei,'utf8'),new RegExp(u.konto.passwort))
+  const {ich}=await rufen('ueberblick')
+  assert.equal(ich.name,'Kim Beispiel')
+  assert.equal(await abmelden(u.ort,u.sitzung),true)
+  await scheitert('ueberblick',{},/anmelden/)
+})
+
+test('Nur lesen bietet keine schreibenden Werkzeuge an',async t=>{
+  const konfiguration=await ordner(t), {client}=await mcp(t,'http://127.0.0.1:9',konfiguration,{MITTE_NUR_LESEN:'1'})
+  const {tools}=await client.listTools(), {tools:alle}=await (await mcp(t,'http://127.0.0.1:9',konfiguration)).client.listTools()
+  assert.ok(tools.length>8 && alle.length>tools.length+20)
+  // Nur das Speichern eines Bildes auf dem eigenen Gerät ist erlaubt.
+  assert.deepEqual(tools.filter(w=>!w.annotations.readOnlyHint).map(w=>w.name),['medium_lesen'])
+  for (const w of alle) {
+    assert.match(w.name,/^[a-z_]{1,64}$/)
+    assert.ok(w.title && w.description,w.name)
+    assert.equal(typeof w.annotations.readOnlyHint,'boolean',w.name)
+  }
+})
+
+test('Alle Bereiche lassen sich finden, filtern und lesen',async t=>{
+  const u=await starten(t)
+  await u.anmelden()
+  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration)
+  for (const bereich of ['aufgaben','projekte','diskussionen','artikel','teams','mitglieder']) {
+    const {gesamt,eintraege}=await rufen('auflisten',{bereich,anzahl:2})
+    assert.ok(gesamt>0,bereich)
+    const e=await rufen('lesen',{bereich,id:eintraege[0].id??eintraege[0].name})
+    assert.ok(e.link.startsWith(u.ort+'/os/'),bereich)
+  }
+  const {eintraege}=await rufen('auflisten',{bereich:'aufgaben',person:'Sara König',status:'fertig'})
+  assert.ok(eintraege.length && eintraege.every(a=>a.person==='Sara König' && a.status==='fertig'))
+  assert.equal((await rufen('lesen',{bereich:'aufgaben',id:'MIT-1'})).titel,'Beispielquellen auswählen')
+  assert.ok((await rufen('suchen',{suche:'FINANZIEREN jahr'})).eintraege.some(e=>e.id==='kosten'))
+  await scheitert('auflisten',{bereich:'teams',status:'offen'},/filtern/)
+  await scheitert('auflisten',{bereich:'aufgaben',status:'erledigt'},/offen, arbeit, fertig/)
+  await scheitert('lesen',{bereich:'aufgaben',id:'gibt es nicht'},/gibt es nicht|nicht gefunden/i)
+  // Private Nachrichten anderer liefert der lokale Dienst mit. Sie dürfen nicht beim Agenten landen.
+  assert.equal((await rufen('suchen',{suche:'Welche Quellen nehmen wir für den ersten Vergleich'})).gesamt,0)
+})
+
+test('Ein ganzer Arbeitsablauf bleibt gespeichert',async t=>{
+  const u=await starten(t)
+  await u.anmelden()
+  const {rufen,roh,scheitert}=await mcp(t,u.ort,u.konfiguration)
+  const team=await rufen('team_erstellen',{name:'Prüfteam',mitglieder:['ich','Sara König']})
+  await scheitert('team_erstellen',{name:'prüfteam',mitglieder:['ich']},/schon/)
+  await scheitert('projekt_erstellen',{titel:'Ohne Team',ziel:'x',phase:'In Arbeit'},/Team/)
+  const projekt=await rufen('projekt_erstellen',{titel:'Prüfprojekt',ziel:'Prüfen',phase:'In Arbeit',team:'Prüfteam',person:'ich'})
+  const aufgabe=await rufen('aufgabe_erstellen',{titel:'Mit Bild',inhalt:'Vorher ![Zeichen](datei:1) nachher',projekt:'Prüfprojekt',person:'ich',dateien:[pfad]})
+  assert.match(aufgabe.code,/^MIT-\d+$/)
+  const gelesen=await rufen('lesen',{bereich:'aufgaben',id:aufgabe.code})
+  const id=/!\[Zeichen\]\(bild:([a-f0-9]{16})\)/.exec(JSON.stringify(gelesen))[1]
+  const ansicht=(await roh('medium_lesen',{id})).content[0]
+  assert.deepEqual([ansicht.type,ansicht.mimeType],['image','image/jpeg'])
+  const ziel=join(u.konfiguration,'original.png')
+  await rufen('medium_lesen',{id:'bild:'+id,ziel})
+  assert.deepEqual(await readFile(ziel),await readFile(pfad))
+  await scheitert('medium_lesen',{id,ziel},/schon/)
+
+  await scheitert('aufgabe_bearbeiten',{id:aufgabe.id,inhalt:'Neu'},/stand/)
+  await rufen('aufgabe_bearbeiten',{id:aufgabe.id,inhalt:'Neu',stand:gelesen.stand,status:'fertig'})
+  await scheitert('aufgabe_bearbeiten',{id:aufgabe.id,inhalt:'Noch neuer',stand:gelesen.stand},/inzwischen/)
+  await rufen('kommentieren',{bereich:'aufgaben',id:aufgabe.code,inhalt:'Geschafft'})
+
+  const frage=await rufen('diskussion_starten',{titel:'Prüfen wir genug?',hintergrund:'Weil',projekt:projekt.id})
+  await rufen('beitrag_schreiben',{id:frage.id,inhalt:'Ja'})
+  await rufen('zustimmung_setzen',{id:frage.id,beitrag:1,zustimmen:true})
+  await scheitert('projekt_erstellen',{titel:'Zu früh',ziel:'x',aus_entscheidung:frage.id},/keine Entscheidung/)
+  await rufen('entscheidung_festhalten',{id:frage.id,ergebnis:'Ja',begruendung:'Alle sind dafür'})
+  await scheitert('beitrag_schreiben',{id:frage.id,inhalt:'Doch nicht'},/abgeschlossen/)
+  assert.deepEqual((await rufen('auflisten',{bereich:'diskussionen',status:'entschieden',projekt:'Prüfprojekt'})).eintraege.map(f=>f.id),[frage.id])
+  await rufen('entscheidung_aufheben',{id:frage.id})
+  await rufen('diskussion_umschalten',{id:frage.id,abgeschlossen:true})
+
+  const artikel=await rufen('artikel_erstellen',{titel:'Anleitung',inhalt:'Eins zwei drei zwei'})
+  const {stand}=await rufen('lesen',{bereich:'artikel',id:artikel.id})
+  await scheitert('artikel_bearbeiten',{id:artikel.id,stand,ersetzungen:[{alt:'zwei',neu:'2'}]},/2-mal/)
+  await rufen('artikel_bearbeiten',{id:artikel.id,stand,ersetzungen:[{alt:'Eins',neu:'$& und 1'}]})
+  await rufen('feedback_erstellen',{art:'wunsch',titel:'Mehr Prüfungen',inhalt:'Bitte'})
+  await rufen('feedback_abschliessen',{id:'Mehr Prüfungen',erledigt:true})
+  await rufen('nachricht_senden',{an:'Sara König',inhalt:'Hallo'})
+  assert.equal((await rufen('lesen',{bereich:'gespraeche',id:'Sara König'})).nachrichten.eintraege.at(-1).inhalt,'Hallo')
+  assert.equal((await rufen('profil_bearbeiten',{ort:'Halle',beitrag:'Prüfen'})).ort,'Halle')
+
+  const {daten}=await u.stand()
+  assert.equal(daten.aufgaben.find(a=>a.id===aufgabe.id).inhalt,'Neu')
+  assert.equal(daten.dokumente.find(d=>d.id===artikel.id).fassungen.at(-1).inhalt,'$& und 1 zwei drei zwei')
+  assert.equal(daten.fragen.find(f=>f.id===frage.id).verlauf.length,3)
+  assert.deepEqual(daten.teams.find(x=>x.id===team.id).mitglieder,['Kim Beispiel','Sara König'])
+  assert.equal(daten.feedback.at(-1).erledigt,true)
+  for (const name of ['einladungslink_abrufen','zugaenge_auflisten']) await scheitert(name,{},/lokale Prototyp/)
+})
+
+test('Gleichzeitige Änderungen gehen nicht verloren',async t=>{
+  const u=await starten(t)
+  await u.anmelden()
+  const {rufen}=await mcp(t,u.ort,u.konfiguration)
+  await rufen('ueberblick')
+  // Jemand anderes speichert, nachdem der Agent gelesen hat.
+  const {daten,version}=await u.stand()
+  daten.projekte[0].titel='Fremde Änderung'
+  assert.equal((await u.schreiben(daten,version)).status,200)
+  await Promise.all([1,2,3].map(n=>rufen('aufgabe_erstellen',{titel:'Gleichzeitig '+n})))
+  const danach=(await u.stand()).daten
+  assert.equal(danach.projekte[0].titel,'Fremde Änderung')
+  const neue=danach.aufgaben.filter(a=>a.titel.startsWith('Gleichzeitig'))
+  assert.equal(new Set(neue.map(a=>a.nummer)).size,3)
+})
+
+test('Nur echte Bilder werden hochgeladen',async t=>{
+  const u=await starten(t)
+  await u.anmelden()
+  const {scheitert}=await mcp(t,u.ort,u.konfiguration), geheim=join(u.konfiguration,'schluessel.png')
+  await writeFile(geheim,'kein Bild, sondern ein Schlüssel')
+  const vorher=(await u.stand()).version
+  await scheitert('aufgabe_erstellen',{titel:'x',dateien:[geheim]},/kein passendes Format/)
+  await scheitert('aufgabe_erstellen',{titel:'x',dateien:['favicon.png']},/vollständigen Pfad/)
+  await scheitert('aufgabe_erstellen',{titel:'x',inhalt:'![a](datei:2)',dateien:[pfad]},/datei:2/)
+  assert.equal((await u.stand()).version,vorher)
+})
+
+test('Die Bibliothek funktioniert online und mit der mitgelieferten Fassung',async()=>{
+  const eintrag={titel:'Studie A',quelle:'Institut',sprache:'de',format:'Studie',themen:['ki'],einordnung:'Über Arbeit',datum:'2026-12-01',url:'https://example.org/a/'}
+  const online=bibliothek(async url=>new Response(url.endsWith('.csv')?'datum_utc,startseite,gesamt\n2026-12-21,3,5\n2026-12-22,4,6\n':JSON.stringify([eintrag])))
+  assert.equal((await online.suchen({suche:'arbeit',thema:'KI'})).eintraege[0].titel,'Studie A')
+  assert.ok((await online.suchen({thema:'quatsch'})).moeglich.themen.includes('ki'))
+  assert.deepEqual(await online.vorschlagen({url:'http://www.example.org/a',was:'x'}),{bereits_vorhanden:'Studie A'})
+  const {link}=await online.vorschlagen({url:'https://example.org/b?x=1&y=2',was:'Etwas'})
+  assert.match(new URL(link).searchParams.get('body'),/x=1&y=2/)
+  assert.deepEqual((await online.besuche(1)).tage,[{datum_utc:'2026-12-22',startseite:4,gesamt:6}])
+  const offline=bibliothek(async()=>{ throw new Error('kein Netz') })
+  const {gesamt,hinweis}=await offline.suchen({})
+  assert.ok(gesamt>50)
+  assert.match(hinweis,/Offline/)
+  await assert.rejects(offline.besuche(),/nicht erreichbar/)
+})
