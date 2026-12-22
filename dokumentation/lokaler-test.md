@@ -20,7 +20,8 @@ Mit ⌘ K oder Strg K öffnest du die Befehlspalette. Die Pfeiltasten wechseln d
 5. **Zusammenarbeit testen.** Registriere in einem zweiten Browser oder privaten Fenster ein weiteres Testkonto. Änderungen werden in sichtbaren Tabs regelmäßig abgeglichen. Nutze für Nachrichten nur erfundene Inhalte.
 6. **Feedback testen.** Erstelle unter „Feedback“ ein Ticket mit Bild oder Video. Antworte mit dem zweiten Testkonto. Schließe das Ticket und öffne es unter „Abgeschlossen“ erneut. Unter „Mitglieder → Einladen“ können beide Testkonten die Willkommensmail ansehen. Es wird keine E-Mail verschickt.
 7. **Profil ergänzen.** Öffne „Mitglieder“ und wähle in deiner Zeile den Stift. Trage unter „Kontakt und Links“ einen erfundenen Namen bei GitHub und eine Website ein. Gib bei LinkedIn einen Link zu einer anderen Domain an. Der Dienst lehnt ihn ab, und deine Eingaben bleiben stehen. Leere das Feld und speichere. Öffne dein Profil anschließend mit dem zweiten Testkonto über deinen Namen in der Mitgliederliste. Es zeigt nur die ausgefüllten Felder.
-8. **Neustart prüfen.** Beende den Dienst mit Strg+C und starte ihn erneut. Gespeicherte Einträge und Bilder bleiben verfügbar. Ungespeicherte Eingaben bleiben beim Wechsel der Ansicht im Tab und gehen beim Neuladen verloren.
+8. **Mit @ verweisen.** Tippe in einem Kommentar `@` und die ersten Buchstaben eines Mitglieds. Wähle es mit den Pfeiltasten und der Eingabetaste aus. Verweise danach auf einen Artikel und wähle ihn per Klick. Sende den Kommentar, lade die Seite neu und öffne beide Links. Benenne den Artikel um: Der Verweis zeigt den neuen Titel. Schreibe zum Vergleich `kim@example.org`. Dabei öffnet sich keine Suche.
+9. **Neustart prüfen.** Beende den Dienst mit Strg+C und starte ihn erneut. Gespeicherte Einträge und Bilder bleiben verfügbar. Ungespeicherte Eingaben bleiben beim Wechsel der Ansicht im Tab und gehen beim Neuladen verloren.
 
 ## Speicherung und Grenzen
 

@@ -9,12 +9,17 @@ export function auszug(inhalt,name) {
   const teile=[]
   for (const block of markdown.parse(inhalt||'',{})) {
     if (block.type==='inline') {
-      let zeile=''
+      let zeile='',seite=false
       for (const teil of block.children) {
         if (teil.type==='image') {
           if (teil.attrGet('src')?.startsWith('video:')) videos++
           else bilder++
-        } else if (['text','code_inline'].includes(teil.type)) zeile+=teil.content
+        } else if (['text','code_inline'].includes(teil.type)) {
+          // Das @ kennzeichnet einen Seitenverweis nur im Markdown. In der Mail steht der Titel allein.
+          zeile+=seite?teil.content.replace(/^@/,''):teil.content
+          seite=false
+        } else if (teil.type==='link_open') seite=/^\/os\/(?!mitglieder\/)/.test(teil.attrGet('href'))
+        else if (teil.type==='link_close') seite=false
         else if (teil.type.endsWith('break')) zeile+=' '
       }
       teile.push(zeile)

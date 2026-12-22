@@ -35,6 +35,17 @@ test('Diskussionen erreichen das Projekt, Antworten die Beteiligten und Entschei
   const entschieden=arten({fragen:[{...f,verlauf:[{ergebnis:'Ja'}]}]},alt)
   assert.deepEqual(entschieden.sort(([a],[b])=>a-b),[[2,'entscheidung'],[3,'entscheidung'],[4,'entscheidung']])
 })
+test('Verweise zählen nach Kontonummer, Seitenverweise lösen nichts aus',()=>{
+  const erwaehnt=inhalt=>arten({aufgaben:[{id:'a',person:'',kommentare:[],inhalt}]})
+  // Der Linktext kann einen früheren Namen enthalten. Er darf auch keine zweite Person treffen.
+  assert.deepEqual(erwaehnt('[@Lisa](/os/mitglieder/3) und [@Max](/os/mitglieder/2)'),[[3,'erwaehnung'],[2,'erwaehnung']])
+  assert.deepEqual(erwaehnt('[@Max](/os/mitglieder/2), @Max und nochmal [@Max](/os/mitglieder/2)'),[[2,'erwaehnung']])
+  assert.deepEqual(erwaehnt('[@Max \\[neu\\]](/os/mitglieder/2)'),[[2,'erwaehnung']])
+  for (const seite of ['wissen/d','projekt/p','aufgabe/x','teams/t']) assert.deepEqual(erwaehnt(`[@Lisa](/os/${seite})`),[])
+  assert.deepEqual(erwaehnt('[@Ada](/os/mitglieder/1) [@Lisa](/os/mitglieder/99)'),[])
+  const alt={...vorher,aufgaben:[{id:'a',person:'',kommentare:[],inhalt:'@Lisa'}]}
+  assert.deepEqual(arten({aufgaben:[{...alt.aufgaben[0],inhalt:'[@Lisa](/os/mitglieder/4)'}]},alt),[])
+})
 test('Private Erwähnungen gehen nur an die Zielperson, Lesebestätigungen lösen nichts aus',()=>{
   const m={von:'Ada',an:'Max',inhalt:'@Lisa'}
   assert.deepEqual(arten({nachrichten:[m,m]}),[[2,'direkt'],[2,'direkt']])

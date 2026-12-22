@@ -24,6 +24,22 @@ const beitraege = (() => {
     if (url.startsWith('video:')) return `<video controls playsinline preload="metadata" data-bild="${lokal[1]}" aria-label="${titel}"></video>`
     return `<img data-bild="${lokal[1]}" alt="${titel}" decoding="async" loading="lazy">`
   }
+  // Verweise mit @ zeigen den aktuellen Namen oder Titel. Andere Links behalten ihren Text.
+  markdown.core.ruler.push('verweise', ({tokens}) => {
+    for (const {children} of tokens) children?.forEach((teil, i) => {
+      const linktext = children[i+1]?.content
+      if (teil.type!=='link_open' || !linktext?.startsWith('@')) return
+      const ziel = verweise.anzeige(teil.attrGet('href'), linktext)
+      if (!ziel) return
+      const ende = children.findIndex((t, n) => n>i && t.type==='link_close')
+      children[i+1].content = ziel.titel
+      children.splice(i+2, ende-i-2)
+      teil.attrSet('class', 'seitenverweis')
+      teil.meta = ziel.symbol
+    })
+  })
+  markdown.renderer.rules.link_open = (teile, i, optionen, umgebung, renderer) =>
+    renderer.renderToken(teile, i, optionen)+(teile[i].meta ? icon(teile[i].meta, 16) : '')
   function lesen(inhalt='') {
     return `<div class="lesefassung">${markdown.render(inhalt)}</div>`
   }
@@ -290,6 +306,7 @@ const beitraege = (() => {
       werkzeugeZeigen(false)
       feld.focus()
     })
+    verweise.verbinden(feld,einfuegen)
     feld.addEventListener('keydown',e => {
       if (!(e.metaKey || e.ctrlKey) || e.isComposing) return
       const aktion = {b:'fett',i:'kursiv'}[e.key.toLowerCase()]
