@@ -31,11 +31,16 @@ export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(op
     }
   }
   const inhalt=Data=>({Data,Charset:'UTF-8'})
-  async function senden(mail,betreff,text,html) {
+  async function senden(mail,betreff,text,html,{hinweis=false,foto}={}) {
     if (!erlaubt(mail)) throw new Error('Diese Adresse ist für den Versandtest nicht freigegeben.')
+    const brief={Subject:inhalt((produktiv()?'':'[MITTE Test] ')+betreff),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}
+    if (foto) brief.Attachments=[{
+      FileName:'profil.jpg',ContentType:'image/jpeg',RawContent:foto,ContentDisposition:'INLINE',
+      ContentId:'profil@mitte.de',ContentTransferEncoding:'BASE64'
+    }]
     await client.send(new SendEmailCommand({
-      FromEmailAddress:'MITTE <updates@mitte.de>',ReplyToAddresses:['christian@mitte.de'],Destination:{ToAddresses:[mail]},
-      Content:{Simple:{Subject:inhalt((produktiv()?'':'[MITTE Test] ')+betreff),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}}
+      FromEmailAddress:'MITTE <updates@mitte.de>',ReplyToAddresses:[hinweis?'nicht-antworten@mitte.de':'christian@mitte.de'],
+      Destination:{ToAddresses:[mail]},Content:{Simple:brief}
     }))
   }
   return {erlaubt,senden,pruefen,produktiv}

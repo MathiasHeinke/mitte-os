@@ -77,9 +77,18 @@ Der Versandzugang darf nur als `updates@mitte.de` über Frankfurt senden und den
 | Änderung einer Aufgabe | Zuständige, Ersteller, Beteiligte und zugehörige Projektgruppe |
 | Neue Diskussion | Projektgruppe, bei allgemeinen Fragen alle aktiven Mitglieder |
 | Entscheidung | Alle aktiven Mitglieder |
+| Kommentar zu einem Artikel | Erstautor, letzte Bearbeitung und bisherige Beteiligte |
+| Neues Feedback | Verwaltung |
+| Antwort auf Feedback | Verwaltung, Verfasser und bisherige Beteiligte |
 | Projektaktivität | Projektverantwortliche und zugehöriges Team bei Änderungen am Projekt und zugehörigen Aufgaben |
 
 Die eigene Aktion erzeugt keine eigene E-Mail. Bei mehreren Gründen für dasselbe Ereignis gilt der persönlichste Hinweis. Zwei verschiedene Beiträge lösen zwei Hinweise aus. Lesebestätigungen und Zustimmungen bleiben still. Es gibt keine tägliche Zusammenfassung.
+
+Vor der ersten Veröffentlichung die beiden Ergänzungen für `mitte.hinweis.kontext` und `mitte.konto.mailvorschau` aus dem [Datenbankschema](../apps/staging/schema.sql) anwenden. Ältere Aufträge ohne Kontext verwenden die bisherige Vorlage.
+
+[Die Mail](../apps/api/hinweismail.mjs) zeigt die auslösende Person und die Änderung. Bei Kommentaren verweist die laufende Nummer auf die Stelle im Verlauf. Das funktioniert, weil der Dienst nur neue Kommentare am Ende zulässt. Profilbilder werden vor dem Versand auf 88 × 88 Pixel verkleinert und eingebettet. Wenn das Foto fehlt, erscheinen Initialen. Die übrigen Bilder und Videos bleiben im Arbeitsbereich.
+
+Für Direktnachrichten stehen im Auftragskontext nur die Kennungen von Absender und Nachricht. Der Dienst liest die Nachricht bei jedem Versandversuch mit der Empfängerkennung und der aktuellen Einstellung für die Textvorschau. Für gemeinsame Beiträge speichert er einen kurzen Auszug im Auftrag. Sobald der Auftrag abgeschlossen ist, entfernt er den Kontext. Antworten erfolgen über MITTE OS. Aktivitätsmails verwenden `nicht-antworten@mitte.de` als Antwortadresse. Für diese Adresse ist keine Übernahme von E-Mail-Antworten in MITTE OS eingerichtet.
 
 Der [Postausgang](../apps/staging/postausgang.mjs) wird nach dem Speichern sofort angestoßen und prüft beim Start sowie alle 30 Sekunden offene Aufträge. Nach fünf fehlgeschlagenen Versuchen ist der Status `fehlgeschlagen`. `versandt` bedeutet von SES angenommen. Bei einem Verbindungsabbruch nach Annahme durch SES kann die Wiederholung zu einer zweiten E-Mail führen.
 

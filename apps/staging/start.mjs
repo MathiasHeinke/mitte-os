@@ -51,7 +51,13 @@ try {
   else console.warn('Datensicherung nicht eingerichtet')
   const server=dienst({pool,anbieter:supabase,speicher,versand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de'})
   server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE Staging bereit':'MITTE Staging geschlossen. Supabase-Schlüssel fehlt.'))
-  process.once('SIGTERM',()=>{beenden?.();server.close(()=>pool.end())})
+  process.once('SIGTERM',()=>{
+    beenden?.()
+    server.close(async()=>{
+      await server.postausgang.warten()
+      await pool.end()
+    })
+  })
 } catch (fehler) {
   console.error('Staging kann nicht starten. Bitte prüfe die Dienstkonfiguration.',fehler.name,
     /^[A-Z0-9_]{3,48}$/.test(fehler.code)?fehler.code:'',Number(fehler.statusCode)||'')

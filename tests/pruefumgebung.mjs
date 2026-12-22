@@ -14,7 +14,9 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
   await instanz.connect()
   await instanz.query('CREATE DATABASE '+name)
   const pool=new pg.Pool({...verbindung,database:name})
+  let server
   t.after(async()=>{
+    await server?.postausgang.warten()
     await pool.end()
     await instanz.query('DROP DATABASE '+name)
     await instanz.end()
@@ -30,7 +32,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
   }
   const versand={
     erlaubt:mail=>mail.endsWith('@example.org'),
-    async senden(mail,titel,text,html){post.push({mail,titel,text,html})}
+    async senden(mail,titel,text,html,optionen){post.push({mail,titel,text,html,optionen})}
   }
   const anbieter={
     async registrieren(mail,pw) {
@@ -45,7 +47,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
     }
   }
   const ursprung='http://127.0.0.1:'+port
-  const server=dienst({pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung})
+  server=dienst({pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung})
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>server.close(resolve)))
@@ -78,5 +80,5 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
       return r
     }
   }
-  return {pool,ort,versand,post,speicher,dateien,browser,ursprung,anbieter,name}
+  return {pool,ort,versand,post,speicher,dateien,browser,ursprung,anbieter,name,ausgang:server.postausgang}
 }

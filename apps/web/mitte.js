@@ -300,6 +300,13 @@ function zeichnen() {
 }
 function wechselSeite() {
   if (!daten) return
+  const parameter=new URLSearchParams(location.search)
+  const nachricht=parameter.get('nachricht')
+  if (weg()==='nachrichten' && nachricht) {
+    // Ein Link enthält nur die Kennung. Das Gespräch wird im eigenen Postfach aufgelöst.
+    const m=daten.nachrichten.find(m=>m.id===nachricht && m.an===profil().name)
+    if (m) history.replaceState(null,'','/os/'+gemeinsam.direkt(m.von)+location.search)
+  }
   befehlspalette.schliessen()
   // Alte Direktlinks öffnen die Palette über der Aufgabenliste.
   const suchlink=weg()==='suche'
@@ -308,7 +315,16 @@ function wechselSeite() {
   hauptteil.focus({preventScroll:true})
   hauptteil.scrollTop = 0
   zeichnen()
-  if (seite==='wissen' && reiter==='kommentare') {
+  // Kommentare dürfen nur angehängt werden. Die Position bleibt über Fassungen hinweg stabil.
+  const nummer=Number(parameter.get('kommentar'))
+  const treffer=seite==='nachrichten' && nachricht?
+    Array.from(document.querySelectorAll('[data-nachricht]')).find(e=>e.dataset.nachricht===nachricht):
+    document.querySelectorAll('.austausch .beitragszeile')[nummer-1]
+  if (treffer) {
+    treffer.classList.add('mailziel')
+    treffer.scrollIntoView({block:'center'})
+    setTimeout(()=>treffer.classList.remove('mailziel'),4000)
+  } else if (seite==='wissen' && reiter==='kommentare') {
     const feld=$('.doku-artikel #kommentar textarea')
     if (feld) {
       if (!$('.doku-artikel .beitragszeile')) feld.focus({preventScroll:true})

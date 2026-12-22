@@ -4,7 +4,7 @@ import { mediumSenden } from '../api/medien.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
-import { bildLesen, laden, profilSpeichern, speichern } from './daten.mjs'
+import { bildLesen, laden, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
@@ -32,7 +32,7 @@ const meldungen={
 
 export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung}) {
   const konto=zugang(pool,anbieter,versand,links,speicher)
-  const senden=postausgang(pool,versand,links)
+  const senden=postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
   const praefix=sicher?'__Host-mitte-':'mitte-'
   const server=createServer(async(req,res)=>{
@@ -112,6 +112,12 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/mailvorschau') {
+          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let felder
+          try { felder=JSON.parse(await lesen(req,128)) } catch { pruefe(false) }
+          return json(await vorschauSpeichern(pool,profil,felder?.aktiv))
+        }
         if (pfad==='/api/profil') {
           pruefe(method==='PUT' && headers['content-type']?.startsWith('multipart/form-data;'))
           const aenderung=await profilAenderung(req)
@@ -180,6 +186,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
     }
   })
+  server.postausgang=senden
   server.on('listening',()=>{
     if (!anbieter) return
     void senden()

@@ -31,7 +31,7 @@ export function profilFelder(felder,esc) {
     <input id="wohnort" name="ort" autocomplete="address-level2" placeholder="Stadt oder Region" data-grenze="60" required value="${esc(felder.ort||'')}">
     <label for="beitrag">Wo möchtest du unterstützen? <span>Optional</span></label>
     <textarea id="beitrag" name="beitrag" rows="2" data-grenze="300" data-1p-ignore placeholder="Zum Beispiel bei der Recherche oder beim Testen">${esc(felder.beitrag||'')}</textarea>
-    <p>Bild, Ort und dein Beitrag sind für alle Mitglieder sichtbar.</p>
+    <p>Bild, Ort und dein Beitrag sind für alle Mitglieder sichtbar. Dein Foto erscheint auch in E-Mails zu deinen Beiträgen.</p>
   </div><script src="/os/profilbild.js" defer></script>`
 }
 

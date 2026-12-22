@@ -48,7 +48,8 @@ export async function laden(pool,profil,seit,versand) {
     const {rows}=await db.query('SELECT art,ziel,zeit FROM mitte.hinweis WHERE konto=$1 ORDER BY id DESC LIMIT 20',[profil.id])
     const hinweise=rows.map(({art,ziel,zeit})=>({ziel,zeit:zeit.getTime(),betreff:betreff[art]}))
     const {id,name,mail,verwaltung}=profil
-    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,produktiverVersand:versand.produktiv?.()||false,versand:versand.erlaubt(mail),hinweise}}
+    const {rows:[konto]}=await db.query('SELECT mailvorschau FROM mitte.konto WHERE id=$1',[id])
+    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,mailvorschau:konto.mailvorschau!==false,produktiverVersand:versand.produktiv?.()||false,versand:versand.erlaubt(mail),hinweise}}
   })
 }
 
@@ -111,6 +112,16 @@ async function schreibzugriff(db,profil) {
     WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND s.kennung=$3 AND s.bis>now()`,
     [profil.id,profil.generation,profil.kennung])
   pruefe(gueltig.rowCount,401)
+}
+
+export function vorschauSpeichern(pool,profil,aktiv) {
+  pruefe(typeof aktiv==='boolean')
+  return transaktion(pool,async db=>{
+    await schreibzugriff(db,profil)
+    await db.query('UPDATE mitte.konto SET mailvorschau=$2 WHERE id=$1',[profil.id,aktiv])
+    await db.query('UPDATE mitte.stand SET version=version+1')
+    return {aktiv}
+  })
 }
 
 export async function profilSpeichern(pool,profil,aenderung,speicher) {
@@ -179,9 +190,9 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
       if (hinweise.length) {
         const {rows}=await db.query('SELECT id,mail FROM mitte.konto WHERE aktiv')
         const erlaubt=new Set(rows.filter(k=>versand.erlaubt(k.mail)).map(k=>k.id))
-        for (const {konto,art,ziel} of hinweise) {
-          await db.query('INSERT INTO mitte.hinweis(konto,art,ziel,status) VALUES($1,$2,$3,$4)',
-            [konto,art,ziel,erlaubt.has(konto)?'offen':'vorschau'])
+        for (const {konto,art,ziel,kontext} of hinweise) {
+          await db.query('INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext) VALUES($1,$2,$3,$4,$5)',
+            [konto,art,ziel,erlaubt.has(konto)?'offen':'vorschau',erlaubt.has(konto)?kontext:null])
         }
       }
       if (aenderungen.length || ort!==undefined) await db.query('UPDATE mitte.stand SET version=version+1')

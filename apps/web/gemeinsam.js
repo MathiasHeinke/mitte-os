@@ -313,7 +313,7 @@ const gemeinsam = (() => {
     const zeit = new Date(m.zeit)
     const tag = zeit.toDateString() === new Date().toDateString() ? '' : datum(m.zeit) + ' · '
     const uhr = zeit.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
-    return `<div class="nachricht">
+    return `<div class="nachricht" data-nachricht="${text(m.id||'')}">
       ${bild(m.von)}<div>
         <strong>${m.von === profil().name ? 'Du' : text(m.von)}</strong> <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>
         ${beitraege.lesen(m.inhalt)}
@@ -340,7 +340,7 @@ const gemeinsam = (() => {
         <form id="direktnachricht" data-ziel="${ziel}">
           ${an}${beitraege.feld(feld,senden)}
         </form>
-        <small>Direktnachricht · ${profil().staging?'Interne Testphase':'Lokaler Test'} · Keine vertraulichen Inhalte</small>
+        <small>${profil().staging?'Die andere Person kann eine E-Mail mit Textvorschau erhalten.':'Lokaler Test'} Bitte keine vertraulichen Inhalte senden.</small>
       </div>`
   }
 

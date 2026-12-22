@@ -1,10 +1,63 @@
+import sharp from 'sharp'
 import { benachrichtigungsmail } from '../api/kontomails.mjs'
+import { hinweismail } from '../api/hinweismail.mjs'
+import { auszug } from '../api/mailinhalt.mjs'
+
+// Nur das aktuelle Profilfoto verwenden. Keine öffentliche Bildadresse erzeugen.
+// Für aufeinanderfolgende Empfänger reicht eine Verkleinerung pro Bild.
+async function portraet(speicher,pfad,cache) {
+  if (!pfad || !speicher) return
+  if (cache.pfad===pfad) return cache.bild
+  try {
+    const bild=await sharp(await speicher.lesen(pfad)).rotate().resize(88,88).jpeg({quality:82}).toBuffer()
+    cache.pfad=pfad
+    cache.bild=bild
+    return bild
+  } catch {
+    // Bei einem fehlenden Bild zeigt die Mail die Initialen.
+    return undefined
+  }
+}
+
+async function zustellen(pool,versand,ursprung,speicher,h,cache) {
+  if (!h.mail || !versand.erlaubt(h.mail)) return 'gesperrt'
+  const kontext=h.kontext
+  let brief,foto
+  if (kontext) {
+    const {rows:[person]}=await pool.query(`SELECT k.name,b.pfad FROM mitte.konto k
+      LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
+      LEFT JOIN mitte.bild b ON b.bereich=p.bereich AND b.eintrag=p.id AND b.id=p.inhalt->>'foto'
+      WHERE k.aktiv AND k.uid IS NOT NULL AND k.id=$1`,[kontext.autor])
+    if (!person) return 'gesperrt'
+    foto=await portraet(speicher,person.pfad,cache)
+    // Die Warteschlange enthält bei Direktnachrichten nur die Kennungen.
+    // Empfänger und Vorschau auch bei einer Wiederholung frisch prüfen.
+    const direkt=h.art==='direkt'
+    const {rows:[empfang]}=await pool.query(`SELECT k.name,
+      CASE WHEN k.mailvorschau IS NOT FALSE THEN e.inhalt->>'inhalt' END AS inhalt
+      FROM mitte.konto k LEFT JOIN mitte.eintrag e ON e.bereich='nachrichten' AND e.id=$3
+        AND e.empfang=k.id AND e.autor=$4
+      WHERE k.id=$1 AND k.mail=$2 AND k.aktiv AND k.uid IS NOT NULL AND ($3::uuid IS NULL OR e.id IS NOT NULL)`,
+      [h.konto,h.mail,direkt?kontext.nachricht:null,kontext.autor])
+    if (!empfang || (direkt && !kontext.nachricht)) return 'gesperrt'
+    const daten={...kontext,name:person.name,foto}
+    if (direkt) Object.assign(daten,empfang.inhalt?auszug(empfang.inhalt):
+      {text:'Du hast eine neue Nachricht. Öffne dein Gespräch in MITTE OS, um sie zu lesen.'})
+    brief=hinweismail(ursprung,{...h,empfaenger:empfang.name},daten)
+  } else {
+    // Bereits vor der Umstellung gespeicherte Aufträge haben keinen Kontext.
+    brief=benachrichtigungsmail(ursprung,h.art,h.ziel)
+  }
+  await versand.senden(h.mail,brief.titel,brief.text,brief.html,{hinweis:true,foto})
+  return 'versandt'
+}
 
 // Die Änderung und ihr Versandauftrag werden gemeinsam gespeichert.
 // Ein Neustart darf bereits gespeicherte Aufträge nicht verlieren.
-export function postausgang(pool,versand,ursprung) {
+export function postausgang(pool,versand,ursprung,speicher) {
   let lauf,erneut
   async function leeren() {
+    const cache={}
     do {
       erneut=false
       const {rows}=await pool.query(`UPDATE mitte.hinweis h SET versuche=versuche+1, ab=now()+interval '3 minutes'
@@ -14,24 +67,23 @@ export function postausgang(pool,versand,ursprung) {
       const h=rows[0]
       if (!h) continue
       erneut=true
-      let status='gesperrt'
-      if (h.mail && versand.erlaubt(h.mail)) {
-        try {
-          const brief=benachrichtigungsmail(ursprung,h.art,h.ziel)
-          await versand.senden(h.mail,brief.titel,brief.text,brief.html)
-          status='versandt'
-        } catch {
-          status=h.versuche>=5?'fehlgeschlagen':'offen'
-          console.error('E-Mail-Versuch fehlgeschlagen',h.id,h.versuche)
-        }
+      let status
+      try {
+        status=await zustellen(pool,versand,ursprung,speicher,h,cache)
+      } catch {
+        status=h.versuche>=5?'fehlgeschlagen':'offen'
+        console.error('E-Mail-Versuch fehlgeschlagen',h.id,h.versuche)
       }
-      await pool.query(`UPDATE mitte.hinweis SET status=$2,ab=now()+interval '30 seconds'*versuche
+      await pool.query(`UPDATE mitte.hinweis SET status=$2,ab=now()+interval '30 seconds'*versuche,
+        kontext=CASE WHEN $2='offen' THEN kontext END
         WHERE id=$1 AND versuche=$3`,[h.id,status,h.versuche])
     } while (erneut)
   }
-  return function anstossen() {
+  function anstossen() {
     erneut=true
     lauf??=leeren().catch(()=>console.error('Postausgang nicht erreichbar')).finally(()=>{lauf=null})
     return lauf
   }
+  anstossen.warten=()=>lauf
+  return anstossen
 }

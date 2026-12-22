@@ -413,6 +413,12 @@ body[data-seite=info] #seite {max-width:calc(700px + 2 * var(--rand))}
 }
 
 #konto-formular {max-width:640px;margin:auto}
+.vorschauwahl {margin:20px 0}
+.vorschauwahl label {display:flex;align-items:flex-start;gap:9px;cursor:pointer;margin:0;font-size:1rem}
+.vorschauwahl input {width:16px;height:16px;flex-shrink:0;accent-color:var(--schrift);margin:2px 0 0}
+.vorschauwahl :is(small,span) {display:block;margin:4px 0 0 25px;color:var(--leise);font-size:13px}
+.vorschauwahl span:empty {display:none}
+.mailziel {background:#f2e7cb;border-radius:8px;outline:4px solid #f2e7cb;scroll-margin-block:50px}
 #konto-formular .quelle {color:var(--blau);text-decoration:underline}
 #konto-formular .aktionen {gap:10px}
 #konto-formular .profilzeile {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px}

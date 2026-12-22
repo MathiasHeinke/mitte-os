@@ -37,9 +37,11 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 
 **Zusammenarbeit.** Zwei Personen können verschiedene Aufgaben gleichzeitig ändern. Ändern beide denselben Eintrag, bleibt die zuerst gespeicherte Fassung erhalten. Der zweite Entwurf lässt sich herunterladen. Direktnachrichten und ihre Bilder sind in der Anwendung nur für die beiden Beteiligten sichtbar.
 
-**Benachrichtigungen.** Der Server speichert die Änderung und den [Versandauftrag](apps/staging/postausgang.mjs) gemeinsam. Direkt danach stößt er den Versand an. Die E-Mail enthält einen Hinweis und einen Link. Der eigentliche Beitrag bleibt im Arbeitsbereich. Im Profil zeigt **Benachrichtigungen** die letzten 20 Hinweise.
+**Benachrichtigungen.** Der Server speichert die Änderung und den [Versandauftrag](apps/staging/postausgang.mjs) gemeinsam. Direkt danach stößt er den Versand an. Die E-Mail zeigt Name, Profilbild und bis zu 500 Zeichen des Beitrags oder die geänderten Werte. Links führen zum jeweiligen Gespräch oder Kommentar und gegebenenfalls zum Projekt. Medien aus Beiträgen bleiben in MITTE OS. Antworten schreibst du dort.
 
-Einladungen, [Bestätigungscodes und Benachrichtigungen](apps/api/kontomails.mjs) nutzen eine [gemeinsame E-Mail-Vorlage](apps/api/mailvorlage.mjs). Jede Mail enthält auch eine reine Textfassung. Bestätigungscodes lassen sich als sechs zusammenhängende Ziffern kopieren.
+Unter **Mein Profil → Benachrichtigungen** findest du die letzten 20 Hinweise. Dort kannst du die Textvorschau für eingehende Direktnachrichten abschalten. Sie ist zunächst aktiv. Der Betreff von Direktnachrichten bleibt neutral.
+
+Einladungen, [Bestätigungscodes](apps/api/kontomails.mjs) und [Benachrichtigungen](apps/api/hinweismail.mjs) nutzen eine [gemeinsame E-Mail-Vorlage](apps/api/mailvorlage.mjs). Jede Mail enthält auch eine reine Textfassung. Bestätigungscodes lassen sich als sechs zusammenhängende Ziffern kopieren.
 
 Die [Betriebsanleitung](dokumentation/staging.md) beschreibt Einrichtung, Mailversand und Tests. Die [Datensicherung](dokumentation/datensicherung.md) erklärt, wie du den Tagesstand kontrollierst und eine getrennte Wiederherstellungsprobe durchführst. Passwörter und zweite Faktoren sind nicht im Export enthalten.
 

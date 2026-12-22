@@ -1,0 +1,67 @@
+import Markdown from '../web/markdown-it/markdown-it.umd.min.js'
+
+// Im Auszug nur lesbaren Text übernehmen. Dateikennungen, Linkziele und
+// eingebettete Medien bleiben im Arbeitsbereich.
+const markdown=Markdown({html:false})
+const kompakt=text=>String(text??'').replace(/[\s\p{Cc}]+/gu,' ').trim()
+export function auszug(inhalt,name) {
+  let bilder=0,videos=0
+  const teile=[]
+  for (const block of markdown.parse(inhalt||'',{})) {
+    if (block.type==='inline') {
+      let zeile=''
+      for (const teil of block.children) {
+        if (teil.type==='image') {
+          if (teil.attrGet('src')?.startsWith('video:')) videos++
+          else bilder++
+        } else if (['text','code_inline'].includes(teil.type)) zeile+=teil.content
+        else if (teil.type.endsWith('break')) zeile+=' '
+      }
+      teile.push(zeile)
+    } else if (['fence','code_block'].includes(block.type)) teile.push(block.content)
+  }
+  const anhang=[bilder && bilder+(bilder===1?' Bild':' Bilder'),videos && videos+(videos===1?' Video':' Videos')].filter(Boolean).join(' · ')
+  let text=kompakt(teile.join(' '))
+  // Bei langen Beiträgen den Satz um die Erwähnung mitnehmen.
+  if (text.length>500 && name) {
+    const stelle=text.toLowerCase().indexOf('@'+name.toLowerCase())
+    if (stelle>400 && Array.from(text).length>500) {
+      const davor=Array.from(text.slice(0,stelle)).slice(-180).join('')
+      text='… '+davor.replace(/^\S{1,40}\s/u,'')+text.slice(stelle)
+    }
+  }
+  const zeichen=Array.from(text)
+  if (zeichen.length>500) text=zeichen.slice(0,499).join('').replace(/\s+\S{0,30}$/u,'')+'…'
+  return {text,anhang}
+}
+
+const status={offen:'Offen',arbeit:'In Arbeit',fertig:'Erledigt'}
+const prioritaeten={hoch:'Hoch',normal:'Normal',niedrig:'Niedrig'}
+const phasen=['In Arbeit','Als Nächstes','Später','Abgeschlossen','Geplant']
+
+export function aenderungen(alt,neu,projekte,teams) {
+  if (!alt) return []
+  const liste=[]
+  function feld(key,label,wert=v=>v) {
+    if (alt[key]===neu[key]) return
+    liste.push([label,kompakt(wert(alt[key])),kompakt(wert(neu[key]))])
+  }
+  feld('status','Status',v=>status[v])
+  feld('phase','Status',v=>phasen[v])
+  feld('person',neu.nummer?'Zuständig':'Projektleitung',v=>v||'Noch offen')
+  feld('prioritaet','Priorität',v=>prioritaeten[v])
+  feld('projekt','Projekt',id=>projekte.get(id)?.titel||'Ohne Projekt')
+  feld('team','Team',id=>teams.get(id)?.name||'Noch offen')
+  feld('titel','Titel')
+  if (alt.inhalt!==neu.inhalt || alt.ziel!==neu.ziel) liste.push(['Beschreibung aktualisiert'])
+  return liste
+}
+
+export function aufgabendetails(a) {
+  return {objekt:'Aufgabe MIT-'+String(a.nummer).padStart(2,'0'),titel:kompakt(a.titel),
+    angaben:[['Status',status[a.status]],['Priorität',prioritaeten[a.prioritaet]]]}
+}
+
+export function projektbezug(projekt) {
+  if (projekt) return {id:projekt.id,titel:kompakt(projekt.titel)}
+}

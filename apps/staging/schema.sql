@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS mitte.hinweis (
   zeit timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'vorschau',
   versuche integer NOT NULL DEFAULT 0, ab timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE mitte.hinweis ADD COLUMN IF NOT EXISTS kontext jsonb;
+ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS mailvorschau boolean DEFAULT true;
 CREATE INDEX IF NOT EXISTS eingang ON mitte.hinweis(konto,id);
 CREATE INDEX IF NOT EXISTS ausgang ON mitte.hinweis(ab) WHERE status='offen';
 CREATE TABLE IF NOT EXISTS mitte.protokoll (

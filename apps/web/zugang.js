@@ -50,6 +50,12 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     const hinweise=profil().hinweise||[]
     return kontoinhalt('Benachrichtigungen',`
       <p class="leise">${profil().versand?'Bei jedem Ereignis wird sofort eine E-Mail vorbereitet.':'E-Mail-Vorschau · Es werden keine E-Mails verschickt.'}</p>
+      ${profil().staging?`<div class="vorschauwahl">
+        <label><input id="mailvorschau" type="checkbox" ${profil().mailvorschau?'checked':''} aria-describedby="vorschauhilfe">
+          Text von Direktnachrichten in E-Mails anzeigen</label>
+        <small id="vorschauhilfe">Bis zu 500 Zeichen. Name und Profilbild bleiben auch ohne Text sichtbar.</small>
+        <span role="status" id="vorschauinfo"></span>
+      </div>`:''}
       <div class="liste">${hinweise.map(h=>`<a class="reihe" href="/os/${text(h.ziel)}">
         ${icon('post',17)}<span class="beschreibung">${text(h.betreff)}</span>
         <small>${abstand(h.zeit)}</small>${icon('rechts',16)}</a>`).join('') || '<p class="leer">Noch keine Benachrichtigungen</p>'}</div>`)
@@ -73,7 +79,7 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
       <label class="profilort">Wo möchtest du unterstützen? (optional)
         <textarea name="beitrag" rows="2" data-grenze="300" placeholder="Zum Beispiel bei der Recherche">${text(person.beitrag||'')}</textarea>
       </label>
-      <small>Foto, Ort und dein Beitrag sind für alle Mitglieder sichtbar.</small>
+      <small>Foto, Ort und dein Beitrag sind für alle Mitglieder sichtbar. Dein Foto erscheint auch in E-Mails zu deinen Beiträgen.</small>
       <div id="profilfehler" role="alert"></div>
       <div class="aktionen">
         <button type="reset" class="weiter" hidden>Abbrechen</button>
@@ -113,6 +119,31 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
   }
 
   function profilVerbinden() {
+    const schalter=$('#mailvorschau')
+    if (schalter) {
+      schalter.onchange=async()=>{
+        const info=$('#vorschauinfo')
+        const aktiv=schalter.checked
+        const konto=profil()
+        schalter.disabled=true
+        schalter.form.setAttribute('data-geaendert','')
+        info.textContent='Wird gespeichert …'
+        try {
+          const antwort=await fetch('/api/mailvorschau',{method:'PUT',body:JSON.stringify({aktiv}),
+            headers:{'Content-Type':'application/json','X-Mitte-Profil':String(konto.id)}})
+          if (!antwort.ok || (await antwort.json()).aktiv!==aktiv) throw new Error()
+          konto.mailvorschau=aktiv
+          info.textContent='Gespeichert'
+        } catch {
+          schalter.checked=konto.mailvorschau
+          info.textContent='Speichern fehlgeschlagen. Bitte versuche es erneut.'
+        } finally {
+          schalter.disabled=false
+          schalter.form.removeAttribute('data-geaendert')
+        }
+      }
+      return
+    }
     const foto=$('#konto-formular #profilbild')
     if (!foto) return
     const form=foto.form

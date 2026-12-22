@@ -281,9 +281,17 @@ test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennun
   assert.equal((await schreiben(c,3,'nachrichten',{...m,gelesen:['Lea']},1)).status,200)
   for (let i=0;i<20 && post.length===0;i++) await warten(20)
   assert.deepEqual(post.map(p=>p.mail),[dritte])
-  assert.match(post[0].html,/Nachrichten öffnen/)
-  assert.ok(post[0].html.includes('href="'+ursprung+'/os/nachrichten"'))
-  assert.doesNotMatch(JSON.stringify(post),/privat|Foto|Kim/)
+  const brief=post[0]
+  assert.match(brief.html,/In MITTE OS antworten/)
+  assert.ok(brief.html.includes('href="'+ursprung+'/os/nachrichten?nachricht='+m.id+'"'))
+  assert.equal(brief.titel,'Neue Direktnachricht in MITTE OS')
+  assert.doesNotMatch(brief.html.split('<table')[0],/privat|Kai/)
+  assert.ok(brief.optionen.foto.length)
+  for (const fassung of [brief.html,brief.text]) {
+    assert.match(fassung,/privat @Kim/)
+    assert.match(fassung,/1 Bild/)
+    assert.doesNotMatch(fassung,/Foto|1234567812345678|\/api\/bilder|bild:/)
+  }
 })
 test('Gleichzeitige Aufgaben, Konflikte, keine doppelten Hinweise bei Wiederholung',async t=>{
   const {a,b}=await starten(t)
@@ -413,7 +421,7 @@ test('Artikelkommentare bleiben über Fassungen hinweg erhalten und dürfen nur 
   assert.equal(await speichern(artikel),200)
   const stand=await lesen(a)
   assert.deepEqual(stand.daten.dokumente,[artikel])
-  assert.equal(stand.profil.hinweise[0].ziel,'wissen/'+artikel.id+'/kommentare')
+  assert.equal(stand.profil.hinweise[0].ziel,'wissen/'+artikel.id+'/kommentare?kommentar=1')
   assert.equal((await lesen(c)).profil.hinweise[0].betreff,'Du wurdest erwähnt')
   assert.equal((await lesen(b)).profil.hinweise.length,0)
   assert.equal(await speichern(alt,2),403)
@@ -601,7 +609,7 @@ test('Mitglieder antworten auch auf abgeschlossene Tickets. Nur Autor und Verwal
   ticket.kommentare.push({zeit:Date.now(),person:'Lea',inhalt:'Gute Idee!'})
   assert.equal((await senden(c,3,ticket,2)).status,200)
   assert.deepEqual((await lesen(b)).daten.feedback[0].kommentare,ticket.kommentare)
-  assert.equal((await lesen(b)).profil.hinweise[0].ziel,'feedback/'+ticket.id)
+  assert.equal((await lesen(b)).profil.hinweise[0].ziel,'feedback/'+ticket.id+'?kommentar=1')
   assert.equal((await senden(b,2,{...ticket,kommentare:[]},3)).status,403)
   assert.equal((await senden(b,2,{...ticket,erledigt:false},3)).status,200)
   const bild='/api/bilder/'+(await lesen(a)).daten.konten.find(k=>k.name==='Kai').foto
@@ -668,4 +676,62 @@ test('Bestehendes Konto ohne Profileintrag kann zuerst ein Foto ergänzen',async
   const person=(await lesen(b)).daten.konten[0]
   assert.equal(person.foto,foto)
   assert.equal(person.ort,'Bonn')
+})
+test('Die Textvorschau gehört nur dem Empfänger und wirkt auch nach einem fehlgeschlagenen Versuch',async t=>{
+  const {a,b,c,pool,post,versand,ausgang}=await starten(t)
+  const ziel='/api/mailvorschau'
+  assert.equal((await lesen(c)).profil.mailvorschau,true)
+  assert.equal((await b(ziel,{aktiv:false},3)).status,401)
+  assert.equal((await c(ziel,{aktiv:'false'},3)).status,400)
+  const m={id:randomUUID(),von:'Kai',an:'Lea',inhalt:'Nur für Lea',zeit:Date.now(),gelesen:[]}
+  const senden=versand.senden
+  versand.senden=async()=>{throw new Error('Simulierter Ausfall')}
+  assert.equal((await schreiben(b,2,'nachrichten',m)).status,200)
+  await ausgang()
+  const offen=(await pool.query('SELECT kontext,status FROM mitte.hinweis')).rows[0]
+  assert.equal(offen.status,'offen')
+  assert.deepEqual(offen.kontext,{autor:2,nachricht:m.id})
+  assert.equal((await c(ziel,{aktiv:false},3)).status,200)
+  assert.equal((await lesen(c)).profil.mailvorschau,false)
+  assert.equal((await lesen(b)).profil.mailvorschau,true)
+  assert.ok(!(await lesen(a)).daten.konten.some(k=>'mailvorschau' in k))
+  versand.senden=senden
+  await pool.query("UPDATE mitte.hinweis SET ab=now()")
+  await ausgang()
+  assert.equal(post.length,1)
+  assert.equal(post[0].mail,dritte)
+  assert.match(post[0].html,/Kai/)
+  assert.match(post[0].html,/cid:profil@mitte.de/)
+  assert.ok(post[0].optionen.hinweis)
+  assert.doesNotMatch(post[0].html+post[0].text,/Nur für Lea/)
+  assert.equal((await pool.query('SELECT kontext FROM mitte.hinweis')).rows[0].kontext,null)
+  // Selbst ein falsch zugeordneter Versandauftrag darf die Nachricht nicht weitergeben.
+  await pool.query("INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext) VALUES(1,'direkt','nachrichten','offen',$1)",[offen.kontext])
+  await ausgang()
+  assert.equal(post.length,1)
+  assert.equal((await pool.query('SELECT status FROM mitte.hinweis WHERE konto=1')).rows[0].status,'gesperrt')
+})
+
+test('Ein fehlendes Profilfoto verhindert weder den Kommentar noch den Link zur passenden Stelle',async t=>{
+  const {a,b,post,ausgang,speicher}=await starten(t)
+  const auftrag=aufgabe()
+  assert.equal((await schreiben(a,1,'aufgaben',auftrag)).status,200)
+  await ausgang()
+  assert.equal(post.length,1)
+  assert.match(post[0].html,/MIT-01/)
+  assert.match(post[0].text,/Kim hat dir diese Aufgabe zugewiesen/)
+  assert.match(post[0].text,/Priorität · Normal/)
+  speicher.lesen=async()=>{throw new Error('Foto nicht verfügbar')}
+  auftrag.kommentare=['Erster Beitrag','Zweiter Beitrag'].map(inhalt=>({inhalt,person:'Kai',zeit:Date.now()}))
+  assert.equal((await schreiben(b,2,'aufgaben',auftrag,1)).status,200)
+  await ausgang()
+  assert.equal(post.length,3)
+  for (const [i,brief] of post.slice(1).entries()) {
+    assert.equal(brief.mail,mail)
+    assert.ok(brief.html.includes(auftrag.kommentare[i].inhalt))
+    assert.ok(brief.html.includes('?kommentar='+(i+1)))
+    assert.match(brief.html,/>K<\/div>/)
+    assert.doesNotMatch(brief.html,/cid:/)
+    assert.equal(brief.optionen.foto,undefined)
+  }
 })
