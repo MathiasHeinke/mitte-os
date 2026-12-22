@@ -72,9 +72,6 @@ function projektRueckweg(kennung) {
   const quelle=einstieg()
   return quelle.startsWith('projekt/'+kennung+'/')?quelle:mitEinstieg('projekt/'+kennung)
 }
-function symbolknopf(motiv) {
-  return icon(motiv,23,true)+icon('unten',13)
-}
 
 function projektstatusVerbinden(form) {
   const {team,person,phase}=form.elements
@@ -109,26 +106,6 @@ function projektstatusVerbinden(form) {
 
 function projektEingabe(form) {
   projektstatusVerbinden(form)
-  const knopf=form.querySelector('#symbolknopf')
-  const auswahl=form.querySelector('#symbolwahl')
-  function umschalten(offen) {
-    auswahl.hidden=!offen
-    knopf.setAttribute('aria-expanded',String(offen))
-    if (offen) auswahl.querySelector(':checked').focus({preventScroll:true})
-    else knopf.focus({preventScroll:true})
-  }
-  knopf.onclick=()=>umschalten(auswahl.hidden)
-  auswahl.onchange=e=>{knopf.innerHTML=symbolknopf(e.target.value)}
-  auswahl.onclick=e=>{
-    if (e.target.type==='radio' && e.detail) umschalten(false)
-  }
-  auswahl.onkeydown=e=>{
-    if (e.key==='Escape' || e.key==='Enter') {
-      e.preventDefault()
-      e.stopPropagation()
-      umschalten(false)
-    }
-  }
 
   // Ältere Browser brauchen eine Höhenberechnung beim Schreiben und beim Wechsel der Breite.
   if (CSS.supports('field-sizing','content')) return
@@ -161,14 +138,10 @@ function projektEditor() {
   const ziel=alt?projektRueckweg(id):einstieg() || (herkunft?'entscheidung/'+herkunft.id:'projekte')
   return `<form class="objekt-editor" data-editor id="projekt-editor" data-zurueck="${ziel}">
     <div class="projekttitel">
-      <button id="symbolknopf" type="button" aria-controls="symbolwahl" aria-expanded="false" aria-label="Projektsymbol auswählen" title="Projektsymbol auswählen">${symbolknopf(motiv)}</button>
+      <select class="symbolwahl" name="symbol" aria-label="Projektsymbol" title="Projektsymbol auswählen">
+        ${[...projektsymbole].map(([wert,name])=>option(wert,name,motiv)).join('')}
+      </select>
       <textarea class="objekttitel" rows="1" name="titel" aria-label="Projektname" placeholder="Projektname" required data-grenze="60" autocomplete="off">${text(p.titel||'')}</textarea>
-    </div>
-    <div id="symbolwahl" role="radiogroup" aria-label="Projektsymbol" hidden>
-      ${[...projektsymbole].map(([wert,name])=>`<label title="${name}">
-        <input type="radio" name="symbol" value="${wert}" aria-label="${name}" ${wert===motiv?'checked':''}>
-        ${icon(wert,21,true)}
-      </label>`).join('')}
     </div>
     <div class="metadaten eigenschaften">
       <label>Team<select name="team" ${alt?.team && !profil().verwaltung?'disabled':''}>

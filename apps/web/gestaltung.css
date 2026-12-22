@@ -212,7 +212,7 @@ progress::-moz-progress-bar {background:var(--blau);border-radius:10px}
 .reiter .zahl.aufgaben {display:inline-block;margin-left:6px;vertical-align:top}
 .reiter a:hover,.reiter a[aria-current] {color:var(--schrift)}
 .reiter a[aria-current] {border-color:var(--schrift)}
-.reiter select {margin-left:auto;max-width:220px;min-height:29px}
+.reiter select {margin-left:auto;max-width:220px}
 .metadaten {flex-wrap:wrap;color:var(--leise);font-size:13px;gap:10px 24px;margin:18px 0}
 .metadaten>* {gap:7px}
 .metadaten a:hover {color:var(--blau)}
@@ -328,23 +328,6 @@ body:is([data-seite=aufgabe],[data-seite=frage],[data-seite=beschluss],[data-sei
 #projekt-editor .objekttitel {
   padding:0;field-sizing:content;resize:none;min-height:1lh;overflow-wrap:anywhere
 }
-#symbolknopf {
-  display:flex;align-items:center;gap:4px;padding:7px 8px;flex:none;
-  background:var(--eingabe);border:1px solid var(--kontur);border-radius:11px;color:var(--leise)
-}
-#symbolknopf:hover,#symbolknopf[aria-expanded=true] {border-color:var(--fokus)}
-#symbolwahl {
-  display:grid;grid-template-columns:repeat(8,40px);gap:3px;width:fit-content;
-  margin:12px 0 20px;padding:7px;border-radius:14px;background:var(--eingabe);border:1px solid var(--kontur)
-}
-#symbolwahl label {position:relative;display:grid;place-items:center;height:40px;margin:0;border-radius:9px}
-#symbolwahl input[type=radio] {position:absolute;inset:0;cursor:pointer;margin:0;padding:0;opacity:0;height:100%}
-#symbolwahl label:hover {background:var(--hover)}
-#symbolwahl label:has(:checked) {background:var(--aktiv);box-shadow:inset 0 0 0 1px var(--kontur)}
-#symbolwahl label:has(:focus-visible) {outline:1.5px solid var(--fokus)}
-@container (max-width:370px) {
-  #symbolwahl {grid-template-columns:repeat(4,44px)}
-}
 #projekt-editor textarea[name=ziel] {
   field-sizing:content;min-height:clamp(180px,26dvh,280px);resize:none;
   line-height:1.6;overflow-wrap:anywhere;padding:14px 16px
@@ -407,7 +390,6 @@ body.gast :is(header,#navigation) {display:none}
   .objekt-editor :is(input,textarea).objekttitel {font-size:22px}
   body[data-seite=aufgaben] .reiter {gap:0 10px;justify-content:space-between}
   .eigenschaften {margin:11px 0 18px;gap:6px}
-  .eigenschaften select {font-size:12.5px}
   #projekt-editor .eigenschaften {display:grid;grid-template-columns:100%;gap:7px}
   #projekt-editor .eigenschaften label {justify-content:space-between}
   .beitragszeile {gap:8px;grid-template-columns:22px minmax(0,1fr)}

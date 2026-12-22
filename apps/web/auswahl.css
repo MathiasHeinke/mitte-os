@@ -20,6 +20,11 @@ select:disabled {opacity:.65;cursor:default}
 select:enabled:hover {background:var(--eingabe);border-color:#342a163b}
 select:focus-visible {outline:1.5px solid var(--fokus);outline-offset:2px}
 
+select.symbolwahl {flex:none;--spalten:4}
+@media (pointer:coarse) {
+  select {min-height:36px}
+}
+
 @supports (appearance:base-select) {
   select, ::picker(select) {appearance:base-select}
   select {display:inline-flex;align-items:center;gap:5px;padding-right:6px}
@@ -70,9 +75,34 @@ select:focus-visible {outline:1.5px solid var(--fokus);outline-offset:2px}
   option:not(:checked)>.motiv-haken {visibility:hidden}
   option:checked {font-weight:460;background:var(--hover)}
   option:is(:hover,:focus-visible) {outline:none;background:var(--aktiv)}
+  /* Nur die Anordnung der Symbole weicht von der Liste ab. */
+  .symbolwahl:open::picker(select) {
+    display:grid;
+    grid-template-columns:repeat(var(--spalten),1fr);
+    gap:2px;
+  }
+  .symbolwahl .auswahltext {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  .symbolwahl option {
+    position:relative;
+    justify-content:center;
+    padding:0;
+    min-height:38px;
+  }
+  .symbolwahl option>.motiv-haken {
+    position:absolute;
+    bottom:2px;
+    right:2px;
+    width:11px;
+    height:11px;
+  }
   @media (pointer:coarse) {
-    select {min-height:36px}
-    option {min-height:42px}
+    option, .symbolwahl option {min-height:42px}
   }
   @media (forced-colors:active) {
     option:focus-visible {outline:2px solid Highlight;outline-offset:-2px}
@@ -89,6 +119,7 @@ select:focus-visible {outline:1.5px solid var(--fokus);outline-offset:2px}
     display:grid;
     grid-template-columns:repeat(2,minmax(0,1fr));
   }
-  .eigenschaften>select {width:100%;min-height:36px}
+  select {min-height:36px}
+  .eigenschaften>select {width:100%}
   #filter selectedcontent .auswahlmotiv {display:none}
 }

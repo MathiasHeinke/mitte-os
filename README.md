@@ -44,6 +44,15 @@ Die erste Webversion enthält Aufgaben, Projekte, Diskussionen, Entscheidungen, 
 
 Die [Anleitung zum lokalen Test](dokumentation/lokaler-test.md) beschreibt typische Wege, Speicherort und Grenzen der Version. Mit `npm test` prüfst du Anmeldung, Navigation und Speicherung unabhängig von deinem Arbeitsbereich.
 
+## Gestaltung von Auswahlfeldern
+
+Für jede Einfachauswahl im Arbeitsbereich gilt derselbe Standard wie für „Team“ im Projekt. Abweichungen stimmen wir ausdrücklich ab.
+
+- Verwende ein `<select>` mit einer verständlichen Beschriftung. Höhe, Rahmen, Rundung, Pfeil, Schatten und Fokus kommen aus [auswahl.css](apps/web/auswahl.css). Die Breite richtet sich nach dem Inhalt.
+- Das Menü öffnet sich über der Seite. Titel und Formular bleiben an ihrem Platz. Ein Häkchen kennzeichnet die Auswahl. Mit Pfeiltasten navigierst du, mit Enter bestätigst du und mit Escape schließt du das Menü ohne Änderung.
+- Symbole stehen in einem kompakten Raster. Jedes Symbol hat einen lesbaren Namen. Browser ohne Unterstützung für gestaltbare Menüs zeigen die Namen in ihrer eigenen Auswahlliste.
+- Ergänze neue Symbole und Bedienhilfen in [auswahl.js](apps/web/auswahl.js). Prüfe auf einem schmalen und einem breiten Bildschirm, dass das Menü vollständig erreichbar ist und keine Inhalte verschiebt.
+
 ## Mitmachen
 
 Welche Aufgabe würdest du mit MITTE OS gern gemeinsam lösen? [Teile deine Idee oder deinen Einwand auf GitHub.](https://github.com/christianreber/mitte-os/issues)
