@@ -130,7 +130,11 @@ function aufgabenseite() {
   if (id==='neu' || reiter==='bearbeiten') return aufgabenEditor()
   const a=aufgaben.find(a=>a.id===id)
   const ursprung=findeFrage(a.frage)
+  const autor=a.erstelltVon
+    ? `<div class="autor">${bild(a.erstelltVon)}<span>Erstellt von <strong>${text(a.erstelltVon)}</strong></span></div>`
+    : ''
   return kopf(text(a.titel),taste('aufgabe','stift','Aufgabe bearbeiten',a.id))+
+    autor+
     `<div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
     ${a.inhalt?beitraege.lesen(a.inhalt):knopf('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
     ${ursprung?`<a class="weiter ursprung" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}

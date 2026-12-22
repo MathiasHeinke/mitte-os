@@ -351,6 +351,8 @@ body:is([data-seite=aufgabe],[data-seite=frage],[data-seite=beschluss],[data-sei
 #seite:has(.austausch)>.kopf {margin-bottom:12px}
 #seite:has(.austausch)>.autor {margin:12px 0 16px}
 #seite:has(.austausch)>.autor .person {height:24px;width:24px}
+body[data-seite=aufgabe] .autor {flex-wrap:nowrap}
+body[data-seite=aufgabe] .autor strong {color:var(--schrift)}
 
 .vorgang [data-hilfe] {position:relative}
 .vorgang [data-hilfe]:is(:focus-visible,:hover)::after {
