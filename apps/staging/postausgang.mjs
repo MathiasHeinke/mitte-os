@@ -1,4 +1,4 @@
-import { betreff } from '../api/benachrichtigungen.mjs'
+import { benachrichtigungsmail } from '../api/kontomails.mjs'
 
 // Die Änderung und ihr Versandauftrag werden gemeinsam gespeichert.
 // Ein Neustart darf bereits gespeicherte Aufträge nicht verlieren.
@@ -16,9 +16,9 @@ export function postausgang(pool,versand,ursprung) {
       erneut=true
       let status='gesperrt'
       if (h.mail && versand.erlaubt(h.mail)) {
-        const titel=betreff[h.art]
         try {
-          await versand.senden(h.mail,titel,titel+'.\n\nIn MITTE öffnen\n'+ursprung+'/os/'+h.ziel)
+          const brief=benachrichtigungsmail(ursprung,h.art,h.ziel)
+          await versand.senden(h.mail,brief.titel,brief.text,brief.html)
           status='versandt'
         } catch {
           status=h.versuche>=5?'fehlgeschlagen':'offen'

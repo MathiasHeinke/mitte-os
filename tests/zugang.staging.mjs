@@ -250,6 +250,8 @@ test('Sperre und Passwortwechsel beenden Sitzungen einschließlich laufender Anm
   assert.equal((await neu('/zweiter-faktor',{code:'123456'})).status,401)
   await neu('/passwort',{mail:dritte})
   const code=post.at(-1).text.match(/\d{6}/)[0]
+  assert.match(post.at(-1).html,/Passwort zurücksetzen/)
+  assert.ok(post.at(-1).html.includes('>'+code+'<'))
   const veraltet=await neu('/passwort',{mail:dritte,code:'000000'})
   assert.equal(veraltet.status,401)
   assert.match(await veraltet.text(),/Code aus der E-Mail/)
@@ -264,7 +266,7 @@ test('Sperre und Passwortwechsel beenden Sitzungen einschließlich laufender Anm
 })
 
 test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennung wird abgelehnt',async t=>{
-  const {a,b,c,post}=await starten(t)
+  const {a,b,c,post,ursprung}=await starten(t)
   const id='1234567812345678'
   const bild={id,format:'image/png',inhalt:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvNAAAAAElFTkSuQmCC'}
   const m={id:randomUUID(),von:'Kai',an:'Lea',inhalt:'privat @Kim ![Foto](bild:'+id+')',zeit:Date.now(),gelesen:[]}
@@ -279,6 +281,8 @@ test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennun
   assert.equal((await schreiben(c,3,'nachrichten',{...m,gelesen:['Lea']},1)).status,200)
   for (let i=0;i<20 && post.length===0;i++) await warten(20)
   assert.deepEqual(post.map(p=>p.mail),[dritte])
+  assert.match(post[0].html,/Nachrichten öffnen/)
+  assert.ok(post[0].html.includes('href="'+ursprung+'/os/nachrichten"'))
   assert.doesNotMatch(JSON.stringify(post),/privat|Foto|Kim/)
 })
 test('Gleichzeitige Aufgaben, Konflikte, keine doppelten Hinweise bei Wiederholung',async t=>{
@@ -515,6 +519,9 @@ test('Jedes Mitglied hat einen eigenen wiederverwendbaren Link. Nur die Verwaltu
     const daten={link,mail:ziel}
     await gast('/einladung',daten)
     const code=post.at(-1).text.match(/\d{6}/)[0]
+    assert.match(post.at(-1).html,/E-Mail bestätigen/)
+    assert.ok(post.at(-1).html.includes('>'+code+'<'))
+    assert.ok(!post.at(-1).html.includes(link))
     assert.equal((await pool.query('SELECT id FROM mitte.konto WHERE mail=$1',[ziel])).rowCount,0)
     assert.equal((await gast('/einladung',{mail:ziel,code})).status,401)
     assert.equal((await gast('/einladung',{...daten,link:(await holen(c,3)).link,code})).status,401)

@@ -1,4 +1,5 @@
 import { einladung } from '../api/einladung.mjs'
+import { codemail } from '../api/kontomails.mjs'
 import { profilFelder, profilPruefen } from '../api/profil.mjs'
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
@@ -104,8 +105,10 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
   }
   async function codeSenden(mail,zweck,link) {
     const code=String(randomInt(100000,1000000))
-    const senden=()=>versand.senden(mail,'Dein Bestätigungscode',
-      `Dein Code für ${ursprung} lautet ${code}. Er gilt zehn Minuten. Gib ihn nicht weiter.`)
+    const senden=()=>{
+      const brief=codemail(ursprung,zweck,code)
+      return versand.senden(mail,brief.titel,brief.text,brief.html)
+    }
     if (link) return linkcodeSenden(pool,link,mail,hash(mail+link+code),senden)
     const {rows}=await pool.query(`INSERT INTO mitte.einmal(konto,zweck,wert,bis)
       SELECT id,$2,$3,now()+interval '10 minutes' FROM mitte.konto

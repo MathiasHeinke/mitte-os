@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { benachrichtigungen } from '../apps/api/benachrichtigungen.mjs'
+import { benachrichtigungen, betreff } from '../apps/api/benachrichtigungen.mjs'
+import { benachrichtigungsmail, codemail } from '../apps/api/kontomails.mjs'
+import { einladung } from '../apps/api/einladung.mjs'
 import { sesVersand } from '../apps/api/versand.mjs'
 
 const alle=['Ada','Max','Max Muster','Lisa'].map((name,i)=>({name,konto:i+1}))
@@ -38,6 +40,42 @@ test('Private Erwähnungen gehen nur an die Zielperson, Lesebestätigungen löse
   assert.deepEqual(arten({nachrichten:[m,m]}),[[2,'direkt'],[2,'direkt']])
   assert.deepEqual(arten({nachrichten:[{...m,gelesen:['Max']}]},{...vorher,nachrichten:[m]}),[])
 })
+test('Jede Benachrichtigung enthält in beiden Fassungen genau das bisherige Ziel',()=>{
+  const ursprung='https://mitte.de'
+  for (const [art,titel] of Object.entries(betreff)) {
+    const pfad=art==='direkt'?'nachrichten':'wissen/abc/kommentare'
+    const ziel=ursprung+'/os/'+pfad
+    const brief=benachrichtigungsmail(ursprung,art,pfad)
+    assert.equal(brief.titel,titel)
+    assert.equal(brief.text,titel+'.\n\nIn MITTE öffnen\n'+ziel)
+    assert.deepEqual([...brief.html.matchAll(/href="([^"]+)"/g)].map(t=>t[1]),[ziel])
+    assert.match(brief.html,/Mitdenken\. Mitreden\. Mitgestalten\./)
+    assert.doesNotMatch(brief.html,/mitte-os\.png|undefined/)
+  }
+})
+
+test('Beide Kontomails zeigen den gleichen kopierbaren Code in HTML und Text',()=>{
+  for (const zweck of ['registrieren','passwort']) {
+    const {titel,text,html}=codemail('https://mitte.de',zweck,'234567')
+    assert.doesNotMatch(titel+html.split('<table')[0],/234567/)
+    assert.doesNotMatch(html,/href=|mitte-os\.png/)
+    for (const fassung of [html,text]) {
+      assert.deepEqual(fassung.match(/234567/g),['234567'])
+      assert.match(fassung,/zehn Minuten/)
+      assert.match(fassung,zweck==='registrieren'?/Registrierung/:/Passwort zurücksetzen/)
+    }
+  }
+})
+
+test('Namen und Linkziele bleiben in der gemeinsamen Vorlage reiner Text',()=>{
+  const ursprung='https://mitte.de'
+  const {html}=einladung(ursprung,'Max & <Eva>')
+  assert.match(html,/Max &amp; &lt;Eva&gt; lädt dich ein/)
+  assert.doesNotMatch(html,/<Eva>/)
+  const mail=benachrichtigungsmail(ursprung,'antwort','frage/a" title="b&c')
+  assert.ok(mail.html.includes('href="https://mitte.de/os/frage/a&quot; title=&quot;b&amp;c"'))
+})
+
 test('SES lässt nur freigegebene Einzeladressen zu und verwendet Frankfurt',async()=>{
   const auftraege=[]
   assert.throws(()=>sesVersand({}))
