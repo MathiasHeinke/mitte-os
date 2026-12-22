@@ -59,7 +59,10 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
         method=weg==='/api/einladung'?'POST':'PUT'
         headers['content-type']='application/json'
         headers['x-mitte-profil']=String(profil)
-        if (method==='POST') {
+        if (felder instanceof FormData) {
+          delete headers['content-type']
+          body=felder
+        } else if (method==='POST') {
           delete headers['content-type']
           body=new URLSearchParams(felder)
         } else body=JSON.stringify(felder)

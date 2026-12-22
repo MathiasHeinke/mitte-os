@@ -155,7 +155,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
           pruefe(!(await db.query('SELECT 1 FROM mitte.konto WHERE lower(name)=lower($1)',[anzeige.data])).rowCount,409)
           await speicher.schreiben(foto)
           hochgeladen=true
-          // Der Profileintrag wird ausschließlich hier erzeugt und ist kein frei bearbeitbarer Bereich.
+          // Das Profil gehört zum Konto und ist kein frei bearbeitbarer Bereich.
           const eintrag=randomUUID()
           await db.query(`INSERT INTO mitte.eintrag(bereich,id,autor,inhalt,fassung)
             VALUES('profil',$1,$2,$3,1)`,[eintrag,k.id,{foto:foto.id,beitrag:profil.beitrag}])

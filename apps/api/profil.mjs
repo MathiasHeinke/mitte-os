@@ -1,6 +1,7 @@
+import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 
-// Nur die Registrierung akzeptiert Dateien. Auch ohne JavaScript bleibt das Formular nutzbar.
+// Registrierung und Konto verwenden dieselbe Größenbeschränkung für Fotos.
 export async function profilFormular(req) {
   const typ=req.headers['content-type']||''
   const teile=[]
@@ -38,6 +39,36 @@ export async function profilPruefen({ort,beitrag='',foto}) {
   if (typeof ort!=='string' || !ort.trim() || ort.length>60) return {fehler:'Bitte gib deine Stadt oder Region an.'}
   if (typeof beitrag==='string') beitrag=beitrag.replaceAll('\r\n','\n')
   if (typeof beitrag!=='string' || beitrag.length>300) return {fehler:'Dein Beitrag darf höchstens 300 Zeichen lang sein.'}
+  const bild=await fotoPruefen(foto)
+  return bild.fehler?bild:{ort:ort.trim(),beitrag:beitrag.trim(),puffer:bild.puffer}
+}
+
+// Nur geänderte Felder vergleichen. Ein neues Foto und ein neuer Ort dürfen sich kreuzen.
+export async function profilAenderung(req) {
+  const felder=await profilFormular(req)
+  const {ort,foto,alterOrt,altesFoto}=Object.fromEntries(felder)
+  if ([...felder.keys()].some(k=>!['ort','foto','alterOrt','altesFoto'].includes(k)) ||
+      (ort===undefined && !foto)) return {fehler:'Bitte prüfe deine Profilangaben.'}
+  if (ort!==undefined && (!ort.trim() || ort.length>60 || typeof alterOrt!=='string')) {
+    return {fehler:'Gib eine Stadt oder Region mit höchstens 60 Zeichen an.'}
+  }
+  const aenderung={ort:ort?.trim(),alterOrt}
+  if (foto!==undefined) {
+    if (typeof altesFoto!=='string') return {fehler:'Bitte lade das Profil neu.'}
+    const bild=await fotoPruefen(foto)
+    if (bild.fehler) return bild
+    aenderung.altesFoto=altesFoto
+    aenderung.foto={id:randomBytes(8).toString('hex'),format:'image/jpeg',puffer:bild.puffer}
+  }
+  return aenderung
+}
+
+export function profilPasst(bisher,aenderung) {
+  return (aenderung.ort===undefined || aenderung.alterOrt===(bisher.ort||'')) &&
+    (!aenderung.foto || aenderung.altesFoto===(bisher.foto||''))
+}
+
+async function fotoPruefen(foto) {
   if (!foto?.size || foto.size>10*1024*1024) return {fehler:'Bitte wähle ein Profilbild mit höchstens 10 MB aus.'}
   try {
     const bild=sharp(Buffer.from(await foto.arrayBuffer()),{limitInputPixels:50000000})
@@ -45,7 +76,7 @@ export async function profilPruefen({ort,beitrag='',foto}) {
     if (!['jpeg','png','webp'].includes(format)) return {fehler:'Bitte wähle ein JPEG-, PNG- oder WebP-Bild.'}
     // Einheitliches Format ohne Metadaten oder Originaldateinamen.
     const puffer=await bild.rotate().resize(256,256).flatten({background:'#faf7ef'}).jpeg({quality:86}).toBuffer()
-    return {ort:ort.trim(),beitrag:beitrag.trim(),puffer}
+    return {puffer}
   } catch {
     return {fehler:'Das Profilbild konnte nicht gelesen werden. Bitte wähle ein anderes Bild.'}
   }

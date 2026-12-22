@@ -1,5 +1,5 @@
 // Das eigene Konto kommt aus der Sitzung. Die übrigen Profile sind nur für die Zusammenarbeit sichtbar.
-const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLaden} = (() => {
+const {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden} = (() => {
   let ich
   const stand = {
     angemeldet: null,
@@ -38,29 +38,13 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLa
   const weiter = titel => `<button type="submit" class="primaer">${titel}</button>`
   const zurueck = ziel => taste(ziel, 'Zurück')
   const adresse = person => `<strong>${text(person.name)}</strong><br>${text(person.mail)}`
-  const ortsfeld = (ort='',fokus=false) => `<label>Ort<input required name="ort" ${fokus?'autofocus':''} autocomplete="off" data-grenze="60" placeholder="Stadt oder Region" value="${text(ort)}"></label>`
 
   function kontoSeite(ziel,wert) {
     if (profil().staging && profil().verwaltung && ['mitglieder','pruefen','freigabe'].includes(ziel)) return verwaltung()
-    const seiten={ort:ortBearbeiten,sicherheit,benachrichtigungen,...(profil().verwaltung?{verwaltung,mitglieder,pruefen,freigabe}:{})}
+    const seiten={sicherheit,benachrichtigungen,...(profil().verwaltung?{verwaltung,mitglieder,pruefen,freigabe}:{})}
     const nummer=Number(wert || 0)
     if (!Object.hasOwn(seiten,ziel) || !team[nummer]) return sicherheit()
     return seiten[ziel](nummer)
-  }
-  function ortBearbeiten() {
-    const person = team[stand.angemeldet]
-    return kontoinhalt('Ort bearbeiten', `
-      ${ortsfeld(person.ort,true)}
-      <small>Alle Mitglieder können den Ort sehen.</small>
-      <div class="aktionen"><a class="weiter" href="/os/mitglieder">Abbrechen</a>${weiter('Speichern')}</div>`, daten => {
-      const aktuell = team[stand.angemeldet]
-      if (aktuell?.name !== person.name || aktuell.ort !== person.ort) {
-        return hinweis('Der Ort wurde inzwischen geändert. Öffne das Feld erneut.')
-      }
-      aktuell.ort = daten.get('ort').trim()
-      sichern()
-      ersetzeSeite('mitglieder')
-    })
   }
   function benachrichtigungen() {
     const hinweise=profil().hinweise||[]
@@ -71,14 +55,114 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLa
         <small>${abstand(h.zeit)}</small>${icon('rechts',16)}</a>`).join('') || '<p class="leer">Noch keine Benachrichtigungen</p>'}</div>`)
   }
   function sicherheit() {
-    if (profil().staging) return kontoinhalt('Mein Konto', `
-      <p>${adresse(profil())}</p><p>Zwei-Faktor-Anmeldung aktiv</p>
-      <div class="aktionen">${taste('abmelden','Abmelden')}</div>`)
+    const person=team[stand.angemeldet]
+    const zugang=profil().staging?'Zwei-Faktor-Anmeldung aktiv':'Lokales Testkonto ohne Zwei-Faktor-Anmeldung'
     return kontoinhalt('Mein Konto', `
-      <p>${adresse(profil())}</p>
-      <p>Du bist in diesem Browser mit deinem lokalen Testkonto angemeldet.</p>
-      <p class="leise">Die E-Mail-Adresse wird lokal nicht bestätigt. Eine Zwei-Faktor-Anmeldung ist noch nicht eingerichtet.</p>
-      <div class="aktionen">${zurueck('profil')}${taste('abmelden','Abmelden')}</div>`)
+      <div class="profilzeile">
+        <label class="profilfoto" for="profilbild">${bild(person.name)}<img class="person" alt="Vorschau" hidden></label>
+        <div class="profilname"><strong>${text(person.name)}</strong><span class="leise">${text(profil().mail)}</span></div>
+        <div class="fotowechsel">
+          <label class="fotoknopf sekundaer">
+            ${icon('bild',16)} ${person.foto?'Foto ändern':'Foto hinzufügen'}
+            <input id="profilbild" name="foto" type="file" accept="image/jpeg,image/png,image/webp" data-1p-ignore aria-label="Profilfoto" aria-describedby="fotohilfe">
+          </label>
+          <small id="fotohilfe">JPEG, PNG oder WebP · bis 10 MB</small>
+        </div>
+      </div>
+      <label class="profilort">Ort<input name="ort" autocomplete="address-level2" data-grenze="60" placeholder="Stadt oder Region" ${person.ort?'required':''} value="${text(person.ort||'')}"></label>
+      <small>Profilfoto und Ort sind für alle Mitglieder sichtbar.</small>
+      <div id="profilfehler" role="alert"></div>
+      <div class="aktionen">
+        <button type="reset" class="weiter" hidden>Abbrechen</button>
+        <button type="submit" class="primaer" disabled>Speichern</button>
+      </div>
+      <div class="kontozugang verteilt">
+        <span class="zeile leise">${icon('schloss',16)}${zugang}</span>
+        ${taste('abmelden','Abmelden')}
+      </div>`,async felder=>{
+      const form=$('#konto-formular')
+      const speichern=form.querySelector('[type=submit]')
+      if (speichern.disabled) return
+      const ort=felder.get('ort').trim()
+      if (ort===(person.ort||'')) felder.delete('ort')
+      else felder.set('alterOrt',person.ort||'')
+      if (!form.elements.foto.files.length) felder.delete('foto')
+      else felder.set('altesFoto',person.foto||'')
+      for (const feld of form.elements) feld.disabled=true
+      speichern.textContent='Wird gespeichert …'
+      const fehler=await profilSpeichern(felder)
+      if (!form.isConnected) {
+        if (fehler) hinweis(fehler)
+        else leiste()
+        return
+      }
+      if (fehler) {
+        for (const feld of form.elements) feld.disabled=false
+        speichern.textContent='Speichern'
+        $('#profilfehler').textContent=fehler
+        return
+      }
+      zeichnen()
+      hinweis('Profil gespeichert.')
+    })
+  }
+
+  function profilVerbinden() {
+    const foto=$('#konto-formular #profilbild')
+    if (!foto) return
+    const form=foto.form
+    const ort=form.elements.ort
+    const fehler=$('#profilfehler')
+    const bisher=form.querySelector('.profilfoto .person')
+    const vorschau=form.querySelector('.profilfoto img[hidden]')
+    const speichern=form.querySelector('[type=submit]')
+    const abbrechen=form.querySelector('[type=reset]')
+    let laedt=false
+    function pruefen() {
+      const geaendert=!!foto.files.length || ort.value.trim()!==ort.defaultValue
+      form.toggleAttribute('data-geaendert',geaendert)
+      abbrechen.hidden=!geaendert
+      speichern.disabled=!geaendert || laedt || !foto.validity.valid || !ort.validity.valid || (ort.required && !ort.value.trim())
+    }
+    form.onreset=()=>{
+      zeichnen()
+      aktualisieren()
+    }
+    ort.oninput=()=>{
+      if (foto.validity.valid) fehler.textContent=ort.required && !ort.value.trim()?'Gib deine Stadt oder Region an.':''
+      pruefen()
+    }
+    foto.onchange=async()=>{
+      const datei=foto.files[0]
+      foto.setCustomValidity('')
+      fehler.textContent=''
+      bisher.hidden=false
+      vorschau.hidden=true
+      laedt=!!datei
+      pruefen()
+      if (!datei) return
+      const quelle=URL.createObjectURL(datei)
+      try {
+        if (datei.size>10*1024*1024) fehler.textContent='Das Foto darf höchstens 10 MB groß sein.'
+        else if (!['image/jpeg','image/png','image/webp'].includes(datei.type)) fehler.textContent='Bitte wähle ein JPEG-, PNG- oder WebP-Bild.'
+        else {
+          vorschau.src=quelle
+          await vorschau.decode()
+          if (foto.files[0]!==datei) return
+          bisher.hidden=true
+          vorschau.hidden=false
+        }
+      } catch {
+        if (foto.files[0]===datei) fehler.textContent='Das Foto ist nicht lesbar. Bitte wähle ein anderes Bild.'
+      } finally {
+        URL.revokeObjectURL(quelle)
+        if (foto.files[0]===datei) {
+          foto.setCustomValidity(fehler.textContent)
+          laedt=false
+          pruefen()
+        }
+      }
+    }
   }
   function verwaltung() {
     if (profil().staging) return kontoinhalt('Verwaltung','<a class="weiter" href="/verwaltung">Einladungen und Zugänge verwalten →</a>')
@@ -137,5 +221,5 @@ const {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLa
     else navigieren('konto/'+ziel+(wert!==''?'/'+wert:''))
     return true
   }
-  return {profil, teamnamen, mitgliedsort, kontoSeite, angemeldet, zugang, kontenLaden}
+  return {profil, teamnamen, mitgliedsort, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden}
 })()

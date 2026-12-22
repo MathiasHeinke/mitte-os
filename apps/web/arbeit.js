@@ -128,6 +128,6 @@ const handbuch = [
     'Wähle „Allgemein“, wenn deine Frage mehrere Projekte betrifft. Sobald die Frage geklärt ist, kannst du sie abschließen. Unter „Abgeschlossen“ findest du die Beiträge und kannst die Diskussion bei Bedarf wieder öffnen.',
     'Ein Abschluss allein ist noch kein Beschluss. Im lokalen Test kann die Verwaltung mit „Entscheidung festhalten“ das Ergebnis und die Begründung dokumentieren. Unter „Entscheidungen“ lässt sich daraus eine Aufgabe oder ein Projekt anlegen. Öffnet die Verwaltung die Frage wieder, bleibt die frühere Entscheidung im Verlauf erhalten.','/os/fragen','Zu den Diskussionen'],
   ['teams','Teams, Nachrichten und Zugang','team',
-    'Unter „Mitglieder“ kannst du einer Person direkt schreiben. Deinen Ort änderst oder entfernst du über „Ort bearbeiten“ im Profil. Ein Team bündelt Mitglieder und Projekte. Wer dazugehört, kann seine Zusammensetzung bearbeiten.',
+    'Unter „Mitglieder“ kannst du einer Person direkt schreiben. Dein Profilfoto und deinen Ort änderst du unter „Mein Konto“. Ein Team bündelt Mitglieder und Projekte. Wer dazugehört, kann seine Zusammensetzung bearbeiten.',
     'Im Profil unten links siehst du dein Konto und kannst dich abmelden. In einem zweiten Browser kannst du ein weiteres Testkonto registrieren. Die Testkonten teilen sich einen Arbeitsbereich. Verwende keine vertraulichen Inhalte.','/os/teams','Zu den Teams']
 ]

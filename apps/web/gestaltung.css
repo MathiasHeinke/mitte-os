@@ -154,11 +154,16 @@ nav a[aria-current] {background:var(--aktiv);color:var(--schrift)}
 .rubrik :is(button,a):hover,.rubrik a[aria-current],.marke button:hover {color:var(--schrift)}
 .symbol svg {width:17px;height:17px}
 #navigation>nav {margin-top:5px}
-.personenwahl {flex-direction:column-reverse;align-items:stretch;padding:4px 0 9px;min-height:53px;max-height:60dvh}
+.personenwahl {position:relative;flex-direction:column-reverse;align-items:stretch;padding:4px 0 9px;min-height:53px;max-height:60dvh}
 #profilknopf {height:40px;flex:none;min-width:0;justify-content:flex-start;padding:0 8px;border-radius:8px;font-size:1rem;font-weight:400}
 #profilknopf svg {margin-left:auto;color:var(--leise)}
 .personenwahl .person {width:25px;height:25px}
-#profilmenue {border-block:1px solid var(--linie);margin:4px 0;overflow:auto;padding:5px 0}
+#profilknopf[aria-expanded=true] {background:var(--aktiv)}
+#profilmenue {
+  position:absolute;bottom:100%;inset-inline:0;z-index:2;max-height:calc(100dvh - 74px);
+  overflow:auto;padding:5px;background:var(--eingabe);border:1px solid #342a162b;
+  border-radius:13px;box-shadow:0 8px 26px -6px #30240e24,0 2px 6px #30240e0b
+}
 #profilmenue button {font-size:13px;font-weight:465;border-radius:8px;padding:8px 9px;min-height:34px;color:var(--schrift)}
 #profilmenue svg {color:var(--leise)}
 #profilmenue button:last-child {margin-top:5px}
@@ -379,6 +384,25 @@ body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 #konto-formular {max-width:640px;margin:auto}
 #konto-formular .quelle {color:var(--blau);text-decoration:underline}
 #konto-formular .aktionen {gap:10px}
+#konto-formular .profilzeile {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px}
+.profilzeile label {cursor:pointer;margin:0}
+.profilfoto .person {width:62px;height:62px;font-size:19px}
+.profilname {display:grid;gap:2px;overflow-wrap:anywhere}
+.profilname strong {font-weight:540;font-size:15px}
+.fotoknopf {display:inline-flex;align-items:center;gap:7px;position:relative;overflow:hidden}
+.fotoknopf:hover {background:var(--linie)}
+.fotoknopf:focus-within {outline:1.5px solid var(--fokus);outline-offset:2px}
+.fotoknopf input[type=file] {position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
+.fotowechsel {display:grid;justify-items:end;gap:4px}
+.profilort {font-size:13px;font-weight:490;margin:18px 0 6px}
+#profilfehler:not(:empty) {margin-top:12px;color:#9e291c}
+.kontozugang {margin-top:24px;padding-top:20px;border-top:1px solid var(--linie);gap:12px}
+.kontozugang span {gap:7px}
+@container(max-width:500px) {
+  #konto-formular .profilzeile {grid-template-columns:auto minmax(0,1fr);gap:12px}
+  .fotowechsel {grid-column:1/-1;justify-items:start}
+  .kontozugang {flex-wrap:wrap}
+}
 @container(max-width:334px) {
   body[data-seite=aufgaben] .reiter {display:grid;grid-template-columns:repeat(6,1fr)}
   body[data-seite=aufgaben] .reiter a {grid-column:span 2;justify-self:center;padding:7px 0}

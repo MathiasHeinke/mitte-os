@@ -10,6 +10,7 @@ function adresseBereinigen() {
     history.replaceState(null,'','/os/'+location.search)
   }
   if (location.search==='?aus=suche') history.replaceState(null,'',location.pathname)
+  if (weg()==='konto/ort') history.replaceState(null,'','/os/konto/sicherheit')
   if (weg()==='aufgaben/frei') history.replaceState(null,'','/os/aufgaben')
 }
 function navigieren(ziel) {
@@ -147,7 +148,6 @@ function profilmenue(konto) {
       ${bild(konto.name)}<span class="kurz">${text(konto.name)}</span>${icon('obenunten',16)}
     </button>
     <div id="profilmenue" aria-label="Profil" hidden>
-      ${punkt('konto-ort','ort','Ort bearbeiten')}
       ${punkt('konto-sicherheit','person','Mein Konto')}
       ${punkt('konto-benachrichtigungen','post','Benachrichtigungen')}
       ${konto.verwaltung?punkt('konto-verwaltung','einstellungen','Verwaltung'):''}
@@ -265,14 +265,18 @@ function zaehlerAktualisieren(feld,anzahl) {
   }
 }
 
-let leistenProfil
+let leistenProfil, leistenFoto
 function leiste() {
   const konto=profil()
   const navigation=$('#navigation')
+  const foto=daten.konten.find(k=>k.konto===konto.id)?.foto
   if (!navigation.firstElementChild || leistenProfil?.name!==konto.name || leistenProfil?.verwaltung!==konto.verwaltung) {
     leisteAufbauen(navigation,konto)
     leistenProfil=konto
+  } else if (leistenFoto!==foto) {
+    $('#profilknopf .person').outerHTML=bild(konto.name)
   }
+  leistenFoto=foto
   listeAbgleichen($('#liste-projekte'),sortierteProjekte(),'projekt/',zeichen)
   listeAbgleichen($('#liste-teams'),daten.teams,'teams/',teambild)
   markiereMenue(navigation,menueZiel())

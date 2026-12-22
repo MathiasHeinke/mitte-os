@@ -1,10 +1,10 @@
 import { einladung } from '../api/einladung.mjs'
-import { profilFormular } from '../api/profil.mjs'
+import { profilAenderung, profilFormular } from '../api/profil.mjs'
 import { mediumSenden } from '../api/medien.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
-import { bildLesen, laden, speichern } from './daten.mjs'
+import { bildLesen, laden, profilSpeichern, speichern } from './daten.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
@@ -103,6 +103,12 @@ export function dienst({pool,anbieter,speicher,versand,ursprung}) {
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/profil') {
+          pruefe(method==='PUT' && headers['content-type']?.startsWith('multipart/form-data;'))
+          const aenderung=await profilAenderung(req)
+          if (aenderung.fehler) return antwort(400,aenderung.fehler)
+          return json(await profilSpeichern(pool,profil,aenderung,speicher))
+        }
         if (pfad==='/api/einladung') {
           pruefe(profil.verwaltung,403)
           if (lesenAnfrage) return html(einladung(ursprung,profil.name).html)

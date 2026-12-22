@@ -1,6 +1,6 @@
 import { projektstatusGueltig } from './projektstatus.mjs'
 import { einladung } from './einladung.mjs'
-import { profilFormular } from './profil.mjs'
+import { profilAenderung, profilFormular, profilPasst } from './profil.mjs'
 import { mediumSenden } from './medien.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
@@ -61,6 +61,35 @@ export function lokalerDienst(datei,website=nachbarseite) {
   const bildSpeichern=db.prepare('INSERT INTO bilder VALUES (?,?,?)')
   const bildLesen=db.prepare('SELECT format, inhalt FROM bilder WHERE id=?')
 
+  function profilSpeichern(id,aenderung) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const aktuell=stand.get()
+      const daten=JSON.parse(aktuell.inhalt)
+      const person=daten?.konten.find(k=>k.konto===id) || konten.mitglieder().find(k=>k.konto===id)
+      if (!profilPasst(person,aenderung)) {
+        db.exec('ROLLBACK')
+        return null
+      }
+      const {foto,ort}=aenderung
+      if (foto) {
+        bildSpeichern.run(foto.id,foto.format,foto.puffer)
+        db.prepare('DELETE FROM bilder WHERE id=(SELECT foto FROM profil WHERE konto=?)').run(id)
+        person.foto=foto.id
+      }
+      if (ort!==undefined) person.ort=ort
+      db.prepare(`INSERT INTO profil(konto,foto,ort,beitrag) VALUES(?,?,?,?)
+        ON CONFLICT(konto) DO UPDATE SET foto=excluded.foto,ort=excluded.ort`)
+        .run(id,person.foto||'',person.ort||'',person.beitrag||'')
+      speichern.run(daten?JSON.stringify(daten):null,aktuell.version)
+      db.exec('COMMIT')
+      return {ort:person.ort||'',foto:person.foto||null,version:aktuell.version+1}
+    } catch (fehler) {
+      db.exec('ROLLBACK')
+      throw fehler
+    }
+  }
+
   // Ein Schreibvorgang umfasst den neuen Stand und alle neu verwendeten Bilder.
   // Nur eine Änderung auf Grundlage der gelesenen Version kann gewinnen.
   function schreiben(paket,profil) {
@@ -69,15 +98,16 @@ export function lokalerDienst(datei,website=nachbarseite) {
     const aktuell=konten.mitglieder()
     if (paket.daten.konten.some(p=>!p || typeof p.name!=='string')) return 400
     const profile=paket.daten.konten.filter(p=>p.konto)
-    if (profile.some(p=>typeof p.ort==='string' && p.ort.trim().length>60)) return 400
+    const vorher=stand.get()
+    const alt=JSON.parse(vorher.inhalt)
     if (profile.length!==aktuell.length || aktuell.some(k=>!profile.some(p=>p.konto===k.konto && p.name===k.name))) return 409
     paket.daten.konten=paket.daten.konten.map(p=>{
       if (!p.konto) return p
       const eintrag=aktuell.find(k=>k.konto===p.konto)
-      return {...eintrag,ort:typeof p.ort==='string' && p.ort.trim()?p.ort.trim():eintrag.ort}
+      // Frühere Fassungen speicherten den Ort nur im Arbeitsbereich.
+      const ort=alt?.konten.find(k=>k.konto===p.konto)?.ort
+      return {...eintrag,ort:ort??eintrag.ort}
     })
-    const vorher=stand.get()
-    const alt=JSON.parse(vorher.inhalt)
     const projekte=new Map(alt?.projekte.map(p=>[p.id,p]))
     if (!paket.daten.projekte.every(p=>projektstatusGueltig(p,projekte.get(p.id),paket.daten))) return 400
     const inhalt=JSON.stringify(paket.daten)
@@ -164,6 +194,15 @@ export function lokalerDienst(datei,website=nachbarseite) {
       if (pfad==='/api/einladung') {
         if (!profil.verwaltung || anfrage.method!=='GET') return senden(403)
         return html(einladung('http://'+host,profil.name).html)
+      }
+      if (anfrage.method==='PUT' && pfad==='/api/profil') {
+        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
+        if (!anfrage.headers['content-type']?.startsWith('multipart/form-data;')) return senden(415)
+        const aenderung=await profilAenderung(anfrage)
+        if (aenderung.fehler) return senden(400,aenderung.fehler)
+        if (!sitzung.gueltig()) return senden(401)
+        const ergebnis=profilSpeichern(profil.id,aenderung)
+        return ergebnis?json(ergebnis):senden(409)
       }
       if (anfrage.method==='PUT' && pfad==='/api/stand') {
         if (anfrage.headers['content-type']!=='application/json') return senden(415)

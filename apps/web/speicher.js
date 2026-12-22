@@ -26,7 +26,7 @@ window.addEventListener('pageshow',e=>{ if (e.persisted) sitzungPruefen() })
 document.addEventListener('visibilitychange',sitzungPruefen)
 
 let version=0, offen=false, schreibt=false, liest=false, konflikt=false
-let grundstand=new Map(), fassungen={}, gespeichertOrt='', abgleich=0
+let grundstand=new Map(), fassungen={}, abgleich=0
 const fachbereiche=['teams','projekte','aufgaben','fragen','dokumente','nachrichten','feedback']
 function merken(stand) {
   if (!stand.profil.staging) return
@@ -35,7 +35,6 @@ function merken(stand) {
   for (const bereich of fachbereiche) {
     for (const wert of stand.daten[bereich]) grundstand.set(bereich+'/'+wert.id,JSON.stringify(wert))
   }
-  gespeichertOrt=stand.daten.konten.find(k=>k.konto===stand.profil.id).ort
 }
 
 async function laden(seit) {
@@ -56,6 +55,32 @@ async function schreiben(paket) {
   })
 }
 
+async function profilSpeichern(felder) {
+  if (schreibt || offen || konflikt) return 'Bitte warte, bis deine anderen Änderungen gespeichert sind.'
+  schreibt=true
+  try {
+    const antwort=await fetch('/api/profil',{
+      method:'PUT',headers:{'X-Mitte-Profil':String(profil().id)},body:felder
+    })
+    if (antwort.status===401) return zurStartseite()
+    if (antwort.status===400) return await antwort.text() || 'Bitte überprüfe deine Angaben.'
+    if (antwort.status===413) return 'Das Foto darf höchstens 10 MB groß sein.'
+    if (antwort.status===409) return 'Dein Profil wurde inzwischen geändert. Lade die Seite neu und prüfe die aktuellen Angaben.'
+    if (!antwort.ok) throw new Error()
+    const ergebnis=await antwort.json()
+    abgleich++
+    const person=daten.konten.find(k=>k.konto===profil().id)
+    person.ort=ergebnis.ort
+    person.foto=ergebnis.foto
+    if (!profil().staging && ergebnis.version===version+1) version=ergebnis.version
+  } catch {
+    return 'Das Profil konnte nicht gespeichert werden. Bitte versuche es erneut.'
+  } finally {
+    schreibt=false
+    if (offen && !konflikt) speichern()
+  }
+}
+
 async function paketBauen() {
   if (profil().staging) {
     const aenderungen=[]
@@ -65,9 +90,8 @@ async function paketBauen() {
         if (grundstand.get(key)!==inhalt) aenderungen.push({bereich,wert:JSON.parse(inhalt),fassung:fassungen[key]||0})
       }
     }
-    const ort=mitgliedsort(profil().name)
     const bilder=await Promise.all(beitraege.bildpaket(JSON.stringify(aenderungen)))
-    return {aenderungen,bilder,ort:ort===gespeichertOrt?undefined:ort}
+    return {aenderungen,bilder}
   }
   const inhalt=JSON.stringify(daten)
   return {version,daten:JSON.parse(inhalt),bilder:await Promise.all(beitraege.bildpaket(inhalt))}
@@ -122,7 +146,7 @@ function sichern() {
 // Kommentare können gleichzeitig mit anderen Kommentaren oder einer Artikelversion eintreffen.
 // Der Server erlaubt nur Ergänzungen. Zwei konkurrierende Artikelversionen bleiben ein Konflikt.
 async function artikelAbgleichen(paket) {
-  if (offen || paket.ort!==undefined || paket.aenderungen?.length!==1) return false
+  if (offen || paket.aenderungen?.length!==1) return false
   const {bereich,wert,fassung}=paket.aenderungen[0]
   if (bereich!=='dokumente' || !fassung) return false
   const key='dokumente/'+wert.id
@@ -183,7 +207,6 @@ async function speichern() {
           }
           grundstand.set(bereich+'/'+wert.id,JSON.stringify(wert))
         }
-        gespeichertOrt=paket.ort??gespeichertOrt
         // Erst nach dem nächsten vollständigen Lesen sind auch parallele Änderungen sichtbar.
       } else version=ergebnis.version
       beitraege.bestaetigen(paket.bilder)
@@ -202,7 +225,7 @@ function abgleichMoeglich() {
   return !verlassen && !document.hidden && !schreibt && !offen && !konflikt &&
     !document.querySelector('.schreibfeld[aria-busy="true"]') &&
     !document.querySelector(':is(select:open)') &&
-    !document.querySelector('#versandmeldung') && !document.activeElement.closest('#konto-formular input')
+    !document.querySelector('#versandmeldung, #konto-formular[data-geaendert]') && !document.activeElement.closest('#konto-formular input')
 }
 
 async function aktualisieren() {

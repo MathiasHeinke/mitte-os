@@ -252,3 +252,29 @@ test('Ein Direktlink bleibt bei Anmeldung, Kontowechsel und Eingabefehlern erhal
     assert.equal(antwort.headers.get('location'),'/os/')
   }
 })
+
+test('Profilfoto und Ort bleiben nach weiteren Änderungen und einem Neustart erhalten',async t=>{
+  const ordner=await mkdtemp(join(tmpdir(),'mitte-profil-'))
+  const datei=join(ordner,'test.sqlite')
+  t.after(()=>rm(ordner,{recursive:true,force:true}))
+  const u=await starten(t,datei)
+  const {daten}=arbeitsbereich()
+  assert.equal((await u.schreiben(daten)).status,200)
+  const person=(await u.lesen()).daten.konten.find(k=>k.konto===1)
+  const senden=(id,werte)=>fetch(u.ort+'/api/profil',{method:'PUT',body:registrierung(werte),
+    headers:{origin:u.ort,cookie:u.cookie,'X-Mitte-Profil':String(id)}})
+  const werte={alterOrt:person.ort,ort:'Köln',altesFoto:person.foto}
+  assert.equal((await senden(2,werte)).status,401)
+  const r=await senden(1,werte)
+  assert.equal(r.status,200)
+  const {foto}=await r.json()
+  assert.notEqual(foto,person.foto)
+  assert.equal((await u.holen('/api/bilder/'+person.foto)).status,404)
+  assert.equal((await senden(1,werte)).status,409)
+  const aktuell=await u.lesen()
+  assert.equal((await u.schreiben(aktuell.daten,aktuell.version)).status,200)
+  await u.beenden()
+  const neu=await starten(t,datei,false,u.konto.passwort)
+  assert.deepEqual((await neu.lesen()).daten.konten.find(k=>k.konto===1),{...person,ort:'Köln',foto})
+  assert.equal((await neu.holen('/api/bilder/'+foto)).status,200)
+})

@@ -1,3 +1,4 @@
+import { registrierung } from './profil.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -458,4 +459,57 @@ test('Mitglieder antworten auch auf abgeschlossene Tickets. Nur Autor und Verwal
   assert.equal((await c(bild)).status,200)
   await a('/verwaltung',{aktion:'sperren',id:2})
   assert.equal((await c(bild)).status,404)
+})
+
+test('Profiländerungen betreffen nur das eigene Konto und nur die geänderten Felder',async t=>{
+  const {a,b,browser,post,dateien,pool}=await starten(t)
+  const vorher=(await lesen(a)).daten.konten[0]
+  const bilder=dateien.size
+  const standort=ort=>registrierung({ort,alterOrt:vorher.ort,foto:null})
+  const foto=()=>registrierung({ort:null,altesFoto:vorher.foto})
+  assert.equal((await browser()('/api/profil',foto(),1)).status,401)
+  assert.equal((await b('/api/profil',foto(),1)).status,401)
+  assert.equal((await a('/api/profil',standort('Ulm'),1,'https://example.org')).status,403)
+  const fremd=standort('Ulm')
+  fremd.set('konto','2')
+  assert.equal((await a('/api/profil',fremd,1)).status,400)
+  for (const wert of ['  ','x'.repeat(61)]) assert.equal((await a('/api/profil',standort(wert),1)).status,400)
+  const kaputt=standort('Ulm')
+  kaputt.set('foto',new Blob(['Kein Bild'],{type:'image/png'}))
+  kaputt.set('altesFoto',vorher.foto)
+  assert.equal((await a('/api/profil',kaputt,1)).status,400)
+  assert.deepEqual((await lesen(a)).daten.konten[0],vorher)
+
+  const adresse='/api/bilder/'+vorher.foto
+  assert.equal((await b(adresse)).status,200)
+  const parallel=await Promise.all([a('/api/profil',standort('  Ulm  '),1),a('/api/profil',foto(),1)])
+  assert.deepEqual(parallel.map(r=>r.status),[200,200])
+  const [neu,andere]=(await lesen(b)).daten.konten
+  assert.equal(neu.ort,'Ulm')
+  assert.notEqual(neu.foto,vorher.foto)
+  assert.deepEqual(neu,{...vorher,ort:'Ulm',foto:neu.foto})
+  assert.equal(andere.ort,'Leipzig')
+  assert.equal((await b(adresse)).status,404)
+  assert.equal((await b('/api/bilder/'+neu.foto)).headers.get('content-type'),'image/jpeg')
+  assert.equal((await a('/api/profil',foto(),1)).status,409)
+  assert.equal((await a('/api/profil',standort('Bonn'),1)).status,409)
+  assert.deepEqual((await lesen(a)).daten.konten[0],neu)
+  assert.equal(dateien.size,bilder)
+  assert.equal(post.length,0)
+  assert.equal((await pool.query("SELECT count(*)::int AS zahl FROM mitte.eintrag WHERE bereich='profil' AND autor=1")).rows[0].zahl,1)
+})
+
+test('Bestehendes Konto ohne Profileintrag kann zuerst ein Foto ergänzen',async t=>{
+  const {a,b,pool}=await starten(t)
+  await pool.query("DELETE FROM mitte.bild WHERE bereich='profil' AND eintrag IN (SELECT id FROM mitte.eintrag WHERE autor=1)")
+  await pool.query("DELETE FROM mitte.eintrag WHERE bereich='profil' AND autor=1")
+  await pool.query("UPDATE mitte.konto SET ort='' WHERE id=1")
+  const r=await a('/api/profil',registrierung({ort:null,altesFoto:''}),1)
+  assert.equal(r.status,200)
+  const foto=(await r.json()).foto
+  assert.equal((await b('/api/bilder/'+foto)).status,200)
+  assert.equal((await a('/api/profil',registrierung({ort:'Bonn',alterOrt:'',foto:null}),1)).status,200)
+  const person=(await lesen(b)).daten.konten[0]
+  assert.equal(person.foto,foto)
+  assert.equal(person.ort,'Bonn')
 })
