@@ -16,6 +16,14 @@ test('Zuweisung und Erwähnung im selben Projekt ergeben genau eine E-Mail je Pe
   assert.deepEqual(arten({aufgaben:[a]},alt),[])
   assert.deepEqual(arten({projekte:[{...vorher.projekte[0],phase:1}]}),[[2,'projekt']])
 })
+test('Artikelkommentare erreichen Erstautor, letzte Bearbeitung und bisherige Beteiligte je einmal',()=>{
+  const artikel={id:'d',fassungen:[{person:'Max'},{person:'Lisa'}],kommentare:[{person:'Max'},{person:'Max Muster'}]}
+  const alt={...vorher,dokumente:[artikel]}
+  const neu={...artikel,kommentare:[...artikel.kommentare,{person:'Ada',inhalt:'Danke @Max und @Ada'}]}
+  assert.deepEqual(arten({dokumente:[neu]},alt),[[2,'erwaehnung'],[4,'artikel'],[3,'artikel']])
+  assert.deepEqual(arten({dokumente:[artikel]},alt),[])
+})
+
 test('Diskussionen erreichen das Projekt, Antworten die Beteiligten und Entscheidungen alle anderen Mitglieder',()=>{
   const f={id:'f',person:'Ada',projekt:'p',beitraege:[],verlauf:[]}
   assert.deepEqual(arten({fragen:[f]}),[[2,'diskussion']])

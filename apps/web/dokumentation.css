@@ -11,11 +11,13 @@
 }
 .doku-titel {gap:12px;min-height:48px}
 .doku-titel>svg {color:var(--leise)}
+.doku-anzahl {display:inline-flex;align-items:center;gap:6px;margin-left:auto;color:var(--leise);font-size:13px}
 .doku-autor .person {width:22px;height:22px}
 .doku-artikel {max-width:760px;margin:auto}
 .doku-artikel .kopf {margin-bottom:10px}
 .doku-angaben {flex-wrap:wrap;gap:4px 8px}
-.doku-angaben .weiter {margin-left:auto;font-size:inherit;gap:6px}
+.doku-verweise {display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;margin-left:auto}
+.doku-angaben .weiter {font-size:inherit;gap:6px}
 .doku-angaben .weiter[aria-expanded=true] {color:var(--schrift)}
 .doku-historie {
   margin:12px 0 0;
@@ -59,7 +61,7 @@
 @container (max-width:630px) {
   .doku-artikel .kopf {flex-wrap:wrap}
   .doku-angaben .trenner {display:none}
-  .doku-angaben .weiter {margin-left:0}
+  .doku-verweise {width:100%;margin-left:0}
   .doku-historie a {grid-template-columns:1fr auto;gap:4px}
   .doku-historie time {grid-column:1/-1}
 }

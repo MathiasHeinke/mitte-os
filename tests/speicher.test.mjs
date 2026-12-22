@@ -56,6 +56,16 @@ test('Aufgabe, Kommentar und Bild überstehen einen Neustart',async t=>{
   assert.equal(Buffer.from(await antwort.arrayBuffer()).toString('base64'),bild.inhalt)
 })
 
+test('Auch lokale Artikel ohne Kommentarliste können kommentiert werden',async t=>{
+  const {schreiben,lesen}=await starten(t)
+  const {daten}=arbeitsbereich()
+  const artikel=daten.dokumente[0]
+  assert.equal((await schreiben(daten)).status,200)
+  artikel.kommentare=[{person:'Kim Beispiel',zeit:Date.now(),inhalt:'Hinweis zur Anleitung'}]
+  assert.equal((await schreiben(daten,1)).status,200)
+  assert.deepEqual((await lesen()).daten.dokumente[0],artikel)
+})
+
 test('Auch lokal kann ein Projekt ohne Zuordnung geplant und später gestartet werden',async t=>{
   const {schreiben,lesen}=await starten(t)
   const {daten}=arbeitsbereich()

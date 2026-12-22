@@ -7,6 +7,7 @@ const schluss=[]
 const u=await pruefumgebung({after:fn=>schluss.push(fn)},4347)
 let browser
 const fehler=[]
+let konfliktErwartet=false
 const seiten=[]
 async function kopfPruefen(a) {
   const vorher=a.viewportSize()
@@ -38,6 +39,7 @@ try {
     let erwartet
     p.on('response',r=>{
       if (r.status()===401 && r.url()===erwartet) erwartet=null
+      else if (konfliktErwartet && r.status()===409 && r.request().method()==='PUT' && r.url()===ort+'/api/stand') konfliktErwartet=false
       else if (r.status()>=400) {console.log(r.status(),r.url());fehler.push(r.url())}
     })
     const klick=()=>p.click('form button.weiter[type=submit]')
@@ -246,6 +248,69 @@ try {
   const artikelSpeichern=a.waitForResponse(r=>r.request().method()==='PUT')
   await a.click('#artikel-editor [type=submit]')
   assert.equal((await artikelSpeichern).status(),200)
+  await a.waitForSelector('.doku-artikel #kommentar textarea')
+  const artikelSeite=a.url()
+  await weg(b,'wissen')
+  assert.equal(await b.locator('.doku-anzahl').count(),0)
+  await b.getByRole('link',{name:'Anleitung',exact:true}).click()
+  await b.getByRole('link',{name:'Kommentieren'}).click()
+  await b.waitForSelector('#kommentar textarea:focus')
+  await b.fill('#kommentar textarea','**Hinweis** zu staging.mitte.de.')
+  await b.setInputFiles('#kommentar input[type=file]','apps/web/medien/favicon.png')
+  await b.waitForSelector('#kommentar .anhaenge img')
+  const absenden=async (p,taste)=>{
+    const antwort=p.waitForResponse(r=>r.request().method()==='PUT')
+    await taste()
+    assert.equal((await antwort).status(),200)
+    await p.waitForFunction(()=>!schreibt && !offen)
+  }
+  await absenden(b,()=>b.getByRole('button',{name:'Kommentar senden'}).click())
+  await b.fill('#kommentar textarea','Noch eine Frage')
+  await weg(a,'konto/benachrichtigungen')
+  await a.getByText('Neuer Kommentar zu einem Artikel').first().click()
+  await a.waitForURL(artikelSeite+'/kommentare')
+  await a.waitForFunction(()=>document.querySelector('.doku-artikel .beitragszeile img[data-bild]')?.naturalWidth>0)
+  assert.equal(await a.getAttribute('.beitragszeile a','href'),'https://staging.mitte.de')
+  await a.getByRole('link',{name:'Historie (1)'}).waitFor()
+  await a.getByRole('link',{name:'Bearbeiten',exact:true}).click()
+  await artikeltext.fill('Überarbeitete Anleitung')
+  await absenden(a,()=>a.click('#artikel-editor [type=submit]'))
+  await b.getByText('Überarbeitete Anleitung',{exact:true}).waitFor()
+  assert.equal(await b.inputValue('#kommentar textarea'),'Noch eine Frage')
+  await absenden(b,()=>b.locator('#kommentar textarea').press('Control+Enter'))
+  await a.goto(artikelSeite)
+  await a.getByRole('link',{name:'Kommentare (2)'}).waitFor()
+  assert.equal(await a.locator('.beitragszeile').count(),2)
+  await a.getByRole('link',{name:'Historie (2)'}).click()
+  await a.locator('.doku-historie a[href$="/v1"]').click()
+  await a.getByText('Testartikel',{exact:true}).waitFor()
+  assert.equal(await a.locator('.austausch').count(),0)
+  await weg(a,'wissen')
+  assert.equal(await a.innerText('.doku-anzahl'),'2')
+  await a.locator('.doku-titel').first().click()
+  await a.setViewportSize({width:375,height:812})
+  await a.waitForSelector('#kommentar textarea')
+  assert.equal(await a.locator('main').evaluate(el=>el.clientWidth>=el.scrollWidth),true)
+  await a.setViewportSize({width:1280,height:800})
+  // Der zweite Browser sendet noch auf Grundlage desselben Artikelstands.
+  await b.route('**/api/stand?seit=*',r=>r.fulfill({status:204}))
+  await b.goto(artikelSeite)
+  await b.fill('#kommentar textarea','Gleichzeitige Ergänzung')
+  await a.fill('#kommentar textarea','Erster Hinweis')
+  await absenden(a,()=>a.click('#kommentar [type=submit]'))
+  konfliktErwartet=true
+  const wiederholung=b.waitForResponse(r=>r.request().method()==='PUT' && r.status()===200)
+  await b.click('#kommentar [type=submit]')
+  await wiederholung
+  assert.equal(konfliktErwartet,false)
+  await b.waitForFunction(()=>!schreibt && !offen)
+  await b.unroute('**/api/stand?seit=*')
+  await b.reload()
+  await b.getByRole('link',{name:'Kommentare (4)'}).waitFor()
+  assert.equal(await b.getByText('Erster Hinweis',{exact:true}).count(),1)
+  assert.equal(await b.getByText('Gleichzeitige Ergänzung',{exact:true}).count(),1)
+  await b.getByRole('link',{name:'Historie (2)'}).waitFor()
+  console.log('Artikelkommentare, paralleles Senden, Bild, Entwurf, Historie und Benachrichtigung ok')
   await weg(b,'konto/benachrichtigungen')
   console.log('Hinweise',await b.locator('main').innerText())
   await b.getByText('Du wurdest erwähnt').first().click()

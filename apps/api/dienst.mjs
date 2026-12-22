@@ -27,7 +27,7 @@ function gueltig(daten) {
       const liste=daten[name]
       return Array.isArray(liste) && liste.every(e=>typeof e?.id==='string' && kennung.test(e.id)) &&
         new Set(liste.map(e=>e.id)).size===liste.length
-    }) && daten.dokumente.every(d=>d.fassungen?.length) &&
+    }) && daten.dokumente.every(d=>d.fassungen?.length && (d.kommentare===undefined || Array.isArray(d.kommentare))) &&
     daten.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege)) &&
     daten.aufgaben.every(a=>Array.isArray(a.kommentare))
 }

@@ -119,8 +119,35 @@ function sichern() {
   if (!schreibt && !konflikt) speichern()
 }
 
+// Kommentare können gleichzeitig mit anderen Kommentaren oder einer Artikelversion eintreffen.
+// Der Server erlaubt nur Ergänzungen. Zwei konkurrierende Artikelversionen bleiben ein Konflikt.
+async function artikelAbgleichen(paket) {
+  if (offen || paket.ort!==undefined || paket.aenderungen?.length!==1) return false
+  const {bereich,wert,fassung}=paket.aenderungen[0]
+  if (bereich!=='dokumente' || !fassung) return false
+  const key='dokumente/'+wert.id
+  const basis=JSON.parse(grundstand.get(key))
+  const stand=await laden()
+  if (offen || !stand || stand.profil.id!==profil().id || !(stand.fassungen[key]>fassung)) return false
+  const aktuell=stand.daten.dokumente.find(d=>d.id===wert.id)
+  const neu=wert.fassungen.slice(basis.fassungen.length)
+  if (neu.length && aktuell.fassungen.length!==basis.fassungen.length) return false
+  const anzahl=basis.kommentare?.length||0
+  const eigene=(wert.kommentare||[]).slice(anzahl)
+  const fremde=(aktuell.kommentare||[]).slice(anzahl)
+  if (eigene.some(k=>fremde.some(f=>f.person===k.person && f.zeit===k.zeit))) return false
+
+  const artikel=daten.dokumente.find(d=>d.id===wert.id)
+  artikel.fassungen=[...aktuell.fassungen,...neu]
+  artikel.kommentare=[...(aktuell.kommentare||[]),...eigene]
+  grundstand.set(key,JSON.stringify(aktuell))
+  fassungen[key]=stand.fassungen[key]
+  return true
+}
+
 // Schnell aufeinanderfolgende Änderungen werden nacheinander bestätigt.
 async function speichern() {
+  let wiederholt=false
   schreibt=true
   try {
     while (offen) {
@@ -128,6 +155,11 @@ async function speichern() {
       const paket=await paketBauen()
       const antwort=await schreiben(paket)
       if (antwort.status===401) return zurStartseite()
+      if (antwort.status===409 && !wiederholt && await artikelAbgleichen(paket)) {
+        wiederholt=true
+        offen=true
+        continue
+      }
       if ([400,403,409,413,422].includes(antwort.status)) {
         konflikt=true
         offen=true
@@ -162,6 +194,7 @@ async function speichern() {
     fehlerZeigen('Lokale Änderungen sind noch nicht gespeichert.',sichern,'Erneut versuchen')
   } finally {
     schreibt=false
+    if (wiederholt) aktualisieren()
   }
 }
 

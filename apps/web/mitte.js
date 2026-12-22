@@ -199,11 +199,13 @@ function gespraech() {
     ${diskussionsverlauf(f.beitraege,true,fertig)}`
 }
 
-// Ein gemeinsamer Verlauf für Fragen und Aufgaben. Kurze Folgen derselben Person teilen eine Kopfzeile.
+// Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
+const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
+// Kurze Folgen derselben Person teilen eine Kopfzeile.
 function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   const ticket=seite==='feedback'
   const typ=diskussion?'beitrag':'kommentar'
-  const wert=notizen.get(profil().name+id)||''
+  const wert=notizen.get(notizSchluessel())||''
   const verfasser=profil().name
   const zeilen=eintraege.map((a,i)=>{
     const davor=eintraege[i-1]
@@ -305,6 +307,13 @@ function wechselSeite() {
   hauptteil.focus({preventScroll:true})
   hauptteil.scrollTop = 0
   zeichnen()
+  if (seite==='wissen' && reiter==='kommentare') {
+    const feld=$('.doku-artikel #kommentar textarea')
+    if (feld) {
+      if (!$('.doku-artikel .beitragszeile')) feld.focus({preventScroll:true})
+      hauptteil.scrollTop=hauptteil.scrollHeight
+    }
+  }
   if (suchlink && angemeldet()) befehlspalette.umschalten()
 }
 
@@ -328,7 +337,7 @@ function info() {
 }
 document.addEventListener('input',e=>{
   if(e.target.matches('.austausch textarea')) {
-    notizen.set(profil().name+id,e.target.value)
+    notizen.set(notizSchluessel(),e.target.value)
     e.target.form.querySelector('[type=submit]').disabled=!beitraege.mitAnhaengen(e.target.value).trim()
   }
 })
@@ -353,14 +362,19 @@ hauptteil.addEventListener('submit',e=>{
   const person=profil().name, inhalt=beitraege.mitAnhaengen(form.elements.inhalt.value.trimEnd())
   if (!inhalt.trim()) return
   const zeit=Date.now()
-  if(form.id==='kommentar') (seite==='feedback'?daten.feedback:aufgaben).find(a=>a.id===id).kommentare.push({zeit,person,inhalt})
-  else {
+  if (form.id==='kommentar') {
+    const liste={aufgabe:aufgaben,feedback:daten.feedback,wissen:daten.dokumente}[seite]
+    const eintrag=liste?.find(a=>a.id===id)
+    if (!eintrag) return hinweis('Der Eintrag ist nicht mehr verfügbar.')
+    eintrag.kommentare??=[]
+    eintrag.kommentare.push({zeit,person,inhalt})
+  } else {
     if (!frage || istAbgeschlossen(frage)) return
     frage.zeit=zeit
     frage.beitraege.push({person,inhalt,zeit,anzahl:0,zustimmung:[]})
   }
   if (seite==='feedback') beitraege.ticketLeeren()
-  notizen.delete(person+id)
+  notizen.delete(notizSchluessel())
   sichern()
   zeichnen()
   hauptteil.scrollTop=hauptteil.scrollHeight

@@ -22,7 +22,8 @@ const formate={
   teams:z.strictObject({id,name:titel.max(48),mitglieder:z.array(person).min(1)}),
   projekte:z.strictObject({id,titel:titel.max(60),person:person.default(''),ziel:z.string(),symbol:projektsymbol.optional(),
     team:optionalerBezug.default(''),phase:z.number().int().default(geplant),frage:bezug}),
-  dokumente:z.strictObject({id,fassungen:z.array(kommentar.extend({id,titel})).min(1)}),
+  dokumente:z.strictObject({id,fassungen:z.array(kommentar.extend({id,titel})).min(1),
+    kommentare:z.array(kommentar).optional()}),
   aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt:optionalerBezug,
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
     fertig:z.boolean(),frage:bezug,kommentare:z.array(kommentar)}),
@@ -117,6 +118,10 @@ export function validieren(bereich,wert,alt,daten,profil) {
   else if (bereich==='dokumente') {
     pruefe(new Set(e.fassungen.map(f=>f.id)).size===e.fassungen.length)
     nurAnhaengen(alt?.fassungen||[],e.fassungen,ich)
+    // Ältere Artikel enthalten noch keine Kommentarliste.
+    const bisher=alt?.kommentare||[], kommentare=e.kommentare||[]
+    nurAnhaengen(bisher,kommentare,ich)
+    pruefe(kommentare.slice(bisher.length).every(k=>k.inhalt.trim()))
   }
   return e
 }

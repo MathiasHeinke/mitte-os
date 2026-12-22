@@ -1,5 +1,5 @@
 const dokumentation = (() => {
-  // Im gemeinsamen Datenbestand stehen nur gespeicherte Fassungen.
+  // Artikelentwürfe bleiben im Tab. Kommentare gehören zum Artikel über alle Fassungen hinweg.
   const entwuerfe = new Map()
   const schluessel = id => JSON.stringify([profil().name,id])
   const finden = id => daten.dokumente.find(a => a.id === id)
@@ -29,7 +29,8 @@ const dokumentation = (() => {
     const suche = wert.trim().toLowerCase()
     return daten.dokumente.filter(artikel => {
       const {titel,inhalt,person} = aktuell(artikel)
-      return [titel,inhalt,person].join(' ').toLowerCase().includes(suche)
+      return [titel,inhalt,person].join(' ').toLowerCase().includes(suche) ||
+        artikel.kommentare?.some(k=>k.inhalt.toLowerCase().includes(suche))
     }).map(artikel => ['wissen/'+artikel.id, aktuell(artikel).titel, 'Dokumentation'])
   }
 
@@ -52,6 +53,7 @@ const dokumentation = (() => {
           ${icon(vorlage(a.id)?.[2] || 'buch',17)}
           <span class="kurz">${text(titel)}</span>
           ${entwuerfe.has(schluessel(a.id)) ? '<span class="markierung">Entwurf</span>' : ''}
+          ${a.kommentare?.length ? `<span class="doku-anzahl" aria-label="${a.kommentare.length} ${a.kommentare.length===1?'Kommentar':'Kommentare'}">${icon('chat',15)}${a.kommentare.length}</span>` : ''}
         </a>`
       }).join('')}</div>`
   }
@@ -68,13 +70,14 @@ const dokumentation = (() => {
     </ol>`
   }
   function lesen(artikel,reiter) {
-    const {id,fassungen} = artikel
+    const {id,fassungen,kommentare=[]} = artikel
     const index = /^v\d+$/.test(reiter) ? Number(reiter.slice(1))-1 : -1
     const fassung = fassungen[index] || aktuell(artikel)
     const offen = reiter === 'historie' || !!fassungen[index]
     const ziel = 'wissen/'+id
     const aendern = entwuerfe.has(schluessel(id)) ? 'Weiter bearbeiten' : 'Bearbeiten'
-    const aktion = fassung === aktuell(artikel)
+    const istAktuell = fassung === aktuell(artikel)
+    const aktion = istAktuell
       ? `<a href="/os/${mitEinstieg(ziel+'/bearbeiten')}" class="sekundaer doku-knopf">${icon('stift',15)}${aendern}</a>`
       : `<a href="/os/${mitEinstieg(ziel)}" class="sekundaer doku-knopf">Aktuelle Version</a>`
     const link = vorlage(id)
@@ -83,13 +86,19 @@ const dokumentation = (() => {
       <div class="doku-angaben">
         ${autor(fassung)}${punkt}${zeitpunkt(fassung.zeit)}
         ${fassung.id === 'vorlage' ? '<span class="markierung">Beispiel</span>' : ''}
-        <a class="weiter" href="/os/${mitEinstieg(ziel+(offen ? '' : '/historie'))}" aria-expanded="${offen}">
-          ${icon('verlauf',16)} Historie (${fassungen.length})
-        </a>
+        <div class="doku-verweise">
+          ${istAktuell ? `<a class="weiter" href="/os/${mitEinstieg(ziel+'/kommentare')}">
+            ${icon('chat',16)} ${kommentare.length?'Kommentare ('+kommentare.length+')':'Kommentieren'}
+          </a>` : ''}
+          <a class="weiter" href="/os/${mitEinstieg(ziel+(offen ? '' : '/historie'))}" aria-expanded="${offen}">
+            ${icon('verlauf',16)} Historie (${fassungen.length})
+          </a>
+        </div>
       </div>
       ${offen ? historie(artikel,fassung) : ''}
       <div class="doku-inhalt">${beitraege.lesen(fassung.inhalt)}</div>
       ${link ? `<a class="weiter" href="${link[5]}">${text(link[6])} ${icon('pfeil',16)}</a>` : ''}
+      ${istAktuell ? diskussionsverlauf(kommentare) : ''}
     </article>`
   }
 
@@ -152,7 +161,7 @@ const dokumentation = (() => {
           }
           fassung.titel=kopie
         }
-        artikel = {id:neuId(),fassungen:[]}
+        artikel = {id:neuId(),fassungen:[],kommentare:[]}
         daten.dokumente.unshift(artikel)
       }
       if (!alt || konflikt || alt.titel !== fassung.titel || alt.inhalt !== fassung.inhalt) {

@@ -376,6 +376,34 @@ test('Nur das zuständige Team kann sein Projekt ändern. Artikelhistorie ist un
   assert.equal((await schreiben(c,3,'dokumente',{...d,fassungen:[f,neu]},1)).status,200)
 })
 
+test('Artikelkommentare bleiben über Fassungen hinweg erhalten und dürfen nur ergänzt werden',async t=>{
+  const {a,b,c}=await starten(t)
+  const f={id:randomUUID(),person:'Kim',zeit:Date.now(),titel:'Anleitung',inhalt:'Anfang'}
+  const alt={id:randomUUID(),fassungen:[f]}
+  const speichern=async (dokument,fassung=1)=>(await schreiben(b,2,'dokumente',dokument,fassung)).status
+  assert.equal((await schreiben(a,1,'dokumente',alt)).status,200)
+  const beitrag={person:'Kai',zeit:Date.now(),inhalt:'Bitte ergänzen, @Lea.'}
+  for (const [k,status] of [[{person:'Kim'},403],[{inhalt:'  '},400],[{inhalt:'x'.repeat(100001)},400]]) {
+    assert.equal(await speichern({...alt,kommentare:[{...beitrag,...k}]}),status)
+  }
+  const artikel={...alt,kommentare:[beitrag]}
+  assert.equal(await speichern(artikel),200)
+  const stand=await lesen(a)
+  assert.deepEqual(stand.daten.dokumente,[artikel])
+  assert.equal(stand.profil.hinweise[0].ziel,'wissen/'+artikel.id+'/kommentare')
+  assert.equal((await lesen(c)).profil.hinweise[0].betreff,'Du wurdest erwähnt')
+  assert.equal((await lesen(b)).profil.hinweise.length,0)
+  assert.equal(await speichern(alt,2),403)
+  assert.equal(await speichern({...artikel,kommentare:[]},2),403)
+  assert.equal(await speichern({...artikel,kommentare:[{...beitrag,inhalt:'Ersetzt'}]},2),403)
+  const neu={...f,id:randomUUID(),inhalt:'Überarbeitet'}
+  const ergaenzt={...artikel,fassungen:[f,neu]}
+  assert.equal((await schreiben(a,1,'dokumente',ergaenzt,1)).status,409)
+  assert.equal((await schreiben(a,1,'dokumente',ergaenzt,2)).status,200)
+  assert.deepEqual((await lesen(b)).daten.dokumente,[ergaenzt])
+  assert.equal((await lesen(a)).profil.hinweise.length,1)
+})
+
 test('Nur die Verwaltung versendet Einladungen für freigegebene Testadressen',async t=>{
   const {a,b,browser,pool,post,versand,ursprung}=await starten(t)
   const ziel='/api/einladung'

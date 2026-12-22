@@ -2,6 +2,7 @@
 // Die persönlichste Variante gewinnt. Zwei neue Beiträge bleiben zwei Ereignisse.
 export const betreff = {
   feedback:'Neues Feedback zu MITTE OS',
+  artikel:'Neuer Kommentar zu einem Artikel',
   direkt:'Du hast eine neue Direktnachricht',
   erwaehnung:'Du wurdest erwähnt',
   zuweisung:'Dir wurde eine Aufgabe zugewiesen',
@@ -95,6 +96,17 @@ export function benachrichtigungen(vorher,jetzt,profil,mitglieder) {
       if (k?.person===profil.name) {
         ereignis(ziel,[['projekt',gruppe],['aufgabe',[a.person]],['antwort',beteiligt]],k.inhalt)
       }
+    }
+  }
+
+  const bekannteArtikel=index(vorher.dokumente||[])
+  for (const artikel of jetzt.dokumente||[]) {
+    const bisher=bekannteArtikel.get(artikel.id)?.kommentare||[]
+    const neu=(artikel.kommentare||[]).slice(bisher.length)
+    if (!neu.length) continue
+    const beteiligt=[artikel.fassungen[0].person,artikel.fassungen.at(-1).person,...bisher.map(k=>k.person)]
+    for (const k of neu) {
+      if (k.person===profil.name) ereignis('wissen/'+artikel.id+'/kommentare',[['artikel',beteiligt]],k.inhalt)
     }
   }
 
