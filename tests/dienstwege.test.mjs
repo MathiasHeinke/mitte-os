@@ -7,7 +7,7 @@ import { dienst } from '../apps/staging/dienst.mjs'
 test('Der Dienst prüft die Domain und die passende Herkunft vor der Anmeldung',async t=>{
   const ursprung='https://betrieb.example.org'
   const bisher='https://staging.example.org'
-  const server=dienst({ursprung,bisher})
+  const server=dienst({ursprung})
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>server.close())
@@ -24,7 +24,7 @@ test('Der Dienst prüft die Domain und die passende Herkunft vor der Anmeldung',
   }
   // Ohne eingerichtete Anmeldung folgt auf eine gültige Anfrage die geschlossene Beta.
   assert.equal(await anfragen(ursprung,ursprung),503)
-  assert.equal(await anfragen(bisher,bisher),503)
+  assert.equal(await anfragen(bisher,bisher),403)
   assert.equal(await anfragen(ursprung,bisher),403)
   assert.equal(await anfragen(bisher,ursprung),403)
   assert.equal(await anfragen(ursprung),403)

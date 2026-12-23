@@ -50,8 +50,7 @@ try {
   let beenden
   if (speicher && env.MITTE_SICHERUNG_SPEICHER) beenden=tageslauf(pool,speicher,ziel(env))
   else console.warn('Datensicherung nicht eingerichtet')
-  const server=dienst({pool,anbieter:supabase,speicher,versand,anschrift:env.MITTE_ANSCHRIFT,ursprung,
-    bisher:'https://staging.mitte.de',links:'https://mitte.de'})
+  const server=dienst({pool,anbieter:supabase,speicher,versand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de'})
   server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE Staging bereit':'MITTE Staging geschlossen. Supabase-Schlüssel fehlt.'))
   process.once('SIGTERM',()=>{
     beenden?.()

@@ -30,7 +30,7 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,bisher}) {
+export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung}) {
   const konto=zugang(pool,anbieter,versand,links,speicher)
   const senden=postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
@@ -53,13 +53,11 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
     res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'")
     if (sicher) res.setHeader('Strict-Transport-Security','max-age=31536000')
     try {
-      const {method,headers}=req
-      // Während der Umstellung muss auch der bisherige Weg die Herkunft passend zur Zieldomain prüfen.
-      const basis=bisher && headers.host===new URL(bisher).host?bisher:ursprung
-      const url=new URL(req.url,basis)
+      const url=new URL(req.url,ursprung)
       const pfad=url.pathname
+      const {method,headers}=req
       const lesenAnfrage=method==='GET' || method==='HEAD'
-      pruefe(url.origin===basis && (lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===basis)),403)
+      pruefe(url.origin===ursprung && (lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung)),403)
       if (pfad==='/gesundheit/sicherung' && lesenAnfrage) {
         const {rowCount}=await pool.query("SELECT 1 FROM mitte.sicherung WHERE tag=(now() AT TIME ZONE 'Europe/Berlin')::date")
         return rowCount?antwort(200,'Gesichert'):antwort(503,'Ausstehend')
@@ -68,7 +66,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         await pool.query('SELECT version FROM mitte.stand')
         return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
       }
-      if (sicher) pruefe(headers.host===new URL(basis).host,403)
+      if (sicher) pruefe(headers.host===new URL(ursprung).host,403)
       const wert=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(praefix+name+'='))?.split('=')[1]||''
       const keks=wert('sitzung'),vorstufe=wert('anmeldung')
       if (lesenAnfrage && pfad==='/os/beispiele.js') {

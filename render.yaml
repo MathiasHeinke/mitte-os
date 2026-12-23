@@ -1,10 +1,10 @@
 services:
+  # Der historische Dienstname bleibt bestehen. Für die Website zählt nur main.
   - type: web
     name: mitte-os-staging
     runtime: node
     branch: main
-    domains:
-      - staging.mitte.de
+    domains: []
     region: frankfurt
     plan: free
     buildCommand: npm ci --omit=dev --ignore-scripts
@@ -17,6 +17,8 @@ services:
       - key: MITTE_STAGING_PROJEKT
         sync: false
       - key: MITTE_STAGING_DATENBANK
+        sync: false
+      - key: MITTE_STAGING_CA
         sync: false
       - key: MITTE_STAGING_VERWALTUNG
         sync: false
@@ -40,3 +42,51 @@ services:
         value: automatisch
       - key: MITTE_SES_TESTADRESSEN
         sync: false
+  # Die Testversion greift auf dieselben Daten zu. Versand und Sicherung bleiben bei main.
+  - type: web
+    name: mitte-os-test
+    runtime: node
+    branch: staging
+    domains:
+      - staging.mitte.de
+    region: frankfurt
+    plan: free
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: npm run staging
+    healthCheckPath: /gesundheit
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MITTE_BETRIEB
+        value: test
+      - key: MITTE_STAGING_PROJEKT
+        fromService:
+          name: mitte-os-staging
+          type: web
+          envVarKey: MITTE_STAGING_PROJEKT
+      - key: MITTE_STAGING_DATENBANK
+        fromService:
+          name: mitte-os-staging
+          type: web
+          envVarKey: MITTE_STAGING_DATENBANK
+      - key: MITTE_STAGING_CA
+        fromService:
+          name: mitte-os-staging
+          type: web
+          envVarKey: MITTE_STAGING_CA
+      - key: MITTE_SUPABASE_PUBLIC
+        fromService:
+          name: mitte-os-staging
+          type: web
+          envVarKey: MITTE_SUPABASE_PUBLIC
+      - key: MITTE_SUPABASE_SECRET
+        fromService:
+          name: mitte-os-staging
+          type: web
+          envVarKey: MITTE_SUPABASE_SECRET
+      - key: MITTE_ANSCHRIFT
+        fromService:
+          name: mitte-os-staging
+          type: web
+          envVarKey: MITTE_ANSCHRIFT
