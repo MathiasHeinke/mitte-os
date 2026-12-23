@@ -33,6 +33,10 @@ export function sichern(pool,speicher,schreiben) {
         WHERE b.bereich<>'profil' OR b.id=e.inhalt->>'foto'`:'SELECT * FROM mitte.'+t
       daten[t]=(await db.query(abfrage)).rows
     }
+    // Die Lesesicht kann älter sein als die gerade erworbene Sperre. Den Tag
+    // deshalb vor dem ersten Upload reservieren. Sichtbar wird er erst mit COMMIT.
+    await db.query('INSERT INTO mitte.sicherung(tag,pfad,dateien,eintraege) VALUES ($1,$2,$3,$4)',
+      [tag,pfad,daten.bild.length,daten.eintrag.length])
     for (const b of daten.bild) {
       const inhalt=await speicher.lesen(b.pfad)
       if (!inhalt?.length) throw new Error('Anhang fehlt.')
@@ -41,9 +45,11 @@ export function sichern(pool,speicher,schreiben) {
     }
     // Erst diese Datei macht den Ordner zu einem vollständigen Wiederherstellungspunkt.
     await schreiben(pfad+'stand.json.gz',gzipSync(JSON.stringify(daten)))
-    await db.query('INSERT INTO mitte.sicherung(tag,pfad,dateien,eintraege) VALUES ($1,$2,$3,$4)',
-      [tag,pfad,daten.bild.length,daten.eintrag.length])
     return true
+  }).catch(fehler=>{
+    // Genau dieser Konflikt bedeutet, dass ein anderer Lauf erfolgreich war.
+    if (fehler.code==='23505' && fehler.schema==='mitte' && fehler.constraint==='sicherung_pkey') return false
+    throw fehler
   })
 }
 
