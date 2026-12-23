@@ -28,7 +28,7 @@ const formate={
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
     fertig:z.boolean(),frage:bezug,kommentare:z.array(kommentar)}),
   fragen:z.strictObject({id,titel,grund:inhalt,projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
-    verlauf:z.array(schritt),beitraege:z.array(beitrag)}),
+    verlauf:z.array(schritt),beitraege:z.array(beitrag),zustimmung:z.array(person).optional()}),
   feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
     erledigt:z.boolean(),kommentare:z.array(kommentar)}),
   nachrichten:z.strictObject({id,an:person,von:person,zeit,inhalt:inhalt.min(1),gelesen:z.array(person).max(1)})
@@ -46,10 +46,13 @@ function nurAnhaengen(alt,neu,ich) {
 function fragePruefen(f,alt,profil) {
   const ich=profil.name
   if (!alt) {
-    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length,403)
+    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length && !f.zustimmung?.length,403)
     return
   }
   for (const k of ['titel','grund','projekt','person']) pruefe(alt[k]===f[k],403)
+  // Diese Fassung kann vorhandene Stimmen lesen und erhalten. Sie nimmt keine neuen Stimmen an.
+  if (alt.zustimmung) f.zustimmung??=alt.zustimmung
+  pruefe(gleich(f.zustimmung??[],alt.zustimmung??[]),403)
   const historie=alt.verlauf
   const vorher=historie.at(-1)
   const fertig=!!(vorher?.ergebnis || vorher?.abgeschlossen)
