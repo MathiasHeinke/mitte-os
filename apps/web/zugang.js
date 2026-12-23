@@ -1,6 +1,10 @@
 // Das eigene Konto kommt aus der Sitzung. Die übrigen Profile sind nur für die Zusammenarbeit sichtbar.
-const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden} = (() => {
+const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden} = (() => {
   let ich
+  const kontaktfelder = {
+    instagram:'Instagram', x:'X', linkedin:'LinkedIn', crunchbase:'Crunchbase', github:'GitHub',
+    telefon:'Telefon', kontaktmail:'E-Mail', webseite1:'Website', webseite2:'Weitere Website'
+  }
   const stand = {
     angemeldet: null,
     team: personen.map(([kennung, name], i) => ({
@@ -38,6 +42,36 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
   const weiter = titel => `<button type="submit" class="primaer">${titel}</button>`
   const zurueck = ziel => taste(ziel, 'Zurück')
   const adresse = person => `<strong>${text(person.name)}</strong><br>${text(person.mail)}`
+
+  // Nur ausgefüllte Angaben. Ein Link entsteht nur aus Webadressen, Telefonnummern und E-Mail-Adressen.
+  function kontaktliste(kontakt={}) {
+    return Object.entries(kontaktfelder).filter(([feld])=>kontakt?.[feld]).map(([feld,titel])=>{
+      const wert=String(kontakt[feld])
+      let ziel=''
+      if (feld==='telefon') ziel='tel:'+wert.replace(/^(\+.*?)\(0\)/,'$1').replace(/[^\d+]/g,'')
+      else if (feld==='kontaktmail') ziel='mailto:'+encodeURIComponent(wert).replace('%40','@')
+      else if (/^https?:\/\//i.test(wert)) ziel=wert
+      const anzeige=wert.replace(/^https?:\/\/(?:www\.)?/i,'').replace(/\/$/,'')
+      return [titel,ziel?`<a class="textlink" href="${text(ziel)}" rel="noreferrer">${text(anzeige)}</a>`:text(wert)]
+    })
+  }
+  function kontakteingabe(kontakt={}) {
+    const eingabe=(feld,merkmale,grenze=200)=>`<label class="profilort">${kontaktfelder[feld]}
+      <input name="${feld}" ${merkmale} data-grenze="${grenze}" value="${text(kontakt[feld]||'')}"></label>`
+    const adresse='inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false"'
+    return `<fieldset class="kontaktangaben" aria-describedby="kontakthilfe">
+      <legend>Kontakt und Links (optional)</legend>
+      <small id="kontakthilfe">Alle angemeldeten Mitglieder sehen, was du hier einträgst, auch Telefonnummer und E-Mail-Adresse.
+        Leere Felder erscheinen nicht. Die Adresse, mit der du dich anmeldest, zeigen wir anderen Mitgliedern nicht.</small>
+      <div class="kontaktfelder">
+        ${eingabe('telefon','type="tel" autocomplete="tel" placeholder="+49 30 1234567"',30)}
+        ${eingabe('kontaktmail','type="email" autocomplete="off" data-1p-ignore placeholder="name@beispiel.de"',254)}
+        ${['instagram','x','linkedin','crunchbase','github'].map(feld=>eingabe(feld,adresse+' placeholder="@name oder Link"')).join('')}
+        ${eingabe('webseite1',adresse+' placeholder="https://beispiel.de"')}
+        ${eingabe('webseite2',adresse+' placeholder="https://beispiel.de"')}
+      </div>
+    </fieldset>`
+  }
 
   function kontoSeite(ziel,wert) {
     if (profil().staging && profil().verwaltung && ['mitglieder','pruefen','freigabe'].includes(ziel)) return verwaltung()
@@ -80,6 +114,7 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
         <textarea name="beitrag" rows="2" data-grenze="300" placeholder="Zum Beispiel bei der Recherche">${text(person.beitrag||'')}</textarea>
       </label>
       <small>Foto, Ort und dein Beitrag sind für alle Mitglieder sichtbar. Dein Foto erscheint auch in E-Mails zu deinen Beiträgen.</small>
+      ${kontakteingabe(person.kontakt)}
       <div id="profilfehler" role="alert"></div>
       <div class="aktionen">
         <button type="reset" class="weiter" hidden>Abbrechen</button>
@@ -97,6 +132,11 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
       else felder.set('alterOrt',person.ort||'')
       if (form.elements.beitrag.value.trim()===(person.beitrag||'')) felder.delete('beitrag')
       else felder.set('alterBeitrag',person.beitrag||'')
+      for (const feld of Object.keys(kontaktfelder)) {
+        const bisher=person.kontakt?.[feld]||''
+        if (felder.get(feld).trim()===bisher) felder.delete(feld)
+        else felder.set('bisher-'+feld,bisher)
+      }
       if (!form.elements.foto.files.length) felder.delete('foto')
       else felder.set('altesFoto',person.foto||'')
       for (const feld of form.elements) feld.disabled=true
@@ -148,6 +188,7 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     if (!foto) return
     const form=foto.form
     const ort=form.elements.ort
+    const kontakt=Object.keys(kontaktfelder).map(feld=>form.elements[feld])
     const fehler=$('#profilfehler')
     const bisher=form.querySelector('.profilfoto .person')
     const vorschau=form.querySelector('.profilfoto img[hidden]')
@@ -156,7 +197,8 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     let laedt=false
     function pruefen() {
       const geaendert=!!foto.files.length || ort.value.trim()!==ort.defaultValue ||
-        form.elements.beitrag.value.trim()!==form.elements.beitrag.defaultValue
+        form.elements.beitrag.value.trim()!==form.elements.beitrag.defaultValue ||
+        kontakt.some(feld=>feld.value.trim()!==feld.defaultValue)
       form.toggleAttribute('data-geaendert',geaendert)
       abbrechen.hidden=!geaendert
       speichern.disabled=!geaendert || laedt || !foto.validity.valid || !ort.validity.valid || (ort.required && !ort.value.trim())
@@ -165,7 +207,7 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
       zeichnen()
       aktualisieren()
     }
-    form.elements.beitrag.oninput=pruefen
+    for (const feld of [form.elements.beitrag,...kontakt]) feld.oninput=pruefen
     ort.oninput=()=>{
       if (foto.validity.valid) fehler.textContent=ort.required && !ort.value.trim()?'Gib deine Stadt oder Region an.':''
       pruefen()
@@ -259,5 +301,5 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     else navigieren('konto/'+ziel+(wert!==''?'/'+wert:''))
     return true
   }
-  return {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden}
+  return {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden}
 })()

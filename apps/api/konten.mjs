@@ -20,18 +20,24 @@ export function kontodienst(db) {
       mail TEXT UNIQUE NOT NULL, salz BLOB NOT NULL, pruefwert BLOB NOT NULL
     );
     CREATE TABLE IF NOT EXISTS profil (
-      konto INTEGER PRIMARY KEY REFERENCES zugang(id), foto TEXT NOT NULL, ort TEXT NOT NULL, beitrag TEXT NOT NULL
+      konto INTEGER PRIMARY KEY REFERENCES zugang(id), foto TEXT NOT NULL, ort TEXT NOT NULL, beitrag TEXT NOT NULL,
+      kontakt TEXT NOT NULL DEFAULT '{}'
     );
     CREATE TABLE IF NOT EXISTS sitzung (
       kennung TEXT PRIMARY KEY, konto INTEGER NOT NULL REFERENCES zugang(id),
       bis INTEGER NOT NULL
     );
   `)
+  // Bestehende lokale Datenbanken erhalten die Spalte beim Start. Vorhandene Profile bleiben unverändert.
+  if (!db.prepare('PRAGMA table_info(profil)').all().some(s=>s.name==='kontakt')) {
+    db.exec("ALTER TABLE profil ADD COLUMN kontakt TEXT NOT NULL DEFAULT '{}'")
+  }
   const aktiv=db.prepare(`SELECT z.id, z.name, z.mail FROM sitzung s JOIN zugang z
     ON z.id=s.konto WHERE s.kennung=? AND s.bis>?`)
   const profil = konto => ({id:konto.id,name:konto.name,mail:konto.mail,verwaltung:konto.id===1})
-  const mitglieder = () => db.prepare('SELECT z.id,z.name,p.ort,p.beitrag,p.foto FROM zugang z LEFT JOIN profil p ON z.id=p.konto ORDER BY z.id').all().map(k=>({
-    name:k.name,konto:k.id,status:'aktiv',verwaltung:k.id===1,ort:k.ort||'',...(k.foto?{foto:k.foto,beitrag:k.beitrag}:{})
+  const mitglieder = () => db.prepare('SELECT z.id,z.name,p.ort,p.beitrag,p.foto,p.kontakt FROM zugang z LEFT JOIN profil p ON z.id=p.konto ORDER BY z.id').all().map(k=>({
+    name:k.name,konto:k.id,status:'aktiv',verwaltung:k.id===1,ort:k.ort||'',...(k.foto?{foto:k.foto,beitrag:k.beitrag}:{}),
+    ...(k.kontakt && k.kontakt!=='{}'?{kontakt:JSON.parse(k.kontakt)}:{})
   }))
   const versuche=[]
   let beschaeftigt=false
@@ -55,7 +61,7 @@ export function kontodienst(db) {
         .run(name,normal(name),mail,salz,wert)
       const foto=randomBytes(8).toString('hex')
       const {ort,beitrag,puffer}=angaben
-      db.prepare('INSERT INTO profil VALUES(?,?,?,?)').run(id,foto,ort,beitrag)
+      db.prepare('INSERT INTO profil(konto,foto,ort,beitrag) VALUES(?,?,?,?)').run(id,foto,ort,beitrag)
       db.prepare('INSERT INTO bilder VALUES(?,?,?)').run(foto,'image/jpeg',puffer)
       if (daten) {
         daten.konten.push({name,konto:id,status:'aktiv',verwaltung:id===1,ort,beitrag,foto})

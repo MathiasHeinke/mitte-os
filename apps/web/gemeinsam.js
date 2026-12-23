@@ -82,22 +82,38 @@ const gemeinsam = (() => {
     fokusBeiEinstieg(titel)
   }
 
+  const mitglied = nummer => daten.konten.find(k => k.status === 'aktiv' && k.konto && String(k.konto) === nummer)
+  const profilBearbeiten = (inhalt, stil) => `<a class="${stil}" href="/os/konto/sicherheit?aus=mitglieder" aria-label="Mein Profil bearbeiten" title="Mein Profil bearbeiten">${inhalt}</a>`
+  const teamlinks = name => daten.teams.filter(t => t.mitglieder.includes(name))
+    .map(t => `<a href="/os/teams/${text(t.id)}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
+
+  function mitgliedsprofil(konto) {
+    const angaben = [['Rolle', konto.verwaltung ? 'Admin' : 'Mitglied'], ['Ort', text(konto.ort || '')],
+      ['Teams', teamlinks(konto.name)], ['Unterstützung', konto.beitrag ? beitraege.mitLinks(konto.beitrag) : '']].filter(([,wert]) => wert)
+    const liste = eintraege => `<dl class="profilangaben">${eintraege.map(([titel,wert]) => `<div><dt>${titel}</dt><dd>${wert}</dd></div>`).join('')}</dl>`
+    const kontakt = kontaktliste(konto.kontakt)
+    const aktion = konto.konto === profil().id
+      ? profilBearbeiten(icon('stift',16) + 'Profil bearbeiten', 'zeile sekundaer')
+      : `<a class="zeile sekundaer" href="/os/${direkt(konto.name)}">${icon('post',16)}Nachricht schreiben</a>`
+    return kopf(`<span class="zeile mitgliedsname">${bild(konto.name)}<span>${text(konto.name)}</span></span>`, aktion) +
+      liste(angaben) + (kontakt.length ? abschnitt('Kontakt und Links') + liste(kontakt) : '')
+  }
+
   function personenliste(namen, zuordnung) {
     const spalten = ['Rolle', 'Ort']
     if (zuordnung) spalten.push('Teams', 'Unterstützung (optional)')
-    const mitPost = namen.some(name => name !== profil().name && mitgliedskonto(name))
+    const mitPost = namen.some(name => (zuordnung || name !== profil().name) && mitgliedskonto(name))
     const zeilen = namen.map(name => {
       const ich = name === profil().name
       const konto = mitgliedskonto(name)
       const felder = [konto?.verwaltung ? 'Admin' : 'Mitglied', text(konto?.ort || '–')]
       if (zuordnung) {
-        const teams = daten.teams.filter(t => t.mitglieder.includes(name))
-        const links = teams.map(t => `<a href="/os/teams/${text(t.id)}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
-        felder.push(links || '<span class="leise">Kein Team</span>', konto?.beitrag ? beitraege.mitLinks(konto.beitrag) : '–')
+        felder.push(teamlinks(name) || '<span class="leise">Kein Team</span>', konto?.beitrag ? beitraege.mitLinks(konto.beitrag) : '–')
       }
-      const schreiben = ich || !konto ? '' : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}" title="Nachricht an ${text(name)}">${icon('post',16)}</a>`
+      const anzeige = text(name) + (ich ? ' <span class="leise">(du)</span>' : '')
+      const schreiben = !konto ? '' : ich ? (zuordnung ? profilBearbeiten(icon('stift',16),'schreiben') : '') : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}" title="Nachricht an ${text(name)}">${icon('post',16)}</a>`
       return `<tr class="personenreihe">
-        <th scope="row"><div class="zeile">${bild(name)}<span class="anzeigename">${text(name)}${ich?' <span class="leise">(du)</span>':''}</span>
+        <th scope="row"><div class="zeile">${bild(name)}${konto?.konto ? `<a class="anzeigename" href="/os/mitglieder/${konto.konto}">${anzeige}</a>` : `<span class="anzeigename">${anzeige}</span>`}
           <button type="button" class="angaben" aria-label="Alle Angaben zu ${text(name)}" title="Alle Angaben zu ${text(name)}" aria-expanded="false" hidden>${icon('unten',16)}</button>
         </div></th>
         ${felder.map((wert,i) => `<td><span class="feldname" aria-hidden="true">${spalten[i]}</span><div>${wert}</div></td>`).join('')}
@@ -107,7 +123,7 @@ const gemeinsam = (() => {
     return `<table class="mitgliederliste${zuordnung ? ' mit-teams' : ''}" aria-label="Mitglieder">
       <thead><tr><th scope="col">Name</th>
         ${spalten.map(titel => `<th scope="col">${titel}</th>`).join('')}
-        ${mitPost ? '<th scope="col" class="postspalte" aria-label="Nachricht"></th>' : ''}
+        ${mitPost ? `<th scope="col" class="postspalte" aria-label="${zuordnung ? 'Aktion' : 'Nachricht'}"></th>` : ''}
       </tr></thead>
       <tbody>${zeilen}</tbody>
     </table>`
@@ -243,6 +259,7 @@ const gemeinsam = (() => {
 
   function mitglieder() {
     if (id==='einladen') return einladen()
+    if (mitglied(id)) return mitgliedsprofil(mitglied(id))
     const aktionen = `<div class="zeile">
       ${profil().verwaltung?taste('konto-mitglieder','einstellungen','Mitglieder verwalten'):''}
       <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
@@ -455,5 +472,5 @@ const gemeinsam = (() => {
     }
     return true
   }
-  return {initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,nachher,direkt,gespraeche}
+  return {initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,nachher,direkt,gespraeche,mitglied}
 })()

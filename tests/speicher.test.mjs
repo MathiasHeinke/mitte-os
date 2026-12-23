@@ -312,3 +312,38 @@ test('Profilfoto und Ort bleiben nach weiteren Änderungen und einem Neustart er
   assert.deepEqual((await neu.lesen()).daten.konten.find(k=>k.konto===1),{...person,ort:'Köln',foto})
   assert.equal((await neu.holen('/api/bilder/'+foto)).status,200)
 })
+
+test('Kontaktangaben ergänzen ein vorhandenes lokales Profil und überstehen ältere Anfragen',async t=>{
+  const ordner=await mkdtemp(join(tmpdir(),'mitte-kontakt-'))
+  const datei=join(ordner,'test.sqlite')
+  t.after(()=>rm(ordner,{recursive:true,force:true}))
+  const u=await starten(t,datei)
+  assert.equal((await u.schreiben(arbeitsbereich().daten)).status,200)
+  const vorher=(await u.lesen()).daten.konten.find(k=>k.konto===1)
+  await u.beenden()
+  // So sah die Tabelle vor den Kontaktangaben aus.
+  const db=new DatabaseSync(datei)
+  db.exec('ALTER TABLE profil DROP COLUMN kontakt')
+  db.close()
+
+  const neu=await starten(t,datei,false,u.konto.passwort)
+  const person=async v=>(await v.lesen()).daten.konten.find(k=>k.konto===1)
+  assert.deepEqual(await person(neu),vorher)
+  const senden=(v,werte)=>fetch(v.ort+'/api/profil',{method:'PUT',body:registrierung({ort:null,foto:null,...werte}),
+    headers:{origin:v.ort,cookie:v.cookie,'X-Mitte-Profil':'1'}})
+  const r=await senden(neu,{github:'@kim','bisher-github':'',telefon:'+49 30 1234567','bisher-telefon':''})
+  assert.equal(r.status,200)
+  const kontakt={github:'https://github.com/kim',telefon:'+49 30 1234567'}
+  assert.deepEqual((await r.json()).kontakt,kontakt)
+  assert.equal((await senden(neu,{ort:'Köln',alterOrt:vorher.ort})).status,200)
+  assert.equal((await senden(neu,{github:'andere','bisher-github':''})).status,409)
+  assert.equal((await senden(neu,{webseite3:'https://example.org','bisher-webseite3':''})).status,400)
+  const stand=await neu.lesen()
+  assert.equal((await neu.schreiben(stand.daten,stand.version)).status,200)
+  await neu.beenden()
+
+  const danach=await starten(t,datei,false,u.konto.passwort)
+  assert.deepEqual(await person(danach),{...vorher,ort:'Köln',kontakt})
+  assert.equal((await senden(danach,{github:'','bisher-github':kontakt.github,telefon:'','bisher-telefon':kontakt.telefon})).status,200)
+  assert.deepEqual(await person(danach),{...vorher,ort:'Köln'})
+})

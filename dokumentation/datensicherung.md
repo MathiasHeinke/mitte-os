@@ -4,7 +4,7 @@ MITTE OS und Staging teilen sich einen Datenbestand. Ein Fehler auf einer der be
 
 ## Was wird gesichert?
 
-- MITTE-Konten mit ihren bisherigen Zuordnungen, Profilen, Projekten, Aufgaben, Diskussionen, Entscheidungen, Nachrichten, Feedback und Dokumenten einschließlich ihrer Historie.
+- MITTE-Konten mit ihren bisherigen Zuordnungen, Profilen samt freiwilligen Kontaktangaben, Projekten, Aufgaben, Diskussionen, Entscheidungen, Nachrichten, Feedback und Dokumenten einschließlich ihrer Historie.
 - Alle zugehörigen Bilder und Videos, einschließlich des jeweils aktuellen Profilbilds. Eine [Datenbanksicherung von Supabase](https://supabase.com/docs/guides/platform/backups) allein erfasst die Dateien nicht.
 - Die Benachrichtigungsliste. Beim Einlesen werden offene Versandaufträge gesperrt.
 

@@ -82,6 +82,8 @@ function navigationspfad() {
     return [['Feedback',ticket?.erledigt?'feedback/erledigt':'feedback'],[id==='neu'?'Neues Ticket':ticket?.titel||'Ticket']]
   }
   if (seite==='mitglieder' && id==='einladen') return [['Mitglieder','mitglieder'],['Einladen']]
+  if (seite==='mitglieder' && gemeinsam.mitglied(id)) return [['Mitglieder','mitglieder'],[gemeinsam.mitglied(id).name]]
+  if (seite==='konto' && id==='sicherheit' && einstieg()==='mitglieder') return [['Mitglieder','mitglieder'],['Mein Konto']]
   const artikel = seite==='wissen' && dokumentation.titel(id)
   const team = seite==='teams' && daten.teams.find(t=>t.id===id)
   const raum = seite==='nachrichten' && gemeinsam.gespraeche().find(g=>g.ziel===weg())

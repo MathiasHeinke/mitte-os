@@ -7,7 +7,7 @@ const schluss=[]
 const u=await pruefumgebung({after:fn=>schluss.push(fn)},4347)
 let browser
 const fehler=[]
-let konfliktErwartet=false
+let konfliktErwartet=false,ablehnungErwartet=false
 const seiten=[]
 async function kopfPruefen(a) {
   const vorher=a.viewportSize()
@@ -40,6 +40,7 @@ try {
     p.on('response',r=>{
       if (r.status()===401 && r.url()===erwartet) erwartet=null
       else if (konfliktErwartet && r.status()===409 && r.request().method()==='PUT' && r.url()===ort+'/api/stand') konfliktErwartet=false
+      else if (ablehnungErwartet && r.status()===400 && r.url()===ort+'/api/profil') ablehnungErwartet=false
       else if (r.status()>=400) {console.log(r.status(),r.url());fehler.push(r.url())}
     })
     const klick=()=>p.click('form button.weiter[type=submit]')
@@ -515,6 +516,28 @@ try {
   assert.equal(await beitrag.evaluate(e=>e.scrollWidth<=e.clientWidth),true)
   await angaben.click()
   assert.equal(await angaben.getAttribute('aria-expanded'),'false')
+  await weg(a,'mitglieder')
+  await a.getByRole('link',{name:'Mein Profil bearbeiten'}).click()
+  const github=a.getByLabel('GitHub',{exact:true})
+  assert.equal(await a.getByLabel('E-Mail',{exact:true}).inputValue(),'')
+  await github.fill('https://example.org/kim')
+  ablehnungErwartet=true
+  await speichern.click()
+  await a.locator('#profilfehler').getByText(/GitHub/).waitFor()
+  assert.equal(ablehnungErwartet,false)
+  assert.equal(await github.inputValue(),'https://example.org/kim')
+  await github.fill('@kim')
+  await a.getByLabel('Telefon',{exact:true}).fill('030 1234567')
+  await speichern.click()
+  await a.getByText('Profil gespeichert.',{exact:true}).waitFor()
+  assert.equal(await github.inputValue(),'https://github.com/kim')
+  await weg(b,'mitglieder')
+  await kim.getByRole('link',{name:'Kim',exact:true}).click()
+  await b.getByRole('link',{name:'github.com/kim'}).waitFor()
+  assert.equal(await b.getByRole('link',{name:'030 1234567'}).getAttribute('href'),'tel:0301234567')
+  assert.deepEqual(await b.locator('.profilangaben dt').allTextContents(),['Rolle','Ort','Teams','Unterstützung','GitHub','Telefon'])
+  assert.equal(await b.getByRole('link',{name:'Mein Profil bearbeiten'}).count(),0)
+  await weg(b,'mitglieder')
   await kim.getByRole('link',{name:'Testteam'}).click()
   await b.getByRole('cell',{name:'Admin',exact:true}).waitFor()
   assert.equal(await b.getByRole('columnheader',{name:'Teams'}).count(),0)

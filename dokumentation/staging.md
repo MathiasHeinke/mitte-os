@@ -68,6 +68,14 @@ Bei gleichzeitigen Stimmen lädt der Browser die Diskussion erneut. Er übernimm
 
 Als Rückfallversion dient der Commit `c94d9a06a17675bd856cb1e6c201eb2268af4220`. Diese Fassung erhält gespeicherte Stimmen beim Antworten und Abschließen. Ältere Server lehnen solche Diskussionen beim Speichern ab. Das Feld muss beim Wechsel erhalten bleiben.
 
+## Kontaktangaben im Profil
+
+Unter „Mein Konto“ kann jedes Mitglied freiwillig Links zu Instagram, X, LinkedIn, Crunchbase und GitHub, eine Telefonnummer, eine E-Mail-Adresse und bis zu zwei Websites eintragen. Alle angemeldeten Mitglieder sehen die ausgefüllten Angaben im Profil. Leere Felder erscheinen nicht. Die E-Mail-Adresse für die Anmeldung ist davon getrennt. Das Formular übernimmt sie nicht, und andere Mitglieder sehen sie nicht.
+
+[Der Server prüft jede Angabe](../apps/api/kontakt.mjs). Ein Link zu einem Netzwerk muss auf dessen eigene Domain und auf ein Profil führen. Aus einem Namen wie `@kim` wird die vollständige Adresse. Websites sind nur mit `http` oder `https` möglich. Das Konto ergibt sich immer aus der Anmeldung. Ein Mitglied kann daher nur das eigene Profil ändern.
+
+Die Angaben liegen im Profileintrag unter `kontakt`. Eine Änderung am Datenbankschema ist nicht nötig, und bestehende Profile funktionieren ohne Umstellung. Ein Client übermittelt nur geänderte Felder und ihren bisherigen Wert. Kennt er die Kontaktfelder nicht, bleiben sie erhalten. Hat inzwischen ein anderes Gerät dasselbe Feld geändert, lehnt der Server die Änderung mit Status 409 ab.
+
 ## Feedback
 
 Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.

@@ -2,6 +2,7 @@ import { projektstatusGueltig } from './projektstatus.mjs'
 import { zustimmungenGueltig } from './zustimmung.mjs'
 import { einladung } from './einladung.mjs'
 import { profilAenderung, profilFormular, profilPasst } from './profil.mjs'
+import { kontaktErgaenzen } from './kontakt.mjs'
 import { mediumSenden } from './medien.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
@@ -81,12 +82,15 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       if (ort!==undefined) person.ort=ort
       if (aenderung.beitrag!==undefined) person.beitrag=aenderung.beitrag
-      db.prepare(`INSERT INTO profil(konto,foto,ort,beitrag) VALUES(?,?,?,?)
-        ON CONFLICT(konto) DO UPDATE SET foto=excluded.foto,ort=excluded.ort,beitrag=excluded.beitrag`)
-        .run(id,person.foto||'',person.ort||'',person.beitrag||'')
+      const kontakt=kontaktErgaenzen(person.kontakt,aenderung.kontakt?.neu)
+      if (Object.keys(kontakt).length) person.kontakt=kontakt
+      else delete person.kontakt
+      db.prepare(`INSERT INTO profil(konto,foto,ort,beitrag,kontakt) VALUES(?,?,?,?,?)
+        ON CONFLICT(konto) DO UPDATE SET foto=excluded.foto,ort=excluded.ort,beitrag=excluded.beitrag,kontakt=excluded.kontakt`)
+        .run(id,person.foto||'',person.ort||'',person.beitrag||'',JSON.stringify(kontakt))
       speichern.run(daten?JSON.stringify(daten):null,aktuell.version)
       db.exec('COMMIT')
-      return {ort:person.ort||'',beitrag:person.beitrag||'',foto:person.foto||null,version:aktuell.version+1}
+      return {ort:person.ort||'',beitrag:person.beitrag||'',foto:person.foto||null,kontakt,version:aktuell.version+1}
     } catch (fehler) {
       db.exec('ROLLBACK')
       throw fehler
