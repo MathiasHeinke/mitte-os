@@ -93,7 +93,7 @@ Der Versandzugang darf nur als `updates@mitte.de` über Frankfurt senden und den
 | Ereignis | Empfänger |
 | --- | --- |
 | Direktnachricht | Ausschließlich die angeschriebene Person |
-| Erwähnung mit `@Anzeigename` | Die erwähnte Person im gemeinsamen Arbeitsbereich |
+| Erwähnung über die Suche mit `@` oder ausgeschrieben als `@Anzeigename` | Die erwähnte Person im gemeinsamen Arbeitsbereich |
 | Zuweisung | Die neu zuständige Person |
 | Antwort | Verfasser und bisherige Beteiligte |
 | Änderung einer Aufgabe | Zuständige, Ersteller, Beteiligte und zugehörige Projektgruppe |
@@ -113,6 +113,19 @@ Vor der ersten Veröffentlichung die beiden Ergänzungen für `mitte.hinweis.kon
 Für Direktnachrichten stehen im Auftragskontext nur die Kennungen von Absender und Nachricht. Der Dienst liest die Nachricht bei jedem Versandversuch mit der Empfängerkennung und der aktuellen Einstellung für die Textvorschau. Für gemeinsame Beiträge speichert er einen kurzen Auszug im Auftrag. Sobald der Auftrag abgeschlossen ist, entfernt er den Kontext. Antworten erfolgen über MITTE OS. Aktivitätsmails verwenden `nicht-antworten@mitte.de` als Antwortadresse. Für diese Adresse ist keine Übernahme von E-Mail-Antworten in MITTE OS eingerichtet.
 
 Der [Postausgang](../apps/staging/postausgang.mjs) wird nach dem Speichern sofort angestoßen und prüft beim Start sowie alle 30 Sekunden offene Aufträge. Nach fünf fehlgeschlagenen Versuchen ist der Status `fehlgeschlagen`. `versandt` bedeutet von SES angenommen. Bei einem Verbindungsabbruch nach Annahme durch SES kann die Wiederholung zu einer zweiten E-Mail führen.
+
+### Verweise mit @
+
+Die Suche speichert einen gewöhnlichen Markdown-Link mit einem `@` am Anfang des Linktexts:
+
+- Mitglied: `[@Kim](/os/mitglieder/1)`
+- Seite: `[@Handbuch](/os/wissen/{Kennung})`, ebenso für Aufgaben, Projekte, Diskussionen, Entscheidungen, Feedback und Teams
+
+Maßgeblich ist die Kennung in der Adresse. [Die Webversion](../apps/web/verweise.js) zeigt dazu den aktuellen Namen oder Titel. Bei einem gelöschten Ziel bleibt der gespeicherte Text stehen. Links ohne `@` am Anfang behalten immer ihren eigenen Text.
+
+[Der Dienst](../apps/api/benachrichtigungen.mjs) erkennt erwähnte Mitglieder an der Kontonummer. Er zählt jede Person pro Beitrag einmal, auch wenn sie mehrfach oder zusätzlich mit ausgeschriebenem Namen vorkommt. Wird ein Beitrag überarbeitet, erhalten nur neu erwähnte Personen einen Hinweis. Verweise auf Seiten lösen keinen Hinweis aus.
+
+Als Alternative kam ein eigenes Format wie `@{1}` infrage. Der Markdown-Link bleibt dagegen auch in älteren Versionen und in exportierten Texten lesbar. Datenbank und Schnittstelle ändern sich nicht. Ein Nachteil bleibt: Im Textfeld ist beim Schreiben die vollständige Linkadresse zu sehen.
 
 ## Qualitätssicherung
 

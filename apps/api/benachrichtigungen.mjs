@@ -15,10 +15,18 @@ export const betreff = {
   projekt:'Es gibt Neuigkeiten im Projekt'
 }
 
-function erwaehnungen(inhalt,namen) {
+// Verweise aus der Suche, zum Beispiel [@Kim](/os/mitglieder/1) oder [@Handbuch](/os/wissen/…).
+const verweis=/\[@(?:\\.|[^[\]\\\n])*\]\(\/os\/([a-z]+)\/([^\s()]+)\)/g
+
+function erwaehnungen(inhalt,konten,namen) {
   const treffer=new Set()
   if (typeof inhalt!=='string' || !inhalt.includes('@')) return treffer
-  const text=inhalt.toLowerCase()
+  const nummern=new Set(konten.values())
+  // Bei einem Verweis zählt die Kontonummer. Sein Linktext gilt nicht zusätzlich als ausgeschriebener Name.
+  const text=inhalt.replace(verweis,(_,art,id)=>{
+    if (art==='mitglieder' && nummern.has(Number(id))) treffer.add(Number(id))
+    return ' '
+  }).toLowerCase()
   // „Antworten“ setzt den vollständigen Anzeigenamen hinter das @.
   for (const fund of text.matchAll(/(?<![\p{L}\p{N}_.+-])@/gu)) {
     const anfang=fund.index+1
@@ -27,7 +35,7 @@ function erwaehnungen(inhalt,namen) {
       if (!text.startsWith(wert,anfang)) continue
       const rest=text.slice(anfang+wert.length)
       if (/^[\p{L}\p{N}_@-]|^\.[\p{L}\p{N}]/u.test(rest)) continue
-      treffer.add(name)
+      treffer.add(konten.get(name))
       break
     }
   }
@@ -61,10 +69,9 @@ export function benachrichtigungen(vorher,jetzt,profil,mitglieder) {
         if (konto && konto!==profil.id) adressaten.set(konto,art)
       }
     }
-    const bisher=erwaehnungen(alt,langeZuerst)
-    for (const name of erwaehnungen(inhalt,langeZuerst)) {
-      const konto=konten.get(name)
-      if (konto!==profil.id && !bisher.has(name) && adressaten.get(konto)!=='zuweisung') {
+    const bisher=erwaehnungen(alt,konten,langeZuerst)
+    for (const konto of erwaehnungen(inhalt,konten,langeZuerst)) {
+      if (konto!==profil.id && !bisher.has(konto) && adressaten.get(konto)!=='zuweisung') {
         adressaten.set(konto,'erwaehnung')
       }
     }

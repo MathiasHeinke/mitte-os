@@ -33,7 +33,9 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 
 **Projekte.** Ein Titel genügt, um ein Projekt als „Geplant“ anzulegen. Team und Verantwortung können zunächst offenbleiben. Solange kein Team zugeordnet ist, können die Person, die das Projekt erstellt hat, und die Verwaltung es bearbeiten. Danach sind das Team und die Verwaltung zuständig. Für einen anderen Status müssen ein Team und eine verantwortliche Person ausgewählt sein. Wer eine Zuordnung entfernt, sieht vor dem Speichern den Hinweis, dass das Projekt wieder auf „Geplant“ wechselt.
 
-**Dokumentation.** Unter der aktuellen Fassung können alle Mitglieder kommentieren, Bilder einfügen und Personen mit @ erwähnen. Kommentare bleiben beim Überarbeiten des Artikels erhalten und erzeugen keine neue Artikelversion. Über „Kommentieren“ oder die Kommentarzahl neben „Historie“ gelangst du direkt zum Gespräch.
+**Dokumentation.** Unter der aktuellen Fassung können alle Mitglieder kommentieren und Bilder einfügen. Kommentare bleiben beim Überarbeiten des Artikels erhalten und erzeugen keine neue Artikelversion. Über „Kommentieren“ oder die Kommentarzahl neben „Historie“ gelangst du direkt zum Gespräch.
+
+**Verweise mit @.** Tippe beim Schreiben `@` und einen Teil des Namens oder Titels. Die Suche schlägt Mitglieder und Seiten vor, zum Beispiel Artikel, Aufgaben und Projekte. Der gewählte Eintrag steht als Link im Text und zeigt auch nach einer Umbenennung den aktuellen Namen oder Titel. Erwähnte Mitglieder werden benachrichtigt. Ein Verweis auf eine Seite löst keine Benachrichtigung aus.
 
 **Zusammenarbeit.** Zwei Personen können verschiedene Aufgaben gleichzeitig ändern. Ändern beide denselben Eintrag, bleibt die zuerst gespeicherte Fassung erhalten. Der zweite Entwurf lässt sich herunterladen. Direktnachrichten und ihre Bilder sind in der Anwendung nur für die beiden Beteiligten sichtbar.
 

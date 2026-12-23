@@ -526,6 +526,7 @@ function uebernehmen(stand,konto) {
   const fokus=document.activeElement
   const feld=fokus.closest('main form')?.id
   const position=fokus.selectionStart
+  const verweis=verweise.offen()
   for(const key of ['aufgaben','projekte','fragen','teams','dokumente','feedback']) if(stand[key]) stand[key]=abgleichen(daten[key],stand[key])
   Object.assign(daten,stand)
   projekte=daten.projekte
@@ -538,6 +539,7 @@ function uebernehmen(stand,konto) {
       Array.from(eingabe).find(f=>f.value===fokus.value)?.focus({preventScroll:true})
     } else eingabe?.focus({preventScroll:true})
     if (position!=null) eingabe?.setSelectionRange(position,position)
+    if (verweis) verweise.fortsetzen(eingabe,verweis)
   }
 }
 

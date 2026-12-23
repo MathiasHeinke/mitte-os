@@ -66,6 +66,7 @@ test('Eine neue Diskussion, eine Entscheidung und die Begründung sind ohne Proj
 test('Vorschauen behalten späte Erwähnungen, entfernen Markdown und verweisen nur auf Anhänge',()=>{
   const inhalt='[Anleitung](https://example.org) **testen** ![Bild](bild:1234567812345678) ![Film](video:1234567812345679)'
   assert.deepEqual(auszug(inhalt),{text:'Anleitung testen',anhang:'1 Bild · 1 Video'})
+  assert.equal(auszug('[@Ida](/os/mitglieder/2) siehe [@Handbuch \\[neu\\]](/os/wissen/d)').text,'@Ida siehe Handbuch [neu]')
   const lang=auszug('🍏'.repeat(910)+' @Ida bitte prüfen '+' Ende'.repeat(200),'Ida')
   assert.ok(Array.from(lang.text).length<=500)
   assert.match(lang.text,/@Ida bitte prüfen/)
