@@ -2,6 +2,8 @@ import sharp from 'sharp'
 import { benachrichtigungsmail } from '../api/kontomails.mjs'
 import { hinweismail } from '../api/hinweismail.mjs'
 import { auszug } from '../api/mailinhalt.mjs'
+import { rueckblickZustellen } from './rueckblick.mjs'
+import { sofortmail } from '../api/persoenlich.mjs'
 
 // Nur das aktuelle Profilfoto verwenden. Keine öffentliche Bildadresse erzeugen.
 // Für aufeinanderfolgende Empfänger reicht eine Verkleinerung pro Bild.
@@ -21,6 +23,7 @@ async function portraet(speicher,pfad,cache) {
 
 async function zustellen(pool,versand,ursprung,speicher,h,cache) {
   if (!h.mail || !versand.erlaubt(h.mail)) return 'gesperrt'
+  if (h.art==='tagesrueckblick' || h.art==='wochenrueckblick') return rueckblickZustellen(pool,versand,ursprung,h)
   const kontext=h.kontext
   let brief,foto
   if (kontext) {
@@ -33,15 +36,17 @@ async function zustellen(pool,versand,ursprung,speicher,h,cache) {
     // Die Warteschlange enthält bei Direktnachrichten nur die Kennungen.
     // Empfänger und Vorschau auch bei einer Wiederholung frisch prüfen.
     const direkt=h.art==='direkt'
-    const {rows:[empfang]}=await pool.query(`SELECT k.name,
-      CASE WHEN k.mailvorschau IS NOT FALSE THEN e.inhalt->>'inhalt' END AS inhalt
+    const {rows:[empfang]}=await pool.query(`SELECT k.name,k.persoenlich->'mail' AS einstellungen,k.persoenlich->'stumm' AS stumm,
+      e.weitere IS NOT NULL AS gruppe,CASE WHEN k.mailvorschau IS NOT FALSE THEN e.inhalt->>'inhalt' END AS inhalt
       FROM mitte.konto k LEFT JOIN mitte.eintrag e ON e.bereich='nachrichten' AND e.id=$3
-        AND e.empfang=k.id AND e.autor=$4
+        AND (e.empfang=k.id OR k.id=ANY(e.weitere)) AND e.autor=$4
       WHERE k.id=$1 AND k.mail=$2 AND k.aktiv AND k.uid IS NOT NULL AND ($3::uuid IS NULL OR e.id IS NOT NULL)`,
       [h.konto,h.mail,direkt?kontext.nachricht:null,kontext.autor])
     if (!empfang || (direkt && !kontext.nachricht)) return 'gesperrt'
+    if (!sofortmail(h.art,{mail:empfang.einstellungen})) return 'gesperrt'
+    if (h.art==='antwort' && h.ziel.startsWith('frage/') && empfang.stumm?.includes(h.ziel.slice(6).split('?')[0])) return 'gesperrt'
     const daten={...kontext,name:person.name,foto}
-    if (direkt) Object.assign(daten,empfang.inhalt?auszug(empfang.inhalt):
+    if (direkt) Object.assign(daten,{gruppe:empfang.gruppe},empfang.inhalt?auszug(empfang.inhalt):
       {text:'Du hast eine neue Nachricht. Öffne dein Gespräch in MITTE OS, um sie zu lesen.'})
     brief=hinweismail(ursprung,{...h,empfaenger:empfang.name},daten)
   } else {

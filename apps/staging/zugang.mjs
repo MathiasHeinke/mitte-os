@@ -101,6 +101,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
   async function sitzung(wert) {
     if (!wert) return null
     const {rows}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,s.kennung,
+      COALESCE(k.persoenlich->>'stand','0') AS privat,
       (SELECT version FROM mitte.stand) AS version FROM mitte.sitzung s
       JOIN mitte.konto k ON k.id=s.konto WHERE s.kennung=$1 AND s.bis>now() AND k.aktiv
       AND (s.testbetrieb IS NULL OR s.testbetrieb=$2)`,[hash(wert),testbetrieb])
@@ -220,7 +221,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
           await db.query(`INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad)
             VALUES($1,'profil',$2,$3,$4)`,[foto.id,eintrag,foto.format,foto.pfad])
           const uid=await anbieter.registrieren(mail,pw.data)
-          await db.query('UPDATE mitte.konto SET uid=$2,name=$3,ort=$4 WHERE id=$1',[k.id,uid,anzeige.data,profil.ort])
+          await db.query('UPDATE mitte.konto SET uid=$2,name=$3,ort=$4,beigetreten=now() WHERE id=$1',[k.id,uid,anzeige.data,profil.ort])
         } else {
           await anbieter.passwort(k.uid,pw.data)
           await sperren(db,k.id,true)

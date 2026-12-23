@@ -10,6 +10,7 @@ function adresseBereinigen() {
     history.replaceState(null,'','/os/'+location.search)
   }
   if (location.search==='?aus=suche') history.replaceState(null,'',location.pathname)
+  if (['posteingang','posteingang/ungelesen'].includes(weg())) history.replaceState(null,'','/os/start')
   if (weg()==='konto/ort') history.replaceState(null,'','/os/konto/sicherheit')
   if (weg()==='aufgaben/frei') history.replaceState(null,'','/os/aufgaben')
 }
@@ -44,17 +45,18 @@ function einstieg() {
   if (!profil().staging && bereich==='entwurf' && /^[012]$/.test(nummer) && /^[0-3]$/.test(teil)) return quelle
   if (teil) return ''
   if (bereich==='aufgaben' && Object.hasOwn(aufgabenfilter,nummer)) return quelle
-  if (['fragen','abgeschlossen','entscheidungen'].includes(bereich) && (!nummer || nummer==='allgemein' || findeProjekt(nummer))) return quelle
+  if (['fragen','abgeschlossen','entscheidungen','gespeichert'].includes(bereich) && (!nummer || nummer==='allgemein' || nummer==='vorstellungen' || findeProjekt(nummer))) return quelle
   if (bereich==='frage' && findeFrage(nummer)) return quelle
   if (bereich==='entscheidung' && findeFrage(nummer) && beschluss(findeFrage(nummer))) return quelle
   if (bereich==='teams' && daten.teams.some(t=>t.id===nummer)) return quelle
-  return ['projekte','teams','mitglieder'].includes(quelle)?quelle:''
+  if (quelle==='posteingang' || quelle==='posteingang/ungelesen') return 'start'
+  return ['start','projekte','teams','mitglieder'].includes(quelle)?quelle:''
 }
 function mitEinstieg(ziel,quelle=einstieg()) {
   return quelle?ziel+'?aus='+quelle:ziel
 }
 function ausListe(ziel) {
-  let quelle=weg()
+  let quelle=seite==='start'?'start':weg()
   if (seite==='projekt') quelle='projekt/'+id+'/'+(Object.hasOwn(projektbereiche,reiter)?reiter:'arbeit')
   if (seite==='frage' || seite==='entscheidung') quelle=seite+'/'+id
   return mitEinstieg(ziel,/^[a-z0-9/-]+$/.test(quelle) && quelle!=='aufgaben'?quelle:'')
@@ -71,6 +73,8 @@ function rueckweg(quelle) {
   if (bereich==='frage') return [['Diskussionen','fragen'],[findeFrage(nummer).titel,quelle]]
   if (bereich==='entscheidung') return [['Entscheidungen','entscheidungen'],[beschluss(findeFrage(nummer)).ergebnis,quelle]]
   if (bereich==='aufgaben') return [[nummer==='alle'?'Aufgaben':aufgabenfilter[nummer],quelle]]
+  if (quelle==='fragen/vorstellungen') return [['Diskussionen','fragen'],['Vorstellungen',quelle]]
+  if (bereich==='gespeichert') return [['Diskussionen','fragen'+themenpfad(nummer)],['Gespeichert',quelle]]
   if (bereich==='abgeschlossen') return [['Diskussionen','fragen'+themenpfad(nummer)],['Abgeschlossen',quelle]]
   if (bereich==='teams' && nummer) return [[daten.teams.find(t=>t.id===nummer).name,quelle]]
   if (Object.hasOwn(bereiche,bereich)) return [[bereiche[bereich][0],quelle]]
@@ -79,7 +83,8 @@ function rueckweg(quelle) {
 function navigationspfad() {
   if (seite==='feedback' && id && id!=='erledigt') {
     const ticket=daten.feedback.find(t=>t.id===id)
-    return [['Feedback',ticket?.erledigt?'feedback/erledigt':'feedback'],[id==='neu'?'Neues Ticket':ticket?.titel||'Ticket']]
+    const zurueck=einstieg()==='start'?['Start','start']:['Feedback',ticket?.erledigt?'feedback/erledigt':'feedback']
+    return [zurueck,[id==='neu'?'Neues Ticket':ticket?.titel||'Ticket']]
   }
   if (seite==='mitglieder' && id==='einladen') return [['Mitglieder','mitglieder'],['Einladen']]
   if (seite==='mitglieder' && gemeinsam.mitglied(id)) return [['Mitglieder','mitglieder'],[gemeinsam.mitglied(id).name]]
@@ -105,7 +110,7 @@ function navigationspfad() {
   }
   if (seite==='entwurf') return [...(pfad.length?pfad:[[projekt.titel,'projekt/agenten'],['Entwürfe','projekt/agenten/entwuerfe']]),[beispiele[id][reiter][0]]]
   if (seite==='entscheidung') return [...von('Entscheidungen','entscheidungen'),[beschluss(frage).ergebnis]]
-  if (seite==='frage' && id==='neu') return [...von('Diskussionen','fragen'),['Neue Frage']]
+  if (seite==='frage' && id==='neu') return [...von('Diskussionen','fragen'),[reiter==='vorstellungen'?'Vorstellung':'Neue Frage']]
   if (seite==='beschluss') {
     const b=beschluss(frage)
     const basis=b?von('Entscheidungen','entscheidungen'):von('Diskussionen','fragen')
@@ -196,16 +201,16 @@ function menueZiel() {
   if (quelle==='frage') return 'fragen'
   const bereich = {
     beschluss:frage && beschluss(frage)?'entscheidungen':'fragen',frage:'fragen',
-    abgeschlossen:'fragen',entscheidung:'entscheidungen',aufgabe:'aufgaben'
+    gespeichert:'fragen',abgeschlossen:'fragen',entscheidung:'entscheidungen',aufgabe:'aufgaben'
   }
   return bereich[seite] || seite
 }
 
 function leisteAufbauen(navigation,konto) {
-  function eintrag(ziel) {
+  function eintrag(ziel,titel) {
     const [name,symbol]=bereiche[ziel]
     const zaehler=['aufgaben','fragen','nachrichten'].includes(ziel)
-    return `<a href="/os/${ziel}" ${zaehler && ziel!=='nachrichten'?`aria-label="${name}"`:''}>${icon(symbol,18)} ${name}
+    return `<a href="/os/${ziel}" ${zaehler && ziel!=='nachrichten'?`aria-label="${name}"`:''}>${icon(symbol,18)} ${titel||name}${ziel==='neuigkeiten'?'<span class="neu-punkt" aria-hidden="true"></span>':''}
       ${zaehler?`<span class="zahl ${ziel}" hidden></span>`:''}</a>`
   }
   navigation.innerHTML=`<div class="marke">
@@ -213,11 +218,11 @@ function leisteAufbauen(navigation,konto) {
     <button class="suche" data-aktion="suche" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k" title="Suchen und Befehle" aria-label="Suchen und Befehle">${icon('suche',16)} <kbd>⌘ K</kbd></button>
     ${taste('menue','seite','Seitenleiste schließen')}</div>
     <div class="gruppen">
-      <nav aria-label="Arbeitsbereich">${['aufgaben','fragen','entscheidungen','wissen','mitglieder','feedback'].map(eintrag).join('')}</nav>
+      <nav aria-label="Arbeitsbereich">${['start','aufgaben','fragen','entscheidungen','wissen','mitglieder','feedback'].map(ziel=>eintrag(ziel)).join('')}</nav>
       ${rubrik('projekte','projekt','Neues Projekt')}
       ${rubrik('teams','team-neu','Team erstellen')}
     </div>
-    <nav aria-label="Persönlich">${eintrag('nachrichten')}</nav>
+    <nav aria-label="Persönlich">${eintrag('neuigkeiten','Neu in MITTE OS')}${eintrag('nachrichten')}</nav>
     ${profilmenue(konto)}`
 }
 
@@ -283,7 +288,8 @@ function leiste() {
   listeAbgleichen($('#liste-teams'),daten.teams,'teams/',teambild)
   markiereMenue(navigation,menueZiel())
   zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)
-  zaehlerAktualisieren($('.zahl.fragen'),offene().length)
+  zaehlerAktualisieren($('.zahl.fragen'),offene().filter(f=>!f.vorstellung).length)
+  navigation.querySelector('a[href="/os/neuigkeiten"]').hidden=persoenlich().neuigkeiten===aktuelleVersion
   zaehlerAktualisieren($('.zahl.nachrichten'),gemeinsam.ungelesen())
   const pfad = navigationspfad()
   $('header').innerHTML=`<div class="zeile pfad" role="navigation" aria-label="Seitenpfad">
@@ -291,6 +297,6 @@ function leiste() {
     ${pfad.map(([titel,ziel],i)=>i<pfad.length-1?`<a class="kurz" href="/os/${text(ziel)}">${text(titel)}</a>`:`<span class="kurz" aria-current="page">${text(titel)}</span>`).join(icon('rechts',13))}
   </div>
   <div class="zeile oben">
-    ${profil().testbetrieb?'<span class="markierung testbetrieb" title="Änderungen sind auch auf mitte.de sichtbar. Es werden keine E-Mails verschickt.">Staging · Echte Daten</span>':''}
+    ${profil().testbetrieb?'<span class="markierung testbetrieb" title="Änderungen sind auch auf mitte.de sichtbar und können in Rückblicken erscheinen. Staging selbst verschickt keine E-Mails.">Staging · Echte Daten</span>':''}
     ${taste('suche','suche','Suchen')}</div>`
 }

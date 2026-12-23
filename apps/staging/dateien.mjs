@@ -23,7 +23,11 @@ async function aufnehmen(pfad) {
 await Promise.all(medien.map(aufnehmen))
 const verweise=/(?:src|href)="(\/os\/[\w./-]+\.(?:css|js|png))"/g
 await Promise.all([...vorlage.matchAll(verweise)].map(([,pfad])=>aufnehmen(pfad)))
-export const oberflaeche=vorlage.replace(verweise,(verweis,pfad)=>verweis.slice(0,-1)+dateien.get(pfad).version+'"')
+// Der Changelog verlinkt nur den tatsächlich bereitgestellten Stand.
+const stand=process.env.RENDER_GIT_COMMIT
+const standAttribut=/^[0-9a-f]{40}$/.test(stand)?` data-stand="${stand}"`:''
+export const oberflaeche=vorlage.replace('<html lang="de">',`<html lang="de"${standAttribut}>`)
+  .replace(verweise,(verweis,pfad)=>verweis.slice(0,-1)+dateien.get(pfad).version+'"')
 
 export async function statischeDatei(url,res) {
   const datei=dateien.get(url.pathname)

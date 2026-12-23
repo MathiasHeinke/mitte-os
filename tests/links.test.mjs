@@ -6,6 +6,16 @@ const {ausfuehren,daten}=arbeitsbereich()
 const {lesen,mitLinks,kurz}=ausfuehren('beitraege')
 const verweise=ausfuehren('verweise')
 
+test('Markdown-Tabellen behalten ihre Ausrichtung ohne eingebettete Stile',()=>{
+  const tabelle=lesen('| A | B | C | D |\n| :-- | :-: | --: | --- |\n| w | x | y | z |')
+  assert.doesNotMatch(tabelle,/style=/)
+  for (const klasse of ['links','mittig','rechts']) {
+    assert.ok(tabelle.includes('<th class="zelle-'+klasse+'">'))
+    assert.ok(tabelle.includes('<td class="zelle-'+klasse+'">'))
+  }
+  assert.ok(tabelle.includes('<td>z</td>'))
+})
+
 test('Webadressen mit und ohne Protokoll behalten ihren sichtbaren Text und ihre Satzzeichen',()=>{
   for (const anzeigen of [lesen,mitLinks]) {
     const html=anzeigen('Siehe staging.mitte.de, „www.beispiel.dev“ oder (http://beispiel.de/weg?a=1&b=2#ziel).')

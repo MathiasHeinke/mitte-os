@@ -18,7 +18,11 @@ select {
 }
 select:disabled {opacity:.65;cursor:default}
 select:enabled:hover {background:var(--eingabe);border-color:#342a163b}
-select:focus-visible {outline:1.5px solid var(--fokus);outline-offset:2px}
+/* Die Tastatur hebt den vorhandenen Rand hervor, ohne einen zweiten Rahmen zu zeichnen. */
+select:focus-visible {outline:none;border-color:var(--leise);background:var(--eingabe)}
+@media (forced-colors:active) {
+  select:focus-visible {outline:2px solid Highlight;outline-offset:2px}
+}
 
 select.symbolwahl {flex:none;--spalten:4}
 @media (pointer:coarse) {

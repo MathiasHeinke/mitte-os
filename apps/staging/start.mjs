@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { rueckblickStarten } from './rueckblick.mjs'
 import { ziel, tageslauf } from './sicherung.mjs'
 import { sesVersand } from '../api/versand.mjs'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
@@ -39,6 +40,10 @@ try {
   if (!integrieren(startseite.inhalt.toString(),null,true).includes('href="/registrieren"')) {
     throw new Error('Das Kontomenü der Website fehlt.')
   }
+  // Vor dem ersten Versand auch die Erweiterungen der gemeinsamen Datenbank prüfen.
+  await pool.query('SELECT k.persoenlich,k.beigetreten,e.angelegt,e.erledigt_am,e.weitere,e.zusatz FROM mitte.konto k CROSS JOIN mitte.eintrag e LIMIT 0')
+  const index=await pool.query("SELECT 1 WHERE to_regclass('mitte.ein_rueckblick') IS NOT NULL")
+  if (!index.rowCount) throw Object.assign(new Error('Datenbank für Rückblicke fehlt.'),{code:'SCHEMA_FEHLT'})
   const speicher=await supabase?.speicher({einrichten:!testbetrieb})
   let beenden,versand
   if (!testbetrieb) {
@@ -57,10 +62,12 @@ try {
     else console.warn('Datensicherung nicht eingerichtet')
   }
   const server=dienst({pool,anbieter:supabase,speicher,versand,testbetrieb,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de'})
+  const stoppen=!testbetrieb && supabase?rueckblickStarten(pool,versand,server.postausgang):null
   server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE bereit':'MITTE geschlossen. Supabase-Schlüssel fehlt.'))
   process.once('SIGTERM',()=>{
     beenden?.()
     server.close(async()=>{
+      await stoppen?.()
       await server.postausgang.warten()
       await pool.end()
     })

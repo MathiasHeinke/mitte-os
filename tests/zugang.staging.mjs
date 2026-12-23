@@ -312,6 +312,8 @@ test('Staging teilt Inhalte, lässt offene Versandaufträge in Ruhe und versende
   assert.match(verlaengert.headers.get('set-cookie'),/^mitte-test-sitzung=/)
   const {profil}=await lesen(a)
   assert.equal(profil.testbetrieb,true)
+  assert.equal((await a('/api/persoenlich',{art:'mail',schalter:'woche',aktiv:true},1)).status,403)
+  assert.deepEqual((await lesen(a)).profil.persoenlich,profil.persoenlich)
   const fremd=await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis,testbetrieb) VALUES('hauptseite',1,now()+interval '1 day',false) RETURNING nummer")
   assert.equal((await (await a('/api/sitzungen')).json()).length,1)
   assert.equal((await a('/api/sitzungen/'+fremd.rows[0].nummer+'/beenden',{},1)).status,404)
@@ -356,6 +358,48 @@ test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennun
     assert.doesNotMatch(fassung,/Foto|1234567812345678|\/api\/bilder|bild:/)
   }
 })
+test('Gruppennachrichten, Bilder und E-Mails sind auf die gewählte Runde beschränkt',async t=>{
+  const {a,b,c,post,pool,browser,konten,ausgang}=await starten(t)
+  const d=browser(),uid=randomUUID(),adresse='noa@example.org'
+  konten.set(uid,passwort)
+  const {rows:[{id:konto}]}=await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,'Noa',$2) RETURNING id",[adresse,uid])
+  await d('/anmelden',{mail:adresse,passwort})
+  await d('/zweiter-faktor',{code:'123456'})
+  assert.equal((await d('/api/mailvorschau',{aktiv:false},konto)).status,200)
+  const bild={id:'1234567812345678',format:'image/png',inhalt:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvNAAAAAElFTkSuQmCC'}
+  const m={id:randomUUID(),von:'Kai',an:['Lea','Noa'],inhalt:'Ideenrunde @Kim ![Foto](bild:'+bild.id+')',zeit:Date.now(),gelesen:[]}
+  for (const an of [['Lea','Lea'],['Lea','Kai'],['Lea','Unbekannt']]) {
+    assert.equal((await schreiben(b,2,'nachrichten',{...m,an})).status,403)
+  }
+  assert.equal((await schreiben(b,2,'nachrichten',{...m,von:'Kim'})).status,403)
+  assert.equal((await schreiben(b,2,'nachrichten',m,0,[bild])).status,200)
+  await ausgang()
+  assert.deepEqual(post.map(p=>p.mail).sort(),[dritte,adresse].sort())
+  for (const brief of post) {
+    assert.equal(brief.titel,'Neue Gruppennachricht in MITTE OS')
+    assert.ok(brief.html.includes('/os/nachrichten?nachricht='+m.id))
+    assert.equal(brief.text.includes('Ideenrunde'),brief.mail===dritte)
+  }
+  assert.equal((await a('/api/bilder/'+bild.id)).status,404)
+  assert.doesNotMatch(JSON.stringify(await lesen(a)),new RegExp(m.id+'|Ideenrunde'))
+  for (const person of [b,c,d]) {
+    const stand=await lesen(person)
+    assert.deepEqual(stand.daten.nachrichten,[m])
+    assert.equal(stand.profil.hinweise.length,person===b?0:1)
+    assert.equal((await person('/api/bilder/'+bild.id)).status,200)
+  }
+  const p={art:'gruppe',start:m.id,anzahl:1}
+  assert.equal((await a('/api/persoenlich',p,1)).status,404)
+  assert.equal((await schreiben(d,konto,'nachrichten',{...m,an:['Lea','Kim']},1)).status,403)
+  const bestaetigt=await Promise.all([c('/api/persoenlich',p,3),d('/api/persoenlich',p,konto)])
+  assert.deepEqual(bestaetigt.map(r=>r.status),[200,200])
+  assert.equal((await lesen(c)).profil.persoenlich.gruppen[m.id],1)
+  assert.equal((await lesen(d)).profil.persoenlich.gruppen[m.id],1)
+  assert.equal((await lesen(b)).profil.persoenlich.gruppen,undefined)
+  await ausgang()
+  assert.equal(post.length,2)
+})
+
 test('Geräte sind auf das eigene Konto begrenzt und Abmeldungen bleiben wirksam',async t=>{
   const {a,b,browser,pool}=await starten(t)
   const zweites=browser()
@@ -429,6 +473,79 @@ test('Nur der passende Dateiinhalt ist langfristig speicherbar',async t=>{
   for (const pfad of ['/os/mitte.js','/os/mitte.js?v='+'f'.repeat(20),'/api/stand?v='+'a'.repeat(20)]) {
     assert.match((await a(pfad)).headers.get('cache-control'),/no-store/)
   }
+})
+
+async function diskussionAnlegen(a) {
+  const f={id:randomUUID(),titel:'Wer hilft mit?',person:'Kim',zeit:Date.now(),grund:'',projekt:'',entwurf:'',verlauf:[],beitraege:[]}
+  assert.equal((await schreiben(a,1,'fragen',f)).status,200)
+  const antworten=async (browser,konto,person,inhalt)=>{
+    f.zeit=Date.now()
+    f.beitraege.push({person,inhalt,zeit:f.zeit,anzahl:0,zustimmung:[]})
+    assert.equal((await schreiben(browser,konto,'fragen',f,f.beitraege.length)).status,200)
+  }
+  return {id:f.id,antworten}
+}
+
+test('Persönliche Änderungen bleiben je Konto getrennt und überstehen parallele Eingaben und alte Lesestände',async t=>{
+  const {a,b,c,browser}=await starten(t)
+  const {id,antworten}=await diskussionAnlegen(a)
+  await antworten(b,2,'Kai','Ich helfe.')
+  await antworten(a,1,'Kim','Vielen Dank!')
+  const ziel='/api/persoenlich'
+  const merken={art:'gemerkt',id,aktiv:true}
+  assert.equal((await browser()(ziel,merken,3)).status,401)
+  assert.equal((await b(ziel,merken,3)).status,401)
+  assert.equal((await c(ziel,merken,3,'https://example.org')).status,403)
+  assert.equal((await c(ziel,{...merken,id:'falsch'},3)).status,400)
+  assert.equal((await c(ziel,{...merken,id:randomUUID()},3)).status,404)
+  const {version,profil}=await (await c('/api/stand?abgleich=1')).json()
+  assert.deepEqual(profil.persoenlich,{})
+  const nummer=profil.hinweise.find(h=>h.ziel==='frage/'+id).id
+  const seit='/api/stand?abgleich=1&seit='+version+'&privat='
+  assert.equal((await c(seit+0)).status,204)
+  const befehle=[merken,{art:'abos',id,aktiv:true},{art:'gelesen',id,anzahl:99},{art:'post',nummern:[nummer,nummer]}]
+  const ergebnisse=await Promise.all(befehle.map(befehl=>c(ziel,befehl,3)))
+  assert.deepEqual(ergebnisse.map(r=>r.status),[200,200,200,200])
+  const neu=await (await c(seit+0)).json()
+  assert.equal(neu.version,version)
+  const p=neu.profil.persoenlich
+  assert.equal(p.stand,4)
+  assert.deepEqual(p.gemerkt,[id])
+  assert.deepEqual(p.abos,[id])
+  assert.deepEqual(p.gelesen,{[id]:2})
+  assert.deepEqual(p.post,[nummer])
+  const alt=await c(ziel,{art:'gelesen',id,anzahl:1},3)
+  assert.deepEqual(await alt.json(),p)
+  assert.equal((await c(seit+p.stand)).status,204)
+  assert.equal((await b(seit+0)).status,204)
+  const fremd=await lesen(b)
+  assert.deepEqual(fremd.profil.persoenlich,{})
+  assert.ok(fremd.daten.konten.every(k=>!('persoenlich' in k || 'abos' in k || 'gemerkt' in k)))
+})
+
+test('Antworten kommen auch ohne E-Mail im Posteingang an. Wer selbst mitdiskutiert, kann sie stummschalten',async t=>{
+  const {a,b,c,post,ausgang}=await starten(t)
+  const {id,antworten}=await diskussionAnlegen(a)
+  const ziel='/api/persoenlich'
+  const antwortmail={art:'mail',schalter:'antwort',aktiv:false}
+  const folgen=aktiv=>b(ziel,{art:'abos',id,aktiv},2)
+  const hinweise=async browser=>(await lesen(browser)).profil.hinweise.filter(h=>h.art==='antwort').map(h=>h.ziel)
+  await antworten(b,2,'Kai','Am Dienstag.')
+  await ausgang()
+  assert.deepEqual(post.map(m=>m.mail),[mail])
+  post.length=0
+  assert.equal((await a(ziel,antwortmail,1)).status,200)
+  assert.equal((await folgen(false)).status,200)
+  await antworten(c,3,'Lea','Ich kann auch.')
+  await ausgang()
+  assert.deepEqual(post,[])
+  assert.deepEqual(await hinweise(a),[2,1].map(n=>'frage/'+id+'?kommentar='+n))
+  assert.deepEqual(await hinweise(b),[])
+  assert.equal((await folgen(true)).status,200)
+  await antworten(c,3,'Lea','Ab 14 Uhr.')
+  await ausgang()
+  assert.deepEqual(post.map(m=>m.mail),[zweite])
+  assert.deepEqual(await hinweise(b),['frage/'+id+'?kommentar=3'])
 })
 
 test('Verwaltung und Abschluss einer Frage prüfen die Rolle auch beim Speichern',async t=>{
@@ -614,7 +731,7 @@ test('Artikel benachrichtigen pro Fassung nur neu erwähnte Mitglieder mit einem
   assert.equal((await lesen(a)).profil.hinweise.length,0)
 })
 
-test('Artikelkommentare bleiben über Fassungen hinweg erhalten und dürfen nur ergänzt werden',async t=>{
+test('Artikelkommentare bleiben über Fassungen hinweg erhalten und nur der Verfasser darf sie bearbeiten',async t=>{
   const {a,b,c}=await starten(t)
   const f={id:randomUUID(),person:'Kim',zeit:Date.now(),titel:'Anleitung',inhalt:'Anfang'}
   const alt={id:randomUUID(),fassungen:[f]}
@@ -640,6 +757,12 @@ test('Artikelkommentare bleiben über Fassungen hinweg erhalten und dürfen nur 
   assert.equal((await schreiben(a,1,'dokumente',ergaenzt,2)).status,200)
   assert.deepEqual((await lesen(b)).daten.dokumente,[ergaenzt])
   assert.equal((await lesen(a)).profil.hinweise.length,1)
+  const korrektur={...ergaenzt,kommentare:[{...beitrag,inhalt:'Bitte ergänzen, @Lea und @Kim.',bearbeitet:true}]}
+  assert.equal((await schreiben(a,1,'dokumente',korrektur,3)).status,403)
+  assert.equal(await speichern(korrektur,3),200)
+  assert.deepEqual((await lesen(a)).daten.dokumente,[korrektur])
+  assert.equal((await lesen(c)).profil.hinweise.length,1)
+  assert.equal((await lesen(a)).profil.hinweise[0].betreff,'Du wurdest erwähnt')
 })
 
 test('Die Verwaltung kann offene Einladungen erneut senden. Die Versandfreigabe bleibt erforderlich',async t=>{
@@ -978,4 +1101,35 @@ test('Ein fehlendes Profilfoto verhindert weder den Kommentar noch den Link zur 
     assert.doesNotMatch(brief.html,/cid:/)
     assert.equal(brief.optionen.foto,undefined)
   }
+})
+
+test('v0.1 kann gemeinsame Inhalte bearbeiten, ohne Merkmale von v0.2 zu verlieren',async t=>{
+  const {a,pool}=await starten(t)
+  const zeit=Date.now()
+  const hilfe={faehigkeiten:'Testen',aufwand:'20 Minuten',kontakt:'Kim',einstieg:true,zeit}
+  const x={...aufgabe(),hilfe}
+  const f={id:randomUUID(),titel:'Hallo',person:'Kim',zeit,grund:'Ich bin Kim',vorstellung:true,
+    projekt:'',entwurf:'',verlauf:[],beitraege:[]}
+  assert.equal((await schreiben(a,1,'fragen',f)).status,200)
+  assert.equal((await schreiben(a,1,'aufgaben',x)).status,200)
+  const kommentar={person:'Kim',zeit,inhalt:'Erste Fassung'}
+  x.kommentare.push(kommentar)
+  assert.equal((await schreiben(a,1,'aufgaben',x,1)).status,200)
+  Object.assign(kommentar,{inhalt:'Zweite Fassung',bearbeitet:true})
+  assert.equal((await schreiben(a,1,'aufgaben',x,2)).status,200)
+  const alt=async id=>(await pool.query('SELECT inhalt FROM mitte.eintrag WHERE id=$1',[id])).rows[0].inhalt
+  assert.ok(!('vorstellung' in await alt(f.id)))
+  const wert=await alt(x.id)
+  assert.ok(!('hilfe' in wert))
+  assert.deepEqual(wert.kommentare,[{person:'Kim',zeit,inhalt:'Zweite Fassung'}])
+  wert.kommentare.push({person:'Kai',zeit:zeit+1,inhalt:'Ich helfe mit.'})
+  await pool.query('UPDATE mitte.eintrag SET inhalt=$1,fassung=fassung+1 WHERE id=$2',[wert,x.id])
+  const {daten}=await lesen(a)
+  assert.deepEqual(daten.fragen,[f])
+  assert.deepEqual(daten.aufgaben,[{...x,kommentare:[kommentar,wert.kommentare[1]]}])
+  delete x.hilfe
+  x.kommentare=wert.kommentare
+  x.kommentare[0]=kommentar
+  assert.equal((await schreiben(a,1,'aufgaben',x,4)).status,200)
+  assert.deepEqual((await lesen(a)).daten.aufgaben,[x])
 })

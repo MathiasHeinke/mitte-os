@@ -4,7 +4,7 @@
 
 ## Umgebung einrichten
 
-**Achtung, gemeinsame Daten.** [staging.mitte.de](https://staging.mitte.de/) und [mitte.de](https://mitte.de/) verwenden getrennte Programme, aber dasselbe Supabase-Projekt und denselben Dateispeicher. Wer auf Staging schreibt, ändert echte Inhalte. Für Testeinträge, automatisierte Prüfungen und Löschversuche die lokale Testdatenbank verwenden.
+**Achtung, gemeinsame Daten.** [staging.mitte.de](https://staging.mitte.de/) und [mitte.de](https://mitte.de/) verwenden getrennte Programme, aber dasselbe Supabase-Projekt und denselben Dateispeicher. Wer auf Staging schreibt, ändert echte Inhalte. Das gilt auch für Abos, gespeicherte Fragen und den Lesestand. Beiträge können später im Rückblick des Produktivdienstes erscheinen. Für Testeinträge, automatisierte Prüfungen und Löschversuche die lokale Testdatenbank verwenden.
 
 Die Website ist als Git-Submodul eingebunden. Das ist ein Verweis auf eine feste Fassung des öffentlichen Repositorys. [Render lädt die verknüpfte Fassung beim Bereitstellen](https://render.com/docs/git-provider). Für lokale Staging-Tests zuerst `git submodule update --init quellen/mitte.de` ausführen. Nur Dateien aus `quellen/mitte.de/website/` werden als Website ausgeliefert. Die Statistik zeigt den mitgelieferten Stand. Testaufrufe werden auf mitte.de nicht mitgezählt.
 
@@ -19,7 +19,7 @@ Für ein Website-Update die gewünschte veröffentlichte Fassung in `quellen/mit
 
 Der [Bauplan](../render.yaml) liegt auf `main`. Die Ergänzung `MITTE_BETRIEB=test` ist ausschließlich für den Zweig `staging` vorgesehen. Ein Widerspruch zwischen Zweig und Betriebsart verhindert den Start. Änderungen am Bauplan erfordern eine manuelle Prüfung bei Render. Die Dienste übernehmen referenzierte Konfigurationen erst beim Abgleich des Bauplans. Nach einem Schlüsselwechsel beide Dienste prüfen.
 
-Für `staging.mitte.de/*` gilt eine [eigene Weiterleitung](../apps/staging/weiterleitung.mjs) auf Cloudflare. Sie sendet nur Sitzungscookies der Testversion an den Testdienst. Der Testdienst verwendet dieselben Mitglieder und Inhalte. Das Kennzeichen „Staging · Echte Daten“ erinnert daran. Benachrichtigungen bleiben dort als Vorschau gespeichert. Der Dienst verarbeitet keine offenen Versandaufträge. Einladung, Passwortwechsel und Verwaltung sind über mitte.de erreichbar. Die tägliche Sicherung läuft ausschließlich auf dem Produktivdienst.
+Für `staging.mitte.de/*` gilt eine [eigene Weiterleitung](../apps/staging/weiterleitung.mjs) auf Cloudflare. Sie sendet nur Sitzungscookies der Testversion an den Testdienst. Das Kennzeichen „Staging · Echte Daten“ erinnert an die gemeinsame Datenbank. Staging speichert Hinweise für den Posteingang, verschickt keine Sofortmails und verarbeitet keine Versandaufträge. Einladungen, Passwortwechsel, Verwaltung und E-Mail-Einstellungen liegen auf mitte.de. Nur der Produktivdienst erstellt Sicherungen und Rückblicke.
 
 `GET /api/sitzung` prüft die Anmeldung für das öffentliche Menü. Nur `PUT /api/sitzung` verlängert eine bestehende Sitzung. Der Dienst prüft Herkunft, Profilnummer, aktives Konto und Ablaufzeit. Die [Frist](../apps/api/sitzung.mjs) für Datenbank und Cookie beträgt 31 Tage. Die Fristen der Einmalcodes und des zweiten Faktors bleiben unverändert. Abmelden, Passwortwechsel und Kontosperre widerrufen die betroffenen Sitzungen. Bereits abgelaufene Sitzungen erfordern eine neue Anmeldung.
 
@@ -66,13 +66,9 @@ Mitglieder können dem Ausgangsbeitrag einer Diskussion genauso zustimmen wie de
 
 Die Namen stehen im vorhandenen Eintrag der Diskussion im Feld `zustimmung`, wie bei den Antworten. So gelten dieselbe Prüfung und derselbe Schutz bei gleichzeitigen Änderungen. Eine eigene Tabelle würde parallele Zustimmungen ohne Konflikt speichern, bräuchte aber einen zweiten Weg zum Lesen, Schreiben und Sichern. Den Ausgangsbeitrag als erste Antwort zu speichern, würde die Nummern aller Antworten und damit die Verweise aus E-Mails verschieben.
 
-Das Datenbankschema bleibt gleich. Der Server ergänzt das Feld erst mit der ersten Zustimmung. Lässt eine ältere Oberfläche das Feld weg, bleibt der gespeicherte Stand erhalten.
+Der Server ergänzt das Feld erst mit der ersten Zustimmung. Lässt eine ältere Oberfläche das Feld weg, bleibt der gespeicherte Stand erhalten.
 
 Bei gleichzeitigen Stimmen lädt der Browser die Diskussion erneut. Er übernimmt nur die eigene Änderung und versucht bis zu dreimal, sie zu speichern. Inzwischen abgeschlossene Diskussionen bleiben geschlossen.
-
-**Rückkehr zur vorherigen Oberfläche**
-
-Als Rückfallversion dient der Commit `c94d9a06a17675bd856cb1e6c201eb2268af4220`. Diese Fassung erhält gespeicherte Stimmen beim Antworten und Abschließen. Ältere Server lehnen solche Diskussionen beim Speichern ab. Das Feld muss beim Wechsel erhalten bleiben.
 
 ## Kontaktangaben im Profil
 
@@ -80,7 +76,7 @@ Unter „Mein Konto“ kann jedes Mitglied freiwillig Links zu Instagram, X, Lin
 
 [Der Server prüft jede Angabe](../apps/api/kontakt.mjs). Ein Link zu einem Netzwerk muss auf dessen eigene Domain und auf ein Profil führen. Aus einem Namen wie `@kim` wird die vollständige Adresse. Websites sind nur mit `http` oder `https` möglich. Das Konto ergibt sich immer aus der Anmeldung. Ein Mitglied kann daher nur das eigene Profil ändern.
 
-Die Angaben liegen im Profileintrag unter `kontakt`. Eine Änderung am Datenbankschema ist nicht nötig, und bestehende Profile funktionieren ohne Umstellung. Ein Client übermittelt nur geänderte Felder und ihren bisherigen Wert. Kennt er die Kontaktfelder nicht, bleiben sie erhalten. Hat inzwischen ein anderes Gerät dasselbe Feld geändert, lehnt der Server die Änderung mit Status 409 ab.
+Die Angaben liegen im Profileintrag unter `kontakt`. Bestehende Profile funktionieren ohne Umstellung. Ein Client übermittelt nur geänderte Felder und ihren bisherigen Wert. Kennt er die Kontaktfelder nicht, bleiben sie erhalten. Hat inzwischen ein anderes Gerät dasselbe Feld geändert, lehnt der Server die Änderung mit Status 409 ab.
 
 ## Feedback
 
@@ -88,9 +84,13 @@ Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschlu
 
 Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 20 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
 
-## Freigabe für Kontomails
+## v0.2 schrittweise veröffentlichen
 
-Änderungen an der Software zuerst lokal prüfen und auf `staging` veröffentlichen. Jeder Stand dort hat Zugriff auf echte Daten. Keine ungeprüften Beiträge übernehmen. Vorab testen, ob `main` alle neu gespeicherten Daten lesen und weiterbearbeiten kann. Erst nach Freigabe den geprüften Stand nach `main` übernehmen und den Produktivdienst manuell veröffentlichen. Danach die Version im Render-Dashboard und die Anmeldung auf beiden Domains prüfen.
+1. **Lokal prüfen.** Die Tests mit einer eigenen Datenbank ausführen. Das Zusammenspiel beider Versionen besonders bei Gruppenchats, bearbeiteten Kommentaren, Hilfegesuchen und Vorstellungen prüfen.
+2. **Gemeinsame Datenbank vorbereiten.** Zuerst eine Sicherung anlegen. Vor der ersten Veröffentlichung die Ergänzungen aus [schema.sql](../apps/staging/schema.sql) anwenden. Dazu gehören `konto.persoenlich`, `konto.beigetreten`, `eintrag.angelegt`, `eintrag.erledigt_am`, `eintrag.weitere`, `eintrag.zusatz` und der eindeutige Index `ein_rueckblick`. Unbekannte Zeitpunkte älterer Einträge bleiben leer.
+3. **Parallelbetrieb prüfen.** Die Merkmale `bearbeitet`, `hilfe` und `vorstellung` liegen getrennt vom bisherigen Inhalt in `eintrag.zusatz`. So bleibt der Inhalt unter v0.1 bearbeitbar. Die Reihenfolge der Kommentare und Antworten muss erhalten bleiben. Die Markierung einer Korrektur bezieht sich auf die Position des Beitrags.
+4. **Vorschau auf `staging` prüfen.** Nach erfolgreichem Prüflauf die Versionskennung, Anmeldung, Navigation und Anzeige bestehender Daten kontrollieren. Die Vorschau darf keinen Versand starten. Gruppenchats sind erst mit v0.2 sichtbar. Bei unterschiedlichen Versionen erreichen Antworten zunächst nur Mitglieder, die die neue Oberfläche öffnen.
+5. **Nach Freigabe veröffentlichen.** Die geprüfte Fassung in `main` übernehmen und den Produktivdienst bei Render manuell aktualisieren. Die Version im Render-Dashboard und die Anmeldung auf beiden Domains prüfen. Für eine Rückkehr eine kompatible Fassung verwenden, die alle gespeicherten Felder und die neuen Auftragsarten im Postausgang unterstützt. Die zusätzlichen Spalten erhalten.
 
 ### Automatische Prüfung und Testversion
 
@@ -102,33 +102,48 @@ Der [Prüflauf](../.github/workflows/pruefen.yml) startet für Pull Requests und
 
 Für die Geräteübersicht vor dem ersten Start die Ergänzungen zu `mitte.sitzung` im [Schema](../apps/staging/schema.sql) anwenden. Die neue Nummer ist unabhängig vom Sitzungscookie. Der Dienst speichert nur eine grobe Gerätebezeichnung und die letzte Verlängerung. Der vorherige Programmstand kann die ergänzte Tabelle weiter nutzen.
 
-Der Versandzugang darf nur als `updates@mitte.de` über Frankfurt senden und den Kontostatus lesen. Die [Produktivfreigabe](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) erfolgt durch Amazon. Die Anwendung verlangt zusätzlich aktiven Versand und die [Sperrlisten für dauerhafte Rückläufer und Beschwerden](https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html). Nach 15 Minuten ohne erfolgreiche Bestätigung gilt wieder die Testliste. Bei Störungen die Meldungen im Render-Protokoll sowie den Status im SES-Konto prüfen. Rückmeldungen zum Absenderpostfach kontrollieren. Bei einer Beschwerde weitere Einladungen stoppen und die Ursache klären. Gesperrte Empfänger erst nach Klärung und ausdrücklichem Wunsch erneut anschreiben. Kein Newsletterversand über diesen Zugang.
+## Freigabe für Kontomails
 
-## Wer bekommt sofort eine E-Mail?
+Der Versandzugang darf nur als `updates@mitte.de` über Frankfurt senden und den Kontostatus lesen. Die [Produktivfreigabe](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) erfolgt durch Amazon. Die Anwendung verlangt zusätzlich aktiven Versand und die [Sperrlisten für dauerhafte Rückläufer und Beschwerden](https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html). Nach 15 Minuten ohne erfolgreiche Bestätigung gilt wieder die Testliste. Bei Störungen die Meldungen im Render-Protokoll sowie den Status im SES-Konto prüfen. Rückmeldungen zum Absenderpostfach kontrollieren. Bei einer Beschwerde weitere Einladungen stoppen und die Ursache klären. Gesperrte Empfänger erst nach Klärung und ausdrücklichem Wunsch erneut anschreiben. Der Zugang ist für Kontomails, Einladungen und interne Benachrichtigungen vorgesehen. Keine Werbung versenden.
+
+### Posteingang und Sofortmails
+
+Beim ersten Anwenden des Schemas starten bestehende Konten mit den bisherigen Antworten und Hinweisen als gelesen. Die Lesestände von Direktnachrichten bleiben erhalten.
+
+Der **Posteingang** erscheint auf **Start** nur bei ungelesenen Hinweisen. Er fasst die letzten 100 Hinweise nach Thema zusammen. Die ersten drei Themen sind direkt sichtbar, weitere lassen sich aufklappen. Die bisherigen Links zum Posteingang führen auf **Start**. Direkt- und Gruppennachrichten stehen separat unter **Nachrichten**. Über **Mein Profil → Benachrichtigungen** auf mitte.de lassen sich Sofortmails nach Art ein- und ausschalten. Hinweise zu Artikelkommentaren und Antworten auf Feedback gehören zu den Antworten. Die Einstellung ändert nur den Versand. Aktivitätsmails, Einladungen und Rückblicke verlinken diese Einstellungen im Fußbereich und in der Textfassung. Sicherheitscodes bleiben unabhängig davon.
 
 | Ereignis | Empfänger |
 | --- | --- |
 | Direktnachricht | Ausschließlich die angeschriebene Person |
+| Gruppennachricht | Je eine einzelne Mail an alle anderen Beteiligten, nach deren Einstellungen für Direkt- und Gruppennachrichten |
 | Erwähnung über die Suche mit `@` oder ausgeschrieben als `@Anzeigename` | Die erwähnte Person im gemeinsamen Arbeitsbereich |
 | Zuweisung | Die neu zuständige Person |
-| Antwort | Verfasser und bisherige Beteiligte |
-| Änderung einer Aufgabe | Zuständige, Ersteller, Beteiligte und zugehörige Projektgruppe |
-| Neue Diskussion | Projektgruppe, bei allgemeinen Fragen alle aktiven Mitglieder |
+| Antwort in einer Diskussion | Verfasser, bisherige Beteiligte und Abonnenten |
+| Änderung einer Aufgabe | Zuständige, Ersteller und bisherige Beteiligte |
 | Entscheidung | Alle aktiven Mitglieder |
 | Kommentar zu einem Artikel | Erstautor, letzte Bearbeitung und bisherige Beteiligte |
 | Neues Feedback | Verwaltung |
 | Antwort auf Feedback | Verwaltung, Verfasser und bisherige Beteiligte |
-| Projektaktivität | Projektverantwortliche und zugehöriges Team bei Änderungen am Projekt und zugehörigen Aufgaben |
 
-Die eigene Aktion erzeugt keine eigene E-Mail. Bei mehreren Gründen für dasselbe Ereignis gilt der persönlichste Hinweis. Zwei verschiedene Beiträge lösen zwei Hinweise aus. Lesebestätigungen und Zustimmungen bleiben still. Es gibt keine tägliche Zusammenfassung.
+Allgemeine Projektaktivität und neue Diskussionen erscheinen im Posteingang der betroffenen Mitglieder. Die reine Zugehörigkeit zu einer Projektgruppe löst keine Sofortmail aus. Bei mehreren Gründen für dasselbe Ereignis gilt der persönlichste Hinweis. Eigene Aktionen, Lesebestätigungen und Zustimmungen bleiben still. Beim Bearbeiten eigener Kommentare erhalten nur neu erwähnte Personen einen Hinweis.
 
 Vor der ersten Veröffentlichung die beiden Ergänzungen für `mitte.hinweis.kontext` und `mitte.konto.mailvorschau` aus dem [Datenbankschema](../apps/staging/schema.sql) anwenden. Ältere Aufträge ohne Kontext verwenden die bisherige Vorlage.
 
 [Die Mail](../apps/api/hinweismail.mjs) zeigt die auslösende Person und die Änderung. Bei Kommentaren verweist die laufende Nummer auf die Stelle im Verlauf. Das funktioniert, weil der Dienst nur neue Kommentare am Ende zulässt. Profilbilder werden vor dem Versand auf 88 × 88 Pixel verkleinert und eingebettet. Wenn das Foto fehlt, erscheinen Initialen. Die übrigen Bilder und Videos bleiben im Arbeitsbereich.
 
-Für Direktnachrichten stehen im Auftragskontext nur die Kennungen von Absender und Nachricht. Der Dienst liest die Nachricht bei jedem Versandversuch mit der Empfängerkennung und der aktuellen Einstellung für die Textvorschau. Für gemeinsame Beiträge speichert er einen kurzen Auszug im Auftrag. Sobald der Auftrag abgeschlossen ist, entfernt er den Kontext. Antworten erfolgen über MITTE OS. Aktivitätsmails verwenden `nicht-antworten@mitte.de` als Antwortadresse. Für diese Adresse ist keine Übernahme von E-Mail-Antworten in MITTE OS eingerichtet.
+**Gruppenchats.** Beim Speichern löst der Dienst die Namen der gewählten Mitglieder in aktive Kontokennungen auf. Die erste Kennung steht wie bisher in `empfang`, die übrigen stehen für Gruppennachrichten in der zusätzlichen Spalte `weitere` von `mitte.eintrag`. Diese Spalte muss vor dem Start der neuen Fassung vorhanden sein. Das Schema ergänzt sie, ohne bestehende Nachrichten umzuschreiben. Für die Anzeige von Bildern gelten dieselben Zugriffsrechte wie für die zugehörige Nachricht. In jeder Runde dient die erste Nachricht als Kennung für den eigenen Lesestand. Dieser zählt nur empfangene Nachrichten und wird unter `persoenlich.gruppen` gespeichert.
+
+Für Direkt- und Gruppennachrichten stehen im Auftragskontext nur die Kennungen von Absender und Nachricht. Der Dienst liest die Nachricht bei jedem Versandversuch mit der Empfängerkennung und der aktuellen Einstellung für die Textvorschau. Für gemeinsame Beiträge speichert er einen kurzen Auszug im Auftrag. Sobald der Auftrag abgeschlossen ist, entfernt er den Kontext. Antworten erfolgen über MITTE OS. Aktivitätsmails verwenden `nicht-antworten@mitte.de` als Antwortadresse. Für diese Adresse ist keine Übernahme von E-Mail-Antworten in MITTE OS eingerichtet.
 
 Der [Postausgang](../apps/staging/postausgang.mjs) wird nach dem Speichern sofort angestoßen und prüft beim Start sowie alle 30 Sekunden offene Aufträge. Nach fünf fehlgeschlagenen Versuchen ist der Status `fehlgeschlagen`. `versandt` bedeutet von SES angenommen. Bei einem Verbindungsabbruch nach Annahme durch SES kann die Wiederholung zu einer zweiten E-Mail führen.
+
+### Tages- und Wochenrückblick
+
+Beide Rückblicke sind für bestehende und neue Konten standardmäßig aktiv. Eine gespeicherte Abmeldung gilt weiterhin für den jeweiligen Rückblick. Bei aktiver SES-Produktivfreigabe prüft der [Produktivdienst](../apps/staging/rueckblick.mjs) beim Start und alle 30 Minuten ab 8 Uhr Berliner Zeit, ob es Neuigkeiten gibt. Der Tagesbrief bündelt die Diskussionen, Entscheidungen, erledigten Aufgaben und neuen Projekte des Vortags. Der Wochenbrief fasst montags die Vorwoche zusammen und ergänzt neue Hilfegesuche und Mitglieder. Wer beide abonniert, erhält im Wochenbrief nur die zusätzlichen Rubriken.
+
+Pro Rubrik erscheinen bis zu fünf Links. Direkt- und Gruppennachrichten sowie Kommentartexte bleiben außen vor. Der Index `ein_rueckblick` verhindert doppelte Aufträge je Konto, Zeitraum und Art. Vor jedem Versandversuch prüft der Dienst die aktuelle Einstellung erneut. Die [Mail](../apps/api/rueckblickmail.mjs) verlinkt die Einstellungen zum Abbestellen.
+
+Im [kostenlosen Render-Tarif](https://render.com/docs/free#spinning-down-on-idle) kann der Dienst nach 15 Minuten ohne eingehenden Verkehr einschlafen. Dann pausieren die Prüfungen. Beim nächsten Start prüft der Dienst den laufenden Versandtag. Bleibt er etwa den ganzen Montag inaktiv, entfällt der Wochenbrief dieser Woche.
 
 ### Verweise mit @
 
@@ -141,7 +156,7 @@ Maßgeblich ist die Kennung in der Adresse. [Die Webversion](../apps/web/verweis
 
 [Der Dienst](../apps/api/benachrichtigungen.mjs) erkennt erwähnte Mitglieder an der Kontonummer. Er zählt jede Person pro Beitrag einmal, auch wenn sie mehrfach oder zusätzlich mit ausgeschriebenem Namen vorkommt. Wird ein Beitrag überarbeitet, erhalten nur neu erwähnte Personen einen Hinweis. Verweise auf Seiten lösen keinen Hinweis aus.
 
-Beim Speichern eines Artikels vergleicht der Dienst den Text mit der vorigen Fassung. Nur neu erwähnte Mitglieder erhalten eine Mail mit dem Link zum Artikel. Kommentare zählen einzeln. Codebeispiele und Bildbeschreibungen lösen keine Erwähnung aus. In Direktnachrichten erhält ausschließlich die angeschriebene Person eine Benachrichtigung.
+Beim Speichern eines Artikels vergleicht der Dienst den Text mit der vorigen Fassung. Nur neu erwähnte Mitglieder erhalten eine Mail mit dem Link zum Artikel. Kommentare zählen einzeln. Codebeispiele und Bildbeschreibungen lösen keine Erwähnung aus. In Direkt- und Gruppennachrichten erhalten ausschließlich die angeschriebenen Personen eine Benachrichtigung.
 
 Im Textfeld ist beim Schreiben die vollständige Linkadresse zu sehen. Der Markdown-Link bleibt auch in älteren Versionen und in exportierten Texten lesbar.
 

@@ -31,6 +31,7 @@ function vorbereiten() {
 }
 
 const bereiche = {
+  start:['Start','start'], neuigkeiten:['Changelog','verlauf'],
   projekte:['Projekte','projekte'], aufgaben:['Aufgaben','aufgaben'],
   fragen:['Diskussionen','diskussion'], entscheidungen:['Entscheidungen','entscheidung'], nachrichten:['Nachrichten','post'], wissen:['Dokumentation','buch'],
   mitglieder:['Mitglieder','team'], feedback:['Feedback','chat'], teams:['Teams','teams']
@@ -82,7 +83,7 @@ function aufgabenliste(liste) {
       <span title="${text(a.person||'Nicht zugewiesen')}">${a.person?bild(a.person):`<span class="person frei" aria-label="Nicht zugewiesen">${icon('person',14)}</span>`}</span>
     </a></div>`).join('') || '<p class="leer">Keine Aufgaben in dieser Ansicht.</p>'}</div>`
 }
-const aufgabenfilter = {alle:'Alle',meine:'Meine Aufgaben',offen:'Offen',arbeit:'In Arbeit',fertig:'Erledigt'}
+const aufgabenfilter = {alle:'Alle',meine:'Meine Aufgaben',mithelfen:'Mithelfen',offen:'Offen',arbeit:'In Arbeit',fertig:'Erledigt'}
 function meineAufgaben() {
   const name=profil().name
   return aufgaben.filter(a=>a.person===name && a.status!=='fertig')
@@ -93,28 +94,40 @@ function aufgabenHinweis(anzahl) {
 const startMarke=()=>'mitte.einstieg.v1.'+profil().id
 let einstiegErledigt=false
 function willkommensbereich() {
-  if (id || einstiegErledigt) return ''
+  if (einstiegErledigt || persoenlich().einstieg===false) return ''
   try { if (localStorage.getItem(startMarke())) return '' } catch {}
-  const name=text(profil().name.split(' ')[0])
+  const vorgestellt=fragen.some(f=>f.vorstellung && f.person===profil().name)
   return `<section class="einstieg" aria-labelledby="willkommen">
-    <div class="verteilt"><h2 id="willkommen">Willkommen bei MITTE, ${name}.</h2>
+    <div class="verteilt"><h2 id="willkommen">Deine ersten Schritte</h2>
       <button type="button" class="weiter" data-aktion="einstieg-fertig">Ausblenden</button></div>
-    <p>Was ist dir noch unklar? Lies einen Projektentwurf und stell uns dazu eine Frage. Das ist ein guter erster Beitrag.</p>
-    <div class="startlinks"><a href="/os/projekte">Projekte ansehen</a><a href="/os/fragen">Mitdiskutieren</a><a href="/os/konto/sicherheit">Profil ergänzen</a></div>
-    <p class="leise">Projekte, Diskussionen, Dokumente und Feedback sind für alle Mitglieder sichtbar. Für eine persönliche Nachricht wähle unter <a href="/os/mitglieder">Mitglieder</a> eine Person aus.</p>
+    <p>Wir entwickeln gemeinsam Ideen für eine moderne Demokratie. Was möchtest du beitragen?</p>
+    <div class="startlinks"><a href="/os/${vorgestellt?'fragen/vorstellungen':'frage/neu/vorstellungen?aus=start'}">${icon('team',16)}${vorgestellt?'Mitglieder kennenlernen':'Stell dich vor'}</a>
+      <a href="/os/fragen">${icon('diskussion',16)}Mitdiskutieren</a>
+      <a href="/os/aufgaben/mithelfen">${icon('aufgaben',16)}Eine Aufgabe finden</a></div>
+    <small>Deine Beiträge sind für alle Mitglieder sichtbar. Persönliche Nachrichten bleiben im jeweiligen Gespräch.</small>
   </section>`
 }
 function einstiegSchliessen() {
   einstiegErledigt=true
+  void persoenlichSpeichern({art:'einstieg',aktiv:false})
   try { localStorage.setItem(startMarke(),'1') } catch {}
-  document.querySelector('.einstieg')?.remove()
-  document.querySelector('.reiter a[aria-current]')?.focus()
+  zeichnen()
+  hauptteil.focus({preventScroll:true})
+}
+
+function mithelfenHinweis() {
+  return `<details class="mithelfenhinweis" open>
+    <summary>${icon('info',16)} So kannst du mithelfen ${icon('unten',14)}</summary>
+    <p>MITTE steht noch ganz am Anfang. Wir brauchen deine Hilfe, ob für einen kurzen Test oder ein ganzes Projekt. Such dir eine Aufgabe aus und schreib im Kommentar, was du übernehmen möchtest.</p>
+    <p>Dir fehlt etwas? <a class="textlink" href="/os/${ausListe('aufgabe/neu')}">Lege eine Aufgabe an</a> und beschreibe, wobei du Unterstützung suchst.</p>
+    <p>Du möchtest Code beitragen? Erstelle auf <a class="textlink" href="https://github.com/christianreber/mitte-os" target="_blank" rel="noopener noreferrer">GitHub</a> eine eigene Kopie von MITTE OS (Fork). Teste deine Änderung und schlage sie als Pull Request mit der Aufgabennummer vor.</p>
+  </details>`
 }
 
 function aufgabenSeite() {
   const meine=meineAufgaben()
   const aktiv=id || 'alle'
-  const liste=aktiv==='meine'?meine:aktiv==='alle'?aufgaben:aufgaben.filter(a=>a.status===aktiv)
+  const liste=aktiv==='meine'?meine:aktiv==='mithelfen'?mitmachen():aktiv==='alle'?aufgaben:aufgaben.filter(a=>a.status===aktiv)
   const reiter=Object.entries(aufgabenfilter).map(([ziel,titel])=>{
     const aktuell=aktiv===ziel?'aria-current="page"':''
     if (ziel==='meine' && meine.length>0) {
@@ -123,7 +136,7 @@ function aufgabenSeite() {
     return `<a href="/os/aufgaben/${ziel}" ${aktuell}>${titel}</a>`
   })
   return kopf('Aufgaben',knopf('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer'))+
-    willkommensbereich()+`<div class="reiter">${reiter.join('')}</div>`+aufgabenliste(liste)
+    `<div class="reiter">${reiter.join('')}</div>`+(aktiv==='mithelfen'?mithelfenHinweis()+hilfegesuche(liste):aufgabenliste(liste))
 }
 
 function aufgabenseite() {
@@ -136,6 +149,7 @@ function aufgabenseite() {
   return kopf(text(a.titel),taste('aufgabe','stift','Aufgabe bearbeiten',a.id))+
     autor+
     `<div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
+    ${a.hilfe?`<section class="hilfeangabe" ${a.fertig?'hidden':''}><strong>Hier wird Unterstützung gesucht</strong><small>${kontaktdaten(a.hilfe)}</small></section>`:''}
     ${a.inhalt?beitraege.lesen(a.inhalt):knopf('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
     ${ursprung?`<a class="weiter ursprung" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}
     ${diskussionsverlauf(a.kommentare)}`
@@ -144,17 +158,17 @@ function aufgabenseite() {
 const handbuch = [
   ['aufgaben','Aufgaben erstellen und kommentieren','aufgaben',
     'Wähle „Neue Aufgabe“ und gib der Aufgabe einen Titel. Eine kurze Beschreibung hilft anderen, das Ziel zu verstehen. Ein Projekt ist optional. „Meine Aufgaben“ zeigt und zählt deine offenen Aufgaben und die Aufgaben, die du gerade bearbeitest. Erledigte Aufgaben findest du unter „Erledigt“.',
-    'Das Symbol vor einer Aufgabe zeigt ihren Status. Ein Klick wechselt von „Offen“ zu „In Arbeit“, dann zu „Erledigt“ und wieder zu „Offen“. In der Aufgabe kannst du jederzeit Projekt, Priorität und Zuständigkeit ändern.','/os/aufgaben','Zu den Aufgaben'],
+    'Wenn du Hilfe brauchst, markiere die Aufgabe beim Bearbeiten mit „Hier wird Unterstützung gesucht“. Sie erscheint unter „Mithelfen“, bis du das Häkchen entfernst oder die Aufgabe erledigst. Das Symbol vor einer Aufgabe zeigt ihren Status. Ein Klick wechselt von „Offen“ zu „In Arbeit“, dann zu „Erledigt“ und wieder zu „Offen“. In der Aufgabe kannst du jederzeit Projekt, Priorität und Zuständigkeit ändern.','/os/aufgaben','Zu den Aufgaben'],
   ['schreiben','Texte formatieren und Bilder einfügen','stift',
     'In Artikeln, Aufgaben und Beiträgen kannst du Text mit Markdown formatieren. Mit `**wichtig**` schreibst du **wichtig**, mit `*Hinweis*` schreibst du *Hinweis*. Eine Zeile mit `- ` beginnt eine Liste. Eine Leerzeile trennt zwei Absätze.\n\nMit `@` verweist du auf ein Mitglied oder eine Seite. Tippe einen Teil des Namens oder Titels und wähle den Eintrag aus. Nach dem Senden erscheint er als Link. Erwähnte Mitglieder werden benachrichtigt.',
-    'Bei einem Kommentar oder einer Nachricht fügst du mit dem Plus ein Bild hinzu. „Aa“ öffnet die Formatierung und die Vorschau. In Artikeln und Beschreibungen gibt es dafür eine Werkzeugleiste. Du kannst eine Bilddatei auch ins Textfeld ziehen. Den Text zwischen den eckigen Klammern kannst du durch eine Bildbeschreibung ersetzen. Die Eingabetaste beginnt eine neue Zeile. Mit ⌘ und Eingabe oder Strg und Eingabe sendest du einen Kommentar.','/os/wissen/neu','Artikel erstellen'],
+    'Bei einem Kommentar oder einer Nachricht fügst du mit dem Plus ein Bild hinzu. „Aa“ öffnet die Formatierung und die Vorschau. In Artikeln und Beschreibungen gibt es dafür eine Werkzeugleiste. Du kannst eine Bilddatei auch ins Textfeld ziehen. Über den Stift kannst du eigene Kommentare bearbeiten. Bei abgeschlossenen Diskussionen bleibt der Verlauf unverändert. Den Text zwischen den eckigen Klammern kannst du durch eine Bildbeschreibung ersetzen. Die Eingabetaste beginnt eine neue Zeile. Mit ⌘ und Eingabe oder Strg und Eingabe sendest du einen Kommentar.','/os/wissen/neu','Artikel erstellen'],
   ['projekte','Projekt und Aufgabe','projekte',
     'Klicke neben „Projekte“ auf das Plus. Gib einen Namen ein und bestätige mit der Eingabetaste. Das Ziel kannst du später ergänzen. Im Projekt siehst du, welches Team und welche Person zuständig sind. „In Arbeit“, „Als Nächstes“ und „Später“ zeigen die Reihenfolge. Der Fortschritt berechnet sich aus dem Anteil erledigter Aufgaben.',
     'Wählst du in einem Projekt „Neue Aufgabe“, ist dieses Projekt vorausgewählt. Du kannst die Zuordnung vor oder nach dem Erstellen ändern.','/os/projekte','Zu den Projekten'],
   ['fragen','Von der Frage zur Entscheidung','diskussion',
-    'Wähle „Allgemein“, wenn deine Frage mehrere Projekte betrifft. Sobald die Frage geklärt ist, kannst du sie abschließen. Unter „Abgeschlossen“ findest du die Beiträge und kannst die Diskussion bei Bedarf wieder öffnen.',
+    'Unter „Vorstellungen“ kannst du dich der Gruppe vorstellen. Für Fragen zu mehreren Projekten wähle „Allgemein“. Sobald die Frage geklärt ist, kannst du sie abschließen. Unter „Abgeschlossen“ findest du die Beiträge und kannst die Diskussion bei Bedarf wieder öffnen.',
     'Ein Abschluss allein ist noch kein Beschluss. Die Verwaltung kann mit „Entscheidung festhalten“ das Ergebnis und die Begründung dokumentieren. Unter „Entscheidungen“ lässt sich daraus eine Aufgabe oder ein Projekt anlegen. Öffnet die Verwaltung die Frage wieder, bleibt die frühere Entscheidung im Verlauf erhalten.','/os/fragen','Zu den Diskussionen'],
   ['teams','Teams, Nachrichten und Zugang','team',
-    'Unter „Mitglieder“ kannst du einer Person direkt schreiben. Ein Klick auf den Namen öffnet das Profil. Dein eigenes bearbeitest du mit dem Stift in deiner Zeile oder unter „Mein Konto“. Dort kannst du auch Links und Kontaktdaten ergänzen. Ein Team bündelt Mitglieder und Projekte. Wer dazugehört, kann seine Zusammensetzung bearbeiten.',
+    'Unter „Nachrichten“ kannst du eine oder mehrere Personen auswählen. Alle in der Gruppe sehen die Antworten. Unter „Mitglieder“ kannst du einer Person direkt schreiben. Ein Klick auf den Namen öffnet das Profil. Dein eigenes bearbeitest du mit dem Stift in deiner Zeile oder unter „Mein Konto“. Dort kannst du auch Links und Kontaktdaten ergänzen. Ein Team bündelt Mitglieder und Projekte. Wer dazugehört, kann seine Zusammensetzung bearbeiten.',
     'Im Profil unten links siehst du dein Konto und kannst dich abmelden. Alle Mitglieder sehen die gemeinsamen Inhalte, auch frühere Dokumentfassungen und Feedback mit Anhängen. Persönliche Nachrichten sehen nur die Beteiligten.','/os/teams','Zu den Teams']
 ]

@@ -6,9 +6,21 @@ Mit MITTE OS wollen wir einen gemeinsamen Arbeitsraum für [MITTE](https://mitte
 
 KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übersehene Einwände hinweisen. Die Entscheidungen treffen Menschen.
 
-## Einstieg
+## Vorschau auf v0.2
 
-Nach der ersten Anmeldung führt ein ausblendbarer Hinweis von den Aufgaben zu Projekten, Diskussionen und dem eigenen Profil. Für die Einrichtung der Authenticator-App kannst du den QR-Code scannen oder auf demselben Gerät einen Schlüssel eingeben.
+Auf **Start** siehst du Hinweise für dich, deine Aufgaben, aktuelle Diskussionen und Möglichkeiten zum Mitmachen. Der Bereich **Deine ersten Schritte** führt dich zur Vorstellungsrunde, zu offenen Fragen und zur ersten Aufgabe. Den Hinweis kannst du ausblenden.
+
+- **Diskussionen** zeigen bei offenen Fragen Bild und Namen der Person, die zuletzt geantwortet hat. Ein Klick führt zur ersten ungelesenen Antwort. Mit **Speichern** merkst du dir eine Frage. Mit **Abonnieren** erhältst du Hinweise zu neuen Antworten. Eigene Diskussionen und solche mit einem eigenen Beitrag abonnierst du automatisch. Ein Klick auf **Abonniert** beendet das Abo. Persönliche Erwähnungen erhältst du weiterhin im Posteingang. Unter **Vorstellungen** lernst du andere Mitglieder kennen. Wenn du dich vorstellst, helfen dir Fragen über dem Textfeld beim Einstieg.
+- **Aufgaben → Mithelfen** bündelt offene Hilfegesuche. Markiere beim Bearbeiten, wobei du Unterstützung suchst. Du kannst angeben, welche Fähigkeiten und wie viel Zeit nötig sind, wer Fragen beantwortet und ob sich die Aufgabe für den Einstieg eignet.
+- **Nachrichten → Neue Nachricht** öffnet die Auswahl für ein oder mehrere Mitglieder. Wählst du dieselbe Runde in einer anderen Reihenfolge, schreibst du im bisherigen Gespräch weiter. Über „Gruppenchat“ siehst du alle Beteiligten und kannst ihre Profile öffnen.
+- **Start → Posteingang** erscheint über den aktuellen Diskussionen, solange es ungelesene Hinweise gibt. Du kannst einzelne Hinweise öffnen oder alle auf einmal als gelesen markieren. Persönliche Gespräche bleiben unter **Nachrichten**.
+- **Neu in MITTE OS** erscheint bei einer neuen Version und verschwindet nach dem Öffnen. Den **Changelog** mit Links zu den Änderungen auf GitHub findest du jederzeit unter **Über MITTE OS** und über die Suche mit ⌘K oder Strg+K. Bei Versionen mit Video lädt der YouTube-Player direkt im erweiterten Datenschutzmodus. Die Wiedergabe startest du direkt im Player. Name und Bild vor jeder veröffentlichten Änderung führen zum GitHub-Profil der Person, die den Code beigetragen hat. Wenn kein passendes Profilfoto in MITTE OS vorliegt, siehst du den Anfangsbuchstaben. Das MITTE-Zeichen steht für Vorschaupunkte ohne zugeordneten Commit.
+
+Die Vorschau ist für den internen Arbeitsbereich gedacht. Diskussionen bleiben Mitgliedern vorbehalten. KI-Zusammenfassungen sind für später vorgesehen.
+
+## Anmeldung
+
+Für die Einrichtung der Authenticator-App kannst du den QR-Code scannen oder auf demselben Gerät einen Schlüssel eingeben.
 
 Mit gültiger Anmeldung öffnet [mitte.de](https://mitte.de/) direkt MITTE OS. Über das Logo erreichst du die [öffentliche Startseite](https://mitte.de/#anfang). Links zu einzelnen Abschnitten und Unterseiten bleiben erhalten.
 
@@ -43,23 +55,21 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 
 **Verweise mit @.** Tippe beim Schreiben `@` und einen Teil des Namens oder Titels. Die Suche schlägt Mitglieder und Seiten vor, zum Beispiel Artikel, Aufgaben und Projekte. Der gewählte Eintrag steht als Link im Text und zeigt auch nach einer Umbenennung den aktuellen Namen oder Titel. Erwähnte Mitglieder werden benachrichtigt. Ein Verweis auf eine Seite löst keine Benachrichtigung aus.
 
-**Zusammenarbeit.** Zwei Personen können verschiedene Aufgaben gleichzeitig ändern. Ändern beide denselben Eintrag, bleibt die zuerst gespeicherte Fassung erhalten. Der zweite Entwurf lässt sich herunterladen. Direktnachrichten und ihre Bilder sind in der Anwendung nur für die beiden Beteiligten sichtbar.
+**Zusammenarbeit.** Eigene Kommentare zu Aufgaben, offenen Diskussionen, Artikeln und Feedback kannst du direkt am Beitrag bearbeiten. Bilder, Formatierung und Verweise bleiben erhalten. Geänderte Kommentare tragen den Hinweis „bearbeitet“. Zwei Personen können verschiedene Aufgaben gleichzeitig ändern. Ändern beide denselben Eintrag, bleibt die zuerst gespeicherte Fassung erhalten. Der zweite Entwurf lässt sich herunterladen. Nachrichten und ihre Bilder sehen nur die Beteiligten der jeweiligen Runde. Eine andere Zusammensetzung hat einen eigenen Verlauf. Auch eine Erwähnung mit @ gewährt keinen Zugriff und löst in einem privaten Gespräch keine zusätzliche Benachrichtigung aus. Der Lesestand einer Gruppe gehört zum persönlichen Konto. Damit können mehrere Personen gleichzeitig lesen.
 
 **Berechtigungen.** Mitglieder können Aufgaben gemeinsam bearbeiten und Artikel um neue Fassungen ergänzen. Autorenschaft, fremde Kommentare und frühere Fassungen bleiben erhalten. Nur die Person, die eine Frage gestellt hat, und die Verwaltung können sie abschließen oder wieder öffnen. Förmliche Entscheidungen und das Sperren von Konten liegen bei der Verwaltung. Der [Server](apps/staging/regeln.mjs) prüft diese Regeln auch bei direkten Anfragen.
 
 **Ladezeiten.** Der Browser behält [versionierte Programmdateien](apps/staging/dateien.mjs) einschließlich Schrift und Symbolen. Antworten mit Kontodaten, hochgeladene Bilder und Seiteninhalte werden nicht zwischengespeichert. Im sichtbaren Tab fragt MITTE OS nach 2 Sekunden, nach 30 Sekunden Ruhe alle 10 Sekunden und nach zwei Minuten alle 30 Sekunden nach Änderungen. Beim Zurückkehren beginnt der Abgleich sofort. Der Server prüft die Sichtbarkeit erneut und überträgt für unveränderte Beiträge nach Möglichkeit nur ihre Kennung. Fehlt der Vergleichsstand, lädt der Browser die vollständigen Daten.
 
-**Benachrichtigungen.** Der Server speichert die Änderung und den [Versandauftrag](apps/staging/postausgang.mjs) gemeinsam. Direkt danach stößt er den Versand an. Die E-Mail zeigt Name, Profilbild und bis zu 500 Zeichen des Beitrags oder die geänderten Werte. Links führen zum jeweiligen Gespräch oder Kommentar und gegebenenfalls zum Projekt. Medien aus Beiträgen bleiben in MITTE OS. Antworten schreibst du dort.
+**Benachrichtigungen.** Auf [mitte.de](https://mitte.de/os/konto/benachrichtigungen) wählst du unter **Mein Profil → Benachrichtigungen**, welche Hinweise du sofort per E-Mail erhalten möchtest. Die Mail zeigt Name, Profilbild und bis zu 500 Zeichen des Beitrags oder die geänderten Werte. Für Direkt- und Gruppennachrichten gilt dieselbe Einstellung. Du kannst die Textvorschau abschalten. Der Betreff bleibt neutral. Medien aus Beiträgen bleiben in MITTE OS. Antworten schreibst du dort.
 
-Unter **Mein Profil → Benachrichtigungen** findest du die letzten 20 Hinweise. Dort kannst du die Textvorschau für eingehende Direktnachrichten abschalten. Sie ist zunächst aktiv. Der Betreff von Direktnachrichten bleibt neutral.
+**Rückblicke** sind standardmäßig aktiviert. Du kannst den Tagesrückblick und den Wochenbrief am Montag getrennt abbestellen. Deine Auswahl bleibt gespeichert. Wer beide erhält, bekommt im Wochenbrief nur neue Hilfegesuche und eine Liste neuer Mitglieder. Die [Rückblicke](apps/staging/rueckblick.mjs) enthalten keine Direkt- oder Gruppennachrichten und erscheinen nur bei Neuigkeiten. Einträge aus Staging können darin vorkommen, weil beide Dienste dieselben Daten verwenden.
 
-Einladungen, [Bestätigungscodes](apps/api/kontomails.mjs) und [Benachrichtigungen](apps/api/hinweismail.mjs) nutzen eine [gemeinsame E-Mail-Vorlage](apps/api/mailvorlage.mjs). Jede Mail enthält auch eine reine Textfassung. Bestätigungscodes lassen sich als sechs zusammenhängende Ziffern kopieren.
+Einladungen, [Bestätigungscodes](apps/api/kontomails.mjs) und [Benachrichtigungen](apps/api/hinweismail.mjs) nutzen eine [gemeinsame E-Mail-Vorlage](apps/api/mailvorlage.mjs). Jede Mail enthält auch eine reine Textfassung. Der Link „Benachrichtigungen verwalten“ führt zu den E-Mail-Einstellungen. Angeforderte Sicherheitscodes kommen unabhängig davon und enthalten keinen Einstellungslink.
 
 Die [Betriebsanleitung](dokumentation/staging.md) beschreibt Einrichtung, Mailversand und Tests. Die [Datensicherung](dokumentation/datensicherung.md) erklärt, wie du den Tagesstand kontrollierst und eine getrennte Wiederherstellungsprobe durchführst. Passwörter und zweite Faktoren sind nicht im Export enthalten.
 
-## Version 0.1 lokal ausprobieren
-
-Die erste Webversion enthält Aufgaben, Projekte, Diskussionen, Entscheidungen, Dokumentation, Mitglieder, Feedback, Teams und Direktnachrichten. KI-Agenten und eigener KI-Chat sind Zukunftsideen. Die nativen Apps sind noch in Planung.
+## Vorschau lokal ausprobieren
 
 1. Öffne den Projektordner in einem Terminal mit Node.js ab Version 24 und installiere die Pakete mit `npm ci`.
 2. Starte die Webversion mit `npm start`.

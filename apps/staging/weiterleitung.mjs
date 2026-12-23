@@ -29,6 +29,8 @@ export default {
       const ort=r.headers.get('Location')
       if (ort && (!ort.startsWith('/') || new URL(ort,ziel).origin!==ziel)) throw new Error()
       const antwort=new Response(r.body,r)
+      antwort.headers.delete('X-Render-Origin-Server')
+      antwort.headers.delete('Rndr-Id')
       for (const [name,wert] of Object.entries(privat)) antwort.headers.set(name,wert)
       const cache = 'private, max-age=31536000, immutable'
       if (statisch && r.status === 200 && !r.headers.has('Set-Cookie') && r.headers.get('Cache-Control') === cache) {

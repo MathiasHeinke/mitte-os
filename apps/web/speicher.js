@@ -59,7 +59,7 @@ function merken(stand) {
 
 async function laden(seit) {
   const headers=profil().id?{'X-Mitte-Profil':String(profil().id)}:{}
-  const pfad=seit===undefined?'/api/stand?abgleich=1':'/api/stand?seit='+seit+'&abgleich=1'
+  const pfad=seit===undefined?'/api/stand?abgleich=1':'/api/stand?seit='+seit+'&abgleich=1&privat='+(profil().persoenlich?.stand||0)
   const antwort=await fetch(pfad,{headers})
   if (antwort.status===401) {
     zurStartseite()
@@ -202,7 +202,7 @@ function sichern() {
 }
 
 // Kommentare können gleichzeitig mit anderen Kommentaren oder einer Artikelversion eintreffen.
-// Der Server erlaubt nur Ergänzungen. Zwei konkurrierende Artikelversionen bleiben ein Konflikt.
+// Zwei konkurrierende Artikelversionen oder Korrekturen am selben Kommentar bleiben ein Konflikt.
 async function artikelAbgleichen(paket) {
   if (offen || paket.aenderungen?.length!==1) return false
   const {bereich,wert,fassung}=paket.aenderungen[0]
@@ -218,16 +218,22 @@ async function artikelAbgleichen(paket) {
   const eigene=(wert.kommentare||[]).slice(anzahl)
   const fremde=(aktuell.kommentare||[]).slice(anzahl)
   if (eigene.some(k=>fremde.some(f=>f.person===k.person && f.zeit===k.zeit))) return false
+  const kommentare=[...(aktuell.kommentare||[]),...eigene]
+  for (let i=0;i<anzahl;i++) {
+    if (wert.kommentare[i].inhalt===basis.kommentare[i].inhalt) continue
+    if (kommentare[i].inhalt!==basis.kommentare[i].inhalt) return false
+    kommentare[i]=wert.kommentare[i]
+  }
 
   const artikel=daten.dokumente.find(d=>d.id===wert.id)
   artikel.fassungen=[...aktuell.fassungen,...neu]
-  artikel.kommentare=[...(aktuell.kommentare||[]),...eigene]
+  artikel.kommentare=kommentare
   grundstand.set(key,JSON.stringify(aktuell))
   fassungen[key]=stand.fassungen[key]
   return true
 }
 
-// Antworten werden nur angehängt. Eine bestehende Antwort behält daher ihren Index.
+// Auch eine nachträglich korrigierte Antwort behält ihre Position.
 // Nur den eigenen geänderten Wunsch auf den neuen Stand übertragen, nie erneut umschalten.
 async function stimmenAbgleichen(paket,versuche) {
   if (paket.aenderungen?.length!==1) return false
@@ -321,7 +327,7 @@ async function speichern() {
 }
 
 function abgleichMoeglich() {
-  return !verlassen && !document.hidden && !schreibt && !offen && !konflikt &&
+  return !verlassen && !document.hidden && !ausstehend && !schreibt && !offen && !konflikt &&
     !document.querySelector('.schreibfeld[aria-busy="true"]') &&
     !document.querySelector(':is(select:open)') &&
     !document.querySelector('#einladungslink, #konto-formular[data-geaendert], [data-abbruch]:not([hidden])') && !document.activeElement.closest('#konto-formular input')
@@ -338,7 +344,7 @@ async function aktualisieren() {
     fehlerpause=0
     if (!abgleichMoeglich() || vorher!==version || vorgang!==abgleich) return
     $('#speicherhinweis').hidden=true
-    if (stand && stand.version>version) {
+    if (stand && (stand.version>version || (stand.profil.persoenlich?.stand||0)>(profil().persoenlich?.stand||0))) {
       version=stand.version
       merken(stand)
       uebernehmen(stand.daten,stand.profil)

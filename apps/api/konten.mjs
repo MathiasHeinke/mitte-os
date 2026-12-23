@@ -69,7 +69,7 @@ export function kontodienst(db) {
       const foto=randomBytes(8).toString('hex')
       const {ort,beitrag,puffer}=angaben
       db.prepare('INSERT INTO profil(konto,foto,ort,beitrag) VALUES(?,?,?,?)').run(id,foto,ort,beitrag)
-      db.prepare('INSERT INTO bilder VALUES(?,?,?)').run(foto,'image/jpeg',puffer)
+      db.prepare('INSERT INTO bilder(id,format,inhalt) VALUES(?,?,?)').run(foto,'image/jpeg',puffer)
       if (daten) {
         daten.konten.push({name,konto:id,status:'aktiv',verwaltung:id===1,ort,beitrag,foto})
         db.prepare('UPDATE arbeitsbereich SET inhalt=?,version=version+1 WHERE id=1').run(JSON.stringify(daten))

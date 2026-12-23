@@ -1,5 +1,5 @@
 import { betreff } from './benachrichtigungen.mjs'
-import { mailvorlage } from './mailvorlage.mjs'
+import { fusszeile, mailvorlage } from './mailvorlage.mjs'
 
 // Nur die Art und das Ziel der Benachrichtigung verlassen den Arbeitsbereich.
 const hinweise={
@@ -19,10 +19,10 @@ export function benachrichtigungsmail(ursprung,art,pfad) {
   const titel=betreff[art]
   const [ueberschrift,einleitung,label]=hinweise[art]
   const ziel=ursprung+'/os/'+pfad
-  const text=titel+'.\n\nIn MITTE öffnen\n'+ziel
+  const ende=fusszeile(ursprung,'Du erhältst diese Benachrichtigung als Mitglied von MITTE OS.')
+  const text=titel+'.\n\nIn MITTE öffnen\n'+ziel+'\n\n'+ende.text
   const html=mailvorlage({
-    ursprung,titel,rubrik:'MITTE OS',ueberschrift,einleitung,aktion:{ziel,label},
-    ende:'Du erhältst diese Benachrichtigung als Mitglied von MITTE OS.'
+    ursprung,titel,rubrik:'MITTE OS',ueberschrift,einleitung,aktion:{ziel,label},ende
   })
   return {titel,text,html}
 }
@@ -34,8 +34,8 @@ export function codemail(ursprung,zweck,code) {
   const einleitung='Gib diesen Code auf '+new URL(ursprung).host+' ein, um '+
     (registrierung?'deine Registrierung fortzusetzen.':'ein neues Passwort festzulegen.')
   const hinweis='Der Code gilt zehn Minuten. Gib ihn nicht weiter.'
-  const ende='Du hast keinen Code angefordert? Dann kannst du diese E-Mail ignorieren.'
-  const text=[ueberschrift,einleitung,code,hinweis,ende].join('\n\n')
+  const ende=fusszeile(ursprung,'Du hast keinen Code angefordert? Dann kannst du diese E-Mail ignorieren. Angeforderte Sicherheitscodes senden wir unabhängig von deinen Benachrichtigungseinstellungen.',null)
+  const text=[ueberschrift,einleitung,code,hinweis,ende.text].join('\n\n')
   const html=mailvorlage({ursprung,titel,rubrik:'Dein Konto bei MITTE',ueberschrift,einleitung,code,hinweis,ende})
   return {titel,text,html}
 }

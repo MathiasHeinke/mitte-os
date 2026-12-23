@@ -1,4 +1,4 @@
-// Teams und Direktnachrichten im gemeinsamen lokalen Datenbestand von MITTE OS.
+// Teams und persönliche Gespräche in MITTE OS.
 const gemeinsam = (() => {
   const teamentwuerfe = new Map()
   const nachrichtentwuerfe = new Map()
@@ -14,14 +14,7 @@ const gemeinsam = (() => {
       {id:'technik', name:'Technik', mitglieder:[jonas, david, lea]},
       {id:'forschung', name:'Forschung', mitglieder:[sara, paul, lea]}
     ]
-    const vor = minuten => Date.now() - minuten * 60000
-    daten.nachrichten ??= [
-      {von:sara, an:lea, inhalt:'Welche Quellen nehmen wir für den ersten Vergleich?', zeit:vor(165), gelesen:[lea]},
-      {von:lea, an:sara, inhalt:'Nehmen wir einen kurzen Gesetzentwurf und die Stellungnahme eines Verbands dazu.', zeit:vor(133), gelesen:[sara]},
-      {von:jonas, an:lea, inhalt:'Hast du kurz Zeit für den Entwurf zur Freigabe?', zeit:vor(67), gelesen:[lea]},
-      {von:lea, an:jonas, inhalt:'Ja. Mir ist wichtig, dass man auch sieht, wer die Freigabe erteilt hat.', zeit:vor(45), gelesen:[jonas]},
-      {von:jonas, an:lea, inhalt:'Der neue Verlauf ist fertig. Kannst du ihn dir ansehen?', zeit:vor(8), gelesen:[]}
-    ]
+    daten.nachrichten ??= []
   }
 
   function teamEditor(team) {
@@ -91,6 +84,8 @@ const gemeinsam = (() => {
     const angaben = [['Rolle', konto.verwaltung ? 'Admin' : 'Mitglied'], ['Ort', text(konto.ort || '')],
       ['Teams', teamlinks(konto.name)], ['Unterstützung', konto.beitrag ? beitraege.mitLinks(konto.beitrag) : '']].filter(([,wert]) => wert)
     const liste = eintraege => `<dl class="profilangaben">${eintraege.map(([titel,wert]) => `<div><dt>${titel}</dt><dd>${wert}</dd></div>`).join('')}</dl>`
+    const vorstellung=fragen.filter(f=>f.vorstellung && f.person===konto.name).sort((a,b)=>b.zeit-a.zeit)[0]
+    if (vorstellung) angaben.push(['Vorstellung',`<a class="textlink" href="/os/frage/${vorstellung.id}/vorstellungen">${text(vorstellung.titel)}</a>`])
     const kontakt = kontaktliste(konto.kontakt)
     const aktion = konto.konto === profil().id
       ? profilBearbeiten(icon('stift',16) + 'Profil bearbeiten', 'zeile sekundaer')
@@ -295,13 +290,35 @@ const gemeinsam = (() => {
       abschnitt('Projekte') + `<div class="liste">${projekte || '<p class="leer">Noch keine Projekte zugeordnet.</p>'}</div>`
   }
 
-  // Bisherige Gruppennachrichten bleiben lokal erhalten, erscheinen aber nicht im Postfach.
+  // Ein Gespräch gehört genau diesem Personenkreis, unabhängig von Absender und Reihenfolge.
+  const namenliste = new Intl.ListFormat('de')
   function gespraeche() {
     const ich = profil().name
-    return teamnamen().filter(n => n !== ich).map(name => {
-      const verlauf = daten.nachrichten.filter(m => (m.von === ich && m.an === name) || (m.von === name && m.an === ich))
-      return {name, ziel:direkt(name), verlauf, neu:verlauf.filter(m => m.von !== ich && !m.gelesen.includes(ich))}
-    })
+    const raeume = new Map()
+    for (const name of teamnamen()) {
+      if (name !== ich) raeume.set(JSON.stringify([name]),{name, an:[name], ziel:direkt(name), verlauf:[], neu:[]})
+    }
+    for (const m of daten.nachrichten) {
+      const gruppe = Array.isArray(m.an)
+      const alle = gruppe ? [m.von,...m.an] : [m.von,m.an]
+      if (!alle.includes(ich)) continue
+      const an = alle.filter(n=>n!==ich).sort()
+      const key = JSON.stringify(an)
+      if (gruppe && !raeume.has(key)) {
+        const name = an.length<=3 ? namenliste.format(an) : an.slice(0,2).join(', ')+' und '+(an.length-2)+' weitere'
+        raeume.set(key,{name,an,ziel:'nachrichten/gruppe-'+m.id,start:m.id,verlauf:[],neu:[],eingang:0})
+      }
+      const g = raeume.get(key)
+      if (!g) continue
+      // Beim gleichzeitigen Start derselben Runde bleibt auch der zuvor geöffnete Link gültig.
+      if (gruppe && weg()==='nachrichten/gruppe-'+m.id) g.ziel=weg()
+      g.verlauf.push(m)
+      if (m.von===ich) continue
+      if (gruppe) g.eingang++
+      const neu = gruppe ? g.eingang>(persoenlich().gruppen?.[g.start]||0) : !m.gelesen.includes(ich)
+      if (neu) g.neu.push(m)
+    }
+    return [...raeume.values()]
   }
   function ungelesen() {
     return gespraeche().reduce((summe,g) => summe + (g.ziel === weg() && !document.hidden ? 0 : g.neu.length), 0)
@@ -313,10 +330,11 @@ const gemeinsam = (() => {
       .sort((a,b) => letzteZeit(b) - letzteZeit(a))
       .map(g => {
         const m = g.verlauf.at(-1)
-        const von = m.von === profil().name ? 'Du · ' : ''
+        const von = m.von === profil().name ? 'Du · ' : g.start ? m.von+' · ' : ''
+        const bilder = g.start ? `<span class="teamfotos" role="img" aria-label="Gruppenchat">${g.an.slice(0,2).map(bild).join('')}</span>` : bild(g.name)
         const kurz = beitraege.kurz(m.inhalt)
         return `<a class="reihe gespraech" href="/os/${g.ziel}">
-          ${bild(g.name)}
+          ${bilder}
           <span class="beschreibung"><strong>${text(g.name)}</strong>
             <small>${text(von + (kurz.length > 180 ? kurz.slice(0,180) + '…' : kurz))}</small>
           </span>
@@ -340,34 +358,58 @@ const gemeinsam = (() => {
     </div>`
   }
 
+  function gruppeZeigen(g) {
+    const namen = [profil().name,...g.an]
+    return `<details class="gruppenmitglieder">
+      <summary>${icon('team',16)} Gruppenchat · ${namen.length} Mitglieder ${icon('unten',13)}</summary>
+      <div>${namen.map(name=>{
+        const konto=mitgliedskonto(name)?.konto
+        const person=bild(name)+text(name)+(name===profil().name?' (du)':'')
+        return konto?`<a href="/os/mitglieder/${konto}">${person}</a>`:`<span>${person}</span>`
+      }).join('')}</div>
+    </details>`
+  }
+
   function nachrichten(id) {
     const liste = gespraeche()
     const ziel = 'nachrichten/' + id
     const g = liste.find(raum => raum.ziel === ziel)
     if (!g && id !== 'neu') return postfach(liste)
     const eingabe = nachrichtentwuerfe.get(schluessel(ziel)) || {}
-    const an = g ? '' : `<label class="empfaenger">An
-        <select name="an" required><option value="">Mitglied auswählen</option>
-          ${liste.map(k => option(k.name,k.name,eingabe.an)).join('')}
+    const moeglich = teamnamen().filter(n=>n!==profil().name)
+    if (!g && !moeglich.length) return kopf('Neue Nachricht')+'<p class="leer">Sobald ein weiteres Mitglied dabei ist, kannst du ihm hier schreiben.</p>'
+    const an = g ? '' : `<div class="empfaenger">
+      <label for="empfang">An</label>
+      <div class="empfangswahl">
+        <div class="ausgewaehlt" aria-live="polite"></div>
+        <select id="empfang" name="an" aria-label="Mitglied auswählen">
+          <option value="">Mitglied auswählen</option>
+          ${moeglich.map(n=>option(n,n,'')).join('')}
         </select>
-      </label>`
+      </div>
+    </div><div class="gruppenhinweis" hidden>Im Gruppenchat sehen alle ausgewählten Personen die Antworten.</div>`
     const feld = `<textarea name="inhalt" aria-label="${g ? 'Nachricht an '+text(g.name) : 'Nachricht'}" placeholder="Nachricht schreiben …" rows="1" required>${text(eingabe.inhalt || '')}</textarea>`
-    const senden = `<button type="submit" class="primaer" aria-label="Senden" title="Senden (⌘ oder Strg + Eingabe)" ${eingabe.inhalt?.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
+    const senden = `<button type="submit" class="primaer" aria-label="Senden" title="Senden (⌘ oder Strg + Eingabe)" ${eingabe.inhalt?.trim() && (g || eingabe.an?.length)?'':'disabled'}>${icon('hoch',17)}</button>`
     return kopf(g ? text(g.name) : 'Neue Nachricht', g ? '' : knopf('nachricht-abbrechen','Abbrechen','','weiter')) +
       `<div class="unterhaltung">
+        ${g?.start ? gruppeZeigen(g) : ''}
         ${g ? `<div id="nachrichtenverlauf" role="log" aria-label="Verlauf" tabindex="0">${g.verlauf.map(nachricht).join('') || '<p class="leer">Schreibe die erste Nachricht.</p>'}</div>` : ''}
         <form id="direktnachricht" data-ziel="${ziel}">
           ${an}${beitraege.feld(feld,senden)}
         </form>
-        <small>${profil().testbetrieb?'Die Nachricht erreicht die Person auch auf mitte.de, ohne E-Mail.':profil().staging?'Die andere Person kann eine E-Mail mit Textvorschau erhalten.':'Lokaler Test'} Bitte keine vertraulichen Inhalte senden.</small>
+        <small>${profil().testbetrieb?'Die Beteiligten sehen die Nachricht auch auf mitte.de. Es wird keine E-Mail verschickt.':profil().staging?'Die Beteiligten können eine E-Mail mit Textvorschau erhalten.':'Lokaler Test'} Bitte keine vertraulichen Inhalte senden.</small>
       </div>`
   }
 
   function gelesen() {
     if (document.hidden || !$('#nachrichtenverlauf')) return
-    const neu = gespraeche().find(g=>g.ziel===weg())?.neu
-    if (!neu?.length) return
-    neu.forEach(m => m.gelesen.push(profil().name))
+    const g = gespraeche().find(g=>g.ziel===weg())
+    if (!g?.neu.length) return
+    if (g.start) {
+      void persoenlichSpeichern({art:'gruppe',start:g.start,anzahl:g.eingang})
+      return
+    }
+    g.neu.forEach(m => m.gelesen.push(profil().name))
     sichern()
     leiste()
   }
@@ -431,11 +473,47 @@ const gemeinsam = (() => {
       verlauf.addEventListener('load', zeigeEnde, true)
       gelesen()
     }
-    if (an) fokusBeiEinstieg(an.value ? inhalt : an)
+    const auswahl = new Set(nachrichtentwuerfe.get(key)?.an || [])
+    function merken() {
+      nachrichtentwuerfe.set(key, {an:[...auswahl],inhalt:inhalt.value})
+      formular.querySelector('[type=submit]').disabled = !inhalt.value.trim() || (an && !auswahl.size)
+    }
+    if (an) {
+      const zeile = formular.querySelector('.ausgewaehlt')
+      function darstellen() {
+        formular.querySelector('.gruppenhinweis').hidden=auswahl.size<2
+        zeile.innerHTML = [...auswahl].map(name=>`<button type="button" data-name="${text(name)}" aria-label="${text(name)} entfernen">
+          ${bild(name)}<span>${text(name)}</span>${icon('schliessen',13)}</button>`).join('')
+        for (const eintrag of an.options) {
+          eintrag.disabled=eintrag.hidden=auswahl.has(eintrag.value)
+        }
+        const titel=auswahl.size?'Person hinzufügen':'Mitglied auswählen'
+        const beschriftung=an.options[0].querySelector('.auswahltext') || an.options[0]
+        beschriftung.textContent=titel
+        an.value=''
+        an.setAttribute('aria-label',titel)
+        an.hidden=![...an.options].some(o=>o.value && !o.disabled)
+      }
+      an.onchange=()=>{
+        if (!an.value) return
+        auswahl.add(an.value)
+        darstellen()
+        merken()
+        if (an.hidden) inhalt.focus()
+      }
+      zeile.onclick=e=>{
+        const taste=e.target.closest('button')
+        if (!taste) return
+        auswahl.delete(taste.dataset.name)
+        darstellen()
+        merken()
+        an.focus()
+      }
+      darstellen()
+      if (auswahl.size) fokusBeiEinstieg(inhalt)
+    }
     formular.oninput = e => {
-      if (e.target !== inhalt && e.target !== an) return
-      nachrichtentwuerfe.set(key, {an:an?.value, inhalt:inhalt.value})
-      formular.querySelector('[type=submit]').disabled = !inhalt.value.trim()
+      if (e.target===inhalt) merken()
     }
     inhalt.onkeydown = e => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
@@ -447,12 +525,15 @@ const gemeinsam = (() => {
       e.preventDefault()
       e.stopPropagation()
       if (key !== schluessel(ziel) || !inhalt.value.trim()) return
-      const g = gespraeche().find(raum => an ? raum.name === an.value : raum.ziel === ziel)
-      if (!g) return hinweis('Bitte wähle ein Mitglied aus.')
-      daten.nachrichten.push({id:neuId(),von:profil().name, an:g.name, inhalt:inhalt.value.trimEnd(), zeit:Date.now(), gelesen:[]})
+      const namen = an ? [...auswahl] : gespraeche().find(g=>g.ziel===ziel)?.an
+      if (!namen?.length) return hinweis('Bitte wähle mindestens ein Mitglied aus.')
+      if (!namen.every(mitgliedskonto)) return hinweis('Eine Person ist nicht mehr aktiv. Bitte prüfe die Auswahl.')
+      const m = {id:neuId(),von:profil().name,an:namen.length===1?namen[0]:namen,
+        inhalt:inhalt.value.trimEnd(),zeit:Date.now(),gelesen:[]}
+      daten.nachrichten.push(m)
       nachrichtentwuerfe.delete(key)
       sichern()
-      if (an) ersetzeSeite(g.ziel)
+      if (an) ersetzeSeite(gespraeche().find(g=>g.verlauf.includes(m)).ziel)
       else zeichnen()
       $('#direktnachricht textarea')?.focus()
     }

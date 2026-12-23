@@ -159,7 +159,9 @@ test('Fremde Seiten und ungültige Daten ändern den Arbeitsbereich nicht',async
 
 test('Die Webversion liefert alle Skripte und Stile lokal aus',async t=>{
   const {ort,holen}=await starten(t)
-  const html=await (await holen('/os/')).text()
+  const antwort=await holen('/os/')
+  assert.match(antwort.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube-nocookie\.com\/embed\//)
+  const html=await antwort.text()
   const dateien=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(t=>t[1])
   assert.ok(dateien.includes('/os/mitte.js'))
   for (const pfad of [...dateien,'/os/bildzeichen/hugeicons.svg','/os/medien/zeichen.webp','/os/medien/geist.woff2']) {
@@ -265,6 +267,41 @@ test('Die lokale Vorschau zeigt nur eigene Hinweise und versendet keine Nachrich
   const stand=await (await fetch(ort+'/api/stand',{headers:{cookie}})).json()
   assert.deepEqual(stand.profil.hinweise.map(h=>h.ziel),['nachrichten'])
   assert.deepEqual((await (await holen('/api/stand')).json()).profil.hinweise,[])
+})
+
+test('Die lokale Vorschau trennt Gruppenchats und Bilder auch beim Speichern anderer Konten',async t=>{
+  const {senden,schreiben,lesen,konto,ort}=await starten(t)
+  await schreiben(arbeitsbereich().daten)
+  async function registrieren(name) {
+    const r=await senden('/registrieren',{...konto,name,mail:name.toLowerCase()+'@example.invalid'})
+    const cookie=r.headers.get('set-cookie').split(';')[0]
+    return (pfad,optionen={})=>fetch(ort+pfad,{...optionen,headers:{cookie,origin:ort,...optionen.headers}})
+  }
+  const zweite=await registrieren('Mira')
+  const dritte=await registrieren('Noa')
+  const vierte=await registrieren('Jan')
+  const {version,daten}=await lesen()
+  const bild={id:'726315739ba324df',format:'image/png',inhalt:'iVBORw0KGgo='}
+  const m={id:randomUUID(),von:konto.name,an:['Mira','Noa'],zeit:Date.now(),gelesen:[],inhalt:'Hallo zusammen! ![Bild](bild:'+bild.id+')'}
+  daten.nachrichten.push(m)
+  assert.equal((await schreiben(daten,version,[bild])).status,200)
+  for (const person of [zweite,dritte]) {
+    const stand=await (await person('/api/stand')).json()
+    assert.deepEqual(stand.daten.nachrichten,[m])
+    assert.equal(stand.profil.hinweise.length,1)
+    assert.equal((await person('/api/bilder/'+bild.id)).status,200)
+  }
+  const stand=await (await vierte('/api/stand')).json()
+  assert.deepEqual(stand.daten.nachrichten,[])
+  assert.deepEqual(stand.profil.hinweise,[])
+  assert.equal((await vierte('/api/bilder/'+bild.id)).status,404)
+  const sichern=()=>vierte('/api/stand',{method:'PUT',headers:{'X-Mitte-Profil':'4','Content-Type':'application/json'},
+    body:JSON.stringify({version:stand.version,daten:stand.daten,bilder:[]})})
+  stand.daten.nachrichten.push(m)
+  assert.equal((await sichern()).status,403)
+  stand.daten.nachrichten=[]
+  assert.equal((await sichern()).status,200)
+  assert.deepEqual((await lesen()).daten.nachrichten,[m])
 })
 
 test('Die erste Registrierung erhält den bisherigen Arbeitsstand ohne Beispielanmeldung',async t=>{

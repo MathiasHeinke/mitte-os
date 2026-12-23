@@ -1,10 +1,11 @@
 import { einladung } from '../api/einladung.mjs'
+import { sicherheitskopf, mailvorschau, videoseite } from '../api/sicherheitskopf.mjs'
 import { profilAenderung, profilFormular } from '../api/profil.mjs'
 import { mediumSenden } from '../api/medien.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
-import { abgleichErstellen, bildLesen, laden, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
+import { abgleichErstellen, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
@@ -54,10 +55,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
     }
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Robots-Tag','noindex, nofollow')
-    res.setHeader('X-Content-Type-Options','nosniff')
-    res.setHeader('Referrer-Policy','same-origin')
-    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'")
-    if (sicher) res.setHeader('Strict-Transport-Security','max-age=31536000')
+    sicherheitskopf(res,req.url.split('?')[0],sicher)
     try {
       const url=new URL(req.url,ursprung)
       const pfad=url.pathname
@@ -104,14 +102,12 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       if (lesenAnfrage && unterseiten.has(pfad)) return weiter(pfad+'/'+url.search)
       if (lesenAnfrage && !pfad.startsWith('/os/') && !pfad.startsWith('/api/') &&
           (pfad.endsWith('/') || pfad.includes('.'))) {
-        const datei=await dateiLesen(pfad,stagingseite)
+        const [datei,kontoWeb]=await Promise.all([
+          dateiLesen(pfad,stagingseite),pfad.endsWith('/') || pfad.endsWith('.html')?konto.sitzung(keks):null
+        ])
         pruefe(datei,404)
         if (!datei.oeffentlich) return antwort(200,datei.inhalt,datei.format)
-        if (pfad==='/' || pfad==='/index.html') {
-          const regeln=res.getHeader('Content-Security-Policy')
-          res.setHeader('Content-Security-Policy',regeln+'; frame-src https://www.youtube-nocookie.com')
-        }
-        let seiteWeb=integrieren(datei.inhalt.toString(),await konto.sitzung(keks),true,anschrift)
+        let seiteWeb=integrieren(datei.inhalt.toString(),kontoWeb,true,anschrift,pfad==='/')
         if (pfad.startsWith('/statistik/')) {
           seiteWeb=seiteWeb.replace('<script defer src="/statistik/aktualisieren.js"></script>','')
             .replace('Stand vom ', 'Staging · Fester Stand vom ')
@@ -134,7 +130,15 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           await konto.beenden(profil,beenden[1])
           return antwort(204)
         }
+        if (pfad==='/api/persoenlich') {
+          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let felder
+          try { felder=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
+          pruefe(!testbetrieb || felder?.art!=='mail',403)
+          return json(await persoenlichSpeichern(pool,profil,felder))
+        }
         if (pfad==='/api/mailvorschau') {
+          pruefe(!testbetrieb,403)
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let felder
           try { felder=JSON.parse(await lesen(req,128)) } catch { pruefe(false) }
@@ -154,7 +158,10 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           return json(await eigenerLink(pool,profil,links,felder.get('ersetzen')))
         }
         if (pfad==='/api/einladung') {
-          if (lesenAnfrage) return html(einladung(links,profil.name).html)
+          if (lesenAnfrage) {
+            mailvorschau(res)
+            return html(einladung(links,profil.name).html)
+          }
           pruefe(!testbetrieb,403)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
@@ -164,7 +171,9 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         if (pfad==='/api/stand') {
           if (lesenAnfrage) {
             const seit=url.searchParams.get('seit')
-            const stand=await laden(pool,profil,seit,versand)
+            const privat=url.searchParams.get('privat')
+            const geaendert=privat!==null && profil.privat!==privat
+            const stand=await laden(pool,profil,geaendert?null:seit,versand)
             if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
             if (stand && testbetrieb) stand.profil.testbetrieb=true
             return stand?json(stand):antwort(204)
@@ -187,6 +196,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         pruefe(lesenAnfrage)
         if (pfad==='/os') return weiter('/os/')
         if (!profil) return weiter('/anmelden?weiter='+encodeURIComponent(pfad+url.search))
+        videoseite(res)
         return html(oberflaeche)
       }
       pruefe(lesenAnfrage || method==='POST')

@@ -5,6 +5,16 @@ import weiterleitung from '../apps/staging/weiterleitung.mjs'
 const testseite='https://staging.mitte.de'
 const aufruf=(url,optionen)=>weiterleitung.fetch(new Request(url,optionen))
 
+test('Die Weiterleitung behält Schutzregeln und entfernt die Serverkennung',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>new Response('Test',{headers:{
+    'X-Render-Origin-Server':'Render','Rndr-Id':'Test','Strict-Transport-Security':'max-age=31536000'
+  }}))
+  const {headers}=await aufruf(testseite+'/os/')
+  assert.equal(headers.has('X-Render-Origin-Server'),false)
+  assert.equal(headers.has('Rndr-Id'),false)
+  assert.equal(headers.get('Strict-Transport-Security'),'max-age=31536000')
+})
+
 test('Nur versionierte Programmdateien bleiben im Browser und gehen ohne Sitzung an den Dienst',async t=>{
   const cache='private, max-age=31536000, immutable'
   const pfad='/os/speicher.js?v='+'a'.repeat(20)

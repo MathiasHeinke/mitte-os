@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { benachrichtigungen, betreff } from '../apps/api/benachrichtigungen.mjs'
 import { benachrichtigungsmail, codemail } from '../apps/api/kontomails.mjs'
 import { einladung } from '../apps/api/einladung.mjs'
+import { rueckblickmail } from '../apps/api/rueckblickmail.mjs'
+import { hinweismail } from '../apps/api/hinweismail.mjs'
 import { sesVersand } from '../apps/api/versand.mjs'
 
 const alle=['Ada','Max','Max Muster','Lisa'].map((name,i)=>({name,konto:i+1}))
@@ -62,17 +64,56 @@ test('Private Erwähnungen gehen nur an die Zielperson, Lesebestätigungen löse
   assert.deepEqual(arten({nachrichten:[m,m]}),[[2,'direkt'],[2,'direkt']])
   assert.deepEqual(arten({nachrichten:[{...m,gelesen:['Max']}]},{...vorher,nachrichten:[m]}),[])
 })
-test('Jede Benachrichtigung enthält in beiden Fassungen genau das bisherige Ziel',()=>{
-  const ursprung='https://mitte.de'
+const ursprung='https://mitte.de'
+const einstellungen=ursprung+'/os/konto/benachrichtigungen'
+function fusszeilePruefen({html,text}) {
+  for (const fassung of [html,text]) {
+    assert.equal(fassung.split(einstellungen).length,2)
+    assert.match(fassung,/Benachrichtigungen verwalten/)
+  }
+  assert.ok(html.includes('href="'+einstellungen+'"'))
+  assert.ok(text.endsWith(einstellungen))
+}
+
+test('Jede Benachrichtigung behält ihr Ziel und verlinkt einmal die Einstellungen',()=>{
   for (const [art,titel] of Object.entries(betreff)) {
     const pfad=art==='direkt'?'nachrichten':'wissen/abc/kommentare'
     const ziel=ursprung+'/os/'+pfad
     const brief=benachrichtigungsmail(ursprung,art,pfad)
     assert.equal(brief.titel,titel)
-    assert.equal(brief.text,titel+'.\n\nIn MITTE öffnen\n'+ziel)
-    assert.deepEqual([...brief.html.matchAll(/href="([^"]+)"/g)].map(t=>t[1]),[ziel])
+    assert.ok(brief.text.startsWith(titel+'.\n\nIn MITTE öffnen\n'+ziel+'\n\n'))
+    assert.deepEqual([...brief.html.matchAll(/href="([^"]+)"/g)].map(t=>t[1]),[ziel,einstellungen])
+    fusszeilePruefen(brief)
     assert.match(brief.html,/Mitdenken\. Mitreden\. Mitgestalten\./)
     assert.doesNotMatch(brief.html,/mitte-os\.png|undefined/)
+  }
+})
+
+test('Die Fußzeile einer Aktivitätsmail enthält keine Kennung aus dem Direktlink',()=>{
+  const ziel='nachrichten?nachricht=privat'
+  const brief=hinweismail(ursprung,{art:'direkt',zeit:new Date(0),ziel},{name:'Lea',text:'Hallo!'})
+  fusszeilePruefen(brief)
+  assert.deepEqual([...brief.html.matchAll(/href="([^"]+)"/g)].map(t=>t[1]),[ursprung+'/os/'+ziel,einstellungen])
+})
+
+test('Einladungen erklären, wann die Einstellungen verfügbar sind',()=>{
+  const brief=einladung(ursprung,'Lea')
+  fusszeilePruefen(brief)
+  for (const fassung of [brief.html,brief.text]) {
+    assert.match(fassung,/Nach der Anmeldung Benachrichtigungen verwalten/)
+  }
+})
+
+test('Beide Rückblicke verlinken die Einstellungen einmal und nur der Wochenbrief zeigt den Changelog',()=>{
+  for (const woche of [false,true]) {
+    const brief=rueckblickmail(ursprung,woche,'Lea',[{rubrik:'Fragen',links:[{titel:'Was fehlt?',ziel:'frage/test'}]}])
+    fusszeilePruefen(brief)
+    for (const fassung of [brief.html,brief.text]) {
+      assert.match(fassung,/jederzeit abbestellen/)
+      assert.doesNotMatch(fassung,/aktiviert/)
+      assert.equal(fassung.includes('Changelog'),woche)
+      assert.equal(fassung.includes(ursprung+'/os/neuigkeiten'),woche)
+    }
   }
 })
 
@@ -84,6 +125,8 @@ test('Beide Kontomails zeigen den gleichen kopierbaren Code in HTML und Text',()
     for (const fassung of [html,text]) {
       assert.deepEqual(fassung.match(/234567/g),['234567'])
       assert.match(fassung,/zehn Minuten/)
+      assert.match(fassung,/unabhängig von deinen Benachrichtigungseinstellungen/)
+      assert.doesNotMatch(fassung,/\/os\/konto\/benachrichtigungen/)
       assert.match(fassung,zweck==='registrieren'?/Registrierung/:/Passwort zurücksetzen/)
     }
   }

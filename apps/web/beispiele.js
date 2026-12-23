@@ -141,10 +141,15 @@ function ausgangslage() {
     'Das Team prüft neue Regeln vor der Freigabe', 'An denselben Testfällen kann das Team erkennen, welche Fehler die neue Regel übersieht. Das kostet Zeit, macht die Entscheidung aber nachvollziehbar.',1)
   entschieden('konto','Wie sichern wir die Anmeldung ab?', 'zugang', david,
     'Zweiter Faktor für alle Mitglieder', 'Neben dem Passwort soll eine zweite Bestätigung nötig sein. Offen bleibt die Wiederherstellung bei Geräteverlust.',3)
+  const vorstellung=frage('neu-bei-mitte','Hallo, ich bin Sara', '', sara,
+    'Ich recherchiere gerne und möchte herausfinden, wie wir die Quellen zu einem Vorschlag verständlich erklären können.',[],40)
+  vorstellung.vorstellung=true
   const aufgaben = [
     {id:'a1',projekt:'agenten',titel:'Beispielquellen auswählen',person:sara,fertig:true},
-    {id:'a2',projekt:'agenten',titel:'Ansicht für die Freigabe entwerfen',person:lea,frage:'freigabe'},
-    {id:'a3',projekt:'werkstatt',titel:'Ersten Besuch mit neuen Mitgliedern testen',person:lea},
+    {id:'a2',projekt:'agenten',titel:'Ansicht für die Freigabe entwerfen',person:lea,frage:'freigabe',
+      hilfe:{faehigkeiten:'Design',aufwand:'2 Stunden',kontakt:lea,einstieg:false,zeit:jetzt-900000}},
+    {id:'a3',projekt:'werkstatt',titel:'Ersten Besuch mit neuen Mitgliedern testen',person:lea,
+      hilfe:{faehigkeiten:'Bedienung testen',aufwand:'20 Minuten',kontakt:lea,einstieg:true,zeit:jetzt-600000}},
     {id:'a4',projekt:'zugang',titel:'Wiederherstellung des Zugangs skizzieren',person:david,frage:'konto'}
   ]
   return {projekte, fragen, aufgaben}

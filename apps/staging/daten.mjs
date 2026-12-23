@@ -1,3 +1,4 @@
+import { anpassen, persoenlicherBefehl, sofortmail } from '../api/persoenlich.mjs'
 import { randomUUID } from 'node:crypto'
 import { profilPasst } from '../api/profil.mjs'
 import { kontaktErgaenzen } from '../api/kontakt.mjs'
@@ -18,7 +19,34 @@ export async function transaktion(pool,arbeit) {
   } finally { db.release() }
 }
 
-const sichtbar='(empfang IS NULL OR autor=$1 OR empfang=$1)'
+const sichtbar='(empfang IS NULL OR autor=$1 OR empfang=$1 OR $1=ANY(weitere))'
+// Beide Dienste teilen die Datenbank. Die ältere Version akzeptiert in „inhalt“
+// nur bekannte Felder. Beiträge können ergänzt, aber nicht umsortiert werden.
+function aufteilen(e) {
+  const {hilfe,vorstellung,...inhalt}=e
+  const zusatz={}
+  if (hilfe) zusatz.hilfe=hilfe
+  if (vorstellung) zusatz.vorstellung=true
+  const feld=e.beitraege?'beitraege':'kommentare'
+  if (e[feld]?.some(k=>k.bearbeitet)) {
+    zusatz.bearbeitet=[]
+    inhalt[feld]=e[feld].map(({bearbeitet,...k},i)=>{
+      if (bearbeitet) zusatz.bearbeitet.push(i)
+      return k
+    })
+  }
+  return {inhalt,zusatz:Object.keys(zusatz).length?zusatz:null}
+}
+
+function ergaenzen(inhalt,zusatz) {
+  if (!zusatz) return inhalt
+  if (zusatz.hilfe) inhalt.hilfe=zusatz.hilfe
+  if (zusatz.vorstellung) inhalt.vorstellung=true
+  const beitraege=inhalt.beitraege??inhalt.kommentare
+  for (const i of zusatz.bearbeitet??[]) beitraege[i].bearbeitet=true
+  return inhalt
+}
+
 async function datenLesen(db,profil) {
   const {rows:konten}=await db.query(`SELECT k.id AS konto,k.name,k.ort,k.verwaltung,'aktiv' AS status,
     p.inhalt->>'foto' AS foto,p.inhalt->>'beitrag' AS beitrag,NULLIF(p.inhalt->'kontakt','{}') AS kontakt FROM mitte.konto k
@@ -30,10 +58,10 @@ async function datenLesen(db,profil) {
   const fassungen={}
   const eigeneProjekte=[]
   for (const bereich of bereiche) daten[bereich]=[]
-  const {rows}=await db.query(`SELECT bereich,inhalt,fassung,autor=$1 AS eigen FROM mitte.eintrag WHERE bereich<>'profil' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
-  for (const {bereich,inhalt,fassung,eigen} of rows) {
+  const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,fassung,autor=$1 AS eigen FROM mitte.eintrag WHERE bereich<>'profil' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
+  for (const {bereich,inhalt,zusatz,fassung,eigen} of rows) {
     if (bereich==='projekte' && eigen) eigeneProjekte.push(inhalt.id)
-    daten[bereich].push(inhalt)
+    daten[bereich].push(ergaenzen(inhalt,zusatz))
     fassungen[bereich+'/'+inhalt.id]=fassung
   }
   daten.aufgaben.reverse()
@@ -49,11 +77,18 @@ export async function laden(pool,profil,seit,versand) {
     const {version}=(await db.query('SELECT version FROM mitte.stand')).rows[0]
     if (String(version)===seit) return null
     const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil)
-    const {rows}=await db.query('SELECT art,ziel,zeit FROM mitte.hinweis WHERE konto=$1 ORDER BY id DESC LIMIT 20',[profil.id])
-    const hinweise=rows.map(({art,ziel,zeit})=>({ziel,zeit:zeit.getTime(),betreff:betreff[art]}))
+    // Direktnachrichten erscheinen in den fünf letzten Meldungen im Konto.
+    // Sie verdrängen keinen Eintrag aus dem Posteingang auf der Startseite.
+    const {rows}=await db.query(`
+      (SELECT id,art,ziel,zeit FROM mitte.hinweis WHERE konto=$1
+        AND art NOT IN ('direkt','tagesrueckblick','wochenrueckblick') ORDER BY id DESC LIMIT 100)
+      UNION ALL
+      (SELECT id,art,ziel,zeit FROM mitte.hinweis WHERE konto=$1 AND art='direkt' ORDER BY id DESC LIMIT 5)
+      ORDER BY id DESC`,[profil.id])
+    const hinweise=rows.map(({id,art,ziel,zeit})=>({id,art,ziel,zeit:zeit.getTime(),betreff:betreff[art]}))
     const {id,name,mail,verwaltung}=profil
-    const {rows:[konto]}=await db.query('SELECT mailvorschau FROM mitte.konto WHERE id=$1',[id])
-    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,mailvorschau:konto.mailvorschau!==false,produktiverVersand:versand.produktiv?.()||false,versand:versand.erlaubt(mail),hinweise}}
+    const {rows:[konto]}=await db.query('SELECT mailvorschau,persoenlich FROM mitte.konto WHERE id=$1',[id])
+    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,persoenlich:konto.persoenlich||{},mailvorschau:konto.mailvorschau!==false,produktiverVersand:versand.produktiv?.()||false,versand:versand.erlaubt(mail),hinweise}}
   })
 }
 
@@ -126,14 +161,22 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
     await db.query('INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,$2,$3)',
       [profil.id,e.verlauf.at(-1).ergebnis?'Entscheidung':'Fragenstatus',e.id])
   }
+  const {inhalt,zusatz}=aufteilen(e)
   if (alt) {
     liste[i]=e
-    await db.query('UPDATE mitte.eintrag SET inhalt=$3,fassung=fassung+1 WHERE bereich=$1 AND id=$2',[bereich,e.id,e])
+    // Nur der Statuswechsel zählt für den Rückblick. Bei alten Aufgaben bleibt ein
+    // unbekannter Zeitpunkt auch dann leer, wenn jemand später kommentiert.
+    const abschluss=bereich==='aufgaben' && e.fertig!==alt.fertig?e.fertig:null
+    await db.query(`UPDATE mitte.eintrag SET inhalt=$3,zusatz=$5,fassung=fassung+1,
+      erledigt_am=CASE $4::boolean WHEN true THEN now() WHEN false THEN NULL ELSE erledigt_am END
+      WHERE bereich=$1 AND id=$2`,[bereich,e.id,inhalt,abschluss,zusatz])
   } else {
     liste.push(e)
-    const an=bereich==='nachrichten'?jetzt.konten.find(k=>k.name===e.an).konto:null
-    const r=await db.query(`INSERT INTO mitte.eintrag(bereich,id,autor,empfang,inhalt,fassung)
-      VALUES ($1,$2,$3,$4,$5,1) ON CONFLICT DO NOTHING`,[bereich,e.id,profil.id,an,e])
+    const adressen=bereich==='nachrichten'?[].concat(e.an).map(n=>jetzt.konten.find(k=>k.name===n).konto):[]
+    const [an,...weitere]=adressen
+    const r=await db.query(`INSERT INTO mitte.eintrag(bereich,id,autor,empfang,inhalt,fassung,erledigt_am,weitere,zusatz)
+      VALUES ($1,$2,$3,$4,$5,1,CASE WHEN $6 THEN now() END,$7,$8) ON CONFLICT DO NOTHING`,
+      [bereich,e.id,profil.id,an,inhalt,bereich==='aufgaben' && e.fertig,weitere.length?weitere:null,zusatz])
     pruefe(r.rowCount,409)
   }
   antwort.fassungen[key]=fassung+1
@@ -152,6 +195,28 @@ export async function sitzungPruefen(db,profil) {
     WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND s.kennung=$3 AND s.bis>clock_timestamp()
       AND k.verwaltung=$4 FOR SHARE OF s`,[profil.id,profil.generation,profil.kennung,profil.verwaltung])
   pruefe(gueltig.rowCount,401)
+}
+
+export function persoenlichSpeichern(pool,profil,wert) {
+  const befehl=persoenlicherBefehl.parse(wert)
+  return transaktion(pool,async db=>{
+    const {rows:[konto]}=await db.query('SELECT persoenlich FROM mitte.konto WHERE id=$1 FOR UPDATE',[profil.id])
+    await sitzungPruefen(db,profil)
+    let frage
+    if (befehl.id) {
+      pruefe(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(befehl.id))
+      const {rows:[f]}=await db.query("SELECT inhalt FROM mitte.eintrag WHERE bereich='fragen' AND id=$1",[befehl.id])
+      frage=f?.inhalt
+    }
+    if (befehl.art==='gruppe') {
+      const gruppe=await db.query(`SELECT 1 FROM mitte.eintrag WHERE bereich='nachrichten'
+        AND id=$2 AND weitere IS NOT NULL AND ${sichtbar}`,[profil.id,befehl.start])
+      pruefe(gruppe.rowCount,404)
+    }
+    const p=anpassen(konto.persoenlich,befehl,frage)
+    if (p!==konto.persoenlich) await db.query('UPDATE mitte.konto SET persoenlich=$2 WHERE id=$1',[profil.id,p])
+    return p||{}
+  })
 }
 
 export function vorschauSpeichern(pool,profil,aktiv) {
@@ -228,13 +293,17 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
         await db.query('INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad) VALUES($1,$2,$3,$4,$5)',
           [b.id,b.bereich,b.eintrag,b.format,b.pfad])
       }
-      const hinweise=benachrichtigungen(daten,jetzt,profil,daten.konten)
+      const {rows:empfang}=await db.query(`SELECT id,mail,persoenlich->'abos' AS abos,persoenlich->'stumm' AS stumm,persoenlich->'mail' AS einstellungen
+        FROM mitte.konto WHERE aktiv AND uid IS NOT NULL`)
+      const nachId=new Map(empfang.map(k=>[k.id,k]))
+      const mitglieder=daten.konten.map(k=>({...k,abos:nachId.get(k.konto)?.abos,stumm:nachId.get(k.konto)?.stumm}))
+      const hinweise=benachrichtigungen(daten,jetzt,profil,mitglieder)
       if (hinweise.length) {
-        const {rows}=await db.query('SELECT id,mail FROM mitte.konto WHERE aktiv')
-        const erlaubt=new Set(rows.filter(k=>versand.erlaubt(k.mail)).map(k=>k.id))
         for (const {konto,art,ziel,kontext} of hinweise) {
+          const k=nachId.get(konto)
+          const senden=k && versand.erlaubt(k.mail) && sofortmail(art,{mail:k.einstellungen})
           await db.query('INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext) VALUES($1,$2,$3,$4,$5)',
-            [konto,art,ziel,erlaubt.has(konto)?'offen':'vorschau',erlaubt.has(konto)?kontext:null])
+            [konto,art,ziel,senden?'offen':'vorschau',senden?kontext:null])
         }
       }
       if (aenderungen.length || ort!==undefined) await db.query('UPDATE mitte.stand SET version=version+1')

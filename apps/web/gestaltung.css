@@ -18,6 +18,7 @@
   --rechts: #faf7ef;
   --schrift: #191919;
   --kontrast: #fff;
+  --mitteilung: #db2b26;
   --leise: #606060;
   --linie: #0000001a;
   --hover: #0000000a;
@@ -158,6 +159,7 @@ nav a>svg {height:18px;width:18px;margin-inline:-1px}
 nav a[aria-current] {background:var(--aktiv);color:var(--schrift)}
 #navigation :is(nav a,.rubrik a) {transition:none}
 .zahl {margin-left:auto;padding-inline:5px;font-size:11px;font-variant-numeric:tabular-nums;line-height:18px;min-width:18px;text-align:center;border-radius:6px;color:var(--blau);background:color-mix(in srgb,var(--blau) 14%,transparent)}
+.zahl.nachrichten,.gespraech .ungelesen {min-width:20px;padding:0 6px;border-radius:12px;font-size:12px;line-height:20px;font-weight:600;text-align:center;color:var(--kontrast);background:var(--mitteilung)}
 .zahl.fragen,.zahl.aufgaben {min-width:24px;padding:0 6px;border-radius:10px;font-size:12px;line-height:20px;font-weight:600;color:var(--kontrast);background:var(--schrift)}
 .rubrik {margin:16px 0 3px;padding-right:3px;color:var(--leise);font-size:12px}
 .aufklappen {flex:1;justify-content:flex-start;gap:6px;min-height:32px;padding-left:9px;font-weight:400;border-radius:6px}
@@ -466,16 +468,17 @@ body[data-seite=info] #seite {max-width:calc(700px + 2 * var(--rand))}
   .kontozugang {flex-wrap:wrap}
   .kontaktfelder {grid-template-columns:minmax(0,1fr)}
 }
-@container(max-width:334px) {
-  body[data-seite=aufgaben] .reiter {display:grid;grid-template-columns:repeat(6,1fr)}
-  body[data-seite=aufgaben] .reiter a {grid-column:span 2;justify-self:center;padding:7px 0}
-  body[data-seite=aufgaben] .reiter a:nth-child(-n+2) {grid-column:span 3}
+@container(max-width:540px) {
+  body[data-seite=aufgaben] .reiter {display:grid;grid-template-columns:1fr max-content 1fr;gap:0 6px}
+  body[data-seite=aufgaben] .reiter a {justify-self:center;padding:9px 0}
+}
+@container(max-width:360px) {
+  body[data-seite=aufgaben] .reiter {font-size:12px}
 }
 body.gast {grid-template-columns:0 1fr}
 body.gast :is(header,#navigation) {display:none}
 @container(max-width:490px) {
   .objekt-editor :is(input,textarea).objekttitel {font-size:22px}
-  body[data-seite=aufgaben] .reiter {gap:0 10px;justify-content:space-between}
   .eigenschaften {margin:11px 0 18px;gap:6px}
   #projekt-editor .eigenschaften {display:grid;grid-template-columns:100%;gap:7px}
   #projekt-editor .eigenschaften label {justify-content:space-between}

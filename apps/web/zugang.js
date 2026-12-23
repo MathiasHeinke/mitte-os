@@ -81,18 +81,22 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     return seiten[ziel](nummer)
   }
   function benachrichtigungen() {
-    const hinweise=profil().hinweise||[]
+    const hinweise=(profil().hinweise||[]).slice(0,5)
+    const zuletzt=hinweise.length?abschnitt('Zuletzt erhalten')+hinweisliste(hinweise):''
+    if (profil().testbetrieb) return kontoinhalt('Benachrichtigungen',`
+      <p>Der Testdienst verschickt keine E-Mails. Beide Dienste nutzen dasselbe Konto.</p>
+      <a class="textlink" href="https://mitte.de/os/konto/benachrichtigungen">E-Mail-Einstellungen auf mitte.de ändern →</a>
+      ${zuletzt}`)
     return kontoinhalt('Benachrichtigungen',`
-      <p class="leise">${profil().versand?'Bei jedem Ereignis wird sofort eine E-Mail vorbereitet.':'E-Mail-Vorschau · Es werden keine E-Mails verschickt.'}</p>
+      <p class="leise">${profil().versand?'Wähle, welche Nachrichten du zusätzlich per E-Mail erhalten möchtest.':'E-Mail-Vorschau · Es werden keine E-Mails verschickt.'}</p>
+      ${mailauswahl()}
       ${profil().staging?`<div class="vorschauwahl">
         <label><input id="mailvorschau" type="checkbox" ${profil().mailvorschau?'checked':''} aria-describedby="vorschauhilfe">
-          Text von Direktnachrichten in E-Mails anzeigen</label>
+          Text von Direkt- und Gruppennachrichten in E-Mails anzeigen</label>
         <small id="vorschauhilfe">Bis zu 500 Zeichen. Name und Profilbild bleiben auch ohne Text sichtbar.</small>
         <span role="status" id="vorschauinfo"></span>
       </div>`:''}
-      <div class="liste">${hinweise.map(h=>`<a class="reihe" href="/os/${text(h.ziel)}">
-        ${icon('post',17)}<span class="beschreibung">${text(h.betreff)}</span>
-        <small>${abstand(h.zeit)}</small>${icon('rechts',16)}</a>`).join('') || '<p class="leer">Noch keine Benachrichtigungen</p>'}</div>`)
+      ${zuletzt}`)
   }
   function sicherheit() {
     const person=team[stand.angemeldet]
