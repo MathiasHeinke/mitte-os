@@ -19,6 +19,15 @@ test('Namen und Links zu Netzwerken werden zu einer einheitlichen Adresse',()=>{
   ]) for (const eingabe of eingaben) assert.equal(gespeichert(feld,` ${eingabe} `),ziel,feld+': '+eingabe)
 })
 
+test('Auch längere kodierte Profiladressen lassen sich unverändert wieder speichern',()=>{
+  for (const feld of ['linkedin','crunchbase']) {
+    const ziel=gespeichert(feld,'δοκιμαστικό-όνομα-δοκιμαστικό-όνομα')
+    assert.ok(ziel.length>200)
+    assert.equal(gespeichert(feld,ziel),ziel)
+    assert.ok(pruefen(feld,'a'.repeat(101)).fehler)
+  }
+})
+
 test('Fremde Adressen, andere Schemata und Unterseiten werden mit einem Hinweis abgewiesen',()=>{
   for (const [feld,...eingaben] of [
     ['instagram','https://example.org/kim','https://instagram.com@example.org/kim','https://instagram.com.example.org/kim',

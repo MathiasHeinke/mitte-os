@@ -40,7 +40,9 @@ function kontaktPruefen(feld,eingabe) {
   if (!wert) return {wert}
   if (Object.hasOwn(netzwerke,feld)) {
     const netzwerk=netzwerke[feld]
-    const ziel=wert.length<=200 && netzwerkadresse(netzwerk,wert)
+    // Ein einzelner Buchstabe kann in der gespeicherten Webadresse bis zu zwölf Zeichen belegen.
+    // Der dekodierte Profilname unterliegt weiterhin der jeweiligen Grenze des Netzwerks.
+    const ziel=wert.length<=2048 && netzwerkadresse(netzwerk,wert)
     return ziel?{wert:ziel}:{fehler:`Gib bei ${netzwerk.titel} deinen Profilnamen oder den Link zu deinem Profil auf ${new URL(netzwerk.basis).hostname.replace('www.','')} an.`}
   }
   if (feld==='telefon') {

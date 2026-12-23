@@ -66,7 +66,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       <div class="kontaktfelder">
         ${eingabe('telefon','type="tel" autocomplete="tel" placeholder="+49 30 1234567"',30)}
         ${eingabe('kontaktmail','type="email" autocomplete="off" data-1p-ignore placeholder="name@beispiel.de"',254)}
-        ${['instagram','x','linkedin','crunchbase','github'].map(feld=>eingabe(feld,adresse+' placeholder="@name oder Link"')).join('')}
+        ${['instagram','x','linkedin','crunchbase','github'].map(feld=>eingabe(feld,adresse+' placeholder="@name oder Link"',2048)).join('')}
         ${eingabe('webseite1',adresse+' placeholder="https://beispiel.de"')}
         ${eingabe('webseite2',adresse+' placeholder="https://beispiel.de"')}
       </div>
