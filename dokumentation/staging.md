@@ -116,7 +116,7 @@ Der [Postausgang](../apps/staging/postausgang.mjs) wird nach dem Speichern sofor
 
 ### Verweise mit @
 
-Die Suche speichert einen gewöhnlichen Markdown-Link mit einem `@` am Anfang des Linktexts:
+Die Suche speichert einen gewöhnlichen Markdown-Link mit einem `@` am Anfang des Linktexts.
 
 - Mitglied: `[@Kim](/os/mitglieder/1)`
 - Seite: `[@Handbuch](/os/wissen/{Kennung})`, ebenso für Aufgaben, Projekte, Diskussionen, Entscheidungen, Feedback und Teams
@@ -125,7 +125,9 @@ Maßgeblich ist die Kennung in der Adresse. [Die Webversion](../apps/web/verweis
 
 [Der Dienst](../apps/api/benachrichtigungen.mjs) erkennt erwähnte Mitglieder an der Kontonummer. Er zählt jede Person pro Beitrag einmal, auch wenn sie mehrfach oder zusätzlich mit ausgeschriebenem Namen vorkommt. Wird ein Beitrag überarbeitet, erhalten nur neu erwähnte Personen einen Hinweis. Verweise auf Seiten lösen keinen Hinweis aus.
 
-Als Alternative kam ein eigenes Format wie `@{1}` infrage. Der Markdown-Link bleibt dagegen auch in älteren Versionen und in exportierten Texten lesbar. Datenbank und Schnittstelle ändern sich nicht. Ein Nachteil bleibt: Im Textfeld ist beim Schreiben die vollständige Linkadresse zu sehen.
+Beim Speichern eines Artikels vergleicht der Dienst den Text mit der vorigen Fassung. Nur neu erwähnte Mitglieder erhalten eine Mail mit dem Link zum Artikel. Kommentare zählen einzeln. Codebeispiele und Bildbeschreibungen lösen keine Erwähnung aus. In Direktnachrichten erhält ausschließlich die angeschriebene Person eine Benachrichtigung.
+
+Im Textfeld ist beim Schreiben die vollständige Linkadresse zu sehen. Der Markdown-Link bleibt auch in älteren Versionen und in exportierten Texten lesbar.
 
 ## Qualitätssicherung
 

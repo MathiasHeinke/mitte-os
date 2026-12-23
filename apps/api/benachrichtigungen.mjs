@@ -1,4 +1,4 @@
-import { aenderungen, aufgabendetails, auszug, projektbezug } from './mailinhalt.mjs'
+import { aenderungen, aufgabendetails, auszug, erwaehnungsquellen, projektbezug } from './mailinhalt.mjs'
 
 // Ein Ereignis kann mehrere Gründe für dieselbe Benachrichtigung haben.
 // Die persönlichste Variante gewinnt. Zwei neue Beiträge bleiben zwei Ereignisse.
@@ -15,20 +15,13 @@ export const betreff = {
   projekt:'Es gibt Neuigkeiten im Projekt'
 }
 
-// Verweise aus der Suche, zum Beispiel [@Kim](/os/mitglieder/1) oder [@Handbuch](/os/wissen/…).
-const verweis=/\[@(?:\\.|[^[\]\\\n])*\]\(\/os\/([a-z]+)\/([^\s()]+)\)/g
-
-function erwaehnungen(inhalt,konten,namen) {
+function erwaehnungen(inhalt,konten,namen,personen) {
   const treffer=new Set()
   if (typeof inhalt!=='string' || !inhalt.includes('@')) return treffer
-  const nummern=new Set(konten.values())
-  // Bei einem Verweis zählt die Kontonummer. Sein Linktext gilt nicht zusätzlich als ausgeschriebener Name.
-  const text=inhalt.replace(verweis,(_,art,id)=>{
-    if (art==='mitglieder' && nummern.has(Number(id))) treffer.add(Number(id))
-    return ' '
-  }).toLowerCase()
+  const {nummern,text}=erwaehnungsquellen(inhalt)
+  for (const id of nummern) if (personen.has(id)) treffer.add(id)
   // „Antworten“ setzt den vollständigen Anzeigenamen hinter das @.
-  for (const fund of text.matchAll(/(?<![\p{L}\p{N}_.+-])@/gu)) {
+  for (const fund of text.matchAll(/(?<![\p{L}\p{N}_.+%\/@-])@/gu)) {
     const anfang=fund.index+1
     for (const name of namen) {
       const wert=name.toLowerCase()
@@ -69,8 +62,8 @@ export function benachrichtigungen(vorher,jetzt,profil,mitglieder) {
         if (konto && konto!==profil.id) adressaten.set(konto,art)
       }
     }
-    const bisher=erwaehnungen(alt,konten,langeZuerst)
-    for (const konto of erwaehnungen(inhalt,konten,langeZuerst)) {
+    const bisher=erwaehnungen(alt,konten,langeZuerst,personen)
+    for (const konto of erwaehnungen(inhalt,konten,langeZuerst,personen)) {
       if (konto!==profil.id && !bisher.has(konto) && adressaten.get(konto)!=='zuweisung') {
         adressaten.set(konto,'erwaehnung')
       }
@@ -126,7 +119,14 @@ export function benachrichtigungen(vorher,jetzt,profil,mitglieder) {
 
   const bekannteArtikel=index(vorher.dokumente||[])
   for (const artikel of jetzt.dokumente||[]) {
-    const bisher=bekannteArtikel.get(artikel.id)?.kommentare||[]
+    const alt=bekannteArtikel.get(artikel.id)
+    const fassung=artikel.fassungen.at(-1)
+    if (fassung.person===profil.name && artikel.fassungen.length>(alt?.fassungen.length||0)) {
+      ereignis('wissen/'+artikel.id,[],{
+        typ:'erwaehnung',objekt:'Dokumentation',titel:fassung.titel,beschreibung:fassung.inhalt
+      },fassung.inhalt,alt?.fassungen.at(-1)?.inhalt)
+    }
+    const bisher=alt?.kommentare||[]
     const neu=(artikel.kommentare||[]).slice(bisher.length)
     if (!neu.length) continue
     const beteiligt=[artikel.fassungen[0].person,artikel.fassungen.at(-1).person,...bisher.map(k=>k.person)]

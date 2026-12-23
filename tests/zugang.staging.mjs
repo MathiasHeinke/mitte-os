@@ -438,6 +438,29 @@ test('Nur das zuständige Team kann sein Projekt ändern. Artikelhistorie ist un
   assert.equal((await schreiben(c,3,'dokumente',{...d,fassungen:[f,neu]},1)).status,200)
 })
 
+test('Artikel benachrichtigen pro Fassung nur neu erwähnte Mitglieder mit einem Link zum Artikel',async t=>{
+  const {a,b,c,post,ausgang}=await starten(t)
+  const artikel={id:randomUUID(),fassungen:[]}
+  const speichern=async inhalt=>{
+    const fassung=artikel.fassungen.length
+    artikel.fassungen.push({id:randomUUID(),person:'Kim',zeit:Date.now(),titel:'Anleitung',inhalt})
+    assert.equal((await schreiben(a,1,'dokumente',artikel,fassung)).status,200)
+    await ausgang.warten()
+  }
+  const ziel='wissen/'+artikel.id
+  await speichern('Bitte prüfen, [@Kai](/os/mitglieder/2) und @Kai. Beispiel: `@Lea`')
+  assert.deepEqual(post.map(m=>m.mail),[zweite])
+  assert.equal((await lesen(b)).profil.hinweise[0].ziel,ziel)
+  assert.ok(post[0].text.includes('/os/'+ziel))
+  assert.equal((await lesen(c)).profil.hinweise.length,0)
+  await speichern('Danke @Kai. Siehe [@Lea](/os/wissen/'+artikel.id+').')
+  assert.equal(post.length,1)
+  await speichern('Danke @Kai. Bitte ergänzen, [@Lea](/os/mitglieder/3).')
+  assert.deepEqual(post.map(m=>m.mail),[zweite,dritte])
+  assert.equal((await lesen(c)).profil.hinweise[0].ziel,ziel)
+  assert.equal((await lesen(a)).profil.hinweise.length,0)
+})
+
 test('Artikelkommentare bleiben über Fassungen hinweg erhalten und dürfen nur ergänzt werden',async t=>{
   const {a,b,c}=await starten(t)
   const f={id:randomUUID(),person:'Kim',zeit:Date.now(),titel:'Anleitung',inhalt:'Anfang'}

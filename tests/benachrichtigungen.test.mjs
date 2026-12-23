@@ -46,8 +46,19 @@ test('Verweise zählen nach Kontonummer, Seitenverweise lösen nichts aus',()=>{
   const alt={...vorher,aufgaben:[{id:'a',person:'',kommentare:[],inhalt:'@Lisa'}]}
   assert.deepEqual(arten({aufgaben:[{...alt.aufgaben[0],inhalt:'[@Lisa](/os/mitglieder/4)'}]},alt),[])
 })
+test('Nur echte Erwähnungen zählen, auch bei formatiertem Text',()=>{
+  const hinweise=inhalt=>arten({aufgaben:[{id:'a',person:'',titel:'Anleitung',kommentare:[],inhalt}]})
+  const link='[@Lisa](/os/mitglieder/4)'
+  for (const inhalt of ['`'+link+'`','`@Lisa`','~~~\n'+link+'\n~~~','Beispiel\n\n    @Lisa',
+    '[Handbuch](https://example.org/@Lisa)','[@Lisa](/os/wissen/d)','lisa@example.org']) {
+    assert.deepEqual(hinweise(inhalt),[],inhalt)
+  }
+  assert.deepEqual(hinweise('**@Max** und `@Lisa`'),[[2,'erwaehnung']])
+  assert.deepEqual(hinweise('**'+link+'** und @Lisa'),[[4,'erwaehnung']])
+})
 test('Private Erwähnungen gehen nur an die Zielperson, Lesebestätigungen lösen nichts aus',()=>{
   const m={von:'Ada',an:'Max',inhalt:'@Lisa'}
+  assert.deepEqual(arten({nachrichten:[{...m,inhalt:'[@Lisa](/os/mitglieder/4)'}]}),[[2,'direkt']])
   assert.deepEqual(arten({nachrichten:[m,m]}),[[2,'direkt'],[2,'direkt']])
   assert.deepEqual(arten({nachrichten:[{...m,gelesen:['Max']}]},{...vorher,nachrichten:[m]}),[])
 })
