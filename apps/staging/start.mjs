@@ -11,7 +11,8 @@ function erforderlich(name) {
   if (!env[name]) throw new Error('Staging-Einstellung fehlt – '+name)
   return env[name]
 }
-const ursprung='https://staging.mitte.de'
+if (env.RENDER_GIT_BRANCH!=='main') throw new Error('Der Produktivdienst benötigt den Zweig main.')
+const ursprung='https://'+erforderlich('RENDER_EXTERNAL_HOSTNAME')
 const projekt=erforderlich('MITTE_STAGING_PROJEKT')
 const datenbank=erforderlich('MITTE_STAGING_DATENBANK')
 if (!URL.canParse(datenbank)) throw new Error('Datenbankadresse ungültig.')
@@ -49,7 +50,8 @@ try {
   let beenden
   if (speicher && env.MITTE_SICHERUNG_SPEICHER) beenden=tageslauf(pool,speicher,ziel(env))
   else console.warn('Datensicherung nicht eingerichtet')
-  const server=dienst({pool,anbieter:supabase,speicher,versand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de'})
+  const server=dienst({pool,anbieter:supabase,speicher,versand,anschrift:env.MITTE_ANSCHRIFT,ursprung,
+    bisher:'https://staging.mitte.de',links:'https://mitte.de'})
   server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE Staging bereit':'MITTE Staging geschlossen. Supabase-Schlüssel fehlt.'))
   process.once('SIGTERM',()=>{
     beenden?.()
