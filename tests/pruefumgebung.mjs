@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { dienst } from '../apps/staging/dienst.mjs'
 
-export async function pruefumgebung(t,port=0,geschlossen=false) {
+export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false) {
   const host=process.env.MITTE_TEST_SOCKET
   if (!host?.startsWith('/')) throw new Error('MITTE_TEST_SOCKET muss auf einen lokalen PostgreSQL-Socket zeigen.')
   const name='mitte_test_'+randomUUID().replaceAll('-','')
@@ -47,7 +47,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
     }
   }
   const ursprung='http://127.0.0.1:'+port
-  server=dienst({pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung})
+  server=dienst({pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb})
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>server.close(resolve)))
@@ -80,5 +80,5 @@ export async function pruefumgebung(t,port=0,geschlossen=false) {
       return r
     }
   }
-  return {pool,ort,versand,post,speicher,dateien,browser,ursprung,anbieter,name,ausgang:server.postausgang}
+  return {pool,ort,versand,post,speicher,dateien,browser,ursprung,anbieter,name,ausgang:server.postausgang,konten}
 }

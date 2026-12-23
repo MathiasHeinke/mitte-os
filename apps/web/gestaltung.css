@@ -182,6 +182,10 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
 .pfad a {font-weight:425}
 .pfad>svg {opacity:.7}
 .oben {gap:4px}
+.oben .testbetrieb {white-space:nowrap;line-height:18px;color:#704715;background:#fff0cd;border-color:#e4c990}
+@media(max-width:480px) {
+  header:has(.testbetrieb) .pfad a,header:has(.testbetrieb) .pfad>svg {display:none}
+}
 body:not(.schmal) header :is([data-aktion=menue],[data-aktion=suche]) {display:none}
 .markierung {font-size:11px;letter-spacing:0;font-weight:490;border-radius:5px;padding:2px 6px;border:1px solid var(--linie);color:var(--leise);vertical-align:2px;margin-left:6px}
 main {grid-area:2/2/3/3;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--linie) transparent;outline:none!important}

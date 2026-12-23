@@ -265,6 +265,35 @@ test('Sperre und Passwortwechsel beenden Sitzungen einschließlich laufender Anm
   assert.equal((await neu('/anmelden',{mail:dritte,passwort})).status,401)
 })
 
+test('Staging teilt Inhalte, lässt offene Versandaufträge in Ruhe und versendet keine E-Mails',async t=>{
+  const {pool,browser,konten,post,ausgang}=await pruefumgebung(t,0,false,true)
+  for (const [adresse,name] of [[mail,'Kim'],[zweite,'Kai']]) {
+    const uid=randomUUID()
+    konten.set(uid,passwort)
+    await pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',[adresse,name,uid])
+  }
+  await pool.query("INSERT INTO mitte.hinweis(konto,art,ziel,status) VALUES(2,'direkt','nachrichten','offen')")
+  const a=browser()
+  assert.equal((await a('/api/stand')).status,401)
+  assert.equal((await a('/anmelden',{mail,passwort})).status,303)
+  assert.equal((await a('/api/stand')).status,401)
+  const antwort=await a('/zweiter-faktor',{code:'123456'})
+  assert.match(antwort.headers.get('set-cookie'),/mitte-test-sitzung=/)
+  const {profil}=await lesen(a)
+  assert.equal(profil.testbetrieb,true)
+  assert.equal(profil.versand,false)
+  const m={id:randomUUID(),von:'Kim',an:'Kai',inhalt:'Nur ein Test',zeit:Date.now(),gelesen:[]}
+  assert.equal((await schreiben(a,1,'nachrichten',m)).status,200)
+  assert.equal((await lesen(a)).daten.nachrichten[0].inhalt,m.inhalt)
+  for (const pfad of ['/api/einladung','/api/einladungslink']) assert.equal((await a(pfad,{mail},1)).status,403)
+  for (const pfad of ['/passwort','/einladung','/verwaltung']) assert.equal((await a(pfad,{mail})).status,403)
+  assert.equal((await a('/gesundheit/sicherung')).status,404)
+  await ausgang.warten()
+  assert.deepEqual(post,[])
+  const {rows}=await pool.query('SELECT status,versuche FROM mitte.hinweis ORDER BY id')
+  assert.deepEqual(rows,[{status:'offen',versuche:0},{status:'vorschau',versuche:0}])
+})
+
 test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennung wird abgelehnt',async t=>{
   const {a,b,c,post,ursprung}=await starten(t)
   const id='1234567812345678'

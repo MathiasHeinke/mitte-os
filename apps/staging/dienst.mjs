@@ -30,11 +30,13 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung}) {
+export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false}) {
+  // Im Testbetrieb weder neue Versandaufträge erzeugen noch den gemeinsamen Postausgang abarbeiten.
+  if (testbetrieb) versand={erlaubt:()=>false}
   const konto=zugang(pool,anbieter,versand,links,speicher)
-  const senden=postausgang(pool,versand,links,speicher)
+  const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
-  const praefix=sicher?'__Host-mitte-':'mitte-'
+  const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
   const server=createServer(async(req,res)=>{
     const antwort=(status,inhalt,format='text/plain; charset=utf-8')=>{
       res.writeHead(status,{'Content-Type':format})
@@ -59,6 +61,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       const lesenAnfrage=method==='GET' || method==='HEAD'
       pruefe(url.origin===ursprung && (lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung)),403)
       if (pfad==='/gesundheit/sicherung' && lesenAnfrage) {
+        pruefe(!testbetrieb,404)
         const {rowCount}=await pool.query("SELECT 1 FROM mitte.sicherung WHERE tag=(now() AT TIME ZONE 'Europe/Berlin')::date")
         return rowCount?antwort(200,'Gesichert'):antwort(503,'Ausstehend')
       }
@@ -67,6 +70,10 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
       }
       if (sicher) pruefe(headers.host===new URL(ursprung).host,403)
+      if (testbetrieb && /^\/(?:passwort|einladung|verwaltung)(?:\/|$)/.test(pfad)) {
+        pruefe(lesenAnfrage,403)
+        return html(seite('Testversion','<p>Konten, Einladungen und Passwörter verwaltest du auf <a href="https://mitte.de/anmelden">mitte.de</a>.</p>'))
+      }
       const wert=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(praefix+name+'='))?.split('=')[1]||''
       const keks=wert('sitzung'),vorstufe=wert('anmeldung')
       if (lesenAnfrage && pfad==='/os/beispiele.js') {
@@ -125,6 +132,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           return json(await profilSpeichern(pool,profil,aenderung,speicher))
         }
         if (pfad==='/api/einladungslink') {
+          pruefe(!testbetrieb,403)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
           const felder=new URLSearchParams(await lesen(req,256))
@@ -132,6 +140,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         }
         if (pfad==='/api/einladung') {
           if (lesenAnfrage) return html(einladung(links,profil.name).html)
+          pruefe(!testbetrieb,403)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
           await konto.einladen(profil,new URLSearchParams(await lesen(req,2048)).get('mail'))
@@ -140,6 +149,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         if (pfad==='/api/stand') {
           if (lesenAnfrage) {
             const stand=await laden(pool,profil,url.searchParams.get('seit'),versand)
+            if (stand && testbetrieb) stand.profil.testbetrieb=true
             return stand?json(stand):antwort(204)
           }
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
@@ -147,7 +157,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           let paket
           try { paket=JSON.parse(inhalt) } catch { pruefe(false) }
           const stand=await speichern(pool,profil,paket,speicher,versand)
-          void senden()
+          void senden?.()
           return json(stand)
         }
         if (lesenAnfrage && /^\/api\/bilder\/[a-f0-9]{16}$/.test(pfad)) {
@@ -186,9 +196,9 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
     }
   })
-  server.postausgang=senden
+  server.postausgang=senden??{warten:async()=>{}}
   server.on('listening',()=>{
-    if (!anbieter) return
+    if (!anbieter || !senden) return
     void senden()
     const takt=setInterval(senden,30000)
     takt.unref()

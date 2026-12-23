@@ -1,0 +1,39 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import weiterleitung from '../apps/staging/weiterleitung.mjs'
+
+const testseite='https://staging.mitte.de'
+const aufruf=(url,optionen)=>weiterleitung.fetch(new Request(url,optionen))
+
+test('Nur die Testseite und deren Sitzung gelangen an den Testdienst',async t=>{
+  const sitzung='__Host-mitte-test-sitzung='+'a'.repeat(64)
+  const cookie='__Host-mitte-sitzung='+'b'.repeat(64)+'; '+sitzung
+  const weiter=t.mock.method(globalThis,'fetch',async (url,optionen)=>{
+    assert.equal(url,'https://mitte-os-test-4ghk.onrender.com/api/stand?seit=2')
+    assert.equal(optionen.headers.get('Origin'),new URL(url).origin)
+    assert.equal(optionen.headers.get('Cookie'),sitzung)
+    assert.equal(optionen.headers.get('X-Mitte-Profil'),'1')
+    assert.equal(optionen.headers.get('Authorization'),null)
+    assert.equal(await new Response(optionen.body).text(),'{}')
+    return new Response('{}')
+  })
+  const schreiben=origin=>({method:'PUT',body:'{}',headers:{cookie,origin,'X-Mitte-Profil':'1',authorization:'Test'}})
+  assert.equal((await aufruf('https://mitte.de/api/stand',schreiben(testseite))).status,403)
+  assert.equal((await aufruf(testseite+'/api/stand',schreiben('https://mitte.de'))).status,403)
+  assert.equal(weiter.mock.callCount(),0)
+  const r=await aufruf(testseite+'/api/stand?seit=2',schreiben(testseite))
+  assert.equal(r.status,200)
+  assert.match(r.headers.get('Cache-Control'),/no-store/)
+})
+
+test('Die Weiterleitung hält Anmeldungen auf Staging und fällt bei Fehlern nie auf die Live-Seite zurück',async t=>{
+  const headers=new Headers({Location:'/anmelden'})
+  headers.append('Set-Cookie','__Host-mitte-test-anmeldung=; Secure; Path=/; Max-Age=0')
+  headers.append('Set-Cookie','__Host-mitte-test-sitzung=test; Secure; Path=/; HttpOnly')
+  t.mock.method(globalThis,'fetch',async ()=>new Response(null,{status:303,headers}))
+  const r=await aufruf(testseite+'/os/')
+  assert.equal(r.headers.get('Location'),'/anmelden')
+  assert.equal(r.headers.getSetCookie().length,2)
+  headers.set('Location','//mitte.de/anmelden')
+  assert.equal((await aufruf(testseite+'/os/')).status,503)
+})

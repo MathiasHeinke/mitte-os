@@ -17,6 +17,10 @@ Für ein Website-Update die gewünschte veröffentlichte Fassung in `quellen/mit
 
 ### Einstellungen bei Render
 
+Der [Bauplan](../render.yaml) liegt auf `main`. Die Ergänzung `MITTE_BETRIEB=test` ist ausschließlich für den Zweig `staging` vorgesehen. Ein Widerspruch zwischen Zweig und Betriebsart verhindert den Start. Änderungen am Bauplan erfordern eine manuelle Prüfung bei Render. Die Dienste übernehmen referenzierte Konfigurationen erst beim Abgleich des Bauplans. Nach einem Schlüsselwechsel beide Dienste prüfen.
+
+Für `staging.mitte.de/*` gilt eine [eigene Weiterleitung](../apps/staging/weiterleitung.mjs) auf Cloudflare. Sie sendet nur Sitzungscookies der Testversion an den Testdienst. Der Testdienst verwendet dieselben Mitglieder und Inhalte. Das Kennzeichen „Staging · Echte Daten“ erinnert daran. Benachrichtigungen bleiben dort als Vorschau gespeichert. Der Dienst verarbeitet keine offenen Versandaufträge. Einladung, Passwortwechsel und Verwaltung sind über mitte.de erreichbar. Die tägliche Sicherung läuft ausschließlich auf dem Produktivdienst.
+
 Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in Protokolle oder Testberichte.
 
 | Variable | Wert |

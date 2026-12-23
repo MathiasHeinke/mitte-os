@@ -764,6 +764,26 @@ try {
   assert.equal((await a.request.get(ort+'/api/stand')).status(),401)
   assert.equal((await b.request.get(ort+'/api/stand')).status(),401)
   console.log('Abmeldung ok')
+  const test=await pruefumgebung({after:fn=>schluss.push(fn)},4348,false,true)
+  const uid=randomUUID()
+  test.konten.set(uid,pw)
+  await test.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',['kim@example.org','Kim',uid])
+  await a.goto(test.ort+'/anmelden')
+  await a.fill('[name=mail]','kim@example.org')
+  await a.fill('[name=passwort]',pw)
+  await a.click('form button.weiter[type=submit]')
+  await a.fill('input[name=code]','123456')
+  await a.click('form button.weiter[type=submit]')
+  await a.locator('header .testbetrieb').waitFor()
+  await a.goto(test.ort+'/os/mitglieder/einladen')
+  await a.getByText('Auf mitte.de einladen').waitFor()
+  for (const width of [320,390,768,1280]) {
+    await a.setViewportSize({width,height:844})
+    assert.ok(await a.locator('header').evaluate(el=>el.scrollWidth<=el.clientWidth))
+    assert.ok(await a.getByText('Staging · Echte Daten').isVisible())
+  }
+  assert.equal(test.post.length,0)
+  console.log('Anmeldung, Kennzeichnung und Einladung im Testbetrieb ok')
   const args=['-h',process.env.MITTE_TEST_SOCKET,'-p',process.env.MITTE_TEST_PORT]
   const sicherung=execFileSync('pg_dump',[...args,'-Fc','-n','mitte',u.name])
   const neu=u.name+'_wiederhergestellt'
