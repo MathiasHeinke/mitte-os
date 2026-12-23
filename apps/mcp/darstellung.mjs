@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { beteiligt } from '../api/nachrichten.mjs'
 import { Hinweis } from './sitzung.mjs'
 
 export const phasen=['In Arbeit','Als Nächstes','Später','Abgeschlossen','Geplant']
@@ -62,6 +63,7 @@ export function abschnitt(liste,ab=1,platz=grenze) {
     platz-=liste[i].inhalt.length+120
     if (platz<0 && teile.length) break
     teile.push({nummer:i+1,person:liste[i].person,zeit:zeitpunkt(liste[i].zeit),inhalt:liste[i].inhalt,
+      ...liste[i].antwortAuf && {antwort_auf:liste[i].antwortAuf},...liste[i].bearbeitet && {bearbeitet:true},
       ...liste[i].zustimmung?.length && {zustimmung:liste[i].zustimmung}})
   }
   return {gesamt:liste.length,eintraege:teile,...i<liste.length && {weiter_ab:i+1}}
@@ -80,7 +82,7 @@ export function ausfuehrlich(alles,ursprung,bereich,e,{beitraege_ab,zeichen_ab=0
   if (bereich==='projekte') return {...basis,symbol:e.symbol,stand:stand(e),...textteil(e.ziel,zeichen_ab),
     aufgaben:daten.aufgaben.filter(a=>a.projekt===e.id).map(a=>({code:code(a),titel:a.titel,status:a.status,person:a.person||undefined})),
     diskussionen:daten.fragen.filter(f=>f.projekt===e.id).map(f=>({id:f.id,titel:f.titel,zustand:zustand(f)}))}
-  if (bereich==='diskussionen') return {...basis,grund:textteil(e.grund,zeichen_ab),beitraege:abschnitt(e.beitraege,beitraege_ab),
+  if (bereich==='diskussionen') return {...basis,grund:textteil(e.grund,zeichen_ab),zustimmung:e.zustimmung?.length?e.zustimmung:undefined,beitraege:abschnitt(e.beitraege,beitraege_ab),
     verlauf:e.verlauf.map(s=>({person:s.person,zeit:zeitpunkt(s.zeit),schritt:s.ergebnis?'entschieden':s.abgeschlossen?'abgeschlossen':'wieder geöffnet',ergebnis:s.ergebnis,begruendung:s.grund})),
     folgen:{projekte:daten.projekte.filter(p=>p.frage===e.id).map(p=>p.titel),aufgaben:daten.aufgaben.filter(a=>a.frage===e.id).map(code)}}
   if (bereich==='artikel') {
@@ -91,24 +93,28 @@ export function ausfuehrlich(alles,ursprung,bereich,e,{beitraege_ab,zeichen_ab=0
   }
   if (bereich==='feedback') return {...basis,...textteil(e.inhalt,zeichen_ab),kommentare:abschnitt(e.kommentare,beitraege_ab)}
   if (bereich==='teams') return {...basis,projekte:daten.projekte.filter(p=>p.team===e.id).map(p=>p.titel)}
-  return {...basis,projekte:daten.projekte.filter(p=>p.person===e.name).map(p=>p.titel),
+  return {...basis,kontakt:e.kontakt,projekte:daten.projekte.filter(p=>p.person===e.name).map(p=>p.titel),
     offene_aufgaben:daten.aufgaben.filter(a=>a.person===e.name && !a.fertig).map(a=>({code:code(a),titel:a.titel}))}
 }
 
-// Der lokale Dienst liefert alle Nachrichten. Sichtbar sind trotzdem nur die eigenen.
-export const eigeneNachrichten=({daten,ich})=>daten.nachrichten.filter(n=>n.von===ich || n.an===ich)
+export const eigeneNachrichten=({daten,ich})=>daten.nachrichten.filter(n=>beteiligt(n,ich))
+// Ein Gespräch gehört genau diesem Personenkreis, unabhängig von Absender und Reihenfolge.
+export const runde=(n,ich)=>Array.isArray(n.an)?[n.von,...n.an].filter(name=>name!==ich).sort():n.von===ich?n.an:n.von
+export const dieselbe=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 export const ungelesen=({daten,ich})=>daten.nachrichten.filter(n=>n.an===ich && n.von!==ich && !n.gelesen.includes(ich))
-export function gespraeche(alles) {
+export function gespraeche(alles,ursprung) {
   const {ich}=alles, partner=new Map()
   for (const n of eigeneNachrichten(alles)) {
-    const mit=n.von===ich?n.an:n.von
-    const g=partner.get(mit)||{mit,nachrichten:0,ungelesen:0,zuletzt:0}
+    const mit=runde(n,ich), key=JSON.stringify(mit), gruppe=Array.isArray(mit)
+    const g=partner.get(key)||{mit,link:ursprung+'/os/nachrichten/'+(gruppe?'gruppe-'+n.id:'mitglied-'+encodeURIComponent(mit)),
+      // Bei Gruppen merkt sich MITTE OS nur, wie viele Nachrichten jemand schon gesehen hat.
+      nachrichten:0,ungelesen:gruppe?-(alles.profil.persoenlich?.gruppen?.[n.id]||0):0,zuletzt:0}
     g.nachrichten++
-    if (n.an===ich && !n.gelesen.includes(ich)) g.ungelesen++
+    if (gruppe?n.von!==ich:n.an===ich && !n.gelesen.includes(ich)) g.ungelesen++
     g.zuletzt=Math.max(g.zuletzt,n.zeit)
-    partner.set(mit,g)
+    partner.set(key,g)
   }
-  return [...partner.values()].sort((a,b)=>b.zuletzt-a.zuletzt).map(g=>({...g,zuletzt:zeitpunkt(g.zuletzt)}))
+  return [...partner.values()].sort((a,b)=>b.zuletzt-a.zuletzt).map(g=>({...g,ungelesen:Math.max(0,g.ungelesen),zuletzt:zeitpunkt(g.zuletzt)}))
 }
 
 export function durchsuchen(alles,ursprung,suche,auswahl) {
@@ -130,7 +136,7 @@ export function durchsuchen(alles,ursprung,suche,auswahl) {
     }
   }
   if (!auswahl || auswahl.includes('gespraeche')) for (const n of eigeneNachrichten(alles)) {
-    pruefen('gespraeche',{},[n.inhalt],{mit:n.von===alles.ich?n.an:n.von,von:n.von,zeit:zeitpunkt(n.zeit)})
+    pruefen('gespraeche',{},[n.inhalt],{mit:runde(n,alles.ich),von:n.von,zeit:zeitpunkt(n.zeit)})
   }
   return treffer.sort((a,b)=>b.imTitel-a.imTitel).map(({imTitel,...t})=>t)
 }

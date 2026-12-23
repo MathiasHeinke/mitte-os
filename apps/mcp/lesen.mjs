@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { Hinweis } from './sitzung.mjs'
-import { abgeschlossen, abschnitt, ausfuehrlich, bereiche, beschluss, durchsuchen, eigeneNachrichten, finden, gespraeche, link, person, phasen, ungelesen, zeile, zeitpunkt } from './darstellung.mjs'
+import { abgeschlossen, abschnitt, ausfuehrlich, bereiche, beschluss, dieselbe, durchsuchen, eigeneNachrichten, finden, gespraeche, link, person, phasen, runde, schlicht, titel, zeile, zeitpunkt } from './darstellung.mjs'
 import { medium } from './dateien.mjs'
 
 const bereich=z.enum([...Object.keys(bereiche),'gespraeche'])
@@ -21,7 +21,7 @@ export function lesewerkzeuge(werkzeug,{v,quellen}) {
       anzahl:{aufgaben_offen:daten.aufgaben.filter(a=>!a.fertig).length,projekte:daten.projekte.length,diskussionen_offen:offen.length,artikel:daten.dokumente.length,
         mitglieder:daten.konten.filter(k=>k.status==='aktiv').length,feedback_offen:daten.feedback.filter(f=>!f.erledigt).length},
       meine_aufgaben:meine.slice(0,15).map(a=>zeile(alles,v.ursprung,'aufgaben',a)),
-      ungelesene_nachrichten:gespraeche(alles).filter(g=>g.ungelesen).map(({mit,ungelesen})=>({mit,ungelesen})),
+      ungelesene_nachrichten:gespraeche(alles,v.ursprung).filter(g=>g.ungelesen).map(({mit,ungelesen})=>({mit,ungelesen})),
       diskussionen:offen.slice(0,10).map(f=>zeile(alles,v.ursprung,'diskussionen',f)),
       entscheidungen:fragen.filter(beschluss).slice(0,5).map(f=>zeile(alles,v.ursprung,'diskussionen',f)),
       hinweise:hinweise(profil).slice(0,10)}
@@ -39,7 +39,7 @@ export function lesewerkzeuge(werkzeug,{v,quellen}) {
     if (fremd.length) throw new Hinweis(`${bereich} lässt sich nicht nach ${fremd.join(', ')} filtern.`)
     if (wahl.status && !zustaende[bereich].includes(wahl.status)) throw new Hinweis(`Möglich als status: ${zustaende[bereich].join(', ')}.`)
     const alles=await v.lesen(), {daten}=alles
-    if (bereich==='gespraeche') return seite(gespraeche(alles),ab,anzahl)
+    if (bereich==='gespraeche') return seite(gespraeche(alles,v.ursprung),ab,anzahl)
     const name=wahl.person && person(alles,wahl.person), projekt=wahl.projekt && finden(daten,'projekte',wahl.projekt), team=wahl.team && finden(daten,'teams',wahl.team)
     let liste=daten[bereiche[bereich]].map(e=>[e,zeile(alles,v.ursprung,bereich,e)]).filter(([e,z])=>
       (!name || (bereich==='teams'?e.mitglieder.includes(name):e.person===name)) && (!projekt || e.projekt===projekt.id) &&
@@ -50,14 +50,18 @@ export function lesewerkzeuge(werkzeug,{v,quellen}) {
     return seite(liste.map(([,z])=>z),ab,anzahl)
   })
 
-  werkzeug('lesen',{title:'Eintrag lesen',description:'Liest einen Eintrag vollständig, mit Beiträgen, Kommentaren und Verlauf. Als id gilt die id, der genaue Titel oder bei Aufgaben auch „MIT-12“, bei gespraeche der Name des Mitglieds. Lesen markiert Nachrichten nicht als gelesen.',
+  werkzeug('lesen',{title:'Eintrag lesen',description:'Liest einen Eintrag vollständig, mit Beiträgen, Kommentaren und Verlauf. Als id gilt die id, der genaue Titel oder bei Aufgaben auch „MIT-12“, bei gespraeche der Name des Mitglieds. Bei Gruppen stehen dort alle anderen Namen, getrennt durch Kommas. Lesen markiert Nachrichten nicht als gelesen.',
     inputSchema:z.object({bereich,id:z.string().min(1),beitraege_ab:z.number().int().positive().optional().describe('Ab diesem Beitrag, Kommentar oder dieser Nachricht'),
       zeichen_ab:z.number().int().nonnegative().optional().describe('Langen Text ab diesem Zeichen weiterlesen'),fassung:z.number().int().positive().optional().describe('Nur Artikel: ältere Fassung lesen')})},
   async({bereich,id,...auswahl})=>{
     const alles=await v.lesen()
     if (bereich!=='gespraeche') return ausfuehrlich(alles,v.ursprung,bereich,finden(alles.daten,bereich,id),auswahl)
-    const mit=person(alles,id), alle=eigeneNachrichten(alles).filter(n=>n.von===mit || n.an===mit).sort((a,b)=>a.zeit-b.zeit)
-    return {mit,ungelesen:ungelesen(alles).filter(n=>n.von===mit).length,link:v.ursprung+'/os/nachrichten/mitglied-'+encodeURIComponent(mit),
+    const einzeln=alles.daten.konten.some(k=>schlicht(titel(k))===schlicht(id))
+    const namen=(einzeln?[id]:id.split(',')).map(name=>person(alles,name)).filter(name=>name!==alles.ich).sort()
+    const mit=namen.length>1?namen:namen[0]??alles.ich, gespraech=gespraeche(alles,v.ursprung).find(g=>dieselbe(g.mit,mit))
+    if (!gespraech && Array.isArray(mit)) throw new Hinweis('Mit genau diesen Mitgliedern gibt es kein Gruppengespräch. auflisten zeigt alle Gespräche.')
+    const alle=eigeneNachrichten(alles).filter(n=>dieselbe(runde(n,alles.ich),mit)).sort((a,b)=>a.zeit-b.zeit)
+    return {mit,ungelesen:gespraech?.ungelesen??0,link:gespraech?.link??v.ursprung+'/os/nachrichten/mitglied-'+encodeURIComponent(mit),
       nachrichten:abschnitt(alle.map(n=>({...n,person:n.von})),auswahl.beitraege_ab??Math.max(1,alle.length-19))}
   })
 
@@ -66,9 +70,9 @@ export function lesewerkzeuge(werkzeug,{v,quellen}) {
     inputSchema:z.object({id:z.string().transform(w=>w.replace(/^(bild|video):/,'')).pipe(z.string().regex(/^[a-f0-9]{16}$/)),ziel:z.string().optional().describe('Vollständiger Pfad einer neuen Datei')})},
   ({id,ziel})=>medium(v,id,ziel))
 
-  werkzeug('profil_ansehen',{title:'Eigenes Konto',description:'Zeigt das eigene Profil, die Einstellung für E-Mail-Vorschauen und die letzten Hinweise.',inputSchema:z.object({})},async()=>{
+  werkzeug('profil_ansehen',{title:'Eigenes Konto',description:'Zeigt das eigene Profil mit Kontaktangaben, die Einstellung für E-Mail-Vorschauen und die letzten Hinweise.',inputSchema:z.object({})},async()=>{
     const {daten,profil,ich}=await v.lesen(true), k=daten.konten.find(k=>k.name===ich)||{}
-    return {name:ich,mail:profil.mail,verwaltung:!!profil.verwaltung,ort:k.ort||'',beitrag:k.beitrag||'',foto:!!k.foto,mailvorschau:profil.mailvorschau,hinweise:hinweise(profil)}
+    return {name:ich,mail:profil.mail,verwaltung:!!profil.verwaltung,ort:k.ort||'',beitrag:k.beitrag||'',foto:!!k.foto,kontakt:k.kontakt||{},mailvorschau:profil.mailvorschau,hinweise:hinweise(profil)}
   })
 
   werkzeug('einladung_ansehen',{title:'Einladungstext ansehen',description:'Zeigt den Text der Einladungsmail, ohne etwas zu senden.',inputSchema:z.object({})},async()=>

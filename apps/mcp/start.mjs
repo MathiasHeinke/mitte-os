@@ -11,7 +11,7 @@ try {
     const fragen=terminal()
     console.log('Anmeldung bei '+ursprung)
     await anmelden(ursprung,ablage,fragen,console.log)
-    console.log('Angemeldet. Die Sitzung gilt zwölf Stunden und liegt in '+ablage.datei)
+    console.log('Angemeldet. Die Sitzung gilt 31 Tage ab der letzten Nutzung und liegt in '+ablage.datei)
   } else if (auftrag==='abmelden') {
     console.log(await abmelden(ursprung,ablage)?'Abgemeldet.':'Du warst nicht angemeldet.')
   } else if (auftrag==='status') {

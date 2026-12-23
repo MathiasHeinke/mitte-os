@@ -2,6 +2,9 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { sitzungsdauer } from '../api/sitzung.mjs'
+
+export const laufzeit=sitzungsdauer*1000
 
 // Eine Meldung, die ein Mensch oder ein Agent ohne Kenntnis des Codes versteht.
 export class Hinweis extends Error {}

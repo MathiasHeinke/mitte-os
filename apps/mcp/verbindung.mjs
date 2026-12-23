@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { Hinweis } from './sitzung.mjs'
+import { Hinweis, laufzeit } from './sitzung.mjs'
 
 const start=fileURLToPath(new URL('start.mjs',import.meta.url))
 export const befehl=ursprung=>`node "${start}" anmelden ${ursprung}`
@@ -13,15 +13,15 @@ const meldungen={
 
 export function verbindung(ursprung,ablage) {
   let stand=null
-  let letzter=Promise.resolve()
+  let letzter=Promise.resolve(), naechsteVerlaengerung=0
 
-  async function holen(pfad,{method='GET',profil,...optionen}={}) {
+  async function holen(pfad,{method='GET',profil,frist=45000,...optionen}={}) {
     const sitzung=ablage.lesen()
     if (!sitzung) throw abgemeldet()
     const lesend=method==='GET'
     let antwort
     try {
-      antwort=await fetch(ursprung+pfad,{...optionen,method,redirect:'manual',signal:AbortSignal.timeout(45000),headers:{
+      antwort=await fetch(ursprung+pfad,{...optionen,method,redirect:'manual',signal:AbortSignal.timeout(frist),headers:{
         cookie:sitzung.keks,...!lesend && {origin:ursprung},...profil && {'X-Mitte-Profil':String(profil.id)},...optionen.headers
       }})
     } catch {
@@ -38,6 +38,19 @@ export function verbindung(ursprung,ablage) {
     return new Hinweis(`Du bist bei ${ursprung} nicht angemeldet. Bitte die Person, diesen Befehl selbst in einem Terminal auszuführen: ${befehl(ursprung)}\nFrage nicht nach Passwort oder Code. Danach geht es ohne Neustart weiter.`)
   }
 
+  // Wie im Browser hält nur die Nutzung die Anmeldung am Leben, höchstens einmal pro halbe Stunde.
+  // Scheitert das Verlängern, zählt trotzdem der eigentliche Auftrag.
+  async function verlaengern(keks,profil) {
+    const sitzung=ablage.lesen()
+    if (sitzung?.keks!==keks || sitzung.bis-Date.now()>laufzeit-1800000 || Date.now()<naechsteVerlaengerung) return
+    naechsteVerlaengerung=Date.now()+60000
+    try {
+      await holen('/api/sitzung',{method:'PUT',profil,frist:5000})
+      // Inzwischen kann sich die Person ab- oder neu angemeldet haben.
+      if (ablage.lesen()?.keks===keks) ablage.schreiben({keks,bis:Date.now()+laufzeit})
+    } catch {}
+  }
+
   async function lesen(frisch=false) {
     const keks=ablage.lesen()?.keks
     if (frisch || stand?.keks!==keks) stand=null
@@ -46,6 +59,7 @@ export function verbindung(ursprung,ablage) {
     if (!stand.daten) throw new Hinweis('Der Arbeitsbereich ist noch leer. Öffne MITTE OS bitte einmal im Browser: '+ursprung+'/os/')
     const {daten,profil,version,fassungen}=structuredClone(stand)
     daten.feedback??=[]
+    await verlaengern(keks,profil)
     return {daten,profil,version,fassungen,ich:profil.name}
   }
 

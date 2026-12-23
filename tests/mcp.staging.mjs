@@ -69,6 +69,9 @@ test('Der veröffentlichte Dienst nimmt alle Änderungen des MCP-Servers an',asy
   await Kim.rufen('beitrag_schreiben',{id:frage.id,inhalt:'Weiter'})
   await Kai.rufen('zustimmung_setzen',{id:frage.id,beitrag:1,zustimmen:true})
   await Kai.rufen('zustimmung_setzen',{id:frage.id,beitrag:1,zustimmen:false})
+  for (const p of [Kim,Kai]) await p.rufen('zustimmung_setzen',{id:frage.id,beitrag:0,zustimmen:true})
+  await Kai.rufen('zustimmung_setzen',{id:frage.id,beitrag:0,zustimmen:false})
+  assert.deepEqual((await Kai.rufen('lesen',{bereich:'diskussionen',id:frage.id})).zustimmung,['Kim'])
   await Kai.rufen('diskussion_umschalten',{id:frage.id,abgeschlossen:true})
   await Kim.rufen('diskussion_umschalten',{id:frage.id,abgeschlossen:false})
   await Kai.scheitert('entscheidung_festhalten',{id:frage.id,ergebnis:'Ja',begruendung:'x'},/Verwaltung/)
@@ -98,6 +101,19 @@ test('Der veröffentlichte Dienst nimmt alle Änderungen des MCP-Servers an',asy
 test('Profil, Einladungen und Zugänge folgen den Regeln des Dienstes',async t=>{
   const {Kim,Kai,post,pool,ort}=await starten(t)
   assert.equal((await Kai.rufen('profil_bearbeiten',{ort:'Halle',beitrag:'Technik',foto:pfad})).ort,'Halle')
+  await Kai.rufen('profil_bearbeiten',{linkedin:'kai-beispiel',webseite1:'https://example.org'})
+  assert.deepEqual((await Kai.rufen('profil_bearbeiten',{webseite1:''})).kontakt,(await Kim.rufen('lesen',{bereich:'mitglieder',id:'Kai'})).kontakt)
+  assert.match((await Kai.rufen('profil_ansehen')).kontakt.linkedin,/linkedin\.com\/in\/kai-beispiel/)
+
+  // Der Dienst und das Gerät merken sich dieselbe neue Frist.
+  const {keks,bis}=Kai.sitzung.lesen(), stunde=3600000
+  await pool.query("UPDATE mitte.sitzung SET bis=now()+interval '1 hour' WHERE konto=(SELECT id FROM mitte.konto WHERE mail='kai@example.org')")
+  Kai.sitzung.schreiben({keks,bis:Date.now()+stunde})
+  await Kai.rufen('ueberblick')
+  assert.ok(Kai.sitzung.lesen().bis>=bis)
+  const fristen=(await pool.query("SELECT s.bis,s.geraet FROM mitte.sitzung s JOIN mitte.konto k ON k.id=s.konto WHERE k.mail='kai@example.org' ORDER BY s.bis")).rows
+  assert.ok(fristen.at(-1).bis>Date.now()+30*24*stunde)
+  assert.equal(fristen.at(-1).geraet,'Unbekanntes Gerät')
   await Kai.rufen('mailvorschau_setzen',{aktiv:false})
   const profil=await Kai.rufen('profil_ansehen')
   assert.deepEqual([profil.ort,profil.beitrag,profil.mailvorschau],['Halle','Technik',false])

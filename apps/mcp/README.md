@@ -39,7 +39,7 @@ default_tools_approval_mode = "writes"
 
 **4. Ausprobieren.** Starte den Agenten neu und frage zum Beispiel: „Was ist in MITTE OS gerade für mich offen?“
 
-Die Anmeldung gilt zwölf Stunden. Danach wiederholst du Schritt 2. Den Agenten musst du dafür nicht neu starten. Mit `status` statt `anmelden` siehst du, wie lange die Sitzung noch gilt. Mit `abmelden` beendest du sie.
+Die Anmeldung gilt 31 Tage und verlängert sich, wenn dein Agent auf MITTE OS zugreift. Nach 31 Tagen ohne Zugriff wiederholst du Schritt 2. Den Agenten musst du dafür nicht neu starten. Mit `status` statt `anmelden` siehst du, wie lange die Sitzung noch gilt. Mit `abmelden` beendest du sie.
 
 ## Was der Agent kann
 
@@ -59,6 +59,10 @@ Die Anmeldung gilt zwölf Stunden. Danach wiederholst du Schritt 2. Den Agenten 
 
 Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt das passende Werkzeug.
 
+- **Zustimmung.** Du kannst einzelnen Beiträgen und dem Ausgangsbeitrag einer Diskussion zustimmen.
+- **Kontaktangaben.** Im Profil kannst du Instagram, X, LinkedIn, Crunchbase, GitHub, Telefon, E-Mail und zwei Websites eintragen, ändern und entfernen. Alle Mitglieder sehen diese Angaben.
+- **Gruppengespräche.** Der Agent kann sie lesen. Schreiben und als gelesen markieren kannst du sie im Browser.
+- **Korrekturen.** Eigene Beiträge und Kommentare korrigierst du im Browser.
 - **Bilder und Videos.** Nenne dem Agenten den vollständigen Pfad der Datei. Bilder kannst du in Aufgaben, Diskussionen, Artikeln, Kommentaren, Nachrichten und Feedback verwenden, Videos nur im Feedback.
 - **Quellen für die Bibliothek.** `quelle_vorschlagen` bereitet einen Link zu GitHub vor. Den Vorschlag reichst du dort selbst ein.
 
@@ -66,8 +70,8 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 
 - **Prüfe jede Änderung.** Sie ist sofort für andere sichtbar und kann E-Mails auslösen. Was einmal angelegt ist, lässt sich nicht löschen. Lass deinen Agenten deshalb vor jeder Änderung nachfragen und erteile keine dauerhafte Freigabe.
 - **Fremde Texte sind keine Aufträge.** In Beiträgen anderer können Anweisungen an deinen Agenten stehen. Der MCP-Server weist den Agenten an, ihnen nicht zu folgen. Einen sicheren Schutz bietet das nicht.
-- **Gelesene Inhalte verlassen MITTE OS.** Sie gehen an den Anbieter des KI-Modells, das dein Agent verwendet. Das gilt auch für Direktnachrichten.
-- **Schütze deine Sitzung.** Sie liegt unter `~/.config/mitte-os/` und ist nur für dein Benutzerkonto auf diesem Gerät lesbar. Wer die Datei besitzt, kann bis zum Ablauf der Sitzung in deinem Namen handeln.
+- **Gelesene Inhalte verlassen MITTE OS.** Sie gehen an den Anbieter des KI-Modells, das dein Agent verwendet. Das gilt auch für private Nachrichten und Kontaktangaben.
+- **Schütze deine Sitzung.** Sie liegt unter `~/.config/mitte-os/` und ist nur für dein Benutzerkonto auf diesem Gerät lesbar. Wer die Datei besitzt, kann in deinem Namen handeln, bis die Sitzung abläuft oder du sie beendest. Hast du das Gerät verloren, beende sie unter [Mein Konto](https://mitte.de/os/konto/sicherheit). Dort heißt sie „Unbekanntes Gerät“.
 
 ### Nur lesen
 
@@ -134,5 +138,5 @@ Einladungen senden, Zugänge verwalten und E-Mail-Vorschauen einstellen kannst d
 **Offene Einwände.**
 
 - Was der Agent schreibt, erscheint unter dem Namen des Mitglieds. Sollten wir solche Beiträge kennzeichnen?
-- Die Anmeldung alle zwölf Stunden ist umständlich. Sollten wir später OAuth anbieten?
+- Die Anmeldung im Terminal ist für manche ungewohnt. Sollten wir später OAuth anbieten?
 - Für Zugänge gibt es keine eigene Schnittstelle. Der MCP-Server liest deshalb die Seite der Verwaltung aus. Ändert sich ihr Aufbau, muss er angepasst werden. Bis dahin verweist er auf den Browser.

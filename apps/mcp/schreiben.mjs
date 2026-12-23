@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { kontaktfelder } from '../api/kontakt.mjs'
 import { projektstatusGueltig } from '../api/projektstatus.mjs'
 import { Hinweis } from './sitzung.mjs'
 import { abgeschlossen, beschluss, code, finden, link, person, phasen, schlicht, stand, ungelesen } from './darstellung.mjs'
@@ -13,6 +14,7 @@ const dateien=z.array(z.string()).max(20).optional().describe('Vollständige Pfa
 const pruefstand=z.string().optional().describe('stand aus lesen. Nötig, wenn Titel oder Text geändert werden')
 const symbol=z.enum(['projekte','maske','code','produkt','forschung','vergleich','daten','wolke','buch','diskussion','teams','zugang','finanzen','ort','post','einstellungen'])
 const zustaendig=z.string().describe('Name oder „ich“, leer für niemanden')
+const kontakthilfe={telefon:'Telefonnummer mit 5 bis 15 Ziffern',kontaktmail:'E-Mail-Adresse für den Kontakt, unabhängig von der Anmeldung',webseite1:'Link zu einer Website',webseite2:'Link zu einer weiteren Website'}
 const neu={readOnlyHint:false,destructiveHint:false,idempotentHint:false}
 const aendernd={readOnlyHint:false,destructiveHint:true,idempotentHint:false}
 const sehen=' Erscheint sofort für alle Mitglieder unter dem Namen der angemeldeten Person.'
@@ -99,7 +101,7 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     if (abgeschlossen(f)) throw new Hinweis('Diese Diskussion ist abgeschlossen. Sie muss zuerst wieder geöffnet werden.')
     return f
   }
-  werkzeug('beitrag_schreiben',{title:'Beitrag schreiben',description:'Schreibt einen Beitrag in eine offene Diskussion. Beiträge lassen sich nicht ändern oder löschen.'+sehen,annotations:neu,inputSchema:z.object({id,inhalt:text,dateien})},async w=>{
+  werkzeug('beitrag_schreiben',{title:'Beitrag schreiben',description:'Schreibt einen Beitrag in eine offene Diskussion. Löschen lässt er sich nicht, korrigieren nur im Browser.'+sehen,annotations:neu,inputSchema:z.object({id,inhalt:text,dateien})},async w=>{
     const {text:inhalt,bilder}=await anhaengen(w.inhalt,w.dateien), zeit=Date.now()
     gefuellt(inhalt)
     return speichern('diskussionen',alles=>{
@@ -109,9 +111,9 @@ export function schreibwerkzeuge(werkzeug,{v}) {
       return f
     },bilder)
   })
-  werkzeug('zustimmung_setzen',{title:'Zustimmung setzen',description:'Stimmt einem Beitrag zu oder nimmt die eigene Zustimmung zurück. Nur wenn die Person das selbst möchte.',annotations:{...neu,idempotentHint:true},
-    inputSchema:z.object({id,beitrag:z.number().int().positive().describe('Nummer des Beitrags aus lesen'),zustimmen:z.boolean()})},w=>speichern('diskussionen',alles=>{
-    const f=offene(alles,w.id), b=f.beitraege[w.beitrag-1]
+  werkzeug('zustimmung_setzen',{title:'Zustimmung setzen',description:'Stimmt einem Beitrag oder dem Ausgangsbeitrag einer offenen Diskussion zu oder nimmt die eigene Zustimmung zurück. Nur wenn die Person das selbst möchte.',annotations:{...neu,idempotentHint:true},
+    inputSchema:z.object({id,beitrag:z.number().int().nonnegative().describe('Nummer des Beitrags aus lesen, 0 für den Ausgangsbeitrag'),zustimmen:z.boolean()})},w=>speichern('diskussionen',alles=>{
+    const f=offene(alles,w.id), b=w.beitrag?f.beitraege[w.beitrag-1]:f
     if (!b) throw new Hinweis(`Beitrag ${w.beitrag} gibt es nicht. Anzahl der Beiträge: ${f.beitraege.length}.`)
     b.zustimmung=[...(b.zustimmung||[]).filter(n=>n!==alles.ich),...w.zustimmen?[alles.ich]:[]]
     return f
@@ -172,7 +174,7 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     },bilder)
   })
 
-  werkzeug('kommentieren',{title:'Kommentieren',description:'Kommentiert eine Aufgabe, einen Artikel oder Feedback. Für Diskussionen beitrag_schreiben nutzen. Videos sind nur bei Feedback möglich. Kommentare lassen sich nicht ändern oder löschen.'+sehen,annotations:neu,
+  werkzeug('kommentieren',{title:'Kommentieren',description:'Kommentiert eine Aufgabe, einen Artikel oder Feedback. Für Diskussionen beitrag_schreiben nutzen. Videos sind nur bei Feedback möglich. Löschen lässt sich ein Kommentar nicht, korrigieren nur im Browser.'+sehen,annotations:neu,
     inputSchema:z.object({bereich:z.enum(['aufgaben','artikel','feedback']),id,inhalt:text,dateien})},async w=>{
     const {text:inhalt,bilder}=await anhaengen(w.inhalt,w.dateien,w.bereich==='feedback'), zeit=Date.now()
     gefuellt(inhalt)
@@ -225,7 +227,7 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     return Object.assign(f,{erledigt:w.erledigt})
   }))
 
-  werkzeug('nachricht_senden',{title:'Nachricht senden',description:'Sendet eine private Nachricht im Namen der angemeldeten Person. Sie lässt sich nicht zurückholen.',annotations:neu,
+  werkzeug('nachricht_senden',{title:'Nachricht senden',description:'Sendet eine private Nachricht an ein einzelnes Mitglied im Namen der angemeldeten Person. Sie lässt sich nicht zurückholen.',annotations:neu,
     inputSchema:z.object({an:z.string().min(1).describe('Name des Mitglieds'),inhalt:text,dateien})},async w=>{
     const {text:inhalt,bilder}=await anhaengen(w.inhalt,w.dateien), eigene=randomUUID(), zeit=Date.now()
     gefuellt(inhalt)
@@ -236,7 +238,7 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     },bilder)
     return {gesendet:true,an,link:v.ursprung+'/os/nachrichten/mitglied-'+encodeURIComponent(an)}
   })
-  werkzeug('nachrichten_gelesen',{title:'Nachrichten als gelesen markieren',description:'Markiert die Nachrichten eines Mitglieds als gelesen.',annotations:{...neu,idempotentHint:true},inputSchema:z.object({von:z.string().min(1)})},async w=>{
+  werkzeug('nachrichten_gelesen',{title:'Nachrichten als gelesen markieren',description:'Markiert die Direktnachrichten eines Mitglieds als gelesen. Gruppengespräche werden erst im Browser als gelesen markiert.',annotations:{...neu,idempotentHint:true},inputSchema:z.object({von:z.string().min(1)})},async w=>{
     const {ergebnis}=await v.schreiben(alles=>{
       const von=person(alles,w.von), alle=ungelesen(alles).filter(n=>n.von===von), jetzt=alle.slice(0,100)
       for (const n of jetzt) n.gelesen=[alles.ich]
@@ -245,21 +247,26 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     return ergebnis
   })
 
-  werkzeug('profil_bearbeiten',{title:'Eigenes Profil bearbeiten',description:'Ändert Ort, Beitrag oder Foto im eigenen Profil. Alle Mitglieder sehen diese Angaben.',annotations:{...aendernd,idempotentHint:true},
-    inputSchema:z.object({ort:z.string().trim().min(1).max(60).optional(),beitrag:z.string().max(300).optional().describe('Wo möchte die Person unterstützen?'),foto:z.string().optional().describe('Vollständiger Pfad zu JPEG, PNG oder WebP')})},async w=>{
-    felder(w,['ort','beitrag','foto'])
+  werkzeug('profil_bearbeiten',{title:'Eigenes Profil bearbeiten',description:'Ändert Ort, Beitrag, Foto oder Kontaktangaben im eigenen Profil. Ein leerer Text entfernt eine Kontaktangabe. Alle Mitglieder sehen diese Angaben. Kontaktangaben nur eintragen, wenn die Person sie selbst genannt hat.',annotations:{...aendernd,idempotentHint:true},
+    inputSchema:z.object({ort:z.string().trim().min(1).max(60).optional(),beitrag:z.string().max(300).optional().describe('Wo möchte die Person unterstützen?'),foto:z.string().optional().describe('Vollständiger Pfad zu JPEG, PNG oder WebP'),
+      ...Object.fromEntries(kontaktfelder.map(feld=>[feld,z.string().max(2048).optional().describe(kontakthilfe[feld] || 'Profilname oder Link zum Profil')]))})},async w=>{
+    felder(w,['ort','beitrag','foto',...kontaktfelder])
     const {daten,profil,ich}=await v.lesen(true), k=daten.konten.find(k=>k.name===ich)||{}, formular=new FormData()
     // Der Dienst vergleicht die alten Werte und schützt so Änderungen aus einem anderen Fenster.
     if (w.ort!==undefined) { formular.set('ort',w.ort); formular.set('alterOrt',k.ort||'') }
     if (w.beitrag!==undefined) { formular.set('beitrag',w.beitrag); formular.set('alterBeitrag',k.beitrag||'') }
+    for (const feld of kontaktfelder) if (w[feld]!==undefined) {
+      formular.set(feld,w[feld])
+      formular.set('bisher-'+feld,k.kontakt?.[feld]||'')
+    }
     if (w.foto) {
       const {format,inhalt}=await datei(w.foto,['image/jpeg','image/png','image/webp'])
       formular.set('foto',new Blob([inhalt],{type:format}),'profilbild')
       formular.set('altesFoto',k.foto||'')
     }
-    const {ort,beitrag}=await (await v.holen('/api/profil',{method:'PUT',profil,body:formular})).json()
+    const {ort,beitrag,kontakt}=await (await v.holen('/api/profil',{method:'PUT',profil,body:formular})).json()
     v.vergessen()
-    return {gespeichert:true,ort,beitrag,foto_geaendert:!!w.foto}
+    return {gespeichert:true,ort,beitrag,kontakt,foto_geaendert:!!w.foto}
   })
   werkzeug('mailvorschau_setzen',{title:'Vorschau in E-Mails einstellen',description:'Legt fest, ob Hinweise per E-Mail einen Auszug des Inhalts zeigen.',annotations:{...aendernd,idempotentHint:true},inputSchema:z.object({aktiv:z.boolean()})},async({aktiv})=>{
     const profil=await nurLinkdienst()

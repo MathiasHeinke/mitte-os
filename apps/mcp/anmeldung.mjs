@@ -1,8 +1,6 @@
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
-import { Hinweis } from './sitzung.mjs'
-
-const dauer=43200000
+import { Hinweis, laufzeit } from './sitzung.mjs'
 
 // Passwort und Code gehen vom Terminal direkt an MITTE OS. Agenten sehen beides nicht.
 export function terminal() {
@@ -37,7 +35,7 @@ export async function anmelden(ursprung,ablage,fragen,sagen=()=>{}) {
     method:felder?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(30000),
     headers:{origin:ursprung,...keks && {cookie:keks}},body:felder && new URLSearchParams(felder)
   }).catch(()=>{ throw new Hinweis(ursprung+' ist nicht erreichbar.') })
-  const sichern=keks=>ablage.schreiben({keks,bis:Date.now()+dauer})
+  const sichern=keks=>ablage.schreiben({keks,bis:Date.now()+laufzeit})
 
   const mail=(await fragen('E-Mail: ')).trim()
   const passwort=await fragen('Passwort (Eingabe bleibt unsichtbar): ',true)
@@ -68,6 +66,6 @@ export async function abmelden(ursprung,ablage) {
   if (!sitzung) return false
   const antwort=await fetch(ursprung+'/abmelden',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(30000),
     headers:{origin:ursprung,cookie:sitzung.keks},body:new URLSearchParams()}).catch(()=>null)
-  if (!antwort || antwort.status>=400) throw new Hinweis('Die Sitzung ist auf diesem Gerät gelöscht, konnte aber bei MITTE OS nicht beendet werden. Dort läuft sie spätestens zwölf Stunden nach der Anmeldung ab.')
+  if (!antwort || antwort.status>=400) throw new Hinweis('Die Sitzung ist auf diesem Gerät gelöscht, konnte aber bei MITTE OS nicht beendet werden. Dort läuft sie 31 Tage nach der letzten Nutzung ab. Im Browser kannst du sie unter „Mein Konto“ sofort beenden.')
   return true
 }

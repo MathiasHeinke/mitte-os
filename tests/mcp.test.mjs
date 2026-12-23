@@ -3,11 +3,14 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { readFile, stat, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { lokalerDienst } from '../apps/api/dienst.mjs'
 import { abmelden, anmelden } from '../apps/mcp/anmeldung.mjs'
 import { bibliothek } from '../apps/mcp/bibliothek.mjs'
-import { ablage, adresse } from '../apps/mcp/sitzung.mjs'
+import { gespraeche } from '../apps/mcp/darstellung.mjs'
+import { ablage, adresse, laufzeit } from '../apps/mcp/sitzung.mjs'
+import { verbindung } from '../apps/mcp/verbindung.mjs'
 import { arbeitsbereich } from './arbeitsbereich.mjs'
 import { mcp, ordner } from './mcpverbindung.mjs'
 import { registrierung } from './profil.mjs'
@@ -60,6 +63,41 @@ test('Der MCP-Server erkennt An- und Abmeldung ohne Neustart',async t=>{
   assert.equal(ich.name,'Kim Beispiel')
   assert.equal(await abmelden(u.ort,u.sitzung),true)
   await scheitert('ueberblick',{},/anmelden/)
+})
+
+test('Die Nutzung verlängert die Sitzung höchstens einmal pro halbe Stunde',async t=>{
+  const u=await starten(t), {rufen}=await mcp(t,u.ort,u.konfiguration), minute=60000
+  await u.anmelden()
+  const {keks,bis}=u.sitzung.lesen()
+  assert.ok(Math.abs(bis-Date.now()-laufzeit)<minute)
+  await rufen('ueberblick')
+  assert.equal(u.sitzung.lesen().bis,bis)
+  u.sitzung.schreiben({keks,bis:bis-31*minute})
+  await rufen('ueberblick')
+  assert.ok(u.sitzung.lesen().bis>=bis)
+  assert.equal(u.sitzung.lesen().keks,keks)
+})
+
+test('Scheitert das Verlängern, wird der Auftrag trotzdem erledigt',async t=>{
+  const stand={daten:{konten:[]},profil:{id:1,name:'Kim'},version:1,fassungen:{}}
+  let keks='a=1', geschrieben=0, status=503, waehrend=()=>{}
+  const dienst=createServer((anfrage,antwort)=>{
+    if (anfrage.method==='PUT') {
+      waehrend()
+      return antwort.writeHead(status).end()
+    }
+    antwort.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(stand))
+  }).listen(0,'127.0.0.1')
+  await once(dienst,'listening')
+  t.after(()=>new Promise(resolve=>dienst.close(resolve)))
+  const speicher={lesen:()=>keks && {keks,bis:Date.now()+3600000},schreiben:()=>{ geschrieben++ }}, ort='http://127.0.0.1:'+dienst.address().port
+  assert.equal((await verbindung(ort,speicher).lesen()).ich,'Kim')
+  assert.equal(geschrieben,0)
+  // Eine Abmeldung während des Verlängerns bleibt bestehen.
+  status=204
+  waehrend=()=>{ keks=null }
+  await verbindung(ort,speicher).lesen()
+  assert.equal(geschrieben,0)
 })
 
 test('Nur lesen bietet keine schreibenden Werkzeuge an',async t=>{
@@ -123,6 +161,10 @@ test('Ein ganzer Arbeitsablauf bleibt gespeichert',async t=>{
   const frage=await rufen('diskussion_starten',{titel:'Prüfen wir genug?',hintergrund:'Weil',projekt:projekt.id})
   await rufen('beitrag_schreiben',{id:frage.id,inhalt:'Ja'})
   await rufen('zustimmung_setzen',{id:frage.id,beitrag:1,zustimmen:true})
+  await rufen('zustimmung_setzen',{id:frage.id,beitrag:0,zustimmen:true})
+  assert.deepEqual((await rufen('lesen',{bereich:'diskussionen',id:frage.id})).zustimmung,['Kim Beispiel'])
+  await rufen('zustimmung_setzen',{id:frage.id,beitrag:0,zustimmen:false})
+  assert.equal((await rufen('lesen',{bereich:'diskussionen',id:frage.id})).zustimmung,undefined)
   await scheitert('projekt_erstellen',{titel:'Zu früh',ziel:'x',aus_entscheidung:frage.id},/keine Entscheidung/)
   await rufen('entscheidung_festhalten',{id:frage.id,ergebnis:'Ja',begruendung:'Alle sind dafür'})
   await scheitert('beitrag_schreiben',{id:frage.id,inhalt:'Doch nicht'},/abgeschlossen/)
@@ -139,6 +181,11 @@ test('Ein ganzer Arbeitsablauf bleibt gespeichert',async t=>{
   await rufen('nachricht_senden',{an:'Sara König',inhalt:'Hallo'})
   assert.equal((await rufen('lesen',{bereich:'gespraeche',id:'Sara König'})).nachrichten.eintraege.at(-1).inhalt,'Hallo')
   assert.equal((await rufen('profil_bearbeiten',{ort:'Halle',beitrag:'Prüfen'})).ort,'Halle')
+  await rufen('profil_bearbeiten',{github:'@kim',telefon:'+49 30 1234567'})
+  await scheitert('profil_bearbeiten',{telefon:'12'},/5 bis 15 Ziffern/)
+  assert.deepEqual((await rufen('profil_bearbeiten',{telefon:''})).kontakt,{github:'https://github.com/kim'})
+  assert.deepEqual((await rufen('profil_ansehen')).kontakt,{github:'https://github.com/kim'})
+  assert.deepEqual((await rufen('lesen',{bereich:'mitglieder',id:u.konto.name})).kontakt,{github:'https://github.com/kim'})
 
   const {daten}=await u.stand()
   assert.equal(daten.aufgaben.find(a=>a.id===aufgabe.id).inhalt,'Neu')
@@ -147,6 +194,26 @@ test('Ein ganzer Arbeitsablauf bleibt gespeichert',async t=>{
   assert.deepEqual(daten.teams.find(x=>x.id===team.id).mitglieder,['Kim Beispiel','Sara König'])
   assert.equal(daten.feedback.at(-1).erledigt,true)
   for (const name of ['einladungslink_abrufen','zugaenge_auflisten']) await scheitert(name,{},/lokale Prototyp/)
+})
+
+test('Gruppengespräche bleiben von Direktnachrichten getrennt',async t=>{
+  const u=await starten(t)
+  await u.anmelden()
+  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration), {daten,version}=await u.stand()
+  const andere=daten.konten.filter(k=>k.status==='aktiv' && k.name!==u.konto.name).slice(0,2).map(k=>k.name)
+  daten.nachrichten.push({id:randomUUID(),an:andere,von:u.konto.name,zeit:Date.now(),inhalt:'Nur in der Runde',gelesen:[]})
+  assert.equal((await u.schreiben(daten,version)).status,200)
+  const texte=async id=>(await rufen('lesen',{bereich:'gespraeche',id})).nachrichten.eintraege.map(n=>n.inhalt)
+  assert.deepEqual(await texte(andere.join(', ')),['Nur in der Runde'])
+  for (const name of andere) assert.ok(!(await texte(name)).includes('Nur in der Runde'))
+  assert.deepEqual((await rufen('suchen',{suche:'Nur in der Runde'})).eintraege.map(e=>e.mit),[[...andere].sort()])
+  await scheitert('lesen',{bereich:'gespraeche',id:'Unbekannt, '+andere[0]},/Unbekannt/)
+  const gruppe=(id,von,an)=>({id,von,an,zeit:1,inhalt:'x',gelesen:[]})
+  const alles={ich:'A',profil:{persoenlich:{gruppen:{eins:1}}},daten:{nachrichten:[
+    gruppe('eins','B',['A','C']),gruppe('zwei','C',['B','A']),gruppe('drei','A',['C','B']),gruppe('vier','B',['C','D']),gruppe('fünf','B','A')]}}
+  assert.deepEqual(gespraeche(alles,'').map(({mit,nachrichten,ungelesen,link})=>({mit,nachrichten,ungelesen,link})),[
+    {mit:['B','C'],nachrichten:3,ungelesen:1,link:'/os/nachrichten/gruppe-eins'},
+    {mit:'B',nachrichten:1,ungelesen:1,link:'/os/nachrichten/mitglied-B'}])
 })
 
 test('Gleichzeitige Änderungen gehen nicht verloren',async t=>{
