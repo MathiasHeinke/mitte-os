@@ -236,4 +236,8 @@
     <path d="M2 13L5 5Q5.5 3.5 7.5 3.5H16.5Q18.5 3.5 19 5L22 13V17Q22 20.5 18.5 20.5H5.5Q2 20.5 2 17Z"/>
     <path d="M2 13H7Q8 13 8.5 14.5T11 16H13Q15 16 15.5 14.5T17 13H22"/>
   </symbol>
+  <!-- Eigenes Zeichen für den App-Download -->
+  <symbol id="herunterladen" viewBox="0 0 24 24">
+    <path d="M12 3v12m-5-5 5 5 5-5M3 15v2.5Q3 21 6.5 21h11q3.5 0 3.5-3.5V15"/>
+  </symbol>
 </svg>

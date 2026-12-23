@@ -166,6 +166,33 @@ function profilSchliessen() {
   $('#profilmenue').hidden=true
   $('#profilknopf').ariaExpanded='false'
 }
+
+function macLaden() {
+  const version='0.2.0'
+  const basis='https://github.com/christianreber/mitte-os/releases/download/mac-v'+version+'/Mitte-'+version+'-'
+  const link=(chip,titel)=>`<a href="${basis}${chip}.dmg" target="_blank" rel="noopener noreferrer">${titel}${icon('herunterladen',18)}</a>`
+  const dialog=document.createElement('dialog')
+  dialog.id='mac-laden'
+  dialog.setAttribute('aria-labelledby','mac-titel')
+  dialog.setAttribute('aria-describedby','mac-hilfe')
+  dialog.innerHTML=`<div class="verteilt">
+    <h2 id="mac-titel">Mitte für Mac</h2>
+    <button class="symbol" type="button" aria-label="Schließen">${icon('schliessen',16)}</button>
+  </div>
+  <p id="mac-hilfe">Öffne im Apple-Menü „Über diesen Mac“. Dort siehst du, welchen Chip dein Mac hat.</p>
+  ${link('arm64','Mac mit Apple-Chip')}
+  ${link('x64','Mac mit Intel-Prozessor')}
+  <small>Version ${version} · Ab macOS 13</small>`
+  document.body.append(dialog)
+  dialog.addEventListener('click',e=>{
+    if (e.target.closest('button,a')) dialog.close()
+  })
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true})
+  const zurueck=$('#profilknopf').offsetWidth ? $('#profilknopf') : $('header [data-aktion=menue]')
+  zurueck?.focus({preventScroll:true})
+  dialog.showModal()
+}
+
 function profilmenue(konto) {
   const punkt = (aktion,symbol,titel)=>knopf(aktion,icon(symbol,16)+titel,'','menuepunkt')
   return `<div class="personenwahl">
@@ -176,6 +203,8 @@ function profilmenue(konto) {
       ${punkt('konto-sicherheit','person','Mein Konto')}
       ${punkt('konto-benachrichtigungen','post','Benachrichtigungen')}
       ${konto.verwaltung && !konto.testbetrieb?punkt('konto-verwaltung','einstellungen','Verwaltung'):''}
+      ${navigator.userAgent.includes('Electron/') || $('#mac-verlauf') ? '' :
+        `<button type="button" class="menuepunkt" data-aktion="mac-laden" aria-haspopup="dialog">${icon('herunterladen',16)}Mitte für Mac laden</button>`}
       ${punkt('info','info','Über MITTE OS')}
       ${punkt('konto-abmelden','aus','Abmelden')}
     </div>

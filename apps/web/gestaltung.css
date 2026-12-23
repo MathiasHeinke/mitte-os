@@ -184,6 +184,20 @@ nav a[aria-current] {background:var(--aktiv);color:var(--schrift)}
 #profilmenue button {font-size:13px;font-weight:465;border-radius:8px;padding:8px 9px;min-height:34px;color:var(--schrift)}
 #profilmenue svg {color:var(--leise)}
 #profilmenue button:last-child {margin-top:5px}
+#mac-laden {
+  width:min(366px,calc(100vw - 28px));padding:20px 22px;
+  border:1px solid var(--linie);border-radius:17px;background:var(--rechts);color:var(--schrift);
+  box-shadow:0 24px 70px -12px #291f1240,0 6px 16px -4px #291f1214
+}
+#mac-laden::backdrop {background:rgb(37 32 23 / .20);backdrop-filter:blur(2px)}
+#mac-laden .symbol {margin-right:-6px;color:var(--leise)}
+#mac-laden p {margin:8px 0 18px;color:var(--leise)}
+#mac-laden a {
+  display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:12px 14px;
+  background:var(--eingabe);border:1px solid var(--linie);border-radius:10px;font-weight:510
+}
+#mac-laden a:hover {background:var(--feld)}
+#mac-laden small {margin-top:16px;text-align:center}
 .kurz {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13px;min-width:0}
 .pfad {gap:9px;min-width:0}

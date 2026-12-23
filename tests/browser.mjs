@@ -169,6 +169,37 @@ try {
   assert.equal(await a.locator('#navigation .zahl:visible, .reiter .zahl:visible').count(),0)
   console.log('Startseite, Menü und Dashboard ok')
   await a.click('#profilknopf')
+  await a.getByRole('button',{name:'Mitte für Mac laden'}).click()
+  const mac=a.getByRole('dialog',{name:'Mitte für Mac'})
+  await mac.waitFor()
+  const macBasis='https://github.com/christianreber/mitte-os/releases/download/mac-v0.2.0/Mitte-0.2.0-'
+  for (const [chip,name] of [['arm64','Mac mit Apple-Chip'],['x64','Mac mit Intel-Prozessor']]) {
+    const link=mac.getByRole('link',{name})
+    assert.equal(await link.getAttribute('href'),macBasis+chip+'.dmg')
+    assert.equal(await link.getAttribute('rel'),'noopener noreferrer')
+  }
+  await a.keyboard.press('Escape')
+  await mac.waitFor({state:'hidden'})
+  assert.equal(await a.evaluate(()=>document.activeElement.id),'profilknopf')
+  // Die Installationsdatei im Test vollständig lokal abfangen.
+  const bildschirm=a.viewportSize()
+  await a.setViewportSize({width:320,height:620})
+  await a.click('header [data-aktion=menue]')
+  await a.click('#profilknopf')
+  await a.getByRole('button',{name:'Mitte für Mac laden'}).click()
+  assert.ok(await mac.evaluate(el=>el.scrollWidth<=el.clientWidth && el.offsetWidth<=innerWidth))
+  const download=macBasis+'arm64.dmg'
+  await a.context().route('https://github.com/**',r=>r.fulfill({status:200,body:'Test'}),{times:1})
+  const [zielseite]=await Promise.all([
+    a.context().waitForEvent('page',{timeout:4500}),
+    mac.getByRole('link',{name:'Mac mit Apple-Chip'}).click()
+  ])
+  assert.equal(zielseite.url(),download)
+  await zielseite.close()
+  await mac.waitFor({state:'hidden'})
+  await a.setViewportSize(bildschirm)
+  console.log('Mac-Downloads im Profilmenü geprüft')
+  await a.click('#profilknopf')
   await a.getByRole('button',{name:'Über MITTE OS'}).click()
   await a.waitForURL(ort+'/os/info')
   await a.getByRole('heading',{name:'Unsere Mission'}).waitFor()
