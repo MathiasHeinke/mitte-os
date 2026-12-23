@@ -3,18 +3,45 @@ import Markdown from '../web/markdown-it/markdown-it.umd.min.js'
 // Im Auszug nur lesbaren Text übernehmen. Dateikennungen, Linkziele und
 // eingebettete Medien bleiben im Arbeitsbereich.
 const markdown=Markdown({html:false})
+
+// Nur sichtbaren Fließtext und ausdrücklich verlinkte Profile für Benachrichtigungen auswerten.
+// Code, Bildbeschreibungen sowie Titel und Ziele von Seitenlinks bleiben außen vor.
+export function erwaehnungsquellen(inhalt) {
+  const nummern=new Set()
+  const texte=[]
+  for (const block of markdown.parse(inhalt,{})) {
+    if (block.type!=='inline') continue
+    let imLink=false
+    for (const [i,teil] of block.children.entries()) {
+      if (teil.type==='link_open') {
+        imLink=true
+        const id=/^\/os\/mitglieder\/([1-9]\d*)$/.exec(teil.attrGet('href'))?.[1]
+        const titel=block.children[i+1]
+        if (id && titel?.type==='text' && titel.content.startsWith('@')) nummern.add(Number(id))
+      } else if (teil.type==='link_close') imLink=false
+      else if (!imLink && teil.type==='text') texte.push(teil.content)
+    }
+  }
+  return {nummern,text:texte.join('\n').toLowerCase()}
+}
+
 const kompakt=text=>String(text??'').replace(/[\s\p{Cc}]+/gu,' ').trim()
 export function auszug(inhalt,name) {
   let bilder=0,videos=0
   const teile=[]
   for (const block of markdown.parse(inhalt||'',{})) {
     if (block.type==='inline') {
-      let zeile=''
+      let zeile='',seite=false
       for (const teil of block.children) {
         if (teil.type==='image') {
           if (teil.attrGet('src')?.startsWith('video:')) videos++
           else bilder++
-        } else if (['text','code_inline'].includes(teil.type)) zeile+=teil.content
+        } else if (['text','code_inline'].includes(teil.type)) {
+          // Das @ kennzeichnet einen Seitenverweis nur im Markdown. In der Mail steht der Titel allein.
+          zeile+=seite?teil.content.replace(/^@/,''):teil.content
+          seite=false
+        } else if (teil.type==='link_open') seite=/^\/os\/(?!mitglieder\/)/.test(teil.attrGet('href'))
+        else if (teil.type==='link_close') seite=false
         else if (teil.type.endsWith('break')) zeile+=' '
       }
       teile.push(zeile)

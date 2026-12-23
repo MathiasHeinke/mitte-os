@@ -20,6 +20,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS anzeigename ON mitte.konto(lower(name));
 CREATE TABLE IF NOT EXISTS mitte.sitzung (
   kennung text PRIMARY KEY, konto integer NOT NULL REFERENCES mitte.konto, bis timestamptz NOT NULL
 );
+-- Für die Geräteübersicht wird nur die unabhängige Nummer veröffentlicht.
+ALTER TABLE mitte.sitzung
+  ADD COLUMN IF NOT EXISTS nummer uuid NOT NULL DEFAULT gen_random_uuid(),
+  ADD COLUMN IF NOT EXISTS geraet text,
+  ADD COLUMN IF NOT EXISTS aktiv_am timestamptz,
+  ADD COLUMN IF NOT EXISTS testbetrieb boolean;
+CREATE UNIQUE INDEX IF NOT EXISTS sitzungsnummer ON mitte.sitzung(nummer);
 CREATE TABLE IF NOT EXISTS mitte.einmal (
   konto integer PRIMARY KEY REFERENCES mitte.konto, zweck text NOT NULL, wert text NOT NULL,
   bis timestamptz NOT NULL, versuche integer NOT NULL DEFAULT 0
@@ -36,6 +43,10 @@ ALTER TABLE mitte.eintrag
   DROP CONSTRAINT IF EXISTS eintrag_bereich_check,
   ADD CONSTRAINT eintrag_bereich_check CHECK (bereich IN
     ('projekte','aufgaben','fragen','teams','dokumente','nachrichten','feedback','profil'));
+-- Die erste Zielperson bleibt in empfang. Nur Gruppen haben weitere Empfänger.
+ALTER TABLE mitte.eintrag ADD COLUMN IF NOT EXISTS weitere integer[];
+-- v0.1 kann den bisherigen Inhalt weiter bearbeiten, ohne neue Merkmale zu überschreiben.
+ALTER TABLE mitte.eintrag ADD COLUMN IF NOT EXISTS zusatz jsonb;
 CREATE UNIQUE INDEX IF NOT EXISTS ein_profil_pro_konto ON mitte.eintrag(autor) WHERE bereich='profil';
 ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS eingeladen_am timestamptz;
 ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS eingeladen_von integer REFERENCES mitte.konto(id);
@@ -89,3 +100,24 @@ CREATE INDEX IF NOT EXISTS eintrag_empfang ON mitte.eintrag(empfang);
 CREATE INDEX IF NOT EXISTS protokoll_konto ON mitte.protokoll(konto);
 CREATE INDEX IF NOT EXISTS sitzung_konto ON mitte.sitzung(konto);
 ALTER TABLE mitte.protokoll ADD COLUMN IF NOT EXISTS id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY;
+
+-- Persönliche Einstellungen werden ausschließlich an das eigene Konto ausgeliefert.
+-- Bei älteren Einträgen ist der Entstehungszeitpunkt unbekannt.
+ALTER TABLE mitte.konto
+  ADD COLUMN IF NOT EXISTS persoenlich jsonb,
+  ADD COLUMN IF NOT EXISTS beigetreten timestamptz;
+-- Beim Umstieg lösen bestehende Beiträge und Hinweise keine neuen Zähler aus.
+-- Der separate Lesestatus von Direktnachrichten bleibt unverändert.
+ALTER TABLE mitte.konto ALTER COLUMN persoenlich SET DEFAULT '{}'::jsonb;
+UPDATE mitte.konto k SET persoenlich=jsonb_build_object(
+  'gelesen',COALESCE((SELECT jsonb_object_agg(id::text,jsonb_array_length(inhalt->'beitraege'))
+    FROM mitte.eintrag WHERE bereich='fragen' AND jsonb_array_length(inhalt->'beitraege')>0),'{}'::jsonb),
+  'post',COALESCE((SELECT jsonb_agg(alt.id::text ORDER BY alt.id DESC) FROM
+    (SELECT id FROM mitte.hinweis WHERE konto=k.id AND art NOT IN ('direkt','tagesrueckblick','wochenrueckblick')
+      ORDER BY id DESC LIMIT 100) alt),'[]'::jsonb))
+  WHERE k.uid IS NOT NULL AND k.persoenlich IS NULL;
+ALTER TABLE mitte.eintrag ADD COLUMN IF NOT EXISTS angelegt timestamptz;
+ALTER TABLE mitte.eintrag ALTER COLUMN angelegt SET DEFAULT now();
+ALTER TABLE mitte.eintrag ADD COLUMN IF NOT EXISTS erledigt_am timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS ein_rueckblick ON mitte.hinweis(konto,art,zeit)
+  WHERE art IN ('tagesrueckblick','wochenrueckblick');

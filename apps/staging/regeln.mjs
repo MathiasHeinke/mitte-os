@@ -1,4 +1,7 @@
+import { nachricht, neueNachrichtGueltig } from '../api/nachrichten.mjs'
 import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
+import { zustimmungGueltig } from '../api/zustimmung.mjs'
+import { antwortbezugGueltig, kommentarGueltig } from '../api/kommentare.mjs'
 import { z } from 'zod'
 import { isDeepStrictEqual as gleich } from 'node:util'
 
@@ -11,27 +14,29 @@ const bezug=id.optional()
 const person=z.string().max(48)
 const inhalt=z.string().max(100000)
 const zeit=z.number().int().positive().max(8640000000000000)
-const kommentar=z.strictObject({person,inhalt:inhalt.min(1),zeit})
-const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person)})
+const textfassung=z.strictObject({person,inhalt:inhalt.min(1),zeit})
+const kommentar=textfassung.extend({bearbeitet:z.literal(true).optional()})
+const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person),antwortAuf:z.number().int().positive().optional()})
 const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschlossen:z.boolean().optional(),
   ergebnis:z.string().trim().min(1).max(500).optional(),grund:inhalt.optional()})
 const projektsymbol=z.enum(['projekte','maske','code','produkt','forschung','vergleich','daten','wolke',
   'buch','diskussion','teams','zugang','finanzen','ort','post','einstellungen'])
 const optionalerBezug=z.union([z.literal(''),id])
+const hilfe=z.strictObject({faehigkeiten:z.string().max(120),aufwand:z.string().max(60),kontakt:person,einstieg:z.boolean(),zeit})
 const formate={
   teams:z.strictObject({id,name:titel.max(48),mitglieder:z.array(person).min(1)}),
   projekte:z.strictObject({id,titel:titel.max(60),person:person.default(''),ziel:z.string(),symbol:projektsymbol.optional(),
     team:optionalerBezug.default(''),phase:z.number().int().default(geplant),frage:bezug}),
-  dokumente:z.strictObject({id,fassungen:z.array(kommentar.extend({id,titel})).min(1),
+  dokumente:z.strictObject({id,fassungen:z.array(textfassung.extend({id,titel})).min(1),
     kommentare:z.array(kommentar).optional()}),
   aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt:optionalerBezug,
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
-    fertig:z.boolean(),frage:bezug,kommentare:z.array(kommentar)}),
-  fragen:z.strictObject({id,titel,grund:inhalt,projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
-    verlauf:z.array(schritt),beitraege:z.array(beitrag)}),
+    fertig:z.boolean(),hilfe:hilfe.optional(),frage:bezug,kommentare:z.array(kommentar)}),
+  fragen:z.strictObject({id,titel,grund:inhalt,vorstellung:z.literal(true).optional(),projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
+    verlauf:z.array(schritt),beitraege:z.array(beitrag),zustimmung:z.array(person).optional()}),
   feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
     erledigt:z.boolean(),kommentare:z.array(kommentar)}),
-  nachrichten:z.strictObject({id,an:person,von:person,zeit,inhalt:inhalt.min(1),gelesen:z.array(person).max(1)})
+  nachrichten:nachricht.extend({id})
 }
 export const bereiche=Object.keys(formate)
 export const paket=z.strictObject({
@@ -43,20 +48,35 @@ export const paket=z.strictObject({
 function nurAnhaengen(alt,neu,ich) {
   pruefe(gleich(alt,neu.slice(0,alt.length)) && neu.slice(alt.length).every(e=>e.person===ich),403)
 }
+function kommentarePruefen(alt,neu,ich) {
+  pruefe(alt.length<=neu.length,403)
+  for (const [i,k] of neu.entries()) {
+    if (i<alt.length) pruefe(kommentarGueltig(alt[i],k,ich),403)
+    else {
+      pruefe(k.person===ich,403)
+      pruefe(k.inhalt.trim())
+    }
+  }
+}
 function fragePruefen(f,alt,profil) {
   const ich=profil.name
+  if (f.vorstellung) pruefe(!f.projekt && f.grund.trim())
   if (!alt) {
-    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length,403)
+    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length && !f.zustimmung?.length,403)
     return
   }
-  for (const k of ['titel','grund','projekt','person']) pruefe(alt[k]===f[k],403)
+  for (const k of ['titel','grund','projekt','person','vorstellung']) pruefe(alt[k]===f[k],403)
+  // Ältere Diskussionen und Oberflächen kennen die Zustimmung zum Ausgangsbeitrag noch nicht.
+  const zustimmung=alt.zustimmung??[]
+  if (alt.zustimmung) f.zustimmung??=zustimmung
   const historie=alt.verlauf
   const vorher=historie.at(-1)
   const fertig=!!(vorher?.ergebnis || vorher?.abgeschlossen)
   if (f.verlauf.length!==historie.length) {
+    pruefe(!f.vorstellung,403)
     const b=f.verlauf.at(-1)
     pruefe(f.verlauf.length===historie.length+1 && gleich(f.verlauf.slice(0,-1),historie) &&
-      gleich(alt.beitraege,f.beitraege),403)
+      gleich(alt.beitraege,f.beitraege) && gleich(zustimmung,f.zustimmung??[]),403)
     if (b.ergebnis) pruefe(!vorher?.ergebnis && profil.verwaltung && b.grund?.trim() && b.abgeschlossen===undefined,403)
     else {
       pruefe(!b.grund && b.person===ich,403)
@@ -65,15 +85,15 @@ function fragePruefen(f,alt,profil) {
     }
     return
   }
-  pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length,403)
+  pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length &&
+    zustimmungGueltig(f.zustimmung??[],zustimmung,ich),403)
+  // Eine Stimme allein verändert nicht den Zeitpunkt des letzten Beitrags.
+  if (f.beitraege.length===alt.beitraege.length) pruefe(f.zeit===alt.zeit,403)
   for (const [i,b] of f.beitraege.entries()) {
     const v=alt.beitraege[i]
-    if (!v) pruefe(b.person===ich && !b.zustimmung.length,403)
-    else {
-      const fremde=b=>b.zustimmung.filter(n=>n!==ich)
-      pruefe(gleich({...b,zustimmung:fremde(b)},{...v,zustimmung:fremde(v)}) &&
-        new Set(b.zustimmung).size===b.zustimmung.length,403)
-    }
+    pruefe(antwortbezugGueltig(b,i))
+    if (!v) pruefe(b.person===ich && !b.zustimmung.length && b.inhalt.trim(),403)
+    else pruefe(kommentarGueltig(v,{...b,zustimmung:v.zustimmung},ich) && zustimmungGueltig(b.zustimmung,v.zustimmung,ich),403)
   }
 }
 
@@ -99,29 +119,31 @@ export function validieren(bereich,wert,alt,daten,profil) {
     pruefe(!e.person || alt?.person===e.person || bekannt(e.person))
     pruefe(projektstatusGueltig(e,alt,daten))
   } else if (bereich==='nachrichten') {
-    if (!alt) pruefe(e.von===ich && e.an!==ich && bekannt(e.an) && e.gelesen.length===0,403)
+    if (!alt) pruefe(neueNachrichtGueltig(e,ich,daten.konten),403)
     else pruefe(alt.an===ich && gleich(e,{...alt,gelesen:[ich]}),403)
   } else if (bereich==='feedback') {
     if (!alt) pruefe(e.person===ich && !e.erledigt && !e.kommentare.length && e.inhalt.trim(),403)
     else {
       pruefe(gleich({...e,kommentare:alt.kommentare,erledigt:alt.erledigt},alt),403)
       if (e.erledigt!==alt.erledigt) pruefe(admin || ich===alt.person,403)
-      nurAnhaengen(alt.kommentare,e.kommentare,ich)
-      pruefe(e.kommentare.slice(alt.kommentare.length).every(k=>k.inhalt.trim()))
+      kommentarePruefen(alt.kommentare,e.kommentare,ich)
     }
   } else if (bereich==='aufgaben') {
     pruefe(!e.person || alt?.person===e.person || bekannt(e.person))
+    if (e.hilfe) {
+      pruefe(!e.hilfe.kontakt || e.hilfe.kontakt===alt?.hilfe?.kontakt || bekannt(e.hilfe.kontakt))
+      if (alt?.hilfe) pruefe(alt.hilfe.zeit===e.hilfe.zeit)
+    }
     pruefe(e.erstelltVon===(alt?.erstelltVon??ich) && e.fertig===(e.status==='fertig'),403)
     if (alt) pruefe(e.nummer===alt.nummer && e.frage===alt.frage,403)
-    nurAnhaengen(alt?.kommentare||[],e.kommentare,ich)
+    kommentarePruefen(alt?.kommentare||[],e.kommentare,ich)
   } else if (bereich==='fragen') fragePruefen(e,alt,profil)
   else if (bereich==='dokumente') {
     pruefe(new Set(e.fassungen.map(f=>f.id)).size===e.fassungen.length)
     nurAnhaengen(alt?.fassungen||[],e.fassungen,ich)
     // Ältere Artikel enthalten noch keine Kommentarliste.
     const bisher=alt?.kommentare||[], kommentare=e.kommentare||[]
-    nurAnhaengen(bisher,kommentare,ich)
-    pruefe(kommentare.slice(bisher.length).every(k=>k.inhalt.trim()))
+    kommentarePruefen(bisher,kommentare,ich)
   }
   return e
 }

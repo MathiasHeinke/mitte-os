@@ -1,10 +1,17 @@
+import { beteiligt, empfaenger, lokaleNachrichten } from './nachrichten.mjs'
+import { anpassen, persoenlicherBefehl } from './persoenlich.mjs'
 import { projektstatusGueltig } from './projektstatus.mjs'
+import { zustimmungenGueltig } from './zustimmung.mjs'
+import { lokaleKommentareGueltig } from './kommentare.mjs'
 import { einladung } from './einladung.mjs'
+import { sicherheitskopf, mailvorschau, videoseite } from './sicherheitskopf.mjs'
 import { profilAenderung, profilFormular, profilPasst } from './profil.mjs'
+import { kontaktErgaenzen } from './kontakt.mjs'
 import { mediumSenden } from './medien.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { kontodienst } from './konten.mjs'
+import { abmeldepfad } from './sitzung.mjs'
 import { benachrichtigungen, betreff } from './benachrichtigungen.mjs'
 import { dateiLesen, ersatzseite, formular, integrieren, nachbarseite } from './website.mjs'
 
@@ -12,7 +19,7 @@ const kennung = /^[a-z0-9-]+$/
 const sammlungen = ['projekte','fragen','teams','aufgaben','dokumente']
 
 // Nur Seiten des Arbeitsbereichs laden die Oberfläche. Fehlende Dateien bleiben 404.
-const osSeite = /^\/os\/(?:aufgaben?|projekte?|fragen?|abgeschlossen|entscheidungen|entscheidung|beschluss|teams|mitglieder|feedback|nachrichten|wissen|konto|suche|info|entwurf|start|roadmap|architektur|funktionen|technologien|agenten)(?:\/[^/]+){0,2}\/?$/
+const osSeite = /^\/os\/(?:aufgaben?|projekte?|fragen?|abgeschlossen|entscheidungen|entscheidung|beschluss|teams|mitglieder|feedback|nachrichten|wissen|konto|suche|info|entwurf|start|posteingang|neuigkeiten|gespeichert|roadmap|architektur|funktionen|technologien|agenten)(?:\/[^/]+){0,2}\/?$/
 function nachAnmeldung(ziel) {
   if (!ziel?.startsWith('/os/')) return '/os/'
   const {pathname,search}=new URL(ziel,'http://127.0.0.1')
@@ -28,7 +35,8 @@ function gueltig(daten) {
       return Array.isArray(liste) && liste.every(e=>typeof e?.id==='string' && kennung.test(e.id)) &&
         new Set(liste.map(e=>e.id)).size===liste.length
     }) && daten.dokumente.every(d=>d.fassungen?.length && (d.kommentare===undefined || Array.isArray(d.kommentare))) &&
-    daten.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege)) &&
+    daten.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege) &&
+      [f,...f.beitraege].every(e=>Array.isArray(e?.zustimmung??[]))) &&
     daten.aufgaben.every(a=>Array.isArray(a.kommentare))
 }
 
@@ -50,16 +58,36 @@ export function lokalerDienst(datei,website=nachbarseite) {
       id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, inhalt TEXT
     );
     INSERT OR IGNORE INTO arbeitsbereich VALUES (1,0,NULL);
-    CREATE TABLE IF NOT EXISTS bilder (id TEXT PRIMARY KEY, format TEXT NOT NULL, inhalt BLOB NOT NULL);
+    CREATE TABLE IF NOT EXISTS bilder (id TEXT PRIMARY KEY, format TEXT NOT NULL, inhalt BLOB NOT NULL, beteiligte TEXT);
+    CREATE TABLE IF NOT EXISTS persoenlich (konto INTEGER PRIMARY KEY, wert TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS vorschau (konto INTEGER,art TEXT,ziel TEXT,zeit INTEGER);
     CREATE INDEX IF NOT EXISTS vorschau_konto ON vorschau(konto);
   `)
+  const privatLesen=db.prepare('SELECT wert FROM persoenlich WHERE konto=?')
+  const privat=id=>JSON.parse(privatLesen.get(id)?.wert||'{}')
   const konten=kontodienst(db)
   const stand=db.prepare('SELECT version, inhalt FROM arbeitsbereich WHERE id=1')
   const version=db.prepare('SELECT version FROM arbeitsbereich WHERE id=1')
   const speichern=db.prepare('UPDATE arbeitsbereich SET inhalt=?, version=version+1 WHERE id=1 AND version=?')
-  const bildSpeichern=db.prepare('INSERT INTO bilder VALUES (?,?,?)')
-  const bildLesen=db.prepare('SELECT format, inhalt FROM bilder WHERE id=?')
+  // Auch alte lokale Nachrichtenbilder bekommen die Empfängerliste der ursprünglichen Nachricht.
+  if (!db.prepare('PRAGMA table_info(bilder)').all().some(s=>s.name==='beteiligte')) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec('ALTER TABLE bilder ADD COLUMN beteiligte TEXT')
+      const zuordnen=db.prepare('UPDATE bilder SET beteiligte=? WHERE id=? AND beteiligte IS NULL')
+      for (const m of JSON.parse(stand.get().inhalt)?.nachrichten||[]) {
+        for (const [,id] of m.inhalt.matchAll(/bild:([a-f0-9]{16})/g)) {
+          zuordnen.run(JSON.stringify([m.von,...empfaenger(m)]),id)
+        }
+      }
+      db.exec('COMMIT')
+    } catch (fehler) {
+      db.exec('ROLLBACK')
+      throw fehler
+    }
+  }
+  const bildSpeichern=db.prepare('INSERT INTO bilder(id,format,inhalt,beteiligte) VALUES (?,?,?,?)')
+  const bildLesen=db.prepare('SELECT format, inhalt, beteiligte FROM bilder WHERE id=?')
 
   function profilSpeichern(id,aenderung) {
     db.exec('BEGIN IMMEDIATE')
@@ -73,18 +101,21 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       const {foto,ort}=aenderung
       if (foto) {
-        bildSpeichern.run(foto.id,foto.format,foto.puffer)
+        bildSpeichern.run(foto.id,foto.format,foto.puffer,null)
         db.prepare('DELETE FROM bilder WHERE id=(SELECT foto FROM profil WHERE konto=?)').run(id)
         person.foto=foto.id
       }
       if (ort!==undefined) person.ort=ort
       if (aenderung.beitrag!==undefined) person.beitrag=aenderung.beitrag
-      db.prepare(`INSERT INTO profil(konto,foto,ort,beitrag) VALUES(?,?,?,?)
-        ON CONFLICT(konto) DO UPDATE SET foto=excluded.foto,ort=excluded.ort,beitrag=excluded.beitrag`)
-        .run(id,person.foto||'',person.ort||'',person.beitrag||'')
+      const kontakt=kontaktErgaenzen(person.kontakt,aenderung.kontakt?.neu)
+      if (Object.keys(kontakt).length) person.kontakt=kontakt
+      else delete person.kontakt
+      db.prepare(`INSERT INTO profil(konto,foto,ort,beitrag,kontakt) VALUES(?,?,?,?,?)
+        ON CONFLICT(konto) DO UPDATE SET foto=excluded.foto,ort=excluded.ort,beitrag=excluded.beitrag,kontakt=excluded.kontakt`)
+        .run(id,person.foto||'',person.ort||'',person.beitrag||'',JSON.stringify(kontakt))
       speichern.run(daten?JSON.stringify(daten):null,aktuell.version)
       db.exec('COMMIT')
-      return {ort:person.ort||'',beitrag:person.beitrag||'',foto:person.foto||null,version:aktuell.version+1}
+      return {ort:person.ort||'',beitrag:person.beitrag||'',foto:person.foto||null,kontakt,version:aktuell.version+1}
     } catch (fehler) {
       db.exec('ROLLBACK')
       throw fehler
@@ -111,6 +142,12 @@ export function lokalerDienst(datei,website=nachbarseite) {
     })
     const projekte=new Map(alt?.projekte.map(p=>[p.id,p]))
     if (!paket.daten.projekte.every(p=>projektstatusGueltig(p,projekte.get(p.id),paket.daten))) return 400
+    // Ein veralteter Stand ist ein Konflikt und kein Eingriff in fremde Zustimmungen.
+    if (paket.version!==vorher.version) return 409
+    if (!zustimmungenGueltig(paket.daten.fragen,alt?.fragen,profil.name)) return 403
+    if (!lokaleKommentareGueltig(alt,paket.daten,profil.name)) return 403
+    const nachrichten=lokaleNachrichten(alt?.nachrichten||[],paket.daten.nachrichten,profil.name,paket.daten.konten)
+    if (!nachrichten) return 403
     const inhalt=JSON.stringify(paket.daten)
     const bilder=[]
     let groesse=0
@@ -122,21 +159,27 @@ export function lokalerDienst(datei,website=nachbarseite) {
       groesse+=bytes.length
       if (!bytes.length || bytes.length>10*1024*1024 || groesse>20*1024*1024) return 413
       if (video && !JSON.stringify(paket.daten.feedback||[]).includes('video:'+bild.id)) return 400
-      bilder.push([bild.id,bild.format,bytes])
+      const m=paket.daten.nachrichten.find(m=>m.inhalt.includes('bild:'+bild.id))
+      bilder.push([bild.id,bild.format,bytes,m?JSON.stringify([m.von,...empfaenger(m)]):null])
     }
+    paket.daten.nachrichten=nachrichten
     db.exec('BEGIN IMMEDIATE')
     try {
-      if (!speichern.run(inhalt,paket.version).changes) {
+      if (!speichern.run(JSON.stringify(paket.daten),paket.version).changes) {
         db.exec('ROLLBACK')
         return 409
       }
       for (const bild of bilder) bildSpeichern.run(...bild)
-      const ereignisse=benachrichtigungen(alt,paket.daten,profil,aktuell)
+      const ereignisse=benachrichtigungen(alt,paket.daten,profil,aktuell.map(k=>{
+        const {abos,stumm}=privat(k.konto)
+        return {...k,abos,stumm}
+      }))
       for (const {konto,art,ziel} of ereignisse) {
         db.prepare('INSERT INTO vorschau VALUES (?,?,?,?)').run(konto,art,ziel,Date.now())
       }
       for (const konto of new Set(ereignisse.map(e=>e.konto))) {
-        db.prepare('DELETE FROM vorschau WHERE rowid IN (SELECT rowid FROM vorschau WHERE konto=? ORDER BY rowid DESC LIMIT -1 OFFSET 20)').run(konto)
+        db.prepare(`DELETE FROM vorschau WHERE rowid IN (SELECT rowid FROM vorschau WHERE konto=? AND art<>'direkt' ORDER BY rowid DESC LIMIT -1 OFFSET 100)`).run(konto)
+        db.prepare(`DELETE FROM vorschau WHERE rowid IN (SELECT rowid FROM vorschau WHERE konto=? AND art='direkt' ORDER BY rowid DESC LIMIT -1 OFFSET 5)`).run(konto)
       }
       db.exec('COMMIT')
       return 200
@@ -158,11 +201,8 @@ export function lokalerDienst(datei,website=nachbarseite) {
       senden(303)
     }
     antwort.setHeader('X-Robots-Tag','noindex, nofollow')
-    antwort.setHeader('Referrer-Policy','same-origin')
     antwort.setHeader('Cache-Control','no-store')
-    antwort.setHeader('X-Content-Type-Options','nosniff')
-    antwort.setHeader('Cross-Origin-Resource-Policy','same-origin')
-    antwort.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+    sicherheitskopf(antwort,anfrage.url.split('?')[0])
     const host='127.0.0.1:'+dienst.address().port
     const {origin}=anfrage.headers
     if (anfrage.headers.host!==host || (origin && origin!=='http://'+host)) return senden(403)
@@ -192,9 +232,38 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
       if (pfad.startsWith('/api/') && !profil) return senden(401)
+      if (pfad==='/api/sitzungen' || abmeldepfad.test(pfad)) {
+        const id=anfrage.headers['x-mitte-profil']
+        if ((id || anfrage.method==='PUT') && id!==String(profil.id)) return senden(401)
+        if (pfad==='/api/sitzungen' && anfrage.method==='GET') return json(sitzung.liste())
+        const ziel=abmeldepfad.exec(pfad)
+        if (ziel && anfrage.method==='PUT') return senden(sitzung.beenden(ziel[1])?204:404)
+        return senden(405)
+      }
+      if (pfad==='/api/sitzung' && anfrage.method==='PUT') {
+        if (anfrage.headers['x-mitte-profil']!==String(profil.id) || !sitzung.verlaengern()) return senden(401)
+        return senden(204)
+      }
       if (pfad==='/api/einladung') {
         if (anfrage.method!=='GET') return senden(403)
+        mailvorschau(antwort)
         return html(einladung('http://'+host,profil.name).html)
+      }
+      if (anfrage.method==='PUT' && pfad==='/api/persoenlich') {
+        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
+        if (anfrage.headers['content-type']!=='application/json') return senden(415)
+        const ergebnis=persoenlicherBefehl.safeParse(JSON.parse(await lesen(anfrage,4096)))
+        if (!ergebnis.success) return senden(400)
+        if (!sitzung.gueltig()) return senden(401)
+        const befehl=ergebnis.data
+        const daten=(befehl.id || befehl.art==='gruppe') && JSON.parse(stand.get().inhalt)
+        if (befehl.art==='gruppe' && !daten?.nachrichten.some(m=>m.id===befehl.start &&
+          Array.isArray(m.an) && beteiligt(m,profil.name))) return senden(404)
+        const frage=befehl.id && daten?.fragen.find(f=>f.id===befehl.id)
+        if (befehl.id && !frage) return senden(404)
+        const p=anpassen(privat(profil.id),befehl,frage)
+        db.prepare('INSERT OR REPLACE INTO persoenlich(konto,wert) VALUES (?,?)').run(profil.id,JSON.stringify(p))
+        return json(p)
       }
       if (anfrage.method==='PUT' && pfad==='/api/profil') {
         if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
@@ -220,19 +289,26 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (!profil) return weiter(unterseite?'/anmelden?weiter='+encodeURIComponent(pfad+url.search):'/anmelden')
         if (pfad!=='/os/' && !unterseite) return weiter('/os/'+url.search)
         const seite=await dateiLesen('/os/index.html',website)
+        videoseite(antwort)
         return html(seite.inhalt)
       }
       if (pfad==='/api/stand') {
         if (anfrage.headers['x-mitte-profil'] && anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
-        if (url.searchParams.get('seit')===String(version.get().version)) return senden(204)
+        profil.persoenlich=privat(profil.id)
+        const gelesen=url.searchParams.get('privat')
+        if ((gelesen===null || gelesen===String(profil.persoenlich.stand||0)) &&
+            url.searchParams.get('seit')===String(version.get().version)) return senden(204)
         const aktuell=stand.get()
-        profil.hinweise=db.prepare('SELECT art,ziel,zeit FROM vorschau WHERE konto=? ORDER BY rowid DESC LIMIT 20').all(profil.id)
-          .map(({art,ziel,zeit})=>({betreff:betreff[art],ziel,zeit}))
-        return json({profil,version:aktuell.version,daten:JSON.parse(aktuell.inhalt),mitglieder:aktuell.inhalt?undefined:konten.mitglieder()})
+        profil.hinweise=db.prepare('SELECT CAST(rowid AS TEXT) AS id,art,ziel,zeit FROM vorschau WHERE konto=? ORDER BY rowid DESC LIMIT 105').all(profil.id)
+          .map(({id,art,ziel,zeit})=>({id,art,betreff:betreff[art],ziel,zeit}))
+        const daten=JSON.parse(aktuell.inhalt)
+        if (daten) daten.nachrichten=daten.nachrichten.filter(m=>beteiligt(m,profil.name))
+        return json({profil,version:aktuell.version,daten,mitglieder:aktuell.inhalt?undefined:konten.mitglieder()})
       }
       const bild=/^\/api\/bilder\/([a-f0-9]{16})$/.exec(pfad)
       if (bild) {
         const eintrag=bildLesen.get(bild[1])
+        if (eintrag?.beteiligte && !JSON.parse(eintrag.beteiligte).includes(profil.name)) return senden(404)
         return eintrag?mediumSenden(anfrage,antwort,eintrag.format,eintrag.inhalt):senden(404)
       }
       if (['/bibliothek','/datenschutz','/impressum','/statistik'].includes(pfad)) return weiter(pfad+'/')
@@ -242,7 +318,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
       })
       if (datei===null) return html(ersatzseite(profil))
       if (!datei) return senden(404)
-      if (datei.oeffentlich) return html(integrieren(datei.inhalt.toString(),profil))
+      if (datei.oeffentlich) return html(integrieren(datei.inhalt.toString(),profil,false,'',pfad==='/'))
       return senden(200,datei.inhalt,datei.format)
     } catch (fehler) {
       if (fehler.code==='ENOENT') return senden(404)

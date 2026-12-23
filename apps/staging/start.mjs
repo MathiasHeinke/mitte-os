@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { rueckblickStarten } from './rueckblick.mjs'
 import { ziel, tageslauf } from './sicherung.mjs'
 import { sesVersand } from '../api/versand.mjs'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
@@ -11,7 +12,12 @@ function erforderlich(name) {
   if (!env[name]) throw new Error('Staging-Einstellung fehlt – '+name)
   return env[name]
 }
-const ursprung='https://staging.mitte.de'
+const testbetrieb=env.MITTE_BETRIEB==='test'
+if (env.RENDER_GIT_BRANCH!==(testbetrieb?'staging':'main')) throw new Error('Zweig und Betriebsart passen nicht zusammen.')
+if (testbetrieb && Object.keys(env).some(k=>/^MITTE_(SES|SICHERUNG)_/.test(k))) {
+  throw new Error('Der Testdienst darf keine Versand- oder Sicherungszugänge erhalten.')
+}
+const ursprung='https://'+erforderlich('RENDER_EXTERNAL_HOSTNAME')
 const projekt=erforderlich('MITTE_STAGING_PROJEKT')
 const datenbank=erforderlich('MITTE_STAGING_DATENBANK')
 if (!URL.canParse(datenbank)) throw new Error('Datenbankadresse ungültig.')
@@ -22,9 +28,6 @@ if (!/^[a-z0-9]{20}$/.test(projekt) || !['postgresql:','postgres:'].includes(url
     !(direkt || pooler) || url.search || url.hash || url.pathname!=='/postgres') {
   throw new Error('Datenbank und Staging-Projekt prüfen. Die Verbindung muss ohne URL-Optionen angegeben sein.')
 }
-const verwaltung=adresse.parse(erforderlich('MITTE_STAGING_VERWALTUNG'))
-const versand=sesVersand(env)
-if (!versand.erlaubt(verwaltung)) throw new Error('Die Verwaltung braucht ein freigegebenes Testpostfach.')
 const schluessel=env.MITTE_SUPABASE_SECRET
 const oeffentlich=erforderlich('MITTE_SUPABASE_PUBLIC')
 const supabase=schluessel?anbieter('https://'+projekt+'.supabase.co',oeffentlich,schluessel):null
@@ -37,23 +40,34 @@ try {
   if (!integrieren(startseite.inhalt.toString(),null,true).includes('href="/registrieren"')) {
     throw new Error('Das Kontomenü der Website fehlt.')
   }
-  const speicher=await supabase?.speicher()
-  await versand.pruefen()
-  const versandpruefung=setInterval(versand.pruefen,5*60*1000)
-  versandpruefung.unref()
-  await pool.query(`INSERT INTO mitte.konto(mail,verwaltung)
-    SELECT $1,true WHERE NOT EXISTS (SELECT 1 FROM mitte.konto WHERE verwaltung)
-    ON CONFLICT DO NOTHING`,[verwaltung])
-  const pruefung=await pool.query('SELECT 1 FROM mitte.konto WHERE mail=$1 AND verwaltung AND aktiv',[verwaltung])
-  if (!pruefung.rowCount) throw new Error('Die Staging-Verwaltung stimmt nicht mit der Datenbank überein.')
-  let beenden
-  if (speicher && env.MITTE_SICHERUNG_SPEICHER) beenden=tageslauf(pool,speicher,ziel(env))
-  else console.warn('Datensicherung nicht eingerichtet')
-  const server=dienst({pool,anbieter:supabase,speicher,versand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de'})
-  server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE Staging bereit':'MITTE Staging geschlossen. Supabase-Schlüssel fehlt.'))
+  // Vor dem ersten Versand auch die Erweiterungen der gemeinsamen Datenbank prüfen.
+  await pool.query('SELECT k.persoenlich,k.beigetreten,e.angelegt,e.erledigt_am,e.weitere,e.zusatz FROM mitte.konto k CROSS JOIN mitte.eintrag e LIMIT 0')
+  const index=await pool.query("SELECT 1 WHERE to_regclass('mitte.ein_rueckblick') IS NOT NULL")
+  if (!index.rowCount) throw Object.assign(new Error('Datenbank für Rückblicke fehlt.'),{code:'SCHEMA_FEHLT'})
+  const speicher=await supabase?.speicher({einrichten:!testbetrieb})
+  let beenden,versand
+  if (!testbetrieb) {
+    const verwaltung=adresse.parse(erforderlich('MITTE_STAGING_VERWALTUNG'))
+    versand=sesVersand(env)
+    if (!versand.erlaubt(verwaltung)) throw new Error('Die Verwaltung braucht ein freigegebenes Postfach.')
+    await versand.pruefen()
+    const versandpruefung=setInterval(versand.pruefen,5*60*1000)
+    versandpruefung.unref()
+    await pool.query(`INSERT INTO mitte.konto(mail,verwaltung)
+      SELECT $1,true WHERE NOT EXISTS (SELECT 1 FROM mitte.konto WHERE verwaltung)
+      ON CONFLICT DO NOTHING`,[verwaltung])
+    const pruefung=await pool.query('SELECT 1 FROM mitte.konto WHERE mail=$1 AND verwaltung AND aktiv',[verwaltung])
+    if (!pruefung.rowCount) throw new Error('Die Verwaltung stimmt nicht mit der Datenbank überein.')
+    if (speicher && env.MITTE_SICHERUNG_SPEICHER) beenden=tageslauf(pool,speicher,ziel(env))
+    else console.warn('Datensicherung nicht eingerichtet')
+  }
+  const server=dienst({pool,anbieter:supabase,speicher,versand,testbetrieb,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de'})
+  const stoppen=!testbetrieb && supabase?rueckblickStarten(pool,versand,server.postausgang):null
+  server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE bereit':'MITTE geschlossen. Supabase-Schlüssel fehlt.'))
   process.once('SIGTERM',()=>{
     beenden?.()
     server.close(async()=>{
+      await stoppen?.()
       await server.postausgang.warten()
       await pool.end()
     })

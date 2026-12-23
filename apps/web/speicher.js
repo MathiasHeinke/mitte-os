@@ -15,15 +15,35 @@ async function abmelden() {
     hinweis('Abmelden fehlgeschlagen. Bitte prüfe die Verbindung.')
   }
 }
-async function sitzungPruefen() {
-  if (verlassen || document.hidden || !profil().id) return
+// Nur im sichtbaren Arbeitsbereich verlängern. Die regelmäßige Abfrage
+// des Datenstands darf eine unbenutzte Sitzung nicht am Leben halten.
+let verlaengerungLaeuft=false, naechsteVerlaengerung=0
+async function sitzungVerlaengern() {
+  if (verlassen || document.hidden || !profil().id || verlaengerungLaeuft) return
+  verlaengerungLaeuft=true
+  naechsteVerlaengerung=Date.now()+60000
   try {
-    const antwort=await fetch('/api/sitzung')
-    if (antwort.ok && (await antwort.json()).id!==profil().id) zurStartseite()
-  } catch {}
+    const antwort=await fetch('/api/sitzung',{method:'PUT',headers:{'X-Mitte-Profil':String(profil().id)}})
+    if (antwort.status===401) return zurStartseite()
+    if (antwort.ok) naechsteVerlaengerung=Date.now()+30*60*1000
+  } catch {
+    // Nach einer Unterbrechung beim nächsten Bedienen erneut versuchen.
+  } finally {
+    verlaengerungLaeuft=false
+  }
 }
-window.addEventListener('pageshow',e=>{ if (e.persisted) sitzungPruefen() })
-document.addEventListener('visibilitychange',sitzungPruefen)
+window.addEventListener('pageshow',e=>{ if (e.persisted) sitzungVerlaengern() })
+document.addEventListener('visibilitychange',sitzungVerlaengern)
+function aktivitaet(e) {
+  if (e.isTrusted && daten && !verlassen) {
+    if (Date.now()-letzteAktion>30000) planen(0)
+    letzteAktion=Date.now()
+  }
+  if (e.isTrusted && Date.now()>=naechsteVerlaengerung) sitzungVerlaengern()
+}
+for (const ereignis of ['pointerdown','keydown','wheel']) {
+  document.addEventListener(ereignis,aktivitaet,{passive:true,capture:true})
+}
 
 let version=0, offen=false, schreibt=false, liest=false, konflikt=false
 let grundstand=new Map(), fassungen={}, abgleich=0
@@ -39,14 +59,28 @@ function merken(stand) {
 
 async function laden(seit) {
   const headers=profil().id?{'X-Mitte-Profil':String(profil().id)}:{}
-  const antwort=await fetch(seit===undefined?'/api/stand':'/api/stand?seit='+seit,{headers})
+  const pfad=seit===undefined?'/api/stand?abgleich=1':'/api/stand?seit='+seit+'&abgleich=1&privat='+(profil().persoenlich?.stand||0)
+  const antwort=await fetch(pfad,{headers})
   if (antwort.status===401) {
     zurStartseite()
     return null
   }
   if (antwort.status===204) return null
   if (!antwort.ok) throw new Error('Daten nicht verfügbar')
-  return antwort.json()
+  const stand=await antwort.json()
+  if (stand.basis!==undefined) {
+    if (stand.basis!==seit || stand.profil.id!==profil().id) return laden()
+    for (const bereich of fachbereiche) {
+      const liste=stand.daten[bereich]
+      for (const [i,wert] of liste.entries()) {
+        if (typeof wert!=='string') continue
+        const key=bereich+'/'+wert
+        if (!grundstand.has(key) || fassungen[key]!==stand.fassungen[key]) return laden()
+        liste[i]=JSON.parse(grundstand.get(key))
+      }
+    }
+  }
+  return stand
 }
 
 async function schreiben(paket) {
@@ -73,6 +107,7 @@ async function profilSpeichern(felder) {
     person.ort=ergebnis.ort
     person.beitrag=ergebnis.beitrag
     person.foto=ergebnis.foto
+    person.kontakt=ergebnis.kontakt
     if (!profil().staging && ergebnis.version===version+1) version=ergebnis.version
   } catch {
     return 'Das Profil konnte nicht gespeichert werden. Bitte versuche es erneut.'
@@ -135,8 +170,30 @@ async function starten() {
   }
   $('#seite').removeAttribute('aria-busy')
   wechselSeite()
-  setInterval(aktualisieren,2000)
-  document.addEventListener('visibilitychange',aktualisieren)
+  void sitzungVerlaengern()
+  planen(2000)
+  document.addEventListener('visibilitychange',zurueckImTab)
+  window.addEventListener('pageshow',e=>{ if (e.persisted) zurueckImTab() })
+  window.addEventListener('online',zurueckImTab)
+}
+
+let timer, letzteAktion=Date.now(), fehlerpause=0
+function planen(ms) {
+  clearTimeout(timer)
+  timer=undefined
+  if (!document.hidden && !verlassen) timer=setTimeout(()=>{
+    timer=undefined
+    void aktualisieren()
+  },ms)
+}
+function zurueckImTab() {
+  letzteAktion=Date.now()
+  fehlerpause=0
+  planen(0)
+}
+function wartezeit() {
+  const ruhe=Date.now()-letzteAktion
+  return fehlerpause || (ruhe<30000?2000:ruhe<120000?10000:30000)
 }
 
 function sichern() {
@@ -145,7 +202,7 @@ function sichern() {
 }
 
 // Kommentare können gleichzeitig mit anderen Kommentaren oder einer Artikelversion eintreffen.
-// Der Server erlaubt nur Ergänzungen. Zwei konkurrierende Artikelversionen bleiben ein Konflikt.
+// Zwei konkurrierende Artikelversionen oder Korrekturen am selben Kommentar bleiben ein Konflikt.
 async function artikelAbgleichen(paket) {
   if (offen || paket.aenderungen?.length!==1) return false
   const {bereich,wert,fassung}=paket.aenderungen[0]
@@ -161,10 +218,56 @@ async function artikelAbgleichen(paket) {
   const eigene=(wert.kommentare||[]).slice(anzahl)
   const fremde=(aktuell.kommentare||[]).slice(anzahl)
   if (eigene.some(k=>fremde.some(f=>f.person===k.person && f.zeit===k.zeit))) return false
+  const kommentare=[...(aktuell.kommentare||[]),...eigene]
+  for (let i=0;i<anzahl;i++) {
+    if (wert.kommentare[i].inhalt===basis.kommentare[i].inhalt) continue
+    if (kommentare[i].inhalt!==basis.kommentare[i].inhalt) return false
+    kommentare[i]=wert.kommentare[i]
+  }
 
   const artikel=daten.dokumente.find(d=>d.id===wert.id)
   artikel.fassungen=[...aktuell.fassungen,...neu]
-  artikel.kommentare=[...(aktuell.kommentare||[]),...eigene]
+  artikel.kommentare=kommentare
+  grundstand.set(key,JSON.stringify(aktuell))
+  fassungen[key]=stand.fassungen[key]
+  return true
+}
+
+// Auch eine nachträglich korrigierte Antwort behält ihre Position.
+// Nur den eigenen geänderten Wunsch auf den neuen Stand übertragen, nie erneut umschalten.
+async function stimmenAbgleichen(paket,versuche) {
+  if (paket.aenderungen?.length!==1) return false
+  const {bereich,wert,fassung}=paket.aenderungen[0]
+  if (bereich!=='fragen' || !fassung) return false
+  const key='fragen/'+wert.id
+  const stand=await laden()
+  if (!stand || stand.profil.id!==profil().id || !(stand.fassungen[key]>fassung)) return false
+  const aktuell=stand.daten.fragen.find(f=>f.id===wert.id)
+  const lokal=findeFrage(wert.id)
+  const basis=JSON.parse(grundstand.get(key))
+  const ohneStimmen=f=>JSON.stringify(f,(k,v)=>k==='zustimmung'?undefined:v)
+  const vorher=ohneStimmen(basis)
+  const nurStimmen=ohneStimmen(lokal)===vorher
+  // Inhaltliche Konflikte bleiben sichtbar. Eine neue Antwort darf sich mit fremden Stimmen kreuzen.
+  if (!nurStimmen && (versuche>=3 || ohneStimmen(aktuell)!==vorher)) return false
+  const neu=nurStimmen?structuredClone(aktuell):lokal
+  if (nurStimmen && (istAbgeschlossen(aktuell) || versuche>=3)) {
+    hinweis(istAbgeschlossen(aktuell)?'Die Diskussion wurde inzwischen abgeschlossen.':'Die Zustimmung konnte nicht gespeichert werden. Bitte versuche es erneut.')
+  } else {
+    const ich=profil().name
+    const dabei=e=>e.zustimmung?.includes(ich)??false
+    function abgleichen(alt,eigen,server,ziel) {
+      const liste=server.zustimmung??[]
+      if (dabei(alt)===dabei(eigen) || dabei(server)===dabei(eigen)) {
+        if (server.zustimmung) ziel.zustimmung=liste
+      } else ziel.zustimmung=dabei(eigen)?[...liste,ich]:liste.filter(n=>n!==ich)
+    }
+    abgleichen(basis,lokal,aktuell,neu)
+    basis.beitraege.forEach((b,i)=>abgleichen(b,lokal.beitraege[i],aktuell.beitraege[i],neu.beitraege[i]))
+  }
+  // Eine vor der ersten Stimme geschlossene Frage hat noch keine Liste.
+  if (!neu.zustimmung) delete lokal.zustimmung
+  Object.assign(lokal,neu)
   grundstand.set(key,JSON.stringify(aktuell))
   fassungen[key]=stand.fassungen[key]
   return true
@@ -172,16 +275,17 @@ async function artikelAbgleichen(paket) {
 
 // Schnell aufeinanderfolgende Änderungen werden nacheinander bestätigt.
 async function speichern() {
-  let wiederholt=false
+  let versuche=0
   schreibt=true
   try {
     while (offen) {
       offen=false
       const paket=await paketBauen()
+      if (paket.aenderungen?.length===0) continue
       const antwort=await schreiben(paket)
       if (antwort.status===401) return zurStartseite()
-      if (antwort.status===409 && !wiederholt && await artikelAbgleichen(paket)) {
-        wiederholt=true
+      if (antwort.status===409 && ((!versuche && await artikelAbgleichen(paket)) || await stimmenAbgleichen(paket,versuche))) {
+        versuche++
         offen=true
         continue
       }
@@ -218,35 +322,39 @@ async function speichern() {
     fehlerZeigen('Lokale Änderungen sind noch nicht gespeichert.',sichern,'Erneut versuchen')
   } finally {
     schreibt=false
-    if (wiederholt) aktualisieren()
+    if (!offen) planen(versuche?0:300)
   }
 }
 
 function abgleichMoeglich() {
-  return !verlassen && !document.hidden && !schreibt && !offen && !konflikt &&
+  return !verlassen && !document.hidden && !ausstehend && !schreibt && !offen && !konflikt &&
     !document.querySelector('.schreibfeld[aria-busy="true"]') &&
     !document.querySelector(':is(select:open)') &&
-    !document.querySelector('#einladungslink, #konto-formular[data-geaendert]') && !document.activeElement.closest('#konto-formular input')
+    !document.querySelector('#einladungslink, #konto-formular[data-geaendert], [data-abbruch]:not([hidden])') && !document.activeElement.closest('#konto-formular input')
 }
 
 async function aktualisieren() {
-  if (liest || !abgleichMoeglich()) return
+  if (liest) return
+  if (!abgleichMoeglich()) return planen(wartezeit())
   liest=true
   const vorher=version
   const vorgang=abgleich
   try {
     const stand=await laden(vorher)
+    fehlerpause=0
     if (!abgleichMoeglich() || vorher!==version || vorgang!==abgleich) return
     $('#speicherhinweis').hidden=true
-    if (stand && stand.version>version) {
+    if (stand && (stand.version>version || (stand.profil.persoenlich?.stand||0)>(profil().persoenlich?.stand||0))) {
       version=stand.version
       merken(stand)
       uebernehmen(stand.daten,stand.profil)
     }
   } catch {
-    if (abgleichMoeglich()) fehlerZeigen('Der Dienst ist nicht erreichbar.',aktualisieren,'Erneut versuchen')
+    fehlerpause=Math.min(30000,fehlerpause*2 || 4000)
+    if (abgleichMoeglich()) fehlerZeigen('Der Dienst ist nicht erreichbar.',zurueckImTab,'Erneut versuchen')
   } finally {
     liest=false
+    if (timer===undefined) planen(vorgang!==abgleich?300:wartezeit())
   }
 }
 

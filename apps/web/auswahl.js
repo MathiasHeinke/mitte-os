@@ -7,6 +7,7 @@ function auswahlmotiv(feld, wert) {
     case 'phase': return standSymbol(Number(wert))
     case 'prioritaet': return `<span class="prioritaet ${wert}">${icon(wert==='hoch'?'dringend':wert,16)}</span>`
     case 'an':
+    case 'kontakt':
     case 'person': return wert ? bild(wert) : icon('person',16)
     case 'team': return wert ? teambild(daten.teams.find(t=>t.id===wert),16) : icon('team',16)
     case 'filter':

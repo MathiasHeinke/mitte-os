@@ -13,9 +13,9 @@ function palettenEintraege(wert='') {
     ['nachrichten/neu','Neue Nachricht','post','Nachricht schreiben']
   ].filter(([,titel,,begriffe])=>passt(titel,begriffe))
     .map(([ziel,titel,symbol])=>({ziel,titel,symbol,art:'Befehl',gruppe:'Erstellen'}))
-  const seiten=['aufgaben','fragen','entscheidungen','wissen','mitglieder','feedback','projekte','teams','nachrichten']
+  const seiten=['start','aufgaben','fragen','entscheidungen','wissen','mitglieder','feedback','projekte','teams','nachrichten','neuigkeiten']
     .map(ziel=>({ziel,titel:bereiche[ziel][0],symbol:bereiche[ziel][1],art:'Bereich',gruppe:'Bereiche'}))
-  seiten.splice(1,0,{ziel:'aufgaben/meine',titel:'Meine Aufgaben',symbol:'person',art:'Bereich',gruppe:'Bereiche'})
+  seiten.splice(2,0,{ziel:'aufgaben/meine',titel:'Meine Aufgaben',symbol:'person',art:'Bereich',gruppe:'Bereiche'})
   if (!suche) return [...aktionen,...seiten]
 
   const liste=[...aktionen,...seiten.filter(e=>passt(e.titel))]

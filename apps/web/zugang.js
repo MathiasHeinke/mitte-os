@@ -1,6 +1,10 @@
 // Das eigene Konto kommt aus der Sitzung. Die übrigen Profile sind nur für die Zusammenarbeit sichtbar.
-const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden} = (() => {
+const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden} = (() => {
   let ich
+  const kontaktfelder = {
+    instagram:'Instagram', x:'X', linkedin:'LinkedIn', crunchbase:'Crunchbase', github:'GitHub',
+    telefon:'Telefon', kontaktmail:'E-Mail', webseite1:'Website', webseite2:'Weitere Website'
+  }
   const stand = {
     angemeldet: null,
     team: personen.map(([kennung, name], i) => ({
@@ -39,6 +43,36 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
   const zurueck = ziel => taste(ziel, 'Zurück')
   const adresse = person => `<strong>${text(person.name)}</strong><br>${text(person.mail)}`
 
+  // Nur ausgefüllte Angaben. Ein Link entsteht nur aus Webadressen, Telefonnummern und E-Mail-Adressen.
+  function kontaktliste(kontakt={}) {
+    return Object.entries(kontaktfelder).filter(([feld])=>kontakt?.[feld]).map(([feld,titel])=>{
+      const wert=String(kontakt[feld])
+      let ziel=''
+      if (feld==='telefon') ziel='tel:'+wert.replace(/^(\+.*?)\(0\)/,'$1').replace(/[^\d+]/g,'')
+      else if (feld==='kontaktmail') ziel='mailto:'+encodeURIComponent(wert).replace('%40','@')
+      else if (/^https?:\/\//i.test(wert)) ziel=wert
+      const anzeige=wert.replace(/^https?:\/\/(?:www\.)?/i,'').replace(/\/$/,'')
+      return [titel,ziel?`<a class="textlink" href="${text(ziel)}" rel="noreferrer">${text(anzeige)}</a>`:text(wert)]
+    })
+  }
+  function kontakteingabe(kontakt={}) {
+    const eingabe=(feld,merkmale,grenze=200)=>`<label class="profilort">${kontaktfelder[feld]}
+      <input name="${feld}" ${merkmale} data-grenze="${grenze}" value="${text(kontakt[feld]||'')}"></label>`
+    const adresse='inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false"'
+    return `<fieldset class="kontaktangaben" aria-describedby="kontakthilfe">
+      <legend>Kontakt und Links (optional)</legend>
+      <small id="kontakthilfe">Alle angemeldeten Mitglieder sehen, was du hier einträgst, auch Telefonnummer und E-Mail-Adresse.
+        Leere Felder erscheinen nicht. Die Adresse, mit der du dich anmeldest, zeigen wir anderen Mitgliedern nicht.</small>
+      <div class="kontaktfelder">
+        ${eingabe('telefon','type="tel" autocomplete="tel" placeholder="+49 30 1234567"',30)}
+        ${eingabe('kontaktmail','type="email" autocomplete="off" data-1p-ignore placeholder="name@beispiel.de"',254)}
+        ${['instagram','x','linkedin','crunchbase','github'].map(feld=>eingabe(feld,adresse+' placeholder="@name oder Link"',2048)).join('')}
+        ${eingabe('webseite1',adresse+' placeholder="https://beispiel.de"')}
+        ${eingabe('webseite2',adresse+' placeholder="https://beispiel.de"')}
+      </div>
+    </fieldset>`
+  }
+
   function kontoSeite(ziel,wert) {
     if (profil().staging && profil().verwaltung && ['mitglieder','pruefen','freigabe'].includes(ziel)) return verwaltung()
     const seiten={sicherheit,benachrichtigungen,...(profil().verwaltung?{verwaltung,mitglieder,pruefen,freigabe}:{})}
@@ -47,18 +81,22 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     return seiten[ziel](nummer)
   }
   function benachrichtigungen() {
-    const hinweise=profil().hinweise||[]
+    const hinweise=(profil().hinweise||[]).slice(0,5)
+    const zuletzt=hinweise.length?abschnitt('Zuletzt erhalten')+hinweisliste(hinweise):''
+    if (profil().testbetrieb) return kontoinhalt('Benachrichtigungen',`
+      <p>Der Testdienst verschickt keine E-Mails. Beide Dienste nutzen dasselbe Konto.</p>
+      <a class="textlink" href="https://mitte.de/os/konto/benachrichtigungen">E-Mail-Einstellungen auf mitte.de ändern →</a>
+      ${zuletzt}`)
     return kontoinhalt('Benachrichtigungen',`
-      <p class="leise">${profil().versand?'Bei jedem Ereignis wird sofort eine E-Mail vorbereitet.':'E-Mail-Vorschau · Es werden keine E-Mails verschickt.'}</p>
+      <p class="leise">${profil().versand?'Wähle, welche Nachrichten du zusätzlich per E-Mail erhalten möchtest.':'E-Mail-Vorschau · Es werden keine E-Mails verschickt.'}</p>
+      ${mailauswahl()}
       ${profil().staging?`<div class="vorschauwahl">
         <label><input id="mailvorschau" type="checkbox" ${profil().mailvorschau?'checked':''} aria-describedby="vorschauhilfe">
-          Text von Direktnachrichten in E-Mails anzeigen</label>
+          Text von Direkt- und Gruppennachrichten in E-Mails anzeigen</label>
         <small id="vorschauhilfe">Bis zu 500 Zeichen. Name und Profilbild bleiben auch ohne Text sichtbar.</small>
         <span role="status" id="vorschauinfo"></span>
       </div>`:''}
-      <div class="liste">${hinweise.map(h=>`<a class="reihe" href="/os/${text(h.ziel)}">
-        ${icon('post',17)}<span class="beschreibung">${text(h.betreff)}</span>
-        <small>${abstand(h.zeit)}</small>${icon('rechts',16)}</a>`).join('') || '<p class="leer">Noch keine Benachrichtigungen</p>'}</div>`)
+      ${zuletzt}`)
   }
   function sicherheit() {
     const person=team[stand.angemeldet]
@@ -80,6 +118,7 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
         <textarea name="beitrag" rows="2" data-grenze="300" placeholder="Zum Beispiel bei der Recherche">${text(person.beitrag||'')}</textarea>
       </label>
       <small>Foto, Ort und dein Beitrag sind für alle Mitglieder sichtbar. Dein Foto erscheint auch in E-Mails zu deinen Beiträgen.</small>
+      ${kontakteingabe(person.kontakt)}
       <div id="profilfehler" role="alert"></div>
       <div class="aktionen">
         <button type="reset" class="weiter" hidden>Abbrechen</button>
@@ -88,7 +127,15 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
       <div class="kontozugang verteilt">
         <span class="zeile leise">${icon('schloss',16)}${zugang}</span>
         ${taste('abmelden','Abmelden')}
-      </div>`,async felder=>{
+      </div>
+      <section class="geraete" aria-labelledby="geraetetitel">
+        <div class="verteilt"><h2 id="geraetetitel">Angemeldete Geräte</h2>
+          <button type="button" class="weiter" id="geraete-laden">Aktualisieren</button>
+        </div>
+        <small>Jeder Browser hat eine eigene Sitzung${profil().testbetrieb?' auf Staging':''}. Die letzte Aktivität ist eine ungefähre Angabe.</small>
+        <div id="sitzungen"></div>
+        <div id="geraeteinfo" role="status"></div>
+      </section>`,async felder=>{
       const form=$('#konto-formular')
       const speichern=form.querySelector('[type=submit]')
       if (speichern.disabled) return
@@ -97,6 +144,11 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
       else felder.set('alterOrt',person.ort||'')
       if (form.elements.beitrag.value.trim()===(person.beitrag||'')) felder.delete('beitrag')
       else felder.set('alterBeitrag',person.beitrag||'')
+      for (const feld of Object.keys(kontaktfelder)) {
+        const bisher=person.kontakt?.[feld]||''
+        if (felder.get(feld).trim()===bisher) felder.delete(feld)
+        else felder.set('bisher-'+feld,bisher)
+      }
       if (!form.elements.foto.files.length) felder.delete('foto')
       else felder.set('altesFoto',person.foto||'')
       for (const feld of form.elements) feld.disabled=true
@@ -118,6 +170,56 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     })
   }
 
+  function geraeteVerbinden() {
+    const liste=$('#sitzungen'),info=$('#geraeteinfo'),laden=$('#geraete-laden')
+    const headers={'X-Mitte-Profil':String(profil().id)}
+    const zeit=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'})
+    async function anzeigen(meldung='') {
+      laden.disabled=true
+      info.textContent='Geräte werden geladen …'
+      try {
+        const r=await fetch('/api/sitzungen',{headers})
+        if (r.status===401) return zurStartseite()
+        if (!r.ok) throw new Error()
+        const sitzungen=await r.json()
+        liste.innerHTML=sitzungen.map(s=>`<div class="geraet verteilt">
+          <div><strong>${text(s.geraet||'Unbekanntes Gerät')}</strong>
+            <small>${s.aktuell?'Diese Sitzung':s.aktiv?'Zuletzt aktiv am '+zeit.format(new Date(s.aktiv))+' Uhr':'Frühere Anmeldung'}</small>
+          </div>
+          ${s.aktuell?'':`<div class="zeile">
+            <button type="button" class="weiter" data-abbruch hidden>Abbrechen</button>
+            <button type="button" class="sekundaer" data-beenden="${text(s.nummer)}">Abmelden</button>
+          </div>`}
+        </div>`).join('')
+        info.textContent=meldung
+      } catch {
+        info.textContent='Die Liste konnte nicht geladen werden. Bitte aktualisiere sie.'
+      } finally { laden.disabled=false }
+    }
+    laden.onclick=()=>anzeigen()
+    liste.onclick=async e=>{
+      const knopf=e.target.closest('button')
+      if (!knopf || laden.disabled) return
+      const ziel=knopf.parentElement.querySelector('[data-beenden]')
+      const abbruch=knopf.parentElement.querySelector('[data-abbruch]')
+      if (knopf===abbruch || abbruch.hidden) {
+        abbruch.hidden=knopf===abbruch
+        ziel.textContent=abbruch.hidden?'Abmelden':'Jetzt abmelden'
+        return
+      }
+      laden.disabled=ziel.disabled=abbruch.disabled=true
+      try {
+        const r=await fetch('/api/sitzungen/'+ziel.dataset.beenden+'/beenden',{method:'PUT',headers})
+        if (r.status===401) return zurStartseite()
+        if (!r.ok && r.status!==404) throw new Error()
+        await anzeigen(r.ok?'Sitzung beendet.':'Diese Sitzung ist nicht mehr verfügbar.')
+      } catch {
+        info.textContent='Abmelden fehlgeschlagen. Bitte versuche es erneut.'
+        laden.disabled=ziel.disabled=abbruch.disabled=false
+      }
+    }
+    void anzeigen()
+  }
   function profilVerbinden() {
     const schalter=$('#mailvorschau')
     if (schalter) {
@@ -146,8 +248,10 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     }
     const foto=$('#konto-formular #profilbild')
     if (!foto) return
+    geraeteVerbinden()
     const form=foto.form
     const ort=form.elements.ort
+    const kontakt=Object.keys(kontaktfelder).map(feld=>form.elements[feld])
     const fehler=$('#profilfehler')
     const bisher=form.querySelector('.profilfoto .person')
     const vorschau=form.querySelector('.profilfoto img[hidden]')
@@ -156,7 +260,8 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     let laedt=false
     function pruefen() {
       const geaendert=!!foto.files.length || ort.value.trim()!==ort.defaultValue ||
-        form.elements.beitrag.value.trim()!==form.elements.beitrag.defaultValue
+        form.elements.beitrag.value.trim()!==form.elements.beitrag.defaultValue ||
+        kontakt.some(feld=>feld.value.trim()!==feld.defaultValue)
       form.toggleAttribute('data-geaendert',geaendert)
       abbrechen.hidden=!geaendert
       speichern.disabled=!geaendert || laedt || !foto.validity.valid || !ort.validity.valid || (ort.required && !ort.value.trim())
@@ -165,7 +270,7 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
       zeichnen()
       aktualisieren()
     }
-    form.elements.beitrag.oninput=pruefen
+    for (const feld of [form.elements.beitrag,...kontakt]) feld.oninput=pruefen
     ort.oninput=()=>{
       if (foto.validity.valid) fehler.textContent=ort.required && !ort.value.trim()?'Gib deine Stadt oder Region an.':''
       pruefen()
@@ -203,6 +308,7 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     }
   }
   function verwaltung() {
+    if (profil().testbetrieb) return kontoinhalt('Verwaltung','<a class="weiter" href="https://mitte.de/verwaltung">Zugänge auf mitte.de verwalten →</a>')
     if (profil().staging) return kontoinhalt('Verwaltung','<a class="weiter" href="/verwaltung">Einladungen und Zugänge verwalten →</a>')
     const anzahl = team.filter(person => person.status === 'offen').length
     return kontoinhalt('Verwaltung', `
@@ -259,5 +365,5 @@ const {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemelde
     else navigieren('konto/'+ziel+(wert!==''?'/'+wert:''))
     return true
   }
-  return {profil, teamnamen, mitgliedskonto, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden}
+  return {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbinden, angemeldet, zugang, kontenLaden}
 })()

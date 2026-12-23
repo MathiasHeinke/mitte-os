@@ -4,6 +4,37 @@ import { randomUUID } from 'node:crypto'
 import { pruefumgebung } from './pruefumgebung.mjs'
 import { sichern,wiederherstellen } from '../apps/staging/sicherung.mjs'
 
+test('Eine überholte Datenbanksicht darf keine zweite Sicherung hochladen',async t=>{
+  const u=await pruefumgebung(t)
+  const dateien=[]
+  const schreiben=async pfad=>dateien.push(pfad)
+  // Der erste Prozess hat seine Lesesicht festgelegt. Genau vor der Sperre schließt
+  // ein zweiter Prozess die Sicherung ab und gibt seine Sperre wieder frei.
+  const versetzt={async connect(){
+    const db=await u.pool.connect()
+    return {
+      release:()=>db.release(),
+      async query(sql,...werte) {
+        if (sql.includes('pg_try_advisory_xact_lock')) {
+          await db.query('SELECT version FROM mitte.stand')
+          assert.equal(await sichern(u.pool,u.speicher,schreiben),true)
+        }
+        return db.query(sql,...werte)
+      }
+    }
+  }}
+  assert.equal(await sichern(versetzt,u.speicher,schreiben),false)
+  assert.equal(dateien.length,1)
+  assert.equal((await u.pool.query('SELECT 1 FROM mitte.sicherung')).rowCount,1)
+})
+
+test('Ein fehlgeschlagener Upload gibt den Tag für den nächsten Versuch frei',async t=>{
+  const u=await pruefumgebung(t)
+  await assert.rejects(sichern(u.pool,u.speicher,async()=>{throw new Error('Übertragung fehlgeschlagen')}),/Übertragung fehlgeschlagen/)
+  assert.equal((await u.pool.query('SELECT 1 FROM mitte.sicherung')).rowCount,0)
+  assert.equal(await sichern(u.pool,u.speicher,async()=>{}),true)
+})
+
 test('Tagesstand mit Historie, Medien und Konten ist vollständig und nur getrennt wiederherstellbar',async t=>{
   const u=await pruefumgebung(t)
   const ziel=await pruefumgebung(t)

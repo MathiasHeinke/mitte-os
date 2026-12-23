@@ -4,9 +4,10 @@ import { profilFelder, profilPruefen } from '../api/profil.mjs'
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { z } from 'zod'
-import { transaktion } from './daten.mjs'
+import { sitzungPruefen, transaktion } from './daten.mjs'
 import { absender, linkAnnehmen, linkcodePruefen, linkcodeSenden } from './einladungslink.mjs'
 import { pruefe } from './regeln.mjs'
+import { geraet, sitzungsdauer } from '../api/sitzung.mjs'
 
 const kennung=()=>randomBytes(32).toString('hex')
 const hash=wert=>createHash('sha256').update(wert).digest('hex')
@@ -87,7 +88,7 @@ export function seite(titel,inhalt) {
     <main><h1>${titel}</h1>${inhalt}<small>MITTE OS · Interne Testphase</small></main></body></html>`
 }
 
-export function zugang(pool,anbieter,versand,ursprung,speicher) {
+export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false) {
   const offen=new Map()
   const versuche=new Map()
   function begrenzen(schluessel,maximum) {
@@ -99,9 +100,40 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
   }
   async function sitzung(wert) {
     if (!wert) return null
-    const {rows}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,s.kennung FROM mitte.sitzung s
-      JOIN mitte.konto k ON k.id=s.konto WHERE s.kennung=$1 AND s.bis>now() AND k.aktiv`,[hash(wert)])
+    const {rows}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,s.kennung,
+      COALESCE(k.persoenlich->>'stand','0') AS privat,
+      (SELECT version FROM mitte.stand) AS version FROM mitte.sitzung s
+      JOIN mitte.konto k ON k.id=s.konto WHERE s.kennung=$1 AND s.bis>now() AND k.aktiv
+      AND (s.testbetrieb IS NULL OR s.testbetrieb=$2)`,[hash(wert),testbetrieb])
     return rows[0]
+  }
+  async function verlaengern(wert,profil,browser) {
+    if (!/^[a-f0-9]{64}$/.test(wert) || !/^[1-9]\d{0,9}$/.test(profil)) return false
+    // Abgelaufene oder widerrufene Sitzungen werden nie neu angelegt.
+    const r=await pool.query(`UPDATE mitte.sitzung s
+      SET bis=GREATEST(s.bis,now()+$3 * interval '1 second'),
+        geraet=$4,aktiv_am=now(),testbetrieb=$5
+      FROM mitte.konto k WHERE k.id=s.konto AND k.aktiv AND s.kennung=$1
+        AND k.id::text=$2 AND s.bis>now() AND (s.testbetrieb IS NULL OR s.testbetrieb=$5)`,
+      [hash(wert),profil,sitzungsdauer,geraet(browser),testbetrieb])
+    return r.rowCount===1
+  }
+  async function sitzungen(profil) {
+    // Frühere Anmeldungen ohne Zuordnung sind bis zur nächsten Nutzung nur auf
+    // der Hauptseite verwaltbar. Die eigene Sitzung erscheint immer zuerst.
+    const {rows}=await pool.query(`SELECT nummer,geraet,aktiv_am AS aktiv,kennung=$2 AS aktuell
+      FROM mitte.sitzung WHERE konto=$1 AND bis>now()
+        AND (kennung=$2 OR COALESCE(testbetrieb,false)=$3)
+      ORDER BY aktuell DESC, aktiv_am DESC NULLS LAST`,[profil.id,profil.kennung,testbetrieb])
+    return rows
+  }
+  async function beenden(profil,nummer) {
+    const r=await pool.query(`DELETE FROM mitte.sitzung
+      WHERE konto=$1 AND kennung<>$2 AND COALESCE(testbetrieb,false)=$3
+        AND nummer=$4 AND bis>now()
+        AND EXISTS (SELECT 1 FROM mitte.sitzung WHERE konto=$1 AND kennung=$2 AND bis>now())`,
+      [profil.id,profil.kennung,testbetrieb,nummer])
+    pruefe(r.rowCount===1,404)
   }
   async function codeSenden(mail,zweck,link) {
     const code=String(randomInt(100000,1000000))
@@ -189,7 +221,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
           await db.query(`INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad)
             VALUES($1,'profil',$2,$3,$4)`,[foto.id,eintrag,foto.format,foto.pfad])
           const uid=await anbieter.registrieren(mail,pw.data)
-          await db.query('UPDATE mitte.konto SET uid=$2,name=$3,ort=$4 WHERE id=$1',[k.id,uid,anzeige.data,profil.ort])
+          await db.query('UPDATE mitte.konto SET uid=$2,name=$3,ort=$4,beigetreten=now() WHERE id=$1',[k.id,uid,anzeige.data,profil.ort])
         } else {
           await anbieter.passwort(k.uid,pw.data)
           await sperren(db,k.id,true)
@@ -226,6 +258,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     begrenzen('einladung:'+profil.id,20)
     const brief=einladung(ursprung,profil.name)
     await transaktion(pool,async db=>{
+      await sitzungPruefen(db,profil)
       // Mitglieder dürfen nur eigene offene Einladungen erneut versenden.
       // Über fremde Adressen gibt die Antwort keine Auskunft.
       const {rows}=await db.query(`INSERT INTO mitte.konto AS k(mail,eingeladen_von) VALUES($1,$2)
@@ -248,6 +281,8 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       const mail=einladen?adresse.parse(felder.mail):null
       if (einladen) pruefe(versand.erlaubt(mail),422)
       await transaktion(pool,async db=>{
+        await db.query('SELECT version FROM mitte.stand FOR UPDATE')
+        await sitzungPruefen(db,profil)
         let id
         if (einladen) {
           const r=await db.query('INSERT INTO mitte.konto(mail,eingeladen_von) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[mail,profil.id])
@@ -267,16 +302,17 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       LEFT JOIN mitte.konto e ON k.eingeladen_von=e.id ORDER BY k.id`)
     return seite('Zugänge',`<p><a href="/os/mitglieder">Zurück zu den Mitgliedern</a></p>
       <p>Alle Mitglieder haben einen <a href="/os/mitglieder/einladen">persönlichen Einladungslink</a>. Hier kannst du auch einzelne Adressen für die <a href="/einladung">Registrierung</a> freigeben.</p>`+
-      formular('/verwaltung',verborgen('aktion','einladen')+mailfeld(),'Adresse freigeben')+
+      formular('/verwaltung',verborgen('aktion','einladen')+
+        '<label for="freigabe">E-Mail-Adresse</label><input id="freigabe" name="mail" type="email" autocomplete="off" data-1p-ignore data-grenze="254" required>','Adresse freigeben')+
       rows.map(k=>`<small>${text(k.name||'Eingeladen')} · ${text(k.mail)}${k.von?' · Eingeladen von '+text(k.von):''}${!k.aktiv?' · gesperrt':''}</small>`+
         (k.id===profil.id?'':formular('/verwaltung',verborgen('aktion',k.aktiv?'sperren':'aktivieren')+verborgen('id',k.id),
           k.aktiv?'Sperren':'Wieder freigeben'))).join(''))
   }
 
-  async function bearbeiten({url,profil,felder,keks,vorstufe,nachweis,ip}) {
+  async function bearbeiten({url,profil,felder,keks,vorstufe,nachweis,ip,browser}) {
     const pfad=url.pathname
     if (pfad==='/abmelden' && felder) {
-      await pool.query('DELETE FROM mitte.sitzung WHERE kennung=$1',[hash(keks)])
+      await pool.query('DELETE FROM mitte.sitzung WHERE kennung=$1 AND (testbetrieb IS NULL OR testbetrieb=$2)',[hash(keks),testbetrieb])
       offen.delete(vorstufe)
       return {ziel:'/',keks:'',vorstufe:'',nachweis:''}
     }
@@ -315,8 +351,9 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       const aktiv=await transaktion(pool,async db=>{
         const r=await db.query('SELECT 1 FROM mitte.konto WHERE id=$1 AND aktiv AND generation=$2 FOR UPDATE',[v.k.id,v.k.generation])
         if (!r.rowCount) return false
-        await db.query('DELETE FROM mitte.sitzung WHERE bis<=now() OR kennung=$1',[hash(keks)])
-        await db.query("INSERT INTO mitte.sitzung VALUES($1,$2,now()+interval '12 hours')",[hash(token),v.k.id])
+        await db.query('DELETE FROM mitte.sitzung WHERE bis<=now() OR (kennung=$1 AND (testbetrieb IS NULL OR testbetrieb=$2))',[hash(keks),testbetrieb])
+        await db.query(`INSERT INTO mitte.sitzung(kennung,konto,bis,geraet,aktiv_am,testbetrieb)
+          VALUES($1,$2,now()+$3 * interval '1 second',$4,now(),$5)`,[hash(token),v.k.id,sitzungsdauer,geraet(browser),testbetrieb])
         return true
       })
       return aktiv?{ziel:v.weiter,keks:token,vorstufe:''}:neustart()
@@ -373,5 +410,5 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     }
     pruefe(false,404)
   }
-  return {sitzung,bearbeiten,einladen}
+  return {sitzung,sitzungen,beenden,verlaengern,bearbeiten,einladen}
 }

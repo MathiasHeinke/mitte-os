@@ -1,0 +1,211 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { pruefumgebung } from './pruefumgebung.mjs'
+import { speichern } from '../apps/staging/daten.mjs'
+import { rueckblickPlanen } from '../apps/staging/rueckblick.mjs'
+import { postausgang } from '../apps/staging/postausgang.mjs'
+
+const montag=new Date('2026-03-30T06:00:00Z') // 08 Uhr am Morgen nach der Zeitumstellung.
+const sonntag='2026-03-29T10:00:00Z'
+const alt='2025-12-01T10:00:00Z'
+
+async function umgebung(t) {
+  const {pool,post,versand,ausgang,ursprung}=await pruefumgebung(t,0,true)
+  const konto=async(name,wahl,beitritt,aktiv=true)=>{
+    const {rows:[k]}=await pool.query(`INSERT INTO mitte.konto(mail,name,uid,aktiv,persoenlich,beigetreten)
+      VALUES($1,$2,gen_random_uuid(),$3,$4,$5) RETURNING id`,
+      [name+'@example.org',name,aktiv,wahl?{mail:wahl}:null,beitritt])
+    return k.id
+  }
+  const eintrag=(bereich,titel,datum,rest={},empfang=null)=>pool.query(`INSERT INTO mitte.eintrag
+    (bereich,id,fassung,autor,empfang,inhalt,angelegt) VALUES($1,gen_random_uuid(),1,1,$2,$3,$4)`,
+    [bereich,empfang,{titel,...rest},datum])
+  const planen=(zeit=montag)=>rueckblickPlanen(pool,versand,zeit,new Date(0))
+  return {pool,post,versand,ausgang,ursprung,konto,eintrag,planen}
+}
+
+test('Keine nachträglichen Rückblicke beim Start von v0.2 oder im ersten Wochenbrief',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag}=await umgebung(t)
+  versand.produktiv=()=>true
+  await konto('kim')
+  await konto('ida',{tag:false})
+  await eintrag('projekte','Vor dem Start','2026-12-22T22:59:59Z')
+  await eintrag('projekte','Erster Tag','2026-12-22T23:00:00Z')
+  const planen=datum=>rueckblickPlanen(pool,versand,new Date(datum))
+  assert.equal(await planen('2026-12-23T15:00:00Z'),0)
+  assert.equal(await planen('2026-12-24T06:59:59Z'),0)
+  assert.equal(await planen('2026-12-24T07:00:00Z'),1)
+  assert.equal(await planen('2026-12-28T07:00:00Z'),1)
+  await ausgang()
+  assert.equal(post.length,2)
+  for (const brief of post) {
+    assert.match(brief.text,/Erster Tag/)
+    assert.doesNotMatch(brief.text,/Vor dem Start/)
+  }
+})
+
+test('Berliner Montag, beide Rückblicke als Standard, getrennte Rubriken und parallele Starts',async t=>{
+  const {pool,post,versand,ausgang,ursprung,konto,eintrag,planen}=await umgebung(t)
+  await konto('kim')
+  const ida=await konto('ida',{tag:false})
+  await konto('jonas',{tag:false,woche:false},sonntag)
+  await konto('inaktiv',{tag:true,woche:true},sonntag,false)
+  await konto('falsch',{tag:'true',woche:1})
+  const zeit=Date.parse(sonntag)
+  await eintrag('nachrichten','Geheime Nachricht',sonntag,{inhalt:'Nur für Ida'},ida)
+  await eintrag('fragen','Frage <b>mit HTML</b>','2026-03-28T23:00:00Z',{grund:'Private Notiz'})
+  await eintrag('fragen','Nur wöchentlich','2026-03-28T22:59:59Z')
+  await eintrag('fragen','Erst morgen','2026-03-29T22:00:00Z')
+  await eintrag('fragen','Wieder aktiv',alt,{beitraege:[{zeit,inhalt:'Antworttext'},{zeit:zeit+1}]})
+  await eintrag('fragen','Alter Beitrag',alt,{zeit,beitraege:[{zeit:Date.parse(alt),bearbeitet:true}]})
+  await eintrag('fragen','Geschlossen',alt,{verlauf:[{zeit,ergebnis:'Erst mobil testen'}]})
+  await eintrag('projekte','Neues Projekt',sonntag)
+  await eintrag('aufgaben','Übersetzung gesucht',alt,{hilfe:{zeit},status:'offen'})
+  await eintrag('aufgaben','Schon erledigt',sonntag,{hilfe:{zeit},status:'fertig'})
+  assert.equal(await planen(),0)
+  versand.produktiv=()=>true
+  assert.equal(await planen(new Date(+montag-1)),0)
+  const anzahl=await Promise.all([planen(),planen()])
+  assert.equal(anzahl[0]+anzahl[1],3)
+  await Promise.all([ausgang(),postausgang(pool,versand,ursprung)()])
+  assert.equal(await planen(),0)
+  assert.equal(post.length,3)
+  const tag=post.find(b=>b.titel==='Gestern bei MITTE')
+  assert.equal(tag.mail,'kim@example.org')
+  assert.match(tag.html,/Frage &lt;b&gt;mit HTML&lt;\/b&gt;/)
+  assert.equal(tag.text.match(/Wieder aktiv/g)?.length,1)
+  assert.match(tag.text,/Erst mobil testen/)
+  assert.match(tag.text,/Neues Projekt/)
+  assert.doesNotMatch(tag.text,/Nur wöchentlich|Übersetzung gesucht|Neu dabei/)
+  const woche=post.filter(b=>b.titel==='Diese Woche bei MITTE')
+  assert.equal(woche.length,2)
+  assert.match(woche.find(b=>b.mail==='ida@example.org').text,/Nur wöchentlich/)
+  assert.doesNotMatch(woche.find(b=>b.mail==='kim@example.org').text,/Erst mobil testen|Wieder aktiv/)
+  for (const brief of woche) {
+    assert.match(brief.text,/Übersetzung gesucht/)
+    assert.match(brief.html,/jonas/)
+    assert.match(brief.text,/\/os\/neuigkeiten/)
+  }
+  for (const brief of post) {
+    assert.doesNotMatch(brief.html+brief.text,/Geheime Nachricht|Nur für Ida|Private Notiz|Alter Beitrag|Antworttext|Schon erledigt|inaktiv|Erst morgen/)
+    assert.match(brief.html,/\/os\/konto\/benachrichtigungen/)
+    assert.ok(brief.optionen.hinweis)
+  }
+  assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status<>'versandt' OR kontext IS NOT NULL")).rowCount,0)
+})
+
+test('Nur fehlende Einstellungen erben den Standard, ungültige Werte sperren die Zustellung',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  await konto('kim',{woche:false})
+  const ida=await konto('ida')
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=$2',[{stand:1},ida])
+  await konto('leer',{})
+  for (const [i,wert] of [null,[],true,{mail:null},{mail:'true'},{mail:[]},{mail:{tag:null,woche:0}}].entries()) {
+    const id=await konto('fehler'+i)
+    await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=$2',[JSON.stringify(wert),id])
+  }
+  await eintrag('fragen','Frage',sonntag)
+  await eintrag('aufgaben','Gesucht',sonntag,{hilfe:{zeit:Date.parse(sonntag)},status:'offen'})
+  assert.equal(await planen(),5)
+  await ausgang()
+  assert.deepEqual(post.map(b=>b.mail).sort(),['ida','ida','kim','leer','leer'].map(n=>n+'@example.org'))
+  assert.equal(post.find(b=>b.mail==='kim@example.org').titel,'Gestern bei MITTE')
+})
+
+test('Keine leeren Briefe und keine Zustellung nach Abbestellung, auch bei erneutem Versandversuch',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  await konto('kim',{tag:true,woche:true})
+  await konto('ida',{tag:false,woche:true})
+  await eintrag('nachrichten','Direktnachricht',sonntag,{},2)
+  assert.equal(await planen(),0)
+  await eintrag('fragen','Nachtrag',sonntag)
+  assert.equal(await planen(),2)
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=1',[{mail:{tag:false}}])
+  const senden=versand.senden
+  versand.senden=async()=>{throw new Error('Zustellung fehlgeschlagen')}
+  await ausgang()
+  versand.senden=senden
+  assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status='offen'")).rowCount,1)
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1',[{mail:{woche:false}}])
+  await pool.query('UPDATE mitte.hinweis SET ab=now()')
+  await ausgang()
+  assert.equal(post.length,0)
+  assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status='gesperrt'")).rowCount,2)
+})
+
+test('Vor dem Versand gelten die aktuelle Freigabe und die aktuelle Einstellung',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  await konto('kim')
+  await eintrag('projekte','Projekt',sonntag)
+  assert.equal(await planen(),1)
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1',[{mail:{tag:'true'}}])
+  await ausgang()
+  await pool.query('UPDATE mitte.konto SET persoenlich=NULL')
+  await eintrag('projekte','Weiteres Projekt',montag)
+  assert.equal(await planen(new Date('2026-03-31T06:00:00Z')),1)
+  versand.produktiv=()=>false
+  await ausgang()
+  assert.equal(post.length,0)
+  assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status='gesperrt'")).rowCount,2)
+})
+
+test('Auch eine bereits vorgemerkte Sofortmail berücksichtigt die aktuelle Auswahl',async t=>{
+  const {pool,post,ausgang,konto}=await umgebung(t)
+  const empfang=await konto('kim',{antwort:true})
+  const autor=await konto('ida')
+  await pool.query(`INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext)
+    VALUES ($1,'antwort','fragen','offen',$2)`,[empfang,{autor,typ:'antwort',objekt:'Diskussion',titel:'Beispiel'}])
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=$2',[{mail:{antwort:false}},empfang])
+  await ausgang()
+  assert.equal(post.length,0)
+  assert.equal((await pool.query('SELECT status FROM mitte.hinweis')).rows[0].status,'gesperrt')
+})
+
+test('Der lange Sonntag zählt mit beiden Randstunden, werktags entfällt der Wochenbrief',async t=>{
+  const {post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  await konto('kim',{tag:true})
+  await konto('ida',{tag:false,woche:true})
+  await eintrag('projekte','Erste Stunde','2026-10-24T22:10:00Z')
+  await eintrag('projekte','Letzte Stunde','2026-10-25T22:50:00Z')
+  await eintrag('projekte','Montag','2026-10-25T23:10:00Z')
+  assert.equal(await planen(new Date('2026-10-26T07:00:00Z')),2)
+  assert.equal(await planen(new Date('2026-10-27T07:00:00Z')),1)
+  await ausgang()
+  assert.equal(post.length,3)
+  assert.match(post[0].text,/Erste Stunde/)
+  assert.match(post[0].text,/Letzte Stunde/)
+  assert.doesNotMatch(post[0].text,/Montag/)
+  assert.match(post[2].text,/Montag/)
+})
+
+test('Nur ein echter Abschluss erscheint im Rückblick, eine erneute Öffnung hebt ihn auf',async t=>{
+  const {pool,post,versand,ausgang,konto,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  const id=await konto('kim',{tag:true})
+  const profil={id,name:'kim',generation:0,verwaltung:false,kennung:'pruefsitzung'}
+  await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[profil.kennung,id])
+  const a={id:randomUUID(),titel:'Handbuch',nummer:1,inhalt:'',erstelltVon:'kim',kommentare:[],
+    person:'',prioritaet:'normal',projekt:''}
+  const status=async(fassung,fertig)=>{
+    const wert={...a,fertig,status:fertig?'fertig':'offen'}
+    await speichern(pool,profil,{aenderungen:[{bereich:'aufgaben',fassung,wert}],bilder:[]},null,versand)
+    return (await pool.query('SELECT erledigt_am FROM mitte.eintrag WHERE id=$1',[a.id])).rows[0].erledigt_am
+  }
+  assert.equal(await status(0,false),null)
+  assert.ok(await status(1,true) instanceof Date)
+  await pool.query('UPDATE mitte.eintrag SET erledigt_am=$1',[sonntag])
+  a.kommentare.push({zeit:Date.now(),person:'kim',inhalt:'Danke!'})
+  assert.equal(+(await status(2,true)),Date.parse(sonntag))
+  assert.equal(await planen(),1)
+  await ausgang()
+  assert.match(post[0].text,/Das haben wir geschafft\nHandbuch/)
+  assert.equal(await status(3,false),null)
+  assert.ok(await status(4,true) instanceof Date)
+  await pool.query('UPDATE mitte.eintrag SET erledigt_am=NULL')
+  assert.equal(await status(5,true),null)
+})

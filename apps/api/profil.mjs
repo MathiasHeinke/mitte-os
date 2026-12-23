@@ -1,3 +1,4 @@
+import { kontaktAenderung, kontaktfelder, kontaktPasst } from './kontakt.mjs'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 
@@ -43,16 +44,22 @@ export async function profilPruefen({ort,beitrag='',foto}) {
   return bild.fehler?bild:{ort:ort.trim(),beitrag:beitrag.trim(),puffer:bild.puffer}
 }
 
+const erlaubt=['ort','foto','alterOrt','altesFoto','beitrag','alterBeitrag',...kontaktfelder.flatMap(k=>[k,'bisher-'+k])]
+
 // Nur geänderte Felder vergleichen. Ein neues Foto und ein neuer Ort dürfen sich kreuzen.
 export async function profilAenderung(req) {
   const felder=await profilFormular(req)
   const {ort,foto,alterOrt,altesFoto,beitrag,alterBeitrag}=Object.fromEntries(felder)
-  if ([...felder.keys()].some(k=>!['ort','foto','alterOrt','altesFoto','beitrag','alterBeitrag'].includes(k)) ||
-      (ort===undefined && beitrag===undefined && !foto)) return {fehler:'Bitte prüfe deine Profilangaben.'}
+  const namen=[...felder.keys()]
+  if (namen.some(k=>/^webseite/.test(k) && !kontaktfelder.includes(k))) return {fehler:'Du kannst höchstens zwei weitere Websites angeben.'}
+  const kontakt=kontaktAenderung(Object.fromEntries(felder))
+  if (kontakt.fehler) return kontakt
+  if (new Set(namen).size!==namen.length || namen.some(k=>!erlaubt.includes(k)) ||
+      (ort===undefined && beitrag===undefined && !foto && !kontakt.neu)) return {fehler:'Bitte prüfe deine Profilangaben.'}
   if (ort!==undefined && (!ort.trim() || ort.length>60 || typeof alterOrt!=='string')) {
     return {fehler:'Gib eine Stadt oder Region mit höchstens 60 Zeichen an.'}
   }
-  const aenderung={ort:ort?.trim(),alterOrt}
+  const aenderung={ort:ort?.trim(),alterOrt,kontakt:kontakt.neu && kontakt}
   if (beitrag!==undefined) {
     const eingabe=beitrag.replaceAll('\r\n','\n')
     if (eingabe.length>300 || typeof alterBeitrag!=='string') return {fehler:'Bitte prüfe deinen Beitrag. Es sind bis zu 300 Zeichen möglich.'}
@@ -72,7 +79,8 @@ export async function profilAenderung(req) {
 export function profilPasst(bisher,aenderung) {
   return (aenderung.ort===undefined || aenderung.alterOrt===(bisher.ort||'')) &&
     (aenderung.beitrag===undefined || aenderung.alterBeitrag===(bisher.beitrag||'')) &&
-    (!aenderung.foto || aenderung.altesFoto===(bisher.foto||''))
+    (!aenderung.foto || aenderung.altesFoto===(bisher.foto||'')) &&
+    (!aenderung.kontakt || kontaktPasst(bisher.kontakt,aenderung.kontakt))
 }
 
 async function fotoPruefen(foto) {

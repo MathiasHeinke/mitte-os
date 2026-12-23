@@ -41,18 +41,20 @@ export function anbieter(url,oeffentlich,geheim) {
         return gueltig
       }}
     },
-    async speicher() {
+    async speicher({einrichten=true}={}) {
       const name='mitte-staging'
       const vorhanden=daten(await dienst.storage.listBuckets()).find(b=>b.id===name)
       const formate=['image/png','image/jpeg','image/webp','image/avif','image/gif',
         'video/mp4','video/webm','video/quicktime']
       if (!vorhanden) {
+        pruefe(einrichten,503)
         daten(await dienst.storage.createBucket(name,{public:false,fileSizeLimit:10485760,
           allowedMimeTypes:formate}))
       }
       const eimer=daten(await dienst.storage.getBucket(name))
       pruefe(eimer.public===false,503)
       if (!formate.every(typ=>eimer.allowed_mime_types?.includes(typ))) {
+        pruefe(einrichten,503)
         daten(await dienst.storage.updateBucket(name,{public:false,fileSizeLimit:eimer.file_size_limit??10485760,
           allowedMimeTypes:[...new Set([...(eimer.allowed_mime_types||[]),...formate])]}))
       }

@@ -4,7 +4,7 @@ MITTE OS und Staging teilen sich einen Datenbestand. Ein Fehler auf einer der be
 
 ## Was wird gesichert?
 
-- MITTE-Konten mit ihren bisherigen Zuordnungen, Profilen, Projekten, Aufgaben, Diskussionen, Entscheidungen, Nachrichten, Feedback und Dokumenten einschließlich ihrer Historie.
+- MITTE-Konten mit ihren bisherigen Zuordnungen, Profilen samt freiwilligen Kontaktangaben, Projekten, Aufgaben, Diskussionen, Entscheidungen, Nachrichten, Feedback und Dokumenten einschließlich ihrer Historie.
 - Alle zugehörigen Bilder und Videos, einschließlich des jeweils aktuellen Profilbilds. Eine [Datenbanksicherung von Supabase](https://supabase.com/docs/guides/platform/backups) allein erfasst die Dateien nicht.
 - Die Benachrichtigungsliste. Beim Einlesen werden offene Versandaufträge gesperrt.
 
@@ -14,9 +14,9 @@ Der Export enthält personenbezogene Angaben und Direktnachrichten. Zugang nur f
 
 ## Ablauf und Kontrolle
 
-1. Der [Sicherungslauf](../apps/staging/sicherung.mjs) prüft beim Start und alle 30 Minuten, ob für den Berliner Kalendertag bereits ein erfolgreicher Stand vorliegt. Eine Datenbanksperre verhindert doppelte Läufe. Der Export liest einen konsistenten Stand.
+1. Der [Sicherungslauf](../apps/staging/sicherung.mjs) prüft beim Start und alle 30 Minuten, ob für den Berliner Kalendertag bereits ein erfolgreicher Stand vorliegt. Zusätzlich zur Datenbanksperre reserviert er den Tag vor dem ersten Upload. Erst nach vollständiger Übertragung wird dieser Eintrag sichtbar. Bei einem Fehler gibt die Datenbank den Tag wieder frei. So kann auch bei zwei zeitgleichen Starts nur ein Lauf den Stand hochladen.
 2. Er schreibt Dateien einzeln, dann die komprimierte Datei `stand.json.gz` in einen eigenen Ordner unter `mitte/JJJJ-MM-TT/`. S3 bestätigt die SHA-256-Prüfsumme jeder Übertragung. Erst anschließend vermerkt die Datenbank den abgeschlossenen Ordner in `mitte.sicherung`. Bei einem Abbruch ignorieren wir den Teilstand und starten beim nächsten Lauf neu.
-3. [GitHub prüft zweimal pro Tag](../.github/workflows/sicherung.yml) um 03:17 und 09:17 Uhr Weltzeit den [Tagesstand](https://staging.mitte.de/gesundheit/sicherung). Der Aufruf weckt bei Bedarf den Dienst. Die Antwort enthält keine Daten. Bei einer fehlgeschlagenen Prüfung die Meldung in GitHub Actions beachten, die Render-Protokolle auf „Datensicherung fehlgeschlagen“ prüfen, Datenbankzugriff, Dateispeicher und Schreibrechte kontrollieren und den Lauf durch Neustart erneut anstoßen. Danach den Tagesstand nochmals prüfen. Benachrichtigungen für fehlgeschlagene Läufe in GitHub aktivieren.
+3. [GitHub prüft zweimal pro Tag](../.github/workflows/sicherung.yml) um 03:17 und 09:17 Uhr Weltzeit direkt am Produktivdienst den [Tagesstand](https://mitte-os-staging-4ghk.onrender.com/gesundheit/sicherung). Der Aufruf weckt bei Bedarf den Dienst. Die Antwort enthält keine Daten. Bei einer fehlgeschlagenen Prüfung die Meldung in GitHub Actions beachten, die Render-Protokolle auf „Datensicherung fehlgeschlagen“ prüfen, Datenbankzugriff, Dateispeicher und Schreibrechte kontrollieren und den Lauf durch Neustart erneut anstoßen. Danach den Tagesstand nochmals prüfen. Benachrichtigungen für fehlgeschlagene Läufe in GitHub aktivieren.
 4. Ziel ist ein Stand je Tag. Änderungen seit dem letzten erfolgreichen Lauf können verloren gehen. Zeitpläne können sich verzögern. Vor kritischen Umbauten einen gesonderten bestätigten Stand einplanen.
 
 ## Einrichtung

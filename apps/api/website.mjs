@@ -23,7 +23,9 @@ function auswahl(profil,bewerbung=false) {
 }
 
 // Die Website selbst bleibt unverändert. Nur die ausgelieferte Seite bekommt Kontolinks.
-export function integrieren(html,profil,bewerbung=false,anschrift='') {
+export function integrieren(html,profil,bewerbung=false,anschrift='',startseite=false) {
+  // Vor den Styles wechseln. Nur der Browser kann Links wie /#anfang erkennen.
+  if (startseite && profil) html=html.replace('<head>','<head><script>if(!location.hash&&!location.search)location.replace("/os/")</script>')
   html=html.replace('<span data-anschrift></span>',()=>anschrift.split('\n').filter(Boolean).map(z=>text(z)+'<br>').join(''))
   const links=auswahl(profil,bewerbung)
   const kopf=html.replace('</head>',stil+'</head>')

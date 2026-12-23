@@ -8,14 +8,22 @@ const editorAktionen = titel => `<div class="aktionen">
   ${knopf('verwerfen','Abbrechen','','weiter')}
   <button type="submit" class="primaer">${titel} ${icon('pfeil',15)}</button>
 </div>`
-const editorText = (name,bezeichnung,inhalt='',pflicht=false) =>
-  beitraege.feld(`<textarea name="${name}" aria-label="${bezeichnung}" placeholder="${bezeichnung}" rows="5" ${pflicht?'required':''}>${text(inhalt)}</textarea>`)
+const editorText = (name,bezeichnung,inhalt='',pflicht=false,beschreibung='') =>
+  beitraege.feld(`<textarea name="${name}" aria-label="${bezeichnung}" placeholder="${bezeichnung}" ${beschreibung?'aria-describedby="'+beschreibung+'"':''} rows="5" ${pflicht?'required':''}>${text(inhalt)}</textarea>`)
 let groessenbeobachter
 function editorStart() {
   groessenbeobachter?.disconnect()
   const form=$('form[data-editor]')
   if (!form) return
   if (seite==='projekt') projektEingabe(form)
+  if (form.elements.hilfe) {
+    const schalter=form.elements.hilfe
+    schalter.onchange=()=>{
+      const felder=form.querySelector('.hilfefelder')
+      felder.disabled=felder.hidden=!schalter.checked
+      form.dispatchEvent(new Event('input'))
+    }
+  }
   const key=entwurfSchluessel()
   const aufgabe=aufgaben.find(a=>a.id===id)
   const quelle=()=>seite==='aufgabe'?aufgabe:seite==='beschluss'?frage?.verlauf:seite==='projekt'?findeProjekt(id):null
@@ -24,6 +32,7 @@ function editorStart() {
     const daten=Object.fromEntries(new FormData(form))
     // Deaktivierte Felder fehlen sonst in den Formulardaten und im Entwurf.
     for (const feld of form.querySelectorAll('select:disabled')) daten[feld.name]=feld.value
+    if (form.elements.hilfe) daten.hilfe=form.elements.hilfe.checked
     if (form.elements.bezug) daten.bezug=form.elements.bezug.checked
     return daten
   }
@@ -188,8 +197,27 @@ function eigenschaftAendern(feld) {
   if (!aufgabe) return
   aufgabe[feld.name]=feld.value
   aufgabe.fertig=aufgabe.status==='fertig'
+  if (aufgabe.hilfe && feld.name==='status') {
+    const angabe=$('.hilfeangabe')
+    if (angabe) angabe.hidden=aufgabe.fertig
+  }
   sichern()
   leiste()
+}
+function hilfeFelder(a) {
+  const h=typeof a.hilfe==='object'?a.hilfe:a
+  const an=!!a.hilfe
+  const wer=h.kontakt??profil().name
+  const namen=teamnamen()
+  if (wer && !namen.includes(wer)) namen.push(wer)
+  return `<div class="hilfewahl">
+    <label class="zeile"><input type="checkbox" name="hilfe" ${an?'checked':''}> Hier wird Unterstützung gesucht</label>
+    <fieldset class="hilfefelder" ${an?'':'hidden disabled'}>
+      <label>Gesuchte Fähigkeiten<input name="faehigkeiten" data-grenze="120" placeholder="z. B. Design, Recherche" value="${text(h.faehigkeiten||'')}"></label>
+      <label>Zeitaufwand<input name="aufwand" data-grenze="60" placeholder="z. B. 30 Minuten" value="${text(h.aufwand||'')}"></label>
+      <label>Kontakt<select name="kontakt">${option('','Noch offen',wer)}${namen.map(n=>option(n,n,wer)).join('')}</select></label>
+      <label class="zeile"><input name="einstieg" type="checkbox" ${h.einstieg?'checked':''}> Für den Einstieg geeignet</label>
+    </fieldset></div>`
 }
 function aufgabenEditor() {
   const alt=aufgaben.find(a=>a.id===id)
@@ -197,20 +225,21 @@ function aufgabenEditor() {
   const p=alt?null:findeProjekt(reiter)
   const filter=einstieg().split('/')
   const a=vorlage()||alt||{
-    projekt:p?.id||quelle?.projekt||'',prioritaet:'normal',
+    hilfe:filter[1]==='mithelfen',projekt:p?.id||quelle?.projekt||'',prioritaet:'normal',
     person:filter[0]==='aufgaben' && filter[1]==='meine'?profil().name:'',
     status:filter[0]==='aufgaben' && filter[1]==='arbeit'?'arbeit':'offen'
   }
-  const ziel=alt?mitEinstieg('aufgabe/'+id):einstieg() || (p?'projekt/'+p.id+'/arbeit':quelle?'entscheidung/'+quelle.id:'aufgaben')
+  const ziel=alt?mitEinstieg('aufgabe/'+id):einstieg() || (p?'projekt/'+p.id+'/arbeit':quelle?(beschluss(quelle)?'entscheidung/':'frage/')+quelle.id:'aufgaben')
   return `<form class="objekt-editor" data-editor id="aufgaben-editor" data-zurueck="${ziel}">
     ${titelFeld('Aufgabentitel',a.titel)}
     <div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
     ${editorText('inhalt','Was möchtest du erreichen?',a.inhalt)}
-    ${quelle?`<a class="weiter ursprung" href="/os/entscheidung/${quelle.id}">${icon('entscheidung',16)}${text(quelle.titel)}</a>`:''}
+    ${hilfeFelder(a)}
+    ${quelle?`<a class="weiter ursprung" href="/os/${beschluss(quelle)?'entscheidung':'frage'}/${quelle.id}">${icon('diskussion',16)}${text(quelle.titel)}</a>`:''}
     ${editorAktionen(alt?'Speichern':'Aufgabe erstellen')}
   </form>`
 }
-function speichereAufgabe({titel,inhalt,projekt,prioritaet,status,person}) {
+function speichereAufgabe({titel,inhalt,projekt,prioritaet,status,person,hilfe,faehigkeiten='',aufwand='',kontakt='',einstieg}) {
   let a=aufgaben.find(a=>a.id===id)
   if (!a) {
     const ursprung=reiter?.startsWith('aus-') && findeFrage(reiter.slice(4))
@@ -218,6 +247,9 @@ function speichereAufgabe({titel,inhalt,projekt,prioritaet,status,person}) {
     aufgaben.unshift(a)
   }
   Object.assign(a,{titel,inhalt,projekt,prioritaet,status,person,fertig:status==='fertig'})
+  if (hilfe && typeof hilfe==='boolean') {
+    a.hilfe={faehigkeiten,aufwand,kontakt,einstieg:!!einstieg,zeit:a.hilfe?.zeit||Date.now()}
+  } else if (!hilfe) delete a.hilfe
   return mitEinstieg('aufgabe/'+a.id)
 }
 
@@ -230,28 +262,39 @@ function frageQuelle() {
   const entwurf=/^entwurf-([012])-([0-3])$/.exec(reiter)
   const bezug=entwurf?entwurf[1]+'/'+entwurf[2]:''
   const ansicht=reiter==='ansicht'
-  const thema=bezug?'agenten':ansicht?'werkstatt':findeProjekt(reiter)?.id || (reiter==='allgemein'?'allgemein':'')
+  const thema=bezug?'agenten':ansicht?'werkstatt':findeProjekt(reiter)?.id || (['allgemein','vorstellungen'].includes(reiter)?reiter:'')
   const zurueck=einstieg() || (bezug?'entwurf/'+bezug:ansicht?'projekt/werkstatt/ansicht':'fragen'+themenpfad(thema))
   return {bezug,ansicht,thema,zurueck}
 }
 function fragenEditor() {
   const {bezug,thema,zurueck}=frageQuelle()
   const f=vorlage() || {projekt:thema,bezug:true}
+  const vorstellung=thema==='vorstellungen'
   const [g,t]=bezug.split('/')
   return `<form class="objekt-editor" data-editor id="fragen-editor" data-zurueck="${zurueck}">
-    ${titelFeld('Was möchtest du klären?',f.titel)}
+    ${titelFeld(vorstellung?'Titel deiner Vorstellung':'Was möchtest du klären?',f.titel??(vorstellung?'Hallo, ich bin '+profil().name:''))}
     <div class="metadaten eigenschaften">
-      ${eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
+      ${vorstellung?'<span>Vorstellungen · Für alle Mitglieder sichtbar</span>':eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
       ${bezug?`<label class="zeile" ${f.projekt!=='agenten'?'hidden':''}><input type="checkbox" name="bezug" ${f.bezug?'checked':''}> Mit Entwurf „${beispiele[g][t][0]}“ verbinden</label>`:''}
     </div>
-    ${editorText('grund','Hintergrund der Frage (optional)',f.grund)}
-    ${editorAktionen('Frage stellen')}
+    ${vorstellung?`<section id="vorstellungsfragen">
+      <h2>Schön, dass du dabei bist!</h2>
+      <p>Wir wollen eine Demokratie gestalten, in der alle mitreden und mitentscheiden können. Erzähl uns, was dich zu MITTE führt. Such dir gern eine Frage aus, die dich besonders bewegt.</p>
+      <ul>
+        <li>Was würdest du in unserer Gesellschaft gern verändern?</li>
+        <li>Wo könnten KI und Robotik uns im Alltag entlasten und mehr Zeit füreinander schaffen?</li>
+        <li>Was möchtest du einbringen, damit wir als Gemeinschaft wachsen und MITTE langfristig etwas bewegt?</li>
+      </ul>
+    </section>`:''}
+    ${vorstellung?editorText('grund','Deine Vorstellung …',f.grund,true,'vorstellungsfragen'):editorText('grund','Hintergrund der Frage (optional)',f.grund)}
+    ${editorAktionen(vorstellung?'Vorstellung teilen':'Frage stellen')}
   </form>`
 }
 function speichereFrage({titel,grund,projekt,bezug}) {
   const quelle=frageQuelle()
   const f={id:neuId(),titel,grund,projekt,entwurf:bezug && projekt==='agenten'?quelle.bezug:'',
     person:profil().name,zeit:Date.now(),beitraege:[],verlauf:[]}
+  if (quelle.thema==='vorstellungen') { f.vorstellung=true; f.projekt='' }
   if (quelle.ansicht && projekt==='werkstatt') f.ansicht=true
   fragen.unshift(f)
   return mitEinstieg('frage/'+f.id+(zumThema(quelle.thema)(f)?themenpfad(quelle.thema):''))

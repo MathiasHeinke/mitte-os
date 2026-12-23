@@ -1,0 +1,206 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { arbeitsbereich } from './arbeitsbereich.mjs'
+import { anpassen, persoenlicherBefehl } from '../apps/api/persoenlich.mjs'
+import { validieren } from '../apps/staging/regeln.mjs'
+import { randomUUID } from 'node:crypto'
+
+test('Im Changelog bleibt der Name auch ohne passendes Mitgliedsfoto sichtbar',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const eintrag=()=>ausfuehren("beitragsbild('shayansal')")
+  assert.match(eintrag(),/Schayan Salehi/)
+  assert.doesNotMatch(eintrag(),/<img/)
+  ausfuehren(`daten.konten.push({
+    name:'Schayan Salehi',status:'aktiv',konto:22,foto:'1234567890abcdef',
+    kontakt:{github:'https://github.com/shayansal/'}
+  })`)
+  assert.ok(eintrag().includes('/api/bilder/1234567890abcdef'))
+  ausfuehren("mitgliedskonto('Schayan Salehi').kontakt.github='https://github.com/andere-person'")
+  assert.doesNotMatch(eintrag(),/<img/)
+  assert.ok(eintrag().includes('href="https://github.com/shayansal"'))
+})
+
+test('Der Changelog verwendet für alle drei Beiträge von shayansal das zugeordnete MITTE-Profil',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const eintrag=()=>ausfuehren("beitragsbild('shayansal')")
+  ausfuehren(`daten.konten.push(
+    {name:'Shayan Saleh',status:'aktiv',foto:'aaaaaaaaaaaaaaaa'},
+    {name:'Andere Person',status:'aktiv',foto:'bbbbbbbbbbbbbbbb',kontakt:{github:'https://github.com/shayansal'}}
+  )`)
+  assert.doesNotMatch(eintrag(),/<img/)
+  ausfuehren(`daten.konten.push({name:'Shayan Salehi',status:'aktiv',foto:'cccccccccccccccc'})`)
+  const zeilen=ausfuehren('neuigkeiten()').split('<li>').filter(z=>z.includes('href="https://github.com/shayansal"'))
+  assert.equal(zeilen.length,3)
+  for (const zeile of zeilen) {
+    assert.ok(zeile.includes('src="/api/bilder/cccccccccccccccc"'))
+    assert.ok(zeile.includes('<span>Shayan Salehi</span>'))
+  }
+  ausfuehren("mitgliedskonto('Shayan Salehi').kontakt={github:'https://github.com/andere-person'}")
+  assert.doesNotMatch(eintrag(),/<img/)
+  ausfuehren("Object.assign(mitgliedskonto('Shayan Salehi'),{kontakt:{},status:'gesperrt'})")
+  assert.doesNotMatch(eintrag(),/<img/)
+})
+
+test('Die ersten neun Änderungen von v0.2 zeigen jeweils Profilfoto, Namen und den gemeinsamen Commit',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`daten.konten.push({
+    name:'Christian Reber',status:'aktiv',konto:23,foto:'1234567890abcdef',
+    kontakt:{github:'https://github.com/christianreber'}
+  })`)
+  const vorschau=ausfuehren('neuigkeiten()').split('</section>')[0]
+  const beitraege=vorschau.split('<li>').slice(1).filter(zeile=>zeile.includes('/commit/e99b409'))
+  assert.equal(beitraege.length,9)
+  for (const zeile of beitraege) {
+    assert.ok(zeile.includes('href="https://github.com/christianreber"'))
+    assert.ok(zeile.includes('src="/api/bilder/1234567890abcdef"'))
+    assert.ok(zeile.includes('<span>Christian Reber</span>'))
+  }
+})
+
+test('Vorstellungen gehören zur eigenen Rubrik und lassen sich auch als Verwaltung nicht zur Entscheidung erklären',()=>{
+  const f={id:randomUUID(),titel:'Hallo',vorstellung:true,projekt:'',grund:'Ich möchte mithelfen.',
+    person:'Kim',zeit:1,entwurf:'',verlauf:[],beitraege:[]}
+  const profil={name:'Kim',verwaltung:true},daten={teams:[]}
+  assert.deepEqual(validieren('fragen',f,null,daten,profil),f)
+  assert.throws(()=>validieren('fragen',{...f,verlauf:[{zeit:2,person:'Kim',ergebnis:'Ja',grund:'Test'}]},f,daten,profil),{status:403})
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  ausfuehren('fragen=['+JSON.stringify(f)+']')
+  oeffnen('fragen')
+  assert.doesNotMatch(ausfuehren('diskussionen()'),/Hallo/)
+  oeffnen('fragen/vorstellungen')
+  assert.match(ausfuehren('diskussionen()'),/Hallo/)
+  oeffnen('beschluss/'+f.id)
+  assert.equal(ausfuehren('seite'),'frage')
+  assert.doesNotMatch(ausfuehren('gespraech()'),/Entscheidung festhalten|Abschließen/)
+})
+
+test('Vorstellungen behalten auf der Startseite und in der Liste das Profilfoto der vorgestellten Person',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  ausfuehren(`
+    daten.konten.push(
+      {name:'Sam',status:'aktiv',foto:'aaaaaaaaaaaaaaaa'},
+      {name:'Jule',status:'aktiv',foto:'bbbbbbbbbbbbbbbb'}
+    )
+    fragen=[{id:'beispiel',titel:'Hallo, ich bin Sam',vorstellung:true,person:'Sam',zeit:1,
+      verlauf:[],beitraege:[{person:'Jule',zeit:2,inhalt:'Willkommen!'}]}]
+  `)
+  oeffnen('start')
+  const start=ausfuehren('startseite()').split('Neu bei MITTE').at(-1)
+  oeffnen('fragen/vorstellungen')
+  for (const liste of [start,ausfuehren('diskussionen()')]) {
+    assert.ok(liste.includes('src="/api/bilder/aaaaaaaaaaaaaaaa"'))
+    assert.ok(liste.includes('Antwort von Jule'))
+  }
+  ausfuehren('fragen[0].vorstellung=false')
+  oeffnen('fragen')
+  assert.ok(ausfuehren('diskussionen()').includes('src="/api/bilder/bbbbbbbbbbbbbbbb"'))
+})
+
+test('Mithelfen bevorzugt passende Kenntnisse und blendet abgeschlossene Aufgaben aus',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`
+    mitgliedskonto(profil().name).beitrag='Text und Design'
+    aufgaben=['Recherche','Design','Text','Sonstiges'].map((faehigkeiten,i)=>({
+      fertig:i===2,hilfe:{faehigkeiten,einstieg:i===0,zeit:i}
+    }))
+  `)
+  assert.equal(ausfuehren("mitmachen().map(a=>a.hilfe.faehigkeiten).join()"),'Design,Recherche,Sonstiges')
+})
+
+test('Auf der Startseite erscheint jede Diskussion nur einmal. Im Posteingang bleiben alle Hinweise erhalten',()=>{
+  const {ausfuehren,oeffnen}=arbeitsbereich()
+  oeffnen('start')
+  ausfuehren(`
+    fragen=[{id:'frage-a',titel:'Welche Idee?',person:'Kim Beispiel',zeit:1,verlauf:[],beitraege:[]}]
+    profil().hinweise=['antwort','erwaehnung','diskussion','direkt'].map((art,i)=>({
+      art,id:String(4-i),zeit:1,ziel:'frage/frage-a?kommentar='+(i+1),betreff:art
+    }))
+  `)
+  assert.equal((ausfuehren('startseite()').match(/Welche Idee/g)||[]).length,1)
+  assert.equal(ausfuehren('neuePost().length'),3)
+  ausfuehren("profil().persoenlich={gelesen:{'frage-a':1}}")
+  assert.equal(ausfuehren("neuePost().map(h=>h.art).join()"),'erwaehnung')
+  assert.equal(ausfuehren('abonniert(fragen[0])'),true)
+  ausfuehren("profil().persoenlich={stumm:['frage-a']}")
+  assert.equal(ausfuehren('abonniert(fragen[0])'),false)
+})
+
+test('Nur einzelne persönliche Einstellungen und höchstens die 100 letzten Hinweisnummern werden übernommen',()=>{
+  assert.equal(persoenlicherBefehl.safeParse({art:'mail',schalter:'tag',aktiv:true,konto:2}).success,false)
+  const nummern=Array.from({length:100},(_,i)=>String(100+i))
+  const p=anpassen({post:['3','4','199']},{art:'post',nummern})
+  assert.equal(p.post.length,100)
+  assert.equal(p.post.at(-1),'100')
+  assert.equal(p.post[0],'199')
+})
+
+test('Der Posteingang hat keinen eigenen Menüpunkt und zeigt auch bei vielen Themen jedes Sprungziel',()=>{
+  const {ausfuehren,oeffnen}=arbeitsbereich()
+  for (const weg of ['posteingang','posteingang/ungelesen']) {
+    oeffnen(weg)
+    assert.equal(ausfuehren('location.pathname'),'/os/start')
+  }
+  assert.equal(ausfuehren('palettenEintraege().some(e=>e.ziel==="posteingang")'),false)
+  assert.doesNotMatch(ausfuehren('startseite()'),/Posteingang/)
+  ausfuehren(`
+    profil().hinweise=Array.from({length:5},(_,i)=>({
+      id:String(i+1),art:i===4?'direkt':'projekt',ziel:'projekt/p'+i,zeit:1,betreff:'Hinweis'
+    }))
+  `)
+  const start=ausfuehren('startseite()')
+  assert.match(start,/Ein weiteres Thema/)
+  assert.equal((start.match(/href="\/os\/projekt\/p[0-9]\?aus=start"/g)||[]).length,4)
+  assert.match(start,/href="\/os\/projekt\/p3\?aus=start"/)
+  ausfuehren("profil().persoenlich={post:['1','2','3','4']}")
+  assert.doesNotMatch(ausfuehren('startseite()'),/Posteingang|post-lesen/)
+})
+
+test('Die Mailauswahl aktiviert nur fehlende Einstellungen und beachtet gespeicherte Abmeldungen',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  for (const feld of ['tag','woche']) {
+    const aktiv=new RegExp('data-mail="'+feld+'" checked')
+    for (const wert of [{}, {mail:{}}, {mail:{[feld]:true}}]) {
+      ausfuehren('profil().persoenlich='+JSON.stringify(wert))
+      assert.match(ausfuehren('mailauswahl()'),aktiv)
+    }
+    for (const mail of [null, [], { [feld]:false }, { [feld]:null }, { [feld]:'false' }]) {
+      ausfuehren('profil().persoenlich='+JSON.stringify({mail}))
+      assert.doesNotMatch(ausfuehren('mailauswahl()'),aktiv)
+    }
+  }
+})
+
+test('Der Changelog bleibt auffindbar und verweist nur bei bekanntem Stand auf den Versionsvergleich',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  assert.equal(ausfuehren('palettenEintraege("Changelog")[0].ziel'),'neuigkeiten')
+  const seite=ausfuehren('neuigkeiten()')
+  assert.match(seite,/github\.com\/christianreber\/mitte-os\/commit\/[a-f0-9]{40}"/)
+  assert.doesNotMatch(seite,/\/compare\//)
+  ausfuehren('document.documentElement={dataset:{stand:"ungültig"}}')
+  assert.doesNotMatch(ausfuehren('neuigkeiten()'),/\/compare\//)
+  ausfuehren('document.documentElement.dataset.stand="a".repeat(40)')
+  assert.match(ausfuehren('neuigkeiten()'),/\/compare\/[a-f0-9]{40}\.\.\.a{40}"/)
+})
+
+test('Nur ein sichtbares Ziel bestätigt Hinweise, ein Direktlink nur den gewählten Kommentar',()=>{
+  const {ausfuehren,oeffnen}=arbeitsbereich()
+  ausfuehren(`
+    const meldungen=[]
+    persoenlichSpeichern=b=>meldungen.push(b)
+    document.hidden=true
+  `)
+  oeffnen('neuigkeiten')
+  assert.equal(ausfuehren('zielGelesen(); meldungen.length'),0)
+  assert.equal(ausfuehren('document.hidden=false; zielGelesen(); meldungen.pop().art'),'neuigkeiten')
+  ausfuehren(`
+    daten.feedback=[{id:'hilfe',titel:'Hilfe'}]
+    profil().hinweise=['1','2'].map(id=>({id,art:'antwort',ziel:'feedback/hilfe?kommentar='+id}))
+    document.querySelectorAll=()=>[{},{}]
+  `)
+  assert.deepEqual(oeffnen('feedback/hilfe?kommentar=2&aus=start')[0],['Start','start'])
+  assert.equal(ausfuehren('zielGelesen(); meldungen.pop().nummern.join()'),'2')
+  oeffnen('feedback/hilfe?kommentar=1')
+  assert.equal(ausfuehren('zielGelesen(); meldungen.pop().nummern.join()'),'1')
+  oeffnen('feedback/hilfe')
+  assert.equal(ausfuehren('zielGelesen(); meldungen.length'),0)
+})

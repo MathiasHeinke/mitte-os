@@ -18,6 +18,7 @@
   --rechts: #faf7ef;
   --schrift: #191919;
   --kontrast: #fff;
+  --mitteilung: #db2b26;
   --leise: #606060;
   --linie: #0000001a;
   --hover: #0000000a;
@@ -87,6 +88,14 @@ small {font-size:12px;display:block;margin-top:3px}
 .beschreibung strong {font-size:1rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.38}
 .reihe>svg:last-child {color:var(--leise);opacity:.72}
 .anzahl {display:flex;align-items:center;gap:7px;color:var(--leise);font-size:1rem;font-variant-numeric:tabular-nums}
+.anzahl.eigene-stimme {color:var(--blau)}
+.fragenzahlen {display:flex;align-items:center;gap:13px;flex:none}
+.neue-antworten {padding:0 8px;border-radius:12px;background:#dcece2;color:var(--blau);font-weight:550;font-size:12px;line-height:21px;white-space:nowrap}
+.fragenzahlen .anzahl {min-width:calc(24px + 2ch)}
+@media(max-width:480px) {
+  .fragenzahlen {flex-direction:column;gap:4px}
+  .fragenzahlen .anzahl {gap:5px;font-size:12px;min-width:calc(22px + 2ch)}
+}
 .ergebnis {border-radius:50%;width:30px;height:30px;display:grid;place-items:center;background:color-mix(in srgb,var(--gruen) 12%,transparent);color:var(--gruen);flex:none}
 .liste+.sekundaer {margin-top:22px}
 .miniatur {width:min(60%,300px);margin:auto}
@@ -151,6 +160,7 @@ nav a>svg {height:18px;width:18px;margin-inline:-1px}
 nav a[aria-current] {background:var(--aktiv);color:var(--schrift)}
 #navigation :is(nav a,.rubrik a) {transition:none}
 .zahl {margin-left:auto;padding-inline:5px;font-size:11px;font-variant-numeric:tabular-nums;line-height:18px;min-width:18px;text-align:center;border-radius:6px;color:var(--blau);background:color-mix(in srgb,var(--blau) 14%,transparent)}
+.zahl.nachrichten,.gespraech .ungelesen {min-width:20px;padding:0 6px;border-radius:12px;font-size:12px;line-height:20px;font-weight:600;text-align:center;color:var(--kontrast);background:var(--mitteilung)}
 .zahl.fragen,.zahl.aufgaben {min-width:24px;padding:0 6px;border-radius:10px;font-size:12px;line-height:20px;font-weight:600;color:var(--kontrast);background:var(--schrift)}
 .rubrik {margin:16px 0 3px;padding-right:3px;color:var(--leise);font-size:12px}
 .aufklappen {flex:1;justify-content:flex-start;gap:6px;min-height:32px;padding-left:9px;font-weight:400;border-radius:6px}
@@ -182,6 +192,10 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
 .pfad a {font-weight:425}
 .pfad>svg {opacity:.7}
 .oben {gap:4px}
+.oben .testbetrieb {white-space:nowrap;line-height:18px;color:#704715;background:#fff0cd;border-color:#e4c990}
+@media(max-width:480px) {
+  header:has(.testbetrieb) .pfad a,header:has(.testbetrieb) .pfad>svg {display:none}
+}
 body:not(.schmal) header :is([data-aktion=menue],[data-aktion=suche]) {display:none}
 .markierung {font-size:11px;letter-spacing:0;font-weight:490;border-radius:5px;padding:2px 6px;border:1px solid var(--linie);color:var(--leise);vertical-align:2px;margin-left:6px}
 main {grid-area:2/2/3/3;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--linie) transparent;outline:none!important}
@@ -369,6 +383,18 @@ body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 .austausch {border-top:1px solid var(--linie);margin-top:25px;padding-top:18px}
 .austausch h2 {display:flex;align-items:baseline;gap:7px;font-size:15px;margin:0 0 11px}
 .austausch h2 span,.beitragszeile time {color:var(--leise);font-size:12px;font-weight:420;letter-spacing:0}
+.leselinie {display:flex;align-items:center;gap:12px;line-height:28px;color:var(--blau);font-size:12px;font-weight:550}
+.leselinie::before,.leselinie::after {content:"";flex:1;background:currentColor;opacity:.38;height:1px}
+.zitat {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;margin:4px 0 6px;padding:5px 12px;border-left:3px solid var(--blau);border-radius:3px 9px 9px 3px;background:var(--karte);font-size:12px;line-height:18px;color:var(--leise)}
+.zitat>div {min-width:0}
+.zitat :is(strong,span) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zitat strong {color:var(--blau);font-weight:550}
+.zitat>svg {flex:none}
+a.zitat:hover {background:var(--aktiv)}
+.antwortziel .zitat {padding:2px 0 2px 12px;margin:0 0 6px}
+.antwortziel button {width:44px;height:44px;flex:none;justify-content:center}
+.zum-antworttext {color:var(--blau);font-size:12px;gap:5px;min-height:28px;text-align:left}
+.zum-antworttext:hover {text-decoration:underline}
 .beitragszeile {display:grid;grid-template-columns:25px minmax(0,1fr);gap:10px;padding:8px 0}
 .beitragszeile .person {width:25px;height:25px;margin-top:1px;font-size:11px}
 .beitragszeile .wortlaut {grid-column:2;min-width:0}
@@ -381,6 +407,14 @@ body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 .reaktionen button:is(:hover,[aria-pressed=true]):enabled {color:var(--blau);background:var(--aktiv)}
 .reaktionen button:disabled {opacity:.85}
 .reaktionen button[aria-pressed=true] {color:var(--blau)}
+@media (max-width:760px),(pointer:coarse) {
+  .beitragskopf {align-items:center}
+  .reaktionen {align-items:center}
+  .beitragszeile:has([data-aktion="zustimmen"]) .person {margin-top:11px}
+  .reaktionen button:is([data-aktion="antwort"],[data-aktion="zustimmen"]),.zum-antworttext {
+    min-height:44px;min-width:44px;justify-content:center;padding-inline:6px
+  }
+}
 #seite:has(.austausch form) {padding-bottom:0}
 .austausch form {
   position:sticky;
@@ -434,24 +468,38 @@ body[data-seite=info] #seite {max-width:calc(700px + 2 * var(--rand))}
 .fotoknopf input[type=file] {position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
 .fotowechsel {display:grid;justify-items:end;gap:4px}
 .profilort {font-size:13px;font-weight:490;margin:18px 0 6px}
+.kontaktangaben {border:0;padding:20px 0 0;margin:24px 0 0;min-width:0;border-top:1px solid var(--linie)}
+.kontaktangaben legend {float:left;width:100%;padding:0;margin-bottom:6px;font-size:15px;font-weight:540}
+.kontaktangaben>small {display:block;clear:both}
+.kontaktfelder {display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.kontaktfelder .profilort {min-width:0;margin:14px 0 0}
 #profilfehler:not(:empty) {margin-top:12px;color:#9e291c}
 .kontozugang {margin-top:24px;padding-top:20px;border-top:1px solid var(--linie);gap:12px}
 .kontozugang span {gap:7px}
+.geraete {margin-top:30px}
+.geraete h2 {margin:0;font-size:16px;font-weight:550}
+.geraete .verteilt {gap:8px;flex-wrap:wrap}
+.geraete small {display:block;margin:4px 0;color:var(--leise);line-height:1.45}
+.geraet {padding:12px 0;border-bottom:1px solid var(--linie)}
+.geraet .zeile {gap:10px;flex-wrap:wrap}
+#geraeteinfo:not(:empty) {margin-top:12px}
 @container(max-width:500px) {
   #konto-formular .profilzeile {grid-template-columns:auto minmax(0,1fr);gap:12px}
   .fotowechsel {grid-column:1/-1;justify-items:start}
   .kontozugang {flex-wrap:wrap}
+  .kontaktfelder {grid-template-columns:minmax(0,1fr)}
 }
-@container(max-width:334px) {
-  body[data-seite=aufgaben] .reiter {display:grid;grid-template-columns:repeat(6,1fr)}
-  body[data-seite=aufgaben] .reiter a {grid-column:span 2;justify-self:center;padding:7px 0}
-  body[data-seite=aufgaben] .reiter a:nth-child(-n+2) {grid-column:span 3}
+@container(max-width:540px) {
+  body[data-seite=aufgaben] .reiter {display:grid;grid-template-columns:1fr max-content 1fr;gap:0 6px}
+  body[data-seite=aufgaben] .reiter a {justify-self:center;padding:9px 0}
+}
+@container(max-width:360px) {
+  body[data-seite=aufgaben] .reiter {font-size:12px}
 }
 body.gast {grid-template-columns:0 1fr}
 body.gast :is(header,#navigation) {display:none}
 @container(max-width:490px) {
   .objekt-editor :is(input,textarea).objekttitel {font-size:22px}
-  body[data-seite=aufgaben] .reiter {gap:0 10px;justify-content:space-between}
   .eigenschaften {margin:11px 0 18px;gap:6px}
   #projekt-editor .eigenschaften {display:grid;grid-template-columns:100%;gap:7px}
   #projekt-editor .eigenschaften label {justify-content:space-between}

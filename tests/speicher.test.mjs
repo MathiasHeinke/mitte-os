@@ -9,6 +9,25 @@ import { once } from 'node:events'
 import { DatabaseSync } from 'node:sqlite'
 import { lokalerDienst } from '../apps/api/dienst.mjs'
 import { arbeitsbereich } from './arbeitsbereich.mjs'
+import { geraet } from '../apps/api/sitzung.mjs'
+
+test('Nur grobe Angaben zum Gerät bleiben erhalten',()=>{
+  assert.equal(geraet('Mozilla/5.0 (iPhone) Version/20.0 Safari/604.1'),'Safari auf iPhone')
+  assert.equal(geraet('Mozilla/5.0 (Macintosh) Chrome/133.0 Safari/537.36 Edg/137.0'),'Edge auf macOS')
+  assert.equal(geraet('<Text>'),'Unbekanntes Gerät')
+})
+
+test('Auch lokal lässt sich nur eine andere eigene Sitzung beenden',async t=>{
+  const {cookie,konto,ort,senden,holen}=await starten(t)
+  const r=await senden('/anmelden',konto)
+  const zweiter=r.headers.get('set-cookie').split(';')[0]
+  const [hier,dort]=await (await holen('/api/sitzungen')).json()
+  const abmelden=s=>fetch(ort+'/api/sitzungen/'+s.nummer+'/beenden',{method:'PUT',headers:{cookie,origin:ort,'X-Mitte-Profil':'1'}})
+  assert.equal((await abmelden(hier)).status,404)
+  assert.equal((await abmelden(dort)).status,204)
+  assert.equal((await fetch(ort+'/api/stand',{headers:{cookie:zweiter}})).status,401)
+  assert.equal((await holen('/api/stand')).status,200)
+})
 
 async function starten(t,datei=':memory:',neuesKonto=true,passwort=randomUUID()) {
   const dienst=lokalerDienst(datei,process.env.MITTE_WEBSITE)
@@ -66,6 +85,40 @@ test('Auch lokale Artikel ohne Kommentarliste können kommentiert werden',async 
   assert.deepEqual((await lesen()).daten.dokumente[0],artikel)
 })
 
+test('Lokal ändert jede Person nur ihre eigene Zustimmung zu Ausgangsbeitrag und Antworten',async t=>{
+  const {schreiben,lesen}=await starten(t)
+  const {daten}=arbeitsbereich()
+  const antwort={person:'Kai',inhalt:'Hinweis',zeit:1,anzahl:0,zustimmung:[]}
+  const f={id:randomUUID(),titel:'Frage',grund:'',projekt:'',person:'Kai',zeit:1,entwurf:'',verlauf:[],beitraege:[antwort]}
+  daten.fragen.push(f)
+  assert.equal((await schreiben(daten)).status,200)
+  for (const [eintrag,zustimmung,status] of [
+    [f,['Kai'],403],[antwort,['Kai'],403],[f,['Kim Beispiel','Kim Beispiel'],403],[f,'Kim Beispiel',400]
+  ]) {
+    const bisher=eintrag.zustimmung
+    eintrag.zustimmung=zustimmung
+    assert.equal((await schreiben(daten,1)).status,status)
+    eintrag.zustimmung=bisher
+  }
+  f.zustimmung=['Kim Beispiel']
+  antwort.zustimmung=['Kim Beispiel']
+  assert.equal((await schreiben(daten,1)).status,200)
+  // Ein veralteter Stand bleibt ein Konflikt.
+  assert.equal((await schreiben(daten,1)).status,409)
+  // Eine ältere Oberfläche sendet die Zustimmung zum Ausgangsbeitrag nicht mit.
+  delete f.zustimmung
+  assert.equal((await schreiben(daten,2)).status,200)
+  f.zustimmung=['Kim Beispiel']
+  assert.deepEqual((await lesen()).daten.fragen.at(-1),f)
+  f.verlauf.push({zeit:2,person:'Kim Beispiel',abgeschlossen:true})
+  assert.equal((await schreiben(daten,3)).status,200)
+  f.zustimmung=[]
+  assert.equal((await schreiben(daten,4)).status,403)
+  // Wieder öffnen und die Zustimmung ändern kann gemeinsam ankommen.
+  f.verlauf.push({zeit:3,person:'Kim Beispiel',abgeschlossen:false})
+  assert.equal((await schreiben(daten,4)).status,200)
+})
+
 test('Auch lokal kann ein Projekt ohne Zuordnung geplant und später gestartet werden',async t=>{
   const {schreiben,lesen}=await starten(t)
   const {daten}=arbeitsbereich()
@@ -106,7 +159,9 @@ test('Fremde Seiten und ungültige Daten ändern den Arbeitsbereich nicht',async
 
 test('Die Webversion liefert alle Skripte und Stile lokal aus',async t=>{
   const {ort,holen}=await starten(t)
-  const html=await (await holen('/os/')).text()
+  const antwort=await holen('/os/')
+  assert.match(antwort.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube-nocookie\.com\/embed\//)
+  const html=await antwort.text()
   const dateien=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(t=>t[1])
   assert.ok(dateien.includes('/os/mitte.js'))
   for (const pfad of [...dateien,'/os/bildzeichen/hugeicons.svg','/os/medien/zeichen.webp','/os/medien/geist.woff2']) {
@@ -135,6 +190,18 @@ test('Die Startseite ist öffentlich, Arbeitsbereich und Bilder erfordern eine S
   for (const pfad of ['/api/stand','/api/bilder/123456789abced01']) {
     assert.equal((await fetch(ort+pfad)).status,401)
   }
+})
+
+test('Lokal läuft die Sitzung ebenfalls 31 Tage und nur das richtige Konto kann sie verlängern',async t=>{
+  const {anmeldung,cookie,ort,senden}=await starten(t)
+  const auffrischen=id=>fetch(ort+'/api/sitzung',{method:'PUT',headers:{cookie,origin:ort,'X-Mitte-Profil':String(id)}})
+  assert.match(anmeldung.headers.get('set-cookie'),/Max-Age=2678400/)
+  assert.equal((await auffrischen(2)).status,401)
+  const neu=await auffrischen(1)
+  assert.equal(neu.status,204)
+  assert.equal(neu.headers.get('set-cookie'),anmeldung.headers.get('set-cookie'))
+  await senden('/abmelden',{},cookie)
+  assert.equal((await auffrischen(1)).status,401)
 })
 
 test('Registrieren, Abmelden, falsches Passwort, erneutes Anmelden',async t=>{
@@ -200,6 +267,41 @@ test('Die lokale Vorschau zeigt nur eigene Hinweise und versendet keine Nachrich
   const stand=await (await fetch(ort+'/api/stand',{headers:{cookie}})).json()
   assert.deepEqual(stand.profil.hinweise.map(h=>h.ziel),['nachrichten'])
   assert.deepEqual((await (await holen('/api/stand')).json()).profil.hinweise,[])
+})
+
+test('Die lokale Vorschau trennt Gruppenchats und Bilder auch beim Speichern anderer Konten',async t=>{
+  const {senden,schreiben,lesen,konto,ort}=await starten(t)
+  await schreiben(arbeitsbereich().daten)
+  async function registrieren(name) {
+    const r=await senden('/registrieren',{...konto,name,mail:name.toLowerCase()+'@example.invalid'})
+    const cookie=r.headers.get('set-cookie').split(';')[0]
+    return (pfad,optionen={})=>fetch(ort+pfad,{...optionen,headers:{cookie,origin:ort,...optionen.headers}})
+  }
+  const zweite=await registrieren('Mira')
+  const dritte=await registrieren('Noa')
+  const vierte=await registrieren('Jan')
+  const {version,daten}=await lesen()
+  const bild={id:'726315739ba324df',format:'image/png',inhalt:'iVBORw0KGgo='}
+  const m={id:randomUUID(),von:konto.name,an:['Mira','Noa'],zeit:Date.now(),gelesen:[],inhalt:'Hallo zusammen! ![Bild](bild:'+bild.id+')'}
+  daten.nachrichten.push(m)
+  assert.equal((await schreiben(daten,version,[bild])).status,200)
+  for (const person of [zweite,dritte]) {
+    const stand=await (await person('/api/stand')).json()
+    assert.deepEqual(stand.daten.nachrichten,[m])
+    assert.equal(stand.profil.hinweise.length,1)
+    assert.equal((await person('/api/bilder/'+bild.id)).status,200)
+  }
+  const stand=await (await vierte('/api/stand')).json()
+  assert.deepEqual(stand.daten.nachrichten,[])
+  assert.deepEqual(stand.profil.hinweise,[])
+  assert.equal((await vierte('/api/bilder/'+bild.id)).status,404)
+  const sichern=()=>vierte('/api/stand',{method:'PUT',headers:{'X-Mitte-Profil':'4','Content-Type':'application/json'},
+    body:JSON.stringify({version:stand.version,daten:stand.daten,bilder:[]})})
+  stand.daten.nachrichten.push(m)
+  assert.equal((await sichern()).status,403)
+  stand.daten.nachrichten=[]
+  assert.equal((await sichern()).status,200)
+  assert.deepEqual((await lesen()).daten.nachrichten,[m])
 })
 
 test('Die erste Registrierung erhält den bisherigen Arbeitsstand ohne Beispielanmeldung',async t=>{
@@ -277,4 +379,39 @@ test('Profilfoto und Ort bleiben nach weiteren Änderungen und einem Neustart er
   const neu=await starten(t,datei,false,u.konto.passwort)
   assert.deepEqual((await neu.lesen()).daten.konten.find(k=>k.konto===1),{...person,ort:'Köln',foto})
   assert.equal((await neu.holen('/api/bilder/'+foto)).status,200)
+})
+
+test('Kontaktangaben ergänzen ein vorhandenes lokales Profil und überstehen ältere Anfragen',async t=>{
+  const ordner=await mkdtemp(join(tmpdir(),'mitte-kontakt-'))
+  const datei=join(ordner,'test.sqlite')
+  t.after(()=>rm(ordner,{recursive:true,force:true}))
+  const u=await starten(t,datei)
+  assert.equal((await u.schreiben(arbeitsbereich().daten)).status,200)
+  const vorher=(await u.lesen()).daten.konten.find(k=>k.konto===1)
+  await u.beenden()
+  // So sah die Tabelle vor den Kontaktangaben aus.
+  const db=new DatabaseSync(datei)
+  db.exec('ALTER TABLE profil DROP COLUMN kontakt')
+  db.close()
+
+  const neu=await starten(t,datei,false,u.konto.passwort)
+  const person=async v=>(await v.lesen()).daten.konten.find(k=>k.konto===1)
+  assert.deepEqual(await person(neu),vorher)
+  const senden=(v,werte)=>fetch(v.ort+'/api/profil',{method:'PUT',body:registrierung({ort:null,foto:null,...werte}),
+    headers:{origin:v.ort,cookie:v.cookie,'X-Mitte-Profil':'1'}})
+  const r=await senden(neu,{github:'@kim','bisher-github':'',telefon:'+49 30 1234567','bisher-telefon':''})
+  assert.equal(r.status,200)
+  const kontakt={github:'https://github.com/kim',telefon:'+49 30 1234567'}
+  assert.deepEqual((await r.json()).kontakt,kontakt)
+  assert.equal((await senden(neu,{ort:'Köln',alterOrt:vorher.ort})).status,200)
+  assert.equal((await senden(neu,{github:'andere','bisher-github':''})).status,409)
+  assert.equal((await senden(neu,{webseite3:'https://example.org','bisher-webseite3':''})).status,400)
+  const stand=await neu.lesen()
+  assert.equal((await neu.schreiben(stand.daten,stand.version)).status,200)
+  await neu.beenden()
+
+  const danach=await starten(t,datei,false,u.konto.passwort)
+  assert.deepEqual(await person(danach),{...vorher,ort:'Köln',kontakt})
+  assert.equal((await senden(danach,{github:'','bisher-github':kontakt.github,telefon:'','bisher-telefon':kontakt.telefon})).status,200)
+  assert.deepEqual(await person(danach),{...vorher,ort:'Köln'})
 })

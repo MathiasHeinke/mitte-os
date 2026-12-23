@@ -2,6 +2,15 @@
 // für Mailprogramme, die den Stil im Kopf der Nachricht entfernen.
 export const sicher=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 
+// Das Ziel enthält weder eine Empfängerkennung noch einen Zugangscode.
+export function fusszeile(ursprung,hinweis,label='Benachrichtigungen verwalten') {
+  const ziel=new URL(ursprung).origin+'/os/konto/benachrichtigungen'
+  return {
+    text:hinweis+(label?'\n'+label+' → '+ziel:''),
+    html:sicher(hinweis)+(label?`<br><a href="${sicher(ziel)}" style="color:#57534d;text-decoration:underline;text-underline-offset:3px;line-height:24px">${sicher(label)}</a>`:'')
+  }
+}
+
 export function knopf({ziel,label}) {
   return `<table role="presentation" cellpadding="0" cellspacing="0"><tr>
     <td bgcolor="#b12d1a" style="border-radius:28px"><a class="aktion" href="${sicher(ziel)}" style="display:inline-block;padding:13px 22px;font:bold 16px/22px Arial,sans-serif;text-decoration:none;color:#ffffff">${sicher(label)} &nbsp;→</a></td>
@@ -63,7 +72,7 @@ export function rahmen({titel,vorschau,kurz,inhalt,ende}) {
           ${inhalt}
         </td></tr>
       </table>
-      <p style="max-width:500px;margin:18px auto 0;color:#6b655c;font:12px/18px Arial,sans-serif">${sicher(ende)}</p>
+      <p style="max-width:500px;margin:18px auto 0;color:#6b655c;font:12px/18px Arial,sans-serif">${ende.html}</p>
     </td></tr>
   </table>
 </body></html>`

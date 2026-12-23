@@ -1,0 +1,204 @@
+// Private Änderungen laufen unabhängig von den Fassungen gemeinsamer Beiträge.
+const persoenlich=()=>profil().persoenlich||{}
+const gemerkt=f=>persoenlich().gemerkt?.includes(f.id)??false
+const abonniert=f=>!persoenlich().stumm?.includes(f.id) && (
+  persoenlich().abos?.includes(f.id) || f.person===profil().name || f.beitraege.some(b=>b.person===profil().name)
+)
+const imPosteingang=()=> (profil().hinweise||[]).filter(h=>h.art!=='direkt')
+function istNeu(h) {
+  if (h.art==='direkt' || persoenlich().post?.includes(h.id)) return false
+  // Wer die Antwort in der Diskussion gesehen hat, muss sie nicht nochmals im Posteingang öffnen.
+  // Eine spätere Erwähnung im selben Beitrag bleibt ein eigener Hinweis.
+  if (h.art==='antwort' || h.art==='diskussion') {
+    const [pfad,suche]=h.ziel.split('?')
+    const gelesen=pfad.startsWith('frage/') && persoenlich().gelesen?.[pfad.slice(6)]
+    if (gelesen && (h.art==='diskussion' || gelesen>=Number(new URLSearchParams(suche).get('kommentar')||Infinity))) return false
+  }
+  return true
+}
+const neuePost=()=>imPosteingang().filter(istNeu)
+const aktuelleVersion='0.2'
+let ausstehend=0
+async function persoenlichSpeichern(befehl) {
+  const konto=profil().id
+  ausstehend++
+  try {
+    const antwort=await fetch('/api/persoenlich',{
+      method:'PUT',keepalive:true,body:JSON.stringify(befehl),
+      headers:{'Content-Type':'application/json','X-Mitte-Profil':String(konto)}
+    })
+    if (antwort.status===401) return zurStartseite()
+    if (!antwort.ok) throw new Error()
+    const stand=await antwort.json()
+    if (profil().id!==konto) return false
+    if ((stand.stand||0)>=(persoenlich().stand||0)) {
+      abgleich++
+      profil().persoenlich=stand
+      // Lesestatus darf weder ein offenes Formular noch den Scrollpunkt verändern.
+      if (['start','fragen','abgeschlossen','gespeichert'].includes(seite)) zeichnen()
+      else leiste()
+    }
+    return true
+  } catch {
+    hinweis('Die persönliche Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.')
+    return false
+  } finally { ausstehend-- }
+}
+
+function ersteUngelesene(f) {
+  const ab=persoenlich().gelesen?.[f.id]||0
+  const ich=profil().name
+  for (let i=ab;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich) return i
+  return -1
+}
+
+function neueAntworten(f,erste) {
+  if (erste<0) return 0
+  const ich=profil().name
+  let anzahl=1
+  for (let i=erste+1;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich) anzahl++
+  return anzahl
+}
+
+// Nur tatsächlich sichtbare Antworten zählen. Beim schnellen Scrollen entsteht
+// ein einziger Schreibvorgang. Ein älterer Tab darf den Lesestand nicht zurücksetzen.
+let beobachter, lesetimer, lesemarke
+let feldgroesse
+function gelesenMelden() {
+  clearTimeout(lesetimer)
+  if (!lesemarke) return
+  const {id,anzahl}=lesemarke
+  lesemarke=null
+  if (anzahl>(persoenlich().gelesen?.[id]||0)) void persoenlichSpeichern({art:'gelesen',id,anzahl})
+}
+function lesenBeobachten() {
+  beobachter?.disconnect()
+  feldgroesse?.disconnect()
+  feldgroesse=null
+  if (lesemarke && (seite!=='frage' || id!==lesemarke.id)) gelesenMelden()
+  if (seite!=='frage' || !frage || document.hidden) return
+  let anzahl=ersteUngelesene(frage)
+  if (anzahl<0) return
+  // Das mitwachsende Schreibfeld verdeckt den unteren Teil des Lesebereichs.
+  const feld=$('#beitrag')
+  const feldhoehe=feld?.offsetHeight||0
+  if (feld) {
+    feldgroesse=new ResizeObserver(()=>{
+      if (feld.offsetHeight!==feldhoehe) requestAnimationFrame(()=>{
+        if (feld.isConnected && feld.offsetHeight!==feldhoehe) lesenBeobachten()
+      })
+    })
+    feldgroesse.observe(feld)
+  }
+  const eintraege=alle('.austausch .beitragszeile')
+  // Ein Direktlink auf eine späte Antwort darf übersprungene Beiträge nicht als gelesen melden.
+  const kennung=frage.id, gesehen=new Set()
+  beobachter=new IntersectionObserver(sichtbar=>{
+    if (document.hidden || seite!=='frage' || id!==kennung) return
+    for (const e of sichtbar) {
+      if (e.isIntersecting && e.intersectionRect.height>0 && e.target.isConnected) gesehen.add(e.target)
+    }
+    const vorher=anzahl
+    while (anzahl<eintraege.length && (gesehen.has(eintraege[anzahl]) || frage.beitraege[anzahl].person===profil().name)) anzahl++
+    if (anzahl<=Math.max(vorher,lesemarke?.anzahl||0,persoenlich().gelesen?.[id]||0)) return
+    lesemarke={id,anzahl}
+    clearTimeout(lesetimer)
+    lesetimer=setTimeout(gelesenMelden,350)
+  },{root:hauptteil,rootMargin:`0px 0px -${feldhoehe}px 0px`,threshold:0.001})
+  eintraege.slice(anzahl).forEach(el=>beobachter.observe(el))
+}
+// Erst das sichtbare Ziel zählt, auch bei Links aus einer E-Mail oder einem neuen Tab.
+// Ein Sprung zu einem Kommentar lässt Hinweise auf andere Kommentare unberührt.
+function zielGelesen() {
+  if (document.hidden) return
+  if (seite==='neuigkeiten' && persoenlich().neuigkeiten!==aktuelleVersion) {
+    void persoenlichSpeichern({art:'neuigkeiten',version:aktuelleVersion})
+    return
+  }
+  if (!['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(seite) || !id || id==='neu') return
+  const nummer=new URLSearchParams(location.search).get('kommentar')
+  if (nummer && !document.querySelectorAll('.austausch .beitragszeile')[Number(nummer)-1]) return
+  const pfad=seite==='frage'?'frage/'+id:weg()
+  const ziel=nummer?pfad+'?kommentar='+nummer:pfad
+  const nummern=neuePost().filter(h=>h.ziel===ziel).map(h=>h.id)
+  if (nummern.length) void persoenlichSpeichern({art:'post',nummern})
+}
+document.addEventListener('visibilitychange',()=>{
+  if (!daten) return
+  if (document.hidden) gelesenMelden()
+  else zielGelesen()
+  lesenBeobachten()
+})
+window.addEventListener('pagehide',gelesenMelden)
+
+function frageMerken(f) {
+  const taste=(art,gesetzt,titel,aktiv)=>`<button type="button" class="weiter" data-privat="${art}" aria-pressed="${gesetzt}">${gesetzt?icon('haken',15):''}${gesetzt?aktiv:titel}</button>`
+  return `<div class="merkaktionen">${taste('gemerkt',gemerkt(f),'Speichern','Gespeichert')}
+    ${taste('abos',abonniert(f),'Abonnieren','Abonniert')}</div>`
+}
+function zieltitel(ziel) {
+  const [bereich,kennung]=ziel.split('?')[0].split('/')
+  if (bereich==='aufgabe') {
+    const a=aufgaben.find(a=>a.id===kennung)
+    if (a) return kuerzel(a)+' · '+a.titel
+  }
+  if (bereich==='entscheidung') return findeFrage(kennung)?.verlauf.at(-1)?.ergebnis
+  if (bereich==='frage') return findeFrage(kennung)?.titel
+  if (bereich==='projekt') return findeProjekt(kennung)?.titel
+  if (bereich==='feedback') return daten.feedback.find(t=>t.id===kennung)?.titel
+  if (bereich==='wissen') return dokumentation.titel(kennung)
+}
+function hinweisliste(liste,quelle,mitTitel=true) {
+  return `<div class="liste postliste">${liste.map(h=>{
+    const ziel=h.ziel+(quelle?(h.ziel.includes('?')?'&':'?')+'aus='+quelle:'')
+    const titel=mitTitel && zieltitel(h.ziel)
+    const nachricht=h.art==='direkt' && new URLSearchParams(h.ziel.split('?')[1]).get('nachricht')
+    const gruppe=nachricht && Array.isArray(daten.nachrichten.find(m=>m.id===nachricht)?.an)
+    const betreff=gruppe?'Du hast eine neue Gruppennachricht':h.art==='diskussion' && findeFrage(h.ziel.split('/')[1])?.vorstellung?'Neue Vorstellung':h.betreff
+    return `<a class="reihe ${istNeu(h)?'ungelesen':''}" href="/os/${text(ziel)}">
+      ${icon(({erwaehnung:'person',zuweisung:'aufgaben',antwort:'chat',artikel:'buch',entscheidung:'entscheidung',diskussion:'diskussion',projekt:'projekte'})[h.art]||'post',17)}
+      <span class="beschreibung"><strong>${text(titel||betreff)}</strong>${titel?`<small>${text(betreff)}</small>`:''}</span>
+      <small>${abstand(h.zeit)}</small></a>`
+  }).join('')}</div>`
+}
+function mailauswahl() {
+  const {mail={}}=persoenlich()
+  function option(name,titel) {
+    const aktiv=mail && typeof mail==='object' && !Array.isArray(mail) && (!Object.hasOwn(mail,name) || mail[name]===true)
+    return `<label><input type="checkbox" data-mail="${name}" ${aktiv?'checked':''}>${titel}</label>`
+  }
+  return `<section class="mailwahl"><h2>Sofort per E-Mail</h2>
+    ${option('direkt','Direkt- und Gruppennachrichten')}${option('erwaehnung','Persönliche Erwähnungen')}
+    ${option('antwort','Antworten auf meine Beiträge und in abonnierten Diskussionen')}
+    ${option('zuweisung','Mir zugewiesene Aufgaben')}${option('aufgabe','Änderungen an meinen Aufgaben')}
+    ${option('entscheidung','Neue Entscheidungen')}${profil().verwaltung?option('feedback','Neues Feedback'):''}
+    <h2>Rückblicke</h2>
+    ${option('tag','Täglich · Diskussionen und Projektaktivität vom Vortag')}
+    ${option('woche','Montags · Wochenrückblick mit Hilfegesuchen und neuen Mitgliedern')}
+    <small>Wir schreiben dir nur, wenn es Neuigkeiten gibt. Wenn du beide Rückblicke erhältst, enthält der Wochenbrief nur neue Hilfegesuche und Mitglieder.</small>
+    <small role="status" id="mailstatus"></small></section>`
+}
+document.addEventListener('change',async e=>{
+  const feld=e.target
+  if (!feld.dataset?.mail) return
+  const info=$('#mailstatus')
+  feld.disabled=true
+  info.textContent='Wird gespeichert …'
+  const ok=await persoenlichSpeichern({art:'mail',schalter:feld.dataset.mail,aktiv:feld.checked})
+  if (!ok) feld.checked=!feld.checked
+  info.textContent=ok?'Gespeichert':'Speichern fehlgeschlagen.'
+  feld.disabled=false
+})
+document.addEventListener('click',async e=>{
+  const knopf=e.target.closest('[data-privat]')
+  if (!knopf || !frage) return
+  const art=knopf.dataset.privat
+  const aktiv=knopf.getAttribute('aria-pressed')!=='true'
+  knopf.disabled=true
+  if (await persoenlichSpeichern({art,id:frage.id,aktiv}) && knopf.isConnected) {
+    knopf.setAttribute('aria-pressed',String(aktiv))
+    knopf.innerHTML=aktiv?icon('haken',15)+(art==='abos'?'Abonniert':'Gespeichert'):(art==='abos'?'Abonnieren':'Speichern')
+    if (aktiv) hinweis(art==='abos'?'Neue Antworten erscheinen im Posteingang.':'Unter Diskussionen → Gespeichert abgelegt.')
+  }
+  knopf.disabled=false
+})

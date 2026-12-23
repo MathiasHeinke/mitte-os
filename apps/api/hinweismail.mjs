@@ -1,4 +1,4 @@
-import { knopf, rahmen, sicher } from './mailvorlage.mjs'
+import { fusszeile, knopf, rahmen, sicher } from './mailvorlage.mjs'
 
 // Die Handlung beschreibt den Beitrag. Der Versandgrund hängt von der empfangenden Person ab.
 const aktionen={
@@ -23,14 +23,14 @@ const gruende={
   aufgabe:'Du erhältst diese Mail, weil du an der Aufgabe beteiligt bist.',
   projekt:'Du erhältst diese Mail, weil du am Projekt mitarbeitest.',
   artikel:'Du erhältst diese Mail, weil du am Artikel oder den Kommentaren mitgewirkt hast.',
-  antwort:'Du erhältst diese Mail, weil du an diesem Austausch beteiligt bist.',
-  entscheidung:'Über neue Entscheidungen informieren wir alle Mitglieder.',
+  antwort:'Du erhältst diese Mail, weil du an diesem Austausch beteiligt bist oder ihn abonniert hast.',
+  entscheidung:'Du erhältst diese Mail als Mitglied von MITTE OS.',
   feedback:'Du erhältst diese Mail, weil du Feedback verwaltest.'
 }
 const zeitformat=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',dateStyle:'medium',timeStyle:'short'})
 
 function betreff(typ,m,vorname) {
-  if (typ==='direkt') return 'Neue Direktnachricht in MITTE OS'
+  if (typ==='direkt') return m.gruppe?'Neue Gruppennachricht in MITTE OS':'Neue Direktnachricht in MITTE OS'
   const nummer=m.objekt.startsWith('Aufgabe MIT-')?m.objekt.slice(8):''
   if (typ==='zuweisung') return 'Dir wurde '+nummer+' zugewiesen'
   if (typ==='kommentar' && nummer) return vorname+' hat '+nummer+' kommentiert'
@@ -63,19 +63,20 @@ export function hinweismail(ursprung,h,m) {
   const ziel=ursprung+'/os/'+h.ziel
   const projekt=m.projekt?ursprung+'/os/projekt/'+m.projekt.id:''
   const kontext=projekt?`Projekt <a href="${sicher(projekt)}" style="color:#196858;text-underline-offset:3px">${sicher(m.projekt.titel)}</a> &nbsp; / &nbsp; `:''
-  const objekt=direkt?'Direktnachricht':m.objekt
+  const objekt=direkt?(m.gruppe?'Gruppennachricht':'Direktnachricht'):m.objekt
   const datum=zeitformat.format(h.zeit)+' Uhr'
   const angaben=['zuweisung','aufgabeNeu'].includes(typ)?m.angaben:[]
   const wechsel=(m.wechsel||[]).filter(([feld])=>typ!=='zuweisung'||feld!=='Zuständig')
   let grund=gruende[h.art]
-  if (direkt) grund='E-Mail-Antworten erreichen '+vorname+' nicht. Antworte über MITTE OS.'
-  if (h.art==='diskussion') grund=projekt?gruende.projekt:'Über neue allgemeine Diskussionen informieren wir alle Mitglieder.'
+  if (direkt) grund=m.gruppe?'Antworte in MITTE OS. Deine Antwort geht an die ganze Gruppe.':'E-Mail-Antworten erreichen '+vorname+' nicht. Antworte über MITTE OS.'
+  if (h.art==='diskussion') grund=projekt?gruende.projekt:'Du erhältst diese Mail als Mitglied von MITTE OS.'
   if (h.art==='antwort' && objekt.startsWith('Feedback')) grund='Du erhältst diese Mail, weil du am Ticket beteiligt bist oder Feedback verwaltest.'
+  const ende=fusszeile(ursprung,grund)
   const anhang=m.anhang?m.anhang+' in MITTE OS':''
   const text=[objekt,projekt && m.projekt.titel+' · '+projekt,titelzeile,
     [m.name,handlung].filter(Boolean).join(' ')+' · '+datum,m.ergebnis,m.text,anhang,
     ...wechsel.map(([feld,von,nach])=>nach?feld+' · '+von+' → '+nach:feld),
-    ...angaben.map(p=>p.join(' · ')),label+' → '+ziel,grund].filter(Boolean).join('\n\n')
+    ...angaben.map(p=>p.join(' · ')),label+' → '+ziel,ende.text].filter(Boolean).join('\n\n')
   const inhalt=`<div style="overflow-wrap:anywhere;word-break:break-word">
     <table width="100%" role="presentation" cellpadding="0" cellspacing="0"><tr>
       <td width="38"><img src="${sicher(ursprung)}/medien/favicon.png" width="35" height="35" alt="M." style="display:block"></td>
@@ -95,6 +96,6 @@ export function hinweismail(ursprung,h,m) {
     ${angaben.length?`<p style="border-top:1px solid #e6e1d8;padding-top:12px;margin:14px 0 0;font-size:14px">${angaben.map(([k,v])=>`<span style="color:#6e685e">${k}</span> &nbsp;${sicher(v)}`).join(' &nbsp; · &nbsp; ')}</p>`:''}
     <div style="margin-top:24px">${knopf({ziel,label})}</div>
   </div>`
-  const html=rahmen({titel,vorschau:direkt?'Öffne dein Gespräch in MITTE OS.':titel,kurz:direkt,inhalt,ende:grund})
+  const html=rahmen({titel,vorschau:direkt?'Öffne dein Gespräch in MITTE OS.':titel,kurz:direkt,inhalt,ende})
   return {titel,text,html}
 }

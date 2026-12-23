@@ -1,0 +1,44 @@
+// Nur auf staging.mitte.de ausführen. Die öffentliche Website hat einen eigenen Dienst.
+const quelle='https://staging.mitte.de'
+const ziel='https://mitte-os-test-4ghk.onrender.com'
+const privat={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}
+
+export default {
+  async fetch(anfrage) {
+    const url=new URL(anfrage.url)
+    const {method,body}=anfrage
+    const schreiben=method==='POST'||method==='PUT'
+    if (url.origin!==quelle || (schreiben?anfrage.headers.get('Origin')!==quelle:!['GET','HEAD'].includes(method))) {
+      return new Response('Zugriff verweigert.',{status:403,headers:privat})
+    }
+    const headers=new Headers()
+    for (const name of ['Content-Type','Range','X-Mitte-Profil']) {
+      if (anfrage.headers.has(name)) headers.set(name,anfrage.headers.get(name))
+    }
+    if (schreiben) headers.set('Origin',ziel)
+    const statisch = !schreiben && /^\/os\/(?:[\w-]+\/)*[\w.-]+\.(js|css|svg|woff2|webp|png)$/.test(url.pathname) &&
+      /^\?v=[a-f0-9]{20}$/.test(url.search)
+    if (schreiben && ['/zweiter-faktor', '/api/sitzung'].includes(url.pathname) && anfrage.headers.has('User-Agent')) {
+      headers.set('User-Agent', anfrage.headers.get('User-Agent'))
+    }
+    const cookies=(anfrage.headers.get('Cookie')||'').split(/;\s*/)
+      .filter(k=>/^__Host-mitte-test-(sitzung|anmeldung|bestaetigung)=[a-f0-9]{64}$/.test(k))
+    if (cookies.length && !statisch) headers.set('Cookie',cookies.join('; '))
+    try {
+      const r=await fetch(ziel+url.pathname+url.search,{method,headers,body,redirect:'manual',cache:'no-store'})
+      const ort=r.headers.get('Location')
+      if (ort && (!ort.startsWith('/') || new URL(ort,ziel).origin!==ziel)) throw new Error()
+      const antwort=new Response(r.body,r)
+      antwort.headers.delete('X-Render-Origin-Server')
+      antwort.headers.delete('Rndr-Id')
+      for (const [name,wert] of Object.entries(privat)) antwort.headers.set(name,wert)
+      const cache = 'private, max-age=31536000, immutable'
+      if (statisch && r.status === 200 && !r.headers.has('Set-Cookie') && r.headers.get('Cache-Control') === cache) {
+        antwort.headers.set('Cache-Control', cache)
+      }
+      return antwort
+    } catch {
+      return new Response('Die Testversion ist gerade nicht erreichbar.',{status:503,headers:privat})
+    }
+  }
+}

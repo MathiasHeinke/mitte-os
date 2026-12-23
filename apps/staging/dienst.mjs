@@ -1,14 +1,17 @@
 import { einladung } from '../api/einladung.mjs'
+import { sicherheitskopf, mailvorschau, videoseite } from '../api/sicherheitskopf.mjs'
 import { profilAenderung, profilFormular } from '../api/profil.mjs'
 import { mediumSenden } from '../api/medien.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
-import { bildLesen, laden, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
+import { abgleichErstellen, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
 import { eigenerLink } from './einladungslink.mjs'
+import { abmeldepfad, sitzungsdauer } from '../api/sitzung.mjs'
+import { oberflaeche, statischeDatei } from './dateien.mjs'
 
 async function lesen(req,grenze) {
   const stuecke=[]
@@ -30,11 +33,15 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung}) {
-  const konto=zugang(pool,anbieter,versand,links,speicher)
-  const senden=postausgang(pool,versand,links,speicher)
+export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false}) {
+  // Im Testbetrieb weder neue Versandaufträge erzeugen noch den gemeinsamen Postausgang abarbeiten.
+  if (testbetrieb) versand={erlaubt:()=>false}
+  const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb)
+  const abgleichen=abgleichErstellen()
+  const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
-  const praefix=sicher?'__Host-mitte-':'mitte-'
+  const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
+  const cookie=(name,token,dauer)=>`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`
   const server=createServer(async(req,res)=>{
     const antwort=(status,inhalt,format='text/plain; charset=utf-8')=>{
       res.writeHead(status,{'Content-Type':format})
@@ -48,10 +55,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
     }
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Robots-Tag','noindex, nofollow')
-    res.setHeader('X-Content-Type-Options','nosniff')
-    res.setHeader('Referrer-Policy','same-origin')
-    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'")
-    if (sicher) res.setHeader('Strict-Transport-Security','max-age=31536000')
+    sicherheitskopf(res,req.url.split('?')[0],sicher)
     try {
       const url=new URL(req.url,ursprung)
       const pfad=url.pathname
@@ -59,6 +63,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       const lesenAnfrage=method==='GET' || method==='HEAD'
       pruefe(url.origin===ursprung && (lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung)),403)
       if (pfad==='/gesundheit/sicherung' && lesenAnfrage) {
+        pruefe(!testbetrieb,404)
         const {rowCount}=await pool.query("SELECT 1 FROM mitte.sicherung WHERE tag=(now() AT TIME ZONE 'Europe/Berlin')::date")
         return rowCount?antwort(200,'Gesichert'):antwort(503,'Ausstehend')
       }
@@ -66,15 +71,19 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         await pool.query('SELECT version FROM mitte.stand')
         return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
       }
+      if (testbetrieb && pfad==='/gesundheit/version' && lesenAnfrage) {
+        return antwort(200,process.env.RENDER_GIT_COMMIT || 'lokal')
+      }
       if (sicher) pruefe(headers.host===new URL(ursprung).host,403)
+      if (testbetrieb && /^\/(?:passwort|einladung|verwaltung)(?:\/|$)/.test(pfad)) {
+        pruefe(lesenAnfrage,403)
+        return html(seite('Testversion','<p>Konten, Einladungen und Passwörter verwaltest du auf <a href="https://mitte.de/anmelden">mitte.de</a>.</p>'))
+      }
       const wert=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(praefix+name+'='))?.split('=')[1]||''
       const keks=wert('sitzung'),vorstufe=wert('anmeldung')
-      if (lesenAnfrage && pfad==='/os/beispiele.js') {
-        return antwort(200,'const personen = [], beispiele = []','text/javascript; charset=utf-8')
-      }
       if (lesenAnfrage && pfad==='/robots.txt') return antwort(200,'User-agent: *\nDisallow: /\n')
       if (lesenAnfrage && (pfad==='/konto.css' || pfad==='/konto.js' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
-        const datei=await dateiLesen(pfad)
+        const datei=await statischeDatei(url,res)
         pruefe(datei,404)
         return antwort(200,datei.inhalt,datei.format)
       }
@@ -93,26 +102,43 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       if (lesenAnfrage && unterseiten.has(pfad)) return weiter(pfad+'/'+url.search)
       if (lesenAnfrage && !pfad.startsWith('/os/') && !pfad.startsWith('/api/') &&
           (pfad.endsWith('/') || pfad.includes('.'))) {
-        const datei=await dateiLesen(pfad,stagingseite)
+        const [datei,kontoWeb]=await Promise.all([
+          dateiLesen(pfad,stagingseite),pfad.endsWith('/') || pfad.endsWith('.html')?konto.sitzung(keks):null
+        ])
         pruefe(datei,404)
         if (!datei.oeffentlich) return antwort(200,datei.inhalt,datei.format)
-        if (pfad==='/' || pfad==='/index.html') {
-          const regeln=res.getHeader('Content-Security-Policy')
-          res.setHeader('Content-Security-Policy',regeln+'; frame-src https://www.youtube-nocookie.com')
-        }
-        let seiteWeb=integrieren(datei.inhalt.toString(),await konto.sitzung(keks),true,anschrift)
+        let seiteWeb=integrieren(datei.inhalt.toString(),kontoWeb,true,anschrift,pfad==='/')
         if (pfad.startsWith('/statistik/')) {
           seiteWeb=seiteWeb.replace('<script defer src="/statistik/aktualisieren.js"></script>','')
             .replace('Stand vom ', 'Staging · Fester Stand vom ')
         }
         return html(seiteWeb)
       }
+      if (pfad==='/api/sitzung' && method==='PUT') {
+        pruefe(await konto.verlaengern(keks,headers['x-mitte-profil'],headers['user-agent']),401)
+        res.setHeader('Set-Cookie',cookie('sitzung',keks,sitzungsdauer))
+        return antwort(204)
+      }
       const profil=await konto.sitzung(keks)
       if (pfad==='/api/sitzung' && lesenAnfrage) return json({id:profil?.id||0})
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/sitzungen' && lesenAnfrage) return json(await konto.sitzungen(profil))
+        const beenden=abmeldepfad.exec(pfad)
+        if (beenden && method==='PUT') {
+          await konto.beenden(profil,beenden[1])
+          return antwort(204)
+        }
+        if (pfad==='/api/persoenlich') {
+          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let felder
+          try { felder=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
+          pruefe(!testbetrieb || felder?.art!=='mail',403)
+          return json(await persoenlichSpeichern(pool,profil,felder))
+        }
         if (pfad==='/api/mailvorschau') {
+          pruefe(!testbetrieb,403)
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let felder
           try { felder=JSON.parse(await lesen(req,128)) } catch { pruefe(false) }
@@ -125,13 +151,18 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           return json(await profilSpeichern(pool,profil,aenderung,speicher))
         }
         if (pfad==='/api/einladungslink') {
+          pruefe(!testbetrieb,403)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
           const felder=new URLSearchParams(await lesen(req,256))
           return json(await eigenerLink(pool,profil,links,felder.get('ersetzen')))
         }
         if (pfad==='/api/einladung') {
-          if (lesenAnfrage) return html(einladung(links,profil.name).html)
+          if (lesenAnfrage) {
+            mailvorschau(res)
+            return html(einladung(links,profil.name).html)
+          }
+          pruefe(!testbetrieb,403)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
           await konto.einladen(profil,new URLSearchParams(await lesen(req,2048)).get('mail'))
@@ -139,7 +170,12 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         }
         if (pfad==='/api/stand') {
           if (lesenAnfrage) {
-            const stand=await laden(pool,profil,url.searchParams.get('seit'),versand)
+            const seit=url.searchParams.get('seit')
+            const privat=url.searchParams.get('privat')
+            const geaendert=privat!==null && profil.privat!==privat
+            const stand=await laden(pool,profil,geaendert?null:seit,versand)
+            if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
+            if (stand && testbetrieb) stand.profil.testbetrieb=true
             return stand?json(stand):antwort(204)
           }
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
@@ -147,7 +183,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           let paket
           try { paket=JSON.parse(inhalt) } catch { pruefe(false) }
           const stand=await speichern(pool,profil,paket,speicher,versand)
-          void senden()
+          void senden?.()
           return json(stand)
         }
         if (lesenAnfrage && /^\/api\/bilder\/[a-f0-9]{16}$/.test(pfad)) {
@@ -160,20 +196,20 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         pruefe(lesenAnfrage)
         if (pfad==='/os') return weiter('/os/')
         if (!profil) return weiter('/anmelden?weiter='+encodeURIComponent(pfad+url.search))
-        const datei=await dateiLesen('/os/index.html')
-        return antwort(200,datei.inhalt,datei.format)
+        videoseite(res)
+        return html(oberflaeche)
       }
       pruefe(lesenAnfrage || method==='POST')
       const mitBild=pfad==='/einladung/abschliessen' && headers['content-type']?.startsWith('multipart/form-data')
       if (mitBild && !lesenAnfrage) pruefe(wert('bestaetigung'),401)
       const felder=lesenAnfrage?null:Object.fromEntries(mitBild?await profilFormular(req):new URLSearchParams(await lesen(req,8192)))
       if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)
-      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress})
+      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress,browser:headers['user-agent']})
       if (typeof ergebnis==='string') return html(ergebnis)
       const cookies=[]
-      for (const [feld,name,dauer] of [['keks','sitzung',43200],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
+      for (const [feld,name,dauer] of [['keks','sitzung',sitzungsdauer],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
         const token=ergebnis[feld]
-        if (token!==undefined) cookies.push(`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`)
+        if (token!==undefined) cookies.push(cookie(name,token,dauer))
       }
       if (cookies.length) res.setHeader('Set-Cookie',cookies)
       if (ergebnis.html) return html(ergebnis.html,ergebnis.status)
@@ -186,9 +222,9 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
     }
   })
-  server.postausgang=senden
+  server.postausgang=senden??{warten:async()=>{}}
   server.on('listening',()=>{
-    if (!anbieter) return
+    if (!anbieter || !senden) return
     void senden()
     const takt=setInterval(senden,30000)
     takt.unref()

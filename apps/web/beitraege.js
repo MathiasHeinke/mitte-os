@@ -2,6 +2,14 @@
 const beitraege = (() => {
   // https://www.npmjs.com/package/markdown-it/v/15.0.3, Lizenz in markdown-it/LICENSE.
   const markdown = markdownit({html:false, breaks:true, linkify:true})
+  // Markdown-Tabellen erhalten CSS-Klassen statt eingebetteter Stilvorgaben.
+  const ausrichtung = {'text-align:left':'links','text-align:center':'mittig','text-align:right':'rechts'}
+  markdown.renderer.rules.th_open = markdown.renderer.rules.td_open = (teile, i, optionen, umgebung, renderer) => {
+    const zelle = teile[i]
+    const stil = zelle.attrIndex('style')
+    if (stil>=0) zelle.attrs[stil] = ['class','zelle-'+ausrichtung[zelle.attrGet('style')]]
+    return renderer.renderToken(teile, i, optionen)
+  }
   // Auch Domains ohne Protokoll erkennen. Ein ausdrücklich gesetztes http:// bleibt erhalten.
   const links = markdown.linkify
   links.set({fuzzyLink:true})
@@ -24,6 +32,22 @@ const beitraege = (() => {
     if (url.startsWith('video:')) return `<video controls playsinline preload="metadata" data-bild="${lokal[1]}" aria-label="${titel}"></video>`
     return `<img data-bild="${lokal[1]}" alt="${titel}" decoding="async" loading="lazy">`
   }
+  // Verweise mit @ zeigen den aktuellen Namen oder Titel. Andere Links behalten ihren Text.
+  markdown.core.ruler.push('verweise', ({tokens}) => {
+    for (const {children} of tokens) children?.forEach((teil, i) => {
+      const linktext = children[i+1]?.content
+      if (teil.type!=='link_open' || !linktext?.startsWith('@')) return
+      const ziel = verweise.anzeige(teil.attrGet('href'), linktext)
+      if (!ziel) return
+      const ende = children.findIndex((t, n) => n>i && t.type==='link_close')
+      children[i+1].content = ziel.titel
+      children.splice(i+2, ende-i-2)
+      teil.attrSet('class', 'seitenverweis')
+      teil.meta = ziel.symbol
+    })
+  })
+  markdown.renderer.rules.link_open = (teile, i, optionen, umgebung, renderer) =>
+    renderer.renderToken(teile, i, optionen)+(teile[i].meta ? icon(teile[i].meta, 16) : '')
   function lesen(inhalt='') {
     return `<div class="lesefassung">${markdown.render(inhalt)}</div>`
   }
@@ -133,9 +157,12 @@ const beitraege = (() => {
   }
   function verbinden(rahmen) {
     const feld = rahmen.querySelector('textarea')
-    const ticket=seite==='feedback'
+    // Beim Bearbeiten stehen die Anhänge direkt im gespeicherten Markdown.
+    // Die noch nicht abgesendete Antwort behält ihre eigene Dateiliste.
+    const entwurf=feld.form?.hasAttribute('data-korrektur') && korrekturen.get(schluessel(feld.form.dataset.korrektur))
+    const ticket=seite==='feedback' && !entwurf
     const dateiliste=ticketDateien.get(id) || new Map()
-    const volltext=()=>mitAnhaengen(feld.value)
+    const volltext=()=>ticket?mitAnhaengen(feld.value):feld.value
     const dateien = rahmen.querySelector('input[type=file]')
     const anhaenge = rahmen.querySelector('.anhaenge')
     const vorschau = rahmen.querySelector('.schreibvorschau')
@@ -228,9 +255,10 @@ const beitraege = (() => {
             continue
           }
           vorlaeufig.set(dateiId,datei)
+          if (entwurf) entwurf.dateien.add(dateiId)
           const davor = feld.value.slice(0,feld.selectionStart)
           const trenner = davor && !davor.endsWith('\n') ? '\n' : ''
-          einfuegen(`${trenner}![${name}](bild:${dateiId})\n`)
+          einfuegen(`${trenner}![${name}](${video?'video':'bild'}:${dateiId})\n`)
         }
       } catch {
         hinweis('Die Datei konnte nicht eingefügt werden.')
@@ -242,6 +270,11 @@ const beitraege = (() => {
     function anpassen() {
       const inhalt=volltext()
       vorschauKnopf.disabled = !laengePruefen(feld,inhalt,100000) || !inhalt.trim()
+      if (entwurf) {
+        entwurf.inhalt=inhalt
+        feld.form.querySelector('[type=submit]').disabled=vorschauKnopf.disabled || entwurf.basis===inhalt ||
+          feld.form.hasAttribute('data-konflikt')
+      }
       if (ticket) {
         feld.required=!dateiliste.size
         const antwort=rahmen.querySelector('[type=submit]')
@@ -290,6 +323,7 @@ const beitraege = (() => {
       werkzeugeZeigen(false)
       feld.focus()
     })
+    verweise.verbinden(feld,einfuegen)
     feld.addEventListener('keydown',e => {
       if (!(e.metaKey || e.ctrlKey) || e.isComposing) return
       const aktion = {b:'fett',i:'kursiv'}[e.key.toLowerCase()]
@@ -319,18 +353,75 @@ const beitraege = (() => {
       bilderHinzufuegen([...e.dataTransfer.files])
     })
     feld.form?.addEventListener('submit',e => {
-      const bilder=new Set([...volltext().matchAll(verweis)].map(treffer=>treffer[2]))
-      const groesse=[...bilder].reduce((summe,id)=>summe+(vorlaeufig.get(id)?.size || 0),0)
-      if (rahmen.ariaBusy!=='true' && groesse<=20*1024*1024) return
+      const bilder=new Set([...volltext().matchAll(verweis)].map(treffer=>treffer[2]).filter(id=>vorlaeufig.has(id)))
+      const groesse=[...bilder].reduce((summe,id)=>summe+vorlaeufig.get(id).size,0)
+      if (rahmen.ariaBusy!=='true' && groesse<=20*1024*1024 && bilder.size<=20) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      hinweis(groesse>20*1024*1024?'Bitte füge höchstens 20 MB an Dateien auf einmal hinzu.':'Die Datei wird noch verarbeitet.')
+      hinweis(bilder.size>20?'Bitte füge höchstens 20 Dateien ein.':groesse>20*1024*1024?'Bitte füge höchstens 20 MB an Dateien auf einmal hinzu.':'Die Datei wird noch verarbeitet.')
     },true)
     anpassen()
   }
-  function nachher() {
-    alle('.schreibfeld').forEach(verbinden)
+  // Entwürfe der eigenen Korrekturen bleiben beim Datenabgleich im aktuellen Tab.
+  const korrekturen=new Map()
+  const schluessel=i=>notizSchluessel()+'/'+i
+  function kommentar(i) {
+    const liste={aufgabe:aufgaben,feedback:daten.feedback,wissen:daten.dokumente}[seite]
+    return frage?frage.beitraege[i]:liste?.find(e=>e.id===id)?.kommentare?.[i]
+  }
+  function korrektur(k,i,geschlossen) {
+    const eigen=k.person===profil().name
+    const entwurf=eigen && korrekturen.get(schluessel(i))
+    if (!entwurf) {
+      const stift=eigen && !geschlossen?taste('kommentar-aendern','stift','Kommentar bearbeiten',i):''
+      return {stift,inhalt:lesen(k.inhalt)}
+    }
+    const konflikt=geschlossen || k.inhalt!==entwurf.basis
+    const meldung=geschlossen?'Die Diskussion wurde inzwischen abgeschlossen.':'Dieser Kommentar wurde inzwischen geändert.'
+    const eingabe=`<textarea rows="2" name="inhalt" required aria-label="Kommentar bearbeiten">${text(entwurf.inhalt)}</textarea>`
+    return {stift:'',inhalt:`<form id="korrektur-${i}" data-korrektur="${i}" ${konflikt?'data-konflikt':''}>
+      ${konflikt?'<p role="alert">'+meldung+' Kopiere deinen Entwurf vor dem Abbrechen.</p>':''}
+      ${feld(eingabe)}
+      <div class="aktionen">
+        ${knopf('kommentar-verwerfen','Abbrechen',i,'dezent')}
+        <button type="submit" class="primaer" disabled>Speichern</button>
+      </div>
+    </form>`}
+  }
+  function bearbeiten(i) {
+    const k=kommentar(i)
+    if (!k || k.person!==profil().name || (frage && istAbgeschlossen(frage))) return
+    korrekturen.set(schluessel(i),{basis:k.inhalt,inhalt:k.inhalt,dateien:new Set()})
+    zeichnen()
+    const eingabe=$('#korrektur-'+i+' textarea')
+    eingabe.focus({preventScroll:true})
+    eingabe.setSelectionRange(eingabe.value.length,eingabe.value.length)
+  }
+  function beenden(i,gespeichert='') {
+    for (const id of korrekturen.get(schluessel(i)).dateien) {
+      if (!gespeichert.includes(':'+id+')')) vorlaeufig.delete(id)
+    }
+    korrekturen.delete(schluessel(i))
+    zeichnen()
+    $(`[data-aktion="kommentar-aendern"][data-wert="${i}"]`)?.focus({preventScroll:true})
+  }
+  function speichern(form) {
+    const i=form.dataset.korrektur
+    const entwurf=korrekturen.get(schluessel(i))
+    const k=kommentar(i)
+    if (!k || k.person!==profil().name || k.inhalt!==entwurf?.basis || (frage && istAbgeschlossen(frage))) return
+    const inhalt=form.elements.inhalt.value
+    if (!inhalt.trim() || inhalt===k.inhalt) return
+    k.inhalt=inhalt
+    k.bearbeitet=true
+    sichern()
+    beenden(i,inhalt)
+  }
+  function nachher(beitragBleibt) {
+    for (const rahmen of alle('.schreibfeld')) {
+      if (!beitragBleibt || !rahmen.closest('#beitrag')) verbinden(rahmen)
+    }
     bilderAnzeigen()
   }
-  return {lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren}
+  return {lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}
 })()

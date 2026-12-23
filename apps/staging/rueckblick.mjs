@@ -1,0 +1,122 @@
+import { rueckblickmail } from '../api/rueckblickmail.mjs'
+
+// Beide Rückblicke sind voreingestellt. Nur fehlende Felder erben den Standard.
+// JSON-null, Zeichenketten und fehlerhafte Einstellungsobjekte erlauben keinen Versand.
+// $1 benennt bei Planung und Zustellung dieselbe Auswahl (tag oder woche).
+const empfaenger=`SELECT k.id,k.name,k.mail,
+    COALESCE(k.persoenlich#>'{mail,tag}','true'::jsonb)='true'::jsonb AS taeglich
+  FROM mitte.konto k WHERE k.aktiv AND k.uid IS NOT NULL
+    AND jsonb_typeof(COALESCE(k.persoenlich,'{}'::jsonb))='object'
+    AND jsonb_typeof(COALESCE(k.persoenlich->'mail','{}'::jsonb))='object'
+    AND COALESCE(k.persoenlich->'mail'->$1::text,'true'::jsonb)='true'::jsonb`
+
+// Die Grenzen sind jeweils Mitternacht in Berlin, auch an Tagen mit 23 oder 25 Stunden.
+async function zeitraum(pool,jetzt) {
+  const {rows:[zeiten]}=await pool.query(`
+    WITH ort AS (SELECT $1::timestamptz AT TIME ZONE 'Europe/Berlin' AS zeit)
+    SELECT zeit::date::timestamp AT TIME ZONE 'Europe/Berlin' AS bis,
+      (zeit::date-1)::timestamp AT TIME ZONE 'Europe/Berlin' AS tag,
+      CASE WHEN extract(isodow FROM zeit)=1 THEN (zeit::date-7)::timestamp AT TIME ZONE 'Europe/Berlin' END AS woche
+    FROM ort WHERE zeit::time >= time '08:00'`,[jetzt])
+  return zeiten
+}
+
+// Nur Überschriften gemeinsamer Einträge und Anzeigenamen verwenden.
+// Ein Gespräch erscheint höchstens einmal. Korrekturen und Likes zählen nicht.
+async function abschnitte(pool,von,bis,wochenbrief) {
+  const {rows}=await pool.query(`
+    SELECT id,bereich,angelegt,inhalt->>'titel' AS titel,COALESCE(zusatz,inhalt)#>>'{hilfe,zeit}' AS hilfe,
+      CASE WHEN inhalt->>'status'='fertig' THEN erledigt_am END AS erledigt_am,
+      inhalt#>>'{verlauf,-1,ergebnis}' AS ergebnis,inhalt#>>'{verlauf,-1,zeit}' AS entscheidung,
+      inhalt#>'{verlauf,-1,abgeschlossen}' AS abgeschlossen,
+      (SELECT max((b->>'zeit')::bigint) FROM jsonb_array_elements(inhalt->'beitraege') b
+         WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2) AS antwort
+    FROM mitte.eintrag WHERE bereich='fragen'
+      OR (bereich='projekte' AND angelegt >= $3 AND angelegt < $4)
+      OR (bereich='aufgaben' AND inhalt->>'status'='fertig' AND erledigt_am >= $3 AND erledigt_am < $4)
+      OR ($5 AND bereich='aufgaben' AND COALESCE(zusatz,inhalt) ? 'hilfe' AND inhalt->>'status'<>'fertig')`,
+    [+von,+bis,von,bis,wochenbrief])
+  const fragen=[],entscheidungen=[],projekte=[],geschafft=[],hilfe=[]
+  for (const e of rows) {
+    const erfasst=Number(e.angelegt)
+    const eintrag=(zeit,pfad,titel=e.titel)=>({zeit,ziel:pfad+'/'+e.id,titel})
+    if (e.bereich==='projekte') projekte.push(eintrag(erfasst,'projekt'))
+    else if (e.bereich==='aufgaben' && e.erledigt_am) geschafft.push(eintrag(+e.erledigt_am,'aufgabe'))
+    else if (e.bereich==='aufgaben') hilfe.push(eintrag(Number(e.hilfe)||erfasst,'aufgabe'))
+    else if (e.ergebnis) entscheidungen.push(eintrag(Number(e.entscheidung),'entscheidung',e.ergebnis))
+    else if (!e.abgeschlossen) fragen.push(eintrag(Math.max(erfasst,Number(e.antwort)),'frage'))
+  }
+  const allgemein=[],woche=[]
+  function aufnehmen(gruppe,rubrik,liste) {
+    const links=liste.filter(e=>e.zeit>=von && e.zeit<bis && e.titel)
+      .sort((a,b)=>b.zeit-a.zeit).slice(0,5)
+      .map(({ziel,titel})=>({ziel,titel:titel.replace(/[\p{Cc}\s]+/gu,' ').trim()}))
+    if (links.length) gruppe.push({rubrik,links})
+  }
+  aufnehmen(allgemein,'Aktuelle Diskussionen',fragen)
+  aufnehmen(allgemein,'Entscheidungen',entscheidungen)
+  aufnehmen(allgemein,'Das haben wir geschafft',geschafft)
+  aufnehmen(allgemein,'Neue Projekte',projekte)
+  if (wochenbrief) {
+    aufnehmen(woche,'Hier kannst du mithelfen',hilfe)
+    const {rows:mitglieder}=await pool.query(`SELECT beigetreten AS zeit,name AS titel,'mitglieder/'||id AS ziel
+      FROM mitte.konto WHERE aktiv AND uid IS NOT NULL AND beigetreten >= $1 AND beigetreten < $2
+      ORDER BY beigetreten DESC LIMIT 5`,[von,bis])
+    aufnehmen(woche,'Neu dabei',mitglieder)
+  }
+  return {allgemein,woche}
+}
+
+// Vor der Einführung von v0.2 gab es keine Rückblicke. Auch der erste
+// Wochenbrief soll nur Aktivitäten ab dem ersten unterstützten Tag enthalten.
+const ersterTag=new Date('2026-12-23T00:00:00+01:00')
+
+export async function rueckblickPlanen(pool,versand,jetzt=new Date(),ab=ersterTag) {
+  if (!versand.produktiv?.()) return 0
+  const zeiten=await zeitraum(pool,jetzt)
+  if (!zeiten || zeiten.bis<=ab) return 0
+  let anzahl=0
+  for (const [wahl,art] of [['tag','tagesrueckblick'],['woche','wochenrueckblick']]) {
+    if (!zeiten[wahl]) continue
+    const von=zeiten[wahl]<ab?ab:zeiten[wahl]
+    const {rows}=await pool.query(`${empfaenger}
+      AND NOT EXISTS (SELECT 1 FROM mitte.hinweis h WHERE h.konto=k.id AND h.art=$2 AND h.zeit=$3)`,
+      [wahl,art,zeiten.bis])
+    const empfang=rows.filter(k=>versand.erlaubt(k.mail))
+    if (!empfang.length) continue
+    const {allgemein,woche}=await abschnitte(pool,von,zeiten.bis,wahl==='woche')
+    // Wer täglich liest, erhält montags nur die zusätzlichen Wochenrubriken.
+    for (const [nurWoche,inhalt] of [[false,[...allgemein,...woche]],[true,woche]]) {
+      const ids=empfang.filter(k=>(wahl==='woche' && k.taeglich===true)===nurWoche).map(k=>k.id)
+      if (!ids.length || !inhalt.length) continue
+      const {rowCount}=await pool.query(`INSERT INTO mitte.hinweis(konto,art,ziel,zeit,status,kontext)
+        SELECT id,$2,'',$3,'offen',$4 FROM unnest($1::int[]) AS id ON CONFLICT DO NOTHING`,
+        [ids,art,zeiten.bis,{abschnitte:inhalt}])
+      anzahl+=rowCount
+    }
+  }
+  return anzahl
+}
+
+export async function rueckblickZustellen(pool,versand,ursprung,h) {
+  const wochenbrief=h.art==='wochenrueckblick'
+  const {rows:[konto]}=await pool.query(`${empfaenger} AND k.id=$2 AND k.mail=$3`,
+    [wochenbrief?'woche':'tag',h.konto,h.mail])
+  if (!konto || !h.kontext?.abschnitte?.length || !versand.produktiv?.()) return 'gesperrt'
+  const brief=rueckblickmail(ursprung,wochenbrief,konto.name,h.kontext.abschnitte)
+  await versand.senden(h.mail,brief.titel,brief.text,brief.html,{hinweis:true})
+  return 'versandt'
+}
+
+export function rueckblickStarten(pool,versand,postausgang) {
+  let lauf
+  function pruefen() {
+    lauf??=rueckblickPlanen(pool,versand).then(neu=>{if (neu) return postausgang()})
+      .catch(()=>console.error('Rückblicke konnten nicht erstellt werden.'))
+      .finally(()=>{lauf=null})
+  }
+  pruefen()
+  const timer=setInterval(pruefen,30*60*1000)
+  timer.unref()
+  return async()=>{clearInterval(timer); await lauf}
+}
