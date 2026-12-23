@@ -34,7 +34,7 @@ Unter [Mein Konto](https://mitte.de/os/konto/sicherheit) siehst du die Sitzungen
 
 [mitte.de](https://mitte.de/) läuft mit `main`. [staging.mitte.de](https://staging.mitte.de/) folgt dem Zweig `staging`. Beide Dienste nutzen dieselben Konten, Dateien und Projekte. Wer auf Staging schreibt, ändert echte Inhalte. Die Anmeldung gilt nur für die gewählte Domain. Automatisierte Tests verwenden eine getrennte lokale Datenbank.
 
-Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](https://mitte.de/registrieren) erklärt den internen Test und verlinkt die E-Mail-Adresse für Bewerbungen. Die freie Registrierung ist auf beiden Domains gesperrt. Für ein Konto brauchst du einen gültigen Einladungslink oder eine freigegebene E-Mail-Adresse. Nach dem Anmelden erscheinen **Dashboard** und **Abmelden**.
+Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](https://mitte.de/registrieren) erklärt den internen Test und verlinkt die E-Mail-Adresse für Bewerbungen. Die Verwaltung [bearbeitet sie in MITTE OS](dokumentation/staging.md#bewerbungen). Die freie Registrierung ist auf beiden Domains gesperrt. Für ein Konto brauchst du einen gültigen Einladungslink oder eine freigegebene E-Mail-Adresse. Nach dem Anmelden erscheinen **Dashboard** und **Abmelden**.
 
 | Baustein | Aufgabe |
 | --- | --- |

@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { abgleichErstellen, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
+import { bewerbungen } from './bewerbungen.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
@@ -38,6 +39,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
   if (testbetrieb) versand={erlaubt:()=>false}
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb)
   const abgleichen=abgleichErstellen()
+  const bewerbung=bewerbungen(pool,konto.einladen)
   const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
   const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
@@ -167,6 +169,17 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
           await konto.einladen(profil,new URLSearchParams(await lesen(req,2048)).get('mail'))
           return antwort(204)
+        }
+        if (pfad==='/api/bewerbungen') {
+          pruefe(!testbetrieb,403)
+          if (lesenAnfrage) {
+            const id=url.searchParams.get('id')
+            return json(id===null?await bewerbung.liste(profil):await bewerbung.einzeln(profil,id))
+          }
+          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let felder
+          try { felder=JSON.parse(await lesen(req,131072)) } catch (fehler) { pruefe(false,fehler.status||400) }
+          return json(await bewerbung.ausfuehren(profil,felder))
         }
         if (pfad==='/api/stand') {
           if (lesenAnfrage) {

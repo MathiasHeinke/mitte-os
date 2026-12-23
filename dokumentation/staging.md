@@ -50,6 +50,30 @@ Der zufällige Schlüssel steht hinter dem `#` im Link. Der Browser entfernt ihn
 
 Erst die Kontoerstellung speichert die Zuordnung zur einladenden Person. Bei einer offenen E-Mail-Einladung zählt der tatsächlich zur Registrierung benutzte Weg. Wer einen Link weiterleitet, ändert dessen Zuordnung nicht. Die Verwaltung sieht sie unter **Mitglieder → Einladen** und **Zugänge**. Der Link und alle zugehörigen Bestätigungen verfallen beim Erneuern oder Sperren des einladenden Kontos. Die tägliche Sicherung umfasst die Zuordnung, aber keine Links oder Codes.
 
+### Bewerbungen
+
+Unter **Mitglieder → Bewerbungen** bearbeitet die Verwaltung eine Bewerbung vom Eingang bis zur Rückmeldung. Sie trägt Name, E-Mail-Adresse, Eingangsdatum und Text aus der E-Mail ein. Danach führt der Weg von „Eingegangen“ über „In Prüfung“ und bei Bedarf „Rückfrage offen“ zu „Zugesagt“ oder „Abgesagt“. Der Verlauf hält fest, wer wann was getan hat. Für jede Adresse gibt es höchstens eine offene Bewerbung.
+
+Rückfragen und Absagen schreibst du im eigenen Mailprogramm und hältst sie hier fest. Eine Zusage verschickt nichts. Erst **Einladung senden** gibt die Adresse frei und verschickt die [bestehende Einladung](../apps/staging/zugang.mjs). Bis dahin lässt sich die Entscheidung wieder öffnen. Eine Einladung kannst du nach einer Minute erneut senden, solange die Person nicht beigetreten ist. Die freie Registrierung bleibt gesperrt.
+
+Der Dienst prüft [an einer Stelle](../apps/staging/bewerbungen.mjs) bei jedem Zugriff die Rolle **Verwaltung**. Andere Mitglieder sehen weder den Menüpunkt noch die Daten. Auf `staging.mitte.de` sind Bewerbungen gesperrt, weil beide Domains dieselbe Datenbank nutzen. Trage keine Telefonnummern, Geburtsdaten oder Anhänge ein. Ist ein Eintrag falsch, lösche ihn und lege ihn neu an. **Bewerbung löschen** entfernt auch den Verlauf. In der [Tagessicherung](datensicherung.md) bleibt die Bewerbung noch rund 31 Tage erhalten, die ursprüngliche E-Mail bleibt im Postfach.
+
+Für bestehende Installationen vor dem Update die Tabellen `bewerbung` und `bewerbungsverlauf` aus dem Schema und die zugehörigen Rechte und Richtlinien aus `zugriffsrechte.sql` einspielen. Ohne sie startet der Dienst nicht. Das gilt auch für die Testversion.
+
+**Warum so?** Die Bewerbungen kommen heute per E-Mail. Das Übertragen von Hand braucht kein öffentliches Formular und keinen Zugriff auf ein Postfach. Eigene Tabellen halten die Angaben aus dem gemeinsamen Datenbestand heraus, den alle Mitglieder laden. Verworfen haben wir vorerst:
+
+- **Öffentliches Formular.** Es braucht Spamschutz, einen neuen Datenschutztext und Änderungen an der Website.
+- **Postfach auslesen.** Der Dienst bekäme Zugriff auf alle E-Mails.
+- **Eigenes Bewerbungsteam.** Dafür fehlt noch eine Entscheidung zu den Rechten.
+- **Rückfragen und Absagen aus MITTE OS verschicken.** Amazon SES ist nur für Kontomails, Einladungen und interne Hinweise vorgesehen.
+
+**Offene Einwände**
+
+- Wie lange bewahren wir Bewerbungen nach einer Zusage oder Absage auf? Bis zur Entscheidung löscht die Verwaltung von Hand.
+- Der Datenschutzhinweis muss vor dem ersten echten Einsatz geprüft werden.
+- Die Kriterien für die Aufnahme klären wir im Projekt Mitgliedschaft. MITTE OS bewertet nichts und schlägt nichts vor.
+- Alle Mitglieder können weiterhin ohne Bewerbung einladen. Ob das so bleibt, gehört zur Klärung der Rechte.
+
 ### Einmalcodes und Passwörter
 
 Bei der Registrierung und beim Zurücksetzen des Passworts bestätigt das Mitglied zuerst den sechsstelligen E-Mail-Code. Ein falscher Code lässt das Feld für den nächsten Versuch offen. Der Code gilt zehn Minuten und erlaubt fünf Versuche. Nach einer Minute lässt sich ein neuer anfordern. Damit verfällt der alte.
@@ -169,7 +193,7 @@ MITTE_TEST_SOCKET=/tmp npm run test:staging
 MITTE_TEST_SOCKET=/tmp npm run test:browser
 ```
 
-Die Tests erstellen eigene zufällig benannte Datenbanken und entfernen sie wieder. Die Browserprüfung braucht Chrome, die PostgreSQL-Werkzeuge und den freien lokalen Port 4347. Sie verwendet zwei getrennte Browserprofile und vergleicht die gespeicherten Einträge mit einer wiederhergestellten Kopie. Anmeldung beim Anbieter, Medienspeicher und Mailzustellung sind in diesen Tests simuliert.
+Die Tests erstellen eigene zufällig benannte Datenbanken und entfernen sie wieder. Die Browserprüfung braucht Chrome, die PostgreSQL-Werkzeuge und die freien lokalen Ports 4347 bis 4349. Sie verwendet getrennte Browserprofile, führt erfundene Bewerbungen bis zur Zusage und Absage und vergleicht die gespeicherten Einträge mit einer wiederhergestellten Kopie. Anmeldung beim Anbieter, Medienspeicher und Mailzustellung sind in diesen Tests simuliert.
 
 **In einer separaten Testumgebung** mit zwei erlaubten Postfächern Registrierung, QR-Code, erneutes Anmelden, Passwortwechsel, Abmeldung und Sperre prüfen. Eine Aufgabe zuweisen, eine Diskussion beantworten, eine Entscheidung festhalten und einen privaten Bildanhang versenden. Mit einem dritten Konto den Zugriff auf Nachricht und Bild ausschließen. Eingehende E-Mails und Links prüfen. Bei unberechtigtem Zugriff, Datenverlust oder Fehlversand den Test stoppen und den Dienst sperren.
 

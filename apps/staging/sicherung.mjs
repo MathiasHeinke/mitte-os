@@ -4,7 +4,9 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import { transaktion } from './daten.mjs'
 
 const pruefsumme=puffer=>createHash('sha256').update(puffer).digest('base64')
-const tabellen=['konto','eintrag','bild','hinweis']
+// Ältere Sicherungen enthalten noch keine Bewerbungen und bleiben einlesbar.
+const spaeter=['bewerbung','bewerbungsverlauf']
+const tabellen=['konto','eintrag','bild','hinweis',...spaeter]
 
 export function ziel(env) {
   const {MITTE_SICHERUNG_ID:accessKeyId,MITTE_SICHERUNG_SCHLUESSEL:secretAccessKey,MITTE_SICHERUNG_SPEICHER:Bucket}=env
@@ -30,7 +32,9 @@ export function sichern(pool,speicher,schreiben) {
     for (const t of tabellen) {
       // Ersetzte Profilfotos sind im Speicher bereits gelöscht.
       const abfrage=t==='bild'?`SELECT b.* FROM mitte.bild b JOIN mitte.eintrag e ON e.bereich=b.bereich AND e.id=b.eintrag
-        WHERE b.bereich<>'profil' OR b.id=e.inhalt->>'foto'`:'SELECT * FROM mitte.'+t
+        WHERE b.bereich<>'profil' OR b.id=e.inhalt->>'foto'`
+        // Als Text, sonst verschiebt die Zeitzone das Eingangsdatum um einen Tag.
+        :t==='bewerbung'?'SELECT *,eingang::text AS eingang FROM mitte.bewerbung':'SELECT * FROM mitte.'+t
       daten[t]=(await db.query(abfrage)).rows
     }
     // Die Lesesicht kann älter sein als die gerade erworbene Sperre. Den Tag
@@ -71,6 +75,7 @@ export function tageslauf(pool,speicher,schreiben) {
 
 export async function wiederherstellen(pool,lesen,speicher) {
   const daten=JSON.parse(gunzipSync(await lesen('stand.json.gz')).toString())
+  for (const t of spaeter) daten[t]??=[]
   if (daten.format!==1 || tabellen.some(t=>!Array.isArray(daten[t]))) throw new Error('Sicherungsformat ungültig.')
   await transaktion(pool,async db=>{
     const {rows:[{name}]}=await db.query('SELECT current_database() AS name')
@@ -83,7 +88,7 @@ export async function wiederherstellen(pool,lesen,speicher) {
       if (t==='konto') for (const k of daten.konto) { k.aktiv=false; k.generation++ }
       await db.query('INSERT INTO mitte.'+t+' OVERRIDING SYSTEM VALUE SELECT * FROM jsonb_populate_recordset(NULL::mitte.'+t+',$1)',[JSON.stringify(daten[t])])
     }
-    for (const [t,f] of [['konto','id'],['eintrag','erstellt'],['hinweis','id']]) {
+    for (const [t,f] of [['konto','id'],['eintrag','erstellt'],['hinweis','id'],['bewerbung','id'],['bewerbungsverlauf','id']]) {
       await db.query("SELECT setval(pg_get_serial_sequence('mitte."+t+"','"+f+"'),COALESCE(max("+f+"),0)+1,false) FROM mitte."+t)
     }
     await db.query(`SELECT setval('mitte.aufgabennummer',COALESCE(max((inhalt->>'nummer')::int),0)+1,false)

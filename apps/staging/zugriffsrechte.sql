@@ -11,6 +11,11 @@ CREATE POLICY anwendungsdienst ON mitte.einladungslink TO mitte_staging USING (t
 CREATE POLICY anwendungsdienst ON mitte.linkcode TO mitte_staging USING (true) WITH CHECK (true);
 GRANT SELECT, INSERT ON mitte.bild TO mitte_staging;
 GRANT INSERT ON mitte.protokoll TO mitte_staging;
+-- Der Verlauf einer Bewerbung lässt sich nicht ändern, nur mit ihr zusammen löschen.
+GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.bewerbung TO mitte_staging;
+GRANT SELECT, INSERT ON mitte.bewerbungsverlauf TO mitte_staging;
+CREATE POLICY anwendungsdienst ON mitte.bewerbung TO mitte_staging USING (true) WITH CHECK (true);
+CREATE POLICY anwendungsdienst ON mitte.bewerbungsverlauf TO mitte_staging USING (true) WITH CHECK (true);
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA mitte TO mitte_staging;
 DO $$
 DECLARE t text;

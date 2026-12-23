@@ -10,6 +10,7 @@ function palettenEintraege(wert='') {
     ['wissen/neu','Neuer Artikel','buch','Dokumentation hinzufügen'],
     ['feedback/neu','Neues Ticket','chat','Fehler melden Funktionswunsch Feedback'],
     ['mitglieder/einladen','Mitglied einladen','team','Einladung Einladungslink E-Mail'],
+    ...(bewerbungen.verfuegbar()?[['mitglieder/bewerbungen/neu','Bewerbung eintragen','team','Bewerbungen Aufnahme']]:[]),
     ['nachrichten/neu','Neue Nachricht','post','Nachricht schreiben']
   ].filter(([,titel,,begriffe])=>passt(titel,begriffe))
     .map(([ziel,titel,symbol])=>({ziel,titel,symbol,art:'Befehl',gruppe:'Erstellen'}))

@@ -256,9 +256,11 @@ const gemeinsam = (() => {
 
   function mitglieder() {
     if (id==='einladen') return einladen()
+    if (id==='bewerbungen') return bewerbungen.seite(reiter)
     if (mitglied(id)) return mitgliedsprofil(mitglied(id))
     const aktionen = `<div class="zeile">
       ${profil().verwaltung && !profil().testbetrieb?taste('konto-mitglieder','einstellungen','Mitglieder verwalten'):''}
+      ${bewerbungen.verfuegbar()?'<a class="zeile sekundaer" href="/os/mitglieder/bewerbungen">Bewerbungen</a>':''}
       <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
     </div>`
     return kopf('Mitglieder', aktionen) + personenliste(teamnamen(), true)
@@ -451,6 +453,7 @@ const gemeinsam = (() => {
     listenbeobachter = null
     const einladung=$('#einladungslink')
     if (einladung) return linkVerbinden(einladung)
+    if (seite==='mitglieder' && id==='bewerbungen') return bewerbungen.nachher()
     const liste = $('.mitgliederliste')
     if (liste) return mitgliederVerbinden(liste)
     const team = $('#team-editor')

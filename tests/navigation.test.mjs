@@ -214,3 +214,19 @@ test('Ausgangsbeitrag und Antworten einer Diskussion haben denselben Knopf für 
   ausfuehren(`fragen.find(f=>f.id==='${id}').verlauf.push({zeit:1,person:'Kai',abgeschlossen:true})`)
   assert.ok(knoepfe().every(k=>/ disabled>/.test(k)))
 })
+
+test('Bewerbungen erscheinen nur für die Verwaltung im Staging-Dienst',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  const pruefen=(werte,sichtbar,seite)=>{
+    ausfuehren('Object.assign(profil(),'+JSON.stringify(werte)+')')
+    oeffnen('mitglieder')
+    assert.equal(ausfuehren('gemeinsam.mitglieder()').includes('href="/os/mitglieder/bewerbungen"'),sichtbar)
+    assert.equal(ausfuehren("palettenEintraege('Bewerbung eintragen')").some(e=>e.ziel==='mitglieder/bewerbungen/neu'),sichtbar)
+    oeffnen('mitglieder/bewerbungen')
+    assert.match(ausfuehren('gemeinsam.mitglieder()'),seite)
+  }
+  pruefen({},false,/In der lokalen Version gibt es keine Bewerbungen/)
+  pruefen({staging:true},true,/Wird geladen/)
+  pruefen({testbetrieb:true},false,/Die Testversion zeigt keine Bewerbungen/)
+  pruefen({testbetrieb:false,verwaltung:false},false,/Nur die Verwaltung kann Bewerbungen sehen/)
+})

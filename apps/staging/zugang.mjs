@@ -252,7 +252,8 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     if (!aktiv) await db.query('DELETE FROM mitte.einladungslink WHERE konto=$1',[id])
     if (!aktiv) await db.query("UPDATE mitte.hinweis SET status='gesperrt' WHERE konto=$1 AND status='offen'",[id])
   }
-  async function einladen(profil,empfang) {
+  // Ein optionaler Abschluss gehört zur selben Transaktion und läuft vor dem Versand.
+  async function einladen(profil,empfang,abschluss) {
     const mail=adresse.parse(empfang)
     pruefe(versand.erlaubt(mail),422)
     begrenzen('einladung:'+profil.id,20)
@@ -271,6 +272,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
       const ziel=String(rows[0].id)
       await db.query('UPDATE mitte.konto SET eingeladen_am=now() WHERE id=$1',[ziel])
       await db.query("INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,'einladung',$2)",[profil.id,ziel])
+      await abschluss?.(db,ziel)
       await versand.senden(mail,brief.titel,brief.text,brief.html)
     })
   }
