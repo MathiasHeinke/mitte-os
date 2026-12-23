@@ -82,6 +82,7 @@ function startseite() {
 
 // Nur veröffentlichte Videos eintragen.
 const versionsfilme=new Map([
+  ['0.2',{id:'OHd31crdyTs',titel:'5 neue Features für eine agentische Zukunft'}],
   ['0.1',{id:'zm8bHanrgQ0',titel:'Das Betriebssystem für moderne Demokratie'}]
 ])
 
@@ -116,7 +117,7 @@ function neuigkeiten() {
     ?link('compare/'+vorher+'...'+stand,'Commits auf GitHub','Alle Änderungen seit v0.1 auf GitHub'):''
   function version(nummer,eintraege,verweis='') {
     const film=versionsfilme.get(nummer)
-    const titel='v'+nummer+(nummer===aktuelleVersion?' · Vorschau':'')
+    const titel='v'+nummer
     const youtube=film?`<a href="https://www.youtube.com/watch?v=${film.id}" rel="noopener noreferrer" target="_blank">Auf YouTube ansehen ${icon('pfeil',13)}</a>`:''
     const player=film?`<iframe title="MITTE OS v${nummer} – ${text(film.titel)}"
       src="https://www.youtube-nocookie.com/embed/${film.id}?playsinline=1&amp;rel=0&amp;hl=de"

@@ -21,9 +21,29 @@ async function umgebung(t) {
   const eintrag=(bereich,titel,datum,rest={},empfang=null)=>pool.query(`INSERT INTO mitte.eintrag
     (bereich,id,fassung,autor,empfang,inhalt,angelegt) VALUES($1,gen_random_uuid(),1,1,$2,$3,$4)`,
     [bereich,empfang,{titel,...rest},datum])
-  const planen=(zeit=montag)=>rueckblickPlanen(pool,versand,zeit)
+  const planen=(zeit=montag)=>rueckblickPlanen(pool,versand,zeit,new Date(0))
   return {pool,post,versand,ausgang,ursprung,konto,eintrag,planen}
 }
+
+test('Keine nachträglichen Rückblicke beim Start von v0.2 oder im ersten Wochenbrief',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag}=await umgebung(t)
+  versand.produktiv=()=>true
+  await konto('kim')
+  await konto('ida',{tag:false})
+  await eintrag('projekte','Vor dem Start','2026-12-22T22:59:59Z')
+  await eintrag('projekte','Erster Tag','2026-12-22T23:00:00Z')
+  const planen=datum=>rueckblickPlanen(pool,versand,new Date(datum))
+  assert.equal(await planen('2026-12-23T15:00:00Z'),0)
+  assert.equal(await planen('2026-12-24T06:59:59Z'),0)
+  assert.equal(await planen('2026-12-24T07:00:00Z'),1)
+  assert.equal(await planen('2026-12-28T07:00:00Z'),1)
+  await ausgang()
+  assert.equal(post.length,2)
+  for (const brief of post) {
+    assert.match(brief.text,/Erster Tag/)
+    assert.doesNotMatch(brief.text,/Vor dem Start/)
+  }
+})
 
 test('Berliner Montag, beide Rückblicke als Standard, getrennte Rubriken und parallele Starts',async t=>{
   const {pool,post,versand,ausgang,ursprung,konto,eintrag,planen}=await umgebung(t)

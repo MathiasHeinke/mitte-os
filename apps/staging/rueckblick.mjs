@@ -67,14 +67,18 @@ async function abschnitte(pool,von,bis,wochenbrief) {
   return {allgemein,woche}
 }
 
-export async function rueckblickPlanen(pool,versand,jetzt=new Date()) {
+// Vor der Einführung von v0.2 gab es keine Rückblicke. Auch der erste
+// Wochenbrief soll nur Aktivitäten ab dem ersten unterstützten Tag enthalten.
+const ersterTag=new Date('2026-12-23T00:00:00+01:00')
+
+export async function rueckblickPlanen(pool,versand,jetzt=new Date(),ab=ersterTag) {
   if (!versand.produktiv?.()) return 0
   const zeiten=await zeitraum(pool,jetzt)
-  if (!zeiten) return 0
+  if (!zeiten || zeiten.bis<=ab) return 0
   let anzahl=0
   for (const [wahl,art] of [['tag','tagesrueckblick'],['woche','wochenrueckblick']]) {
-    const von=zeiten[wahl]
-    if (!von) continue
+    if (!zeiten[wahl]) continue
+    const von=zeiten[wahl]<ab?ab:zeiten[wahl]
     const {rows}=await pool.query(`${empfaenger}
       AND NOT EXISTS (SELECT 1 FROM mitte.hinweis h WHERE h.konto=k.id AND h.art=$2 AND h.zeit=$3)`,
       [wahl,art,zeiten.bis])

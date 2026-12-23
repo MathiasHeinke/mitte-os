@@ -411,7 +411,7 @@ function info() {
         <span class="zweck">${zweck}</span><span class="leise">${lizenz}</span></li>`).join('')}
     </ul>
   </section>`
-  return kopf('Über MITTE OS','<span class="leise">Version 0.2 · Vorschau</span>')+`
+  return kopf('Über MITTE OS','<span class="leise">Version '+aktuelleVersion+'</span>')+`
     <section class="mission">
       <h2>Unsere Mission</h2>
       <p>Wir wollen, dass mehr Menschen die Zukunft Deutschlands mitgestalten können. In MITTE OS entwickeln wir gemeinsam Vorschläge, diskutieren Einwände und halten fest, wer welche Entscheidung getroffen hat und warum.</p>

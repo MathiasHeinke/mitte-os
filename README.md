@@ -6,7 +6,9 @@ Mit MITTE OS wollen wir einen gemeinsamen Arbeitsraum für [MITTE](https://mitte
 
 KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übersehene Einwände hinweisen. Die Entscheidungen treffen Menschen.
 
-## Vorschau auf v0.2
+## Neu in v0.2
+
+[Video zu v0.2 auf YouTube](https://www.youtube.com/watch?v=OHd31crdyTs) · [Changelog für Mitglieder](https://mitte.de/os/neuigkeiten)
 
 Auf **Start** siehst du Hinweise für dich, deine Aufgaben, aktuelle Diskussionen und Möglichkeiten zum Mitmachen. Der Bereich **Deine ersten Schritte** führt dich zur Vorstellungsrunde, zu offenen Fragen und zur ersten Aufgabe. Den Hinweis kannst du ausblenden.
 
@@ -16,7 +18,7 @@ Auf **Start** siehst du Hinweise für dich, deine Aufgaben, aktuelle Diskussione
 - **Start → Posteingang** erscheint über den aktuellen Diskussionen, solange es ungelesene Hinweise gibt. Du kannst einzelne Hinweise öffnen oder alle auf einmal als gelesen markieren. Persönliche Gespräche bleiben unter **Nachrichten**.
 - **Neu in MITTE OS** erscheint bei einer neuen Version und verschwindet nach dem Öffnen. Den **Changelog** mit Links zu den Änderungen auf GitHub findest du jederzeit unter **Über MITTE OS** und über die Suche mit ⌘K oder Strg+K. Bei Versionen mit Video lädt der YouTube-Player direkt im erweiterten Datenschutzmodus. Die Wiedergabe startest du direkt im Player. Name und Bild vor jeder veröffentlichten Änderung führen zum GitHub-Profil der Person, die den Code beigetragen hat. Wenn kein passendes Profilfoto in MITTE OS vorliegt, siehst du den Anfangsbuchstaben. Das MITTE-Zeichen steht für Vorschaupunkte ohne zugeordneten Commit.
 
-Die Vorschau ist für den internen Arbeitsbereich gedacht. Diskussionen bleiben Mitgliedern vorbehalten. KI-Zusammenfassungen sind für später vorgesehen.
+MITTE OS bleibt ein interner Arbeitsbereich. Diskussionen sind nur für Mitglieder sichtbar. KI-Zusammenfassungen sind für später vorgesehen.
 
 ## Anmeldung
 
@@ -63,7 +65,7 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 
 **Benachrichtigungen.** Auf [mitte.de](https://mitte.de/os/konto/benachrichtigungen) wählst du unter **Mein Profil → Benachrichtigungen**, welche Hinweise du sofort per E-Mail erhalten möchtest. Die Mail zeigt Name, Profilbild und bis zu 500 Zeichen des Beitrags oder die geänderten Werte. Für Direkt- und Gruppennachrichten gilt dieselbe Einstellung. Du kannst die Textvorschau abschalten. Der Betreff bleibt neutral. Medien aus Beiträgen bleiben in MITTE OS. Antworten schreibst du dort.
 
-**Rückblicke** sind standardmäßig aktiviert. Du kannst den Tagesrückblick und den Wochenbrief am Montag getrennt abbestellen. Deine Auswahl bleibt gespeichert. Wer beide erhält, bekommt im Wochenbrief nur neue Hilfegesuche und eine Liste neuer Mitglieder. Die [Rückblicke](apps/staging/rueckblick.mjs) enthalten keine Direkt- oder Gruppennachrichten und erscheinen nur bei Neuigkeiten. Einträge aus Staging können darin vorkommen, weil beide Dienste dieselben Daten verwenden.
+**Rückblicke** sind standardmäßig aktiviert. Sie berücksichtigen Aktivitäten ab dem 23. Dezember 2026 und werden ab 8 Uhr Berliner Zeit eingeplant. Du kannst den Tagesrückblick und den Wochenbrief am Montag getrennt abbestellen. Deine Auswahl bleibt gespeichert. Wer beide erhält, bekommt im Wochenbrief nur neue Hilfegesuche und eine Liste neuer Mitglieder. Die [Rückblicke](apps/staging/rueckblick.mjs) enthalten keine Direkt- oder Gruppennachrichten und erscheinen nur bei Neuigkeiten. Einträge aus Staging können darin vorkommen, weil beide Dienste dieselben Daten verwenden.
 
 Einladungen, [Bestätigungscodes](apps/api/kontomails.mjs) und [Benachrichtigungen](apps/api/hinweismail.mjs) nutzen eine [gemeinsame E-Mail-Vorlage](apps/api/mailvorlage.mjs). Jede Mail enthält auch eine reine Textfassung. Der Link „Benachrichtigungen verwalten“ führt zu den E-Mail-Einstellungen. Angeforderte Sicherheitscodes kommen unabhängig davon und enthalten keinen Einstellungslink.
 
