@@ -63,7 +63,12 @@ async function lesestellePruefen(p) {
       return hauptteil.scrollTop
     })
     assert.ok(oben>0)
-    await p.locator('.liste a.reihe').nth(8).click()
+    // Die erste ganz sichtbare Zeile, damit der Klick den Ausschnitt nicht verschiebt.
+    const ganzSichtbar=await p.evaluate(()=>{
+      const rand=hauptteil.getBoundingClientRect()
+      return [...document.querySelectorAll('.liste a.reihe')].findIndex(el=>el.getBoundingClientRect().top>=rand.top+10)
+    })
+    await p.locator('.liste a.reihe').nth(ganzSichtbar).click()
     await p.goBack()
     await p.locator('.liste a.reihe').first().waitFor()
     assert.equal(await p.locator('main').evaluate(el=>el.scrollTop),oben)

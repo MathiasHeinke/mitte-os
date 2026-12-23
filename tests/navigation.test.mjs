@@ -209,6 +209,18 @@ test('Diskussionslisten zeigen unter dem Titel die Punkte des Ausgangsbeitrags m
   assert.equal(zeile().match(/ disabled>/g).length,2)
 })
 
+test('Diskussionslisten zeigen den neuesten Beitrag als gekürzte Vorschau ohne Formatierung',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  oeffnen('fragen')
+  const zeile=()=>ausfuehren("fragenliste([findeFrage('modelle')])")
+  ausfuehren("Object.assign(findeFrage('modelle'),{grund:'Der **Anfang** <b>',beitraege:[]})")
+  assert.match(zeile(),/<span class="vorschau">Der Anfang &lt;b&gt;<\/span>/)
+  ausfuehren("findeFrage('modelle').beitraege=[{person:'Kai',inhalt:'Alt',zeit:1,anzahl:0,zustimmung:[]},{person:'Lea',inhalt:'Neu '+'x'.repeat(400),zeit:2,anzahl:0,zustimmung:[]}]")
+  assert.match(zeile(),/<span class="vorschau">Neu x{276}<\/span>/)
+  ausfuehren("Object.assign(findeFrage('modelle'),{grund:'',beitraege:[]})")
+  assert.doesNotMatch(zeile(),/class="vorschau"/)
+})
+
 test('Karma zählt die Punkte auf eigenen Beiträgen ohne die eigene Stimme',()=>{
   const {ausfuehren}=arbeitsbereich()
   ausfuehren(`fragen.length=0

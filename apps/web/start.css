@@ -111,3 +111,5 @@ body:is([data-seite=start],[data-seite=neuigkeiten]) #seite {
   .postliste .reihe>svg {align-self:start;margin-top:2px}
   .postliste .reihe.ungelesen:after {left:12px;top:24px}
 }
+.fragenzeile .reihe.ungelesen:after {top:35px}
+.startinhalt .fragenzeile .reihe.ungelesen:after {top:31px}

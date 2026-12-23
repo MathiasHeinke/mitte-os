@@ -87,12 +87,15 @@ function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
     const zeit=fertig?f.verlauf.at(-1).zeit:beitragszeit(f)
     const aktivitaet=fertig?(beschluss(f)?'Mit Entscheidung':'Abgeschlossen'):
       letzte?'Antwort von '+text(wer):'Von '+text(wer)+(f.vorstellung?'':' '+punkt+' Noch keine Antwort')
+    // Die Vorschau zeigt den neuesten Beitrag, ohne Antworten den Ausgangsbeitrag.
+    const vorschau=beitraege.kurz(letzte?.inhalt||f.grund).slice(0,280)
     const ziel=ausListe('frage/'+f.id+themenpfad(thema))
     const sprung=ungelesen<0?'':(ziel.includes('?')?'&amp;':'?')+'kommentar='+(ungelesen+1)
     return `<div class="fragenzeile"><a data-leseziel="frage-${text(f.id)}" class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
       ${fertig?`<span class="ergebnis">${icon('haken',19)}</span>`:bild(f.vorstellung?f.person:wer)}
       <span class="beschreibung"><strong>${text(f.titel)}</strong>
-        <small class="frageninfo"><span${!f.vorstellung && !f.projekt?' class="allgemein"':''}>${f.vorstellung?'Vorstellungen':projektname(f.projekt)} ${punkt} </span>${aktivitaet} <span class="wann">${punkt} ${abstand(zeit)}</span></small></span>
+        <small class="frageninfo"><span${!f.vorstellung && !f.projekt?' class="allgemein"':''}>${f.vorstellung?'Vorstellungen':projektname(f.projekt)} ${punkt} </span>${aktivitaet} <span class="wann">${punkt} ${abstand(zeit)}</span></small>
+        ${vorschau?`<span class="vorschau">${text(vorschau)}</span>`:''}</span>
       <span class="fragenzahlen">
         ${neu?`<span class="neue-antworten" aria-hidden="true">${neu} neu</span><span class="nur-vorlesen">${neu} ${neu===1?'neue Antwort':'neue Antworten'}</span>`:''}
       </span>
