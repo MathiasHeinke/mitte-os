@@ -7,8 +7,10 @@ GRANT SELECT, INSERT, UPDATE ON mitte.stand, mitte.konto, mitte.eintrag, mitte.h
 GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.sitzung, mitte.einmal TO mitte_staging;
 GRANT SELECT, INSERT, DELETE ON mitte.einladungslink TO mitte_staging;
 GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.linkcode TO mitte_staging;
+GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.passkey TO mitte_staging;
 CREATE POLICY anwendungsdienst ON mitte.einladungslink TO mitte_staging USING (true) WITH CHECK (true);
 CREATE POLICY anwendungsdienst ON mitte.linkcode TO mitte_staging USING (true) WITH CHECK (true);
+CREATE POLICY anwendungsdienst ON mitte.passkey TO mitte_staging USING (true) WITH CHECK (true);
 GRANT SELECT, INSERT ON mitte.bild TO mitte_staging;
 GRANT INSERT ON mitte.protokoll TO mitte_staging;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA mitte TO mitte_staging;

@@ -24,6 +24,8 @@ MITTE OS bleibt ein interner Arbeitsbereich. Diskussionen sind nur für Mitglied
 
 Für die Einrichtung der Authenticator-App kannst du den QR-Code scannen oder auf demselben Gerät einen Schlüssel eingeben.
 
+Unter [Mein Konto](https://mitte.de/os/konto/sicherheit) kannst du Passkeys einrichten, benennen und entfernen. Danach meldest du dich per Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Ein Passkey ersetzt dabei Passwort und App-Code. Beide bleiben gültig und sind dein Rückweg bei Geräteverlust. Ein Passwortwechsel löscht alle Passkeys. [So hängen Passkey, zweiter Faktor und Wiederherstellung zusammen.](dokumentation/passkeys.md)
+
 Mit gültiger Anmeldung öffnet [mitte.de](https://mitte.de/) direkt MITTE OS. Über das Logo erreichst du die [öffentliche Startseite](https://mitte.de/#anfang). Links zu einzelnen Abschnitten und Unterseiten bleiben erhalten.
 
 Die Anmeldung gilt 31 Tage. Beim Öffnen und bei der Rückkehr in den sichtbaren Arbeitsbereich beginnt die Frist erneut. Bei längerer Nutzung verlängern Eingaben die Sitzung höchstens einmal pro halbe Stunde. Automatische Datenabfragen haben keinen Einfluss auf die Frist. Melde dich auf gemeinsam genutzten Geräten nach der Arbeit ab.
@@ -47,7 +49,7 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 
 **Einladen.** Unter [Mitglieder → Einladen](https://mitte.de/os/mitglieder/einladen) können alle Mitglieder ihren persönlichen Link kopieren oder eine [Willkommensmail](apps/api/einladung.mjs) verschicken. Über ⌘K oder Strg+K findest du „Mitglied einladen“. Teile den wiederverwendbaren Link nur persönlich. Auch wer ihn weitergeleitet bekommt, kann beitreten. **Link erneuern** macht den bisherigen Link und laufende Registrierungen darüber ungültig. Bestehende Konten bleiben erhalten. Mitglieder sehen, wer über sie beigetreten ist. Nur die Verwaltung sieht alle Zuordnungen.
 
-**Zugang.** Das neue Mitglied bestätigt seine Adresse per Code, hinterlegt Bild und Ort, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
+**Zugang.** Das neue Mitglied bestätigt seine Adresse per Code, hinterlegt Bild und Ort, wählt ein Passwort und richtet eine Authenticator-App ein. Erst nach dem zweiten Faktor entsteht eine Sitzung. Danach lassen sich Passkeys einrichten. Eine Adresse unter `@mitte.de` verleiht keine Sonderrechte.
 
 **Profile und Feedback.** Mitglieder sehen untereinander Bild und Ort sowie die freiwillige Angabe zur Mitarbeit. Unter **Mein Konto** kannst du dein Profilfoto und deinen Ort ändern sowie die freiwillige Angabe ergänzen oder leeren. Das neue Foto erscheint vor dem Speichern als Vorschau. Unter **Mitglieder** führt der Stift in deiner Zeile direkt dorthin. Freiwillig sind auch Links zu Instagram, X, LinkedIn, Crunchbase und GitHub, eine Telefonnummer, eine E-Mail-Adresse und bis zu zwei Websites. Ein Klick auf einen Namen in der Mitgliederliste öffnet das Profil mit den ausgefüllten Angaben. Alle angemeldeten Mitglieder können sie sehen. Unter [Feedback](apps/web/feedback.js) können alle Mitglieder Fehler melden, Funktionen vorschlagen und auf jedes Ticket antworten. Wer das Ticket erstellt hat oder die Zugänge verwaltet, kann es schließen und wieder öffnen.
 

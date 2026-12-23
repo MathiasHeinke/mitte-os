@@ -10,7 +10,7 @@ import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
 import { eigenerLink } from './einladungslink.mjs'
-import { abmeldepfad, sitzungsdauer } from '../api/sitzung.mjs'
+import { abmeldepfad, passkeypfad, sitzungsdauer } from '../api/sitzung.mjs'
 import { oberflaeche, statischeDatei } from './dateien.mjs'
 
 async function lesen(req,grenze) {
@@ -33,10 +33,11 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false}) {
+export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,
+  passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
   // Im Testbetrieb weder neue Versandaufträge erzeugen noch den gemeinsamen Postausgang abarbeiten.
   if (testbetrieb) versand={erlaubt:()=>false}
-  const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb)
+  const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const abgleichen=abgleichErstellen()
   const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
@@ -119,6 +120,12 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         res.setHeader('Set-Cookie',cookie('sitzung',keks,sitzungsdauer))
         return antwort(204)
       }
+      if (pfad==='/api/passkeys/anmelden') {
+        pruefe(method==='PUT')
+        const {optionen,vorstufe}=await konto.passkeyBeginnen(req.socket.remoteAddress)
+        res.setHeader('Set-Cookie',cookie('anmeldung',vorstufe,300))
+        return json(optionen)
+      }
       const profil=await konto.sitzung(keks)
       if (pfad==='/api/sitzung' && lesenAnfrage) return json({id:profil?.id||0})
       if (pfad.startsWith('/api/')) {
@@ -128,6 +135,21 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         const beenden=abmeldepfad.exec(pfad)
         if (beenden && method==='PUT') {
           await konto.beenden(profil,beenden[1])
+          return antwort(204)
+        }
+        if (pfad==='/api/passkeys' && lesenAnfrage) return json(await konto.passkeys.liste(profil))
+        const passkey=passkeypfad.exec(pfad)
+        if (passkey) {
+          pruefe(!testbetrieb,403)
+          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let felder
+          try { felder=JSON.parse(await lesen(req,32768)) } catch { pruefe(false) }
+          const [,nummer,aenderung,schritt]=passkey
+          if (schritt==='pruefung' || schritt==='vorbereiten') return json(await konto.passkeys[schritt](profil))
+          if (schritt==='einrichten') return json(await konto.passkeys.einrichten(profil,felder))
+          if (schritt==='bestaetigen') await konto.passkeys.bestaetigen(profil,felder)
+          else if (aenderung==='benennen') await konto.passkeys.benennen(profil,nummer,felder?.name)
+          else await konto.passkeys.entfernen(profil,nummer)
           return antwort(204)
         }
         if (pfad==='/api/persoenlich') {

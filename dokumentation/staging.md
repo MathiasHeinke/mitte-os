@@ -21,7 +21,7 @@ Der [Bauplan](../render.yaml) liegt auf `main`. Die Ergänzung `MITTE_BETRIEB=te
 
 Für `staging.mitte.de/*` gilt eine [eigene Weiterleitung](../apps/staging/weiterleitung.mjs) auf Cloudflare. Sie sendet nur Sitzungscookies der Testversion an den Testdienst. Das Kennzeichen „Staging · Echte Daten“ erinnert an die gemeinsame Datenbank. Staging speichert Hinweise für den Posteingang, verschickt keine Sofortmails und verarbeitet keine Versandaufträge. Einladungen, Passwortwechsel, Verwaltung und E-Mail-Einstellungen liegen auf mitte.de. Nur der Produktivdienst erstellt Sicherungen und Rückblicke.
 
-`GET /api/sitzung` prüft die Anmeldung für das öffentliche Menü. Nur `PUT /api/sitzung` verlängert eine bestehende Sitzung. Der Dienst prüft Herkunft, Profilnummer, aktives Konto und Ablaufzeit. Die [Frist](../apps/api/sitzung.mjs) für Datenbank und Cookie beträgt 31 Tage. Die Fristen der Einmalcodes und des zweiten Faktors bleiben unverändert. Abmelden, Passwortwechsel und Kontosperre widerrufen die betroffenen Sitzungen. Bereits abgelaufene Sitzungen erfordern eine neue Anmeldung.
+`GET /api/sitzung` prüft die Anmeldung für das öffentliche Menü. Nur `PUT /api/sitzung` verlängert eine bestehende Sitzung. Der Dienst prüft Herkunft, Profilnummer, aktives Konto und Ablaufzeit. Die [Frist](../apps/api/sitzung.mjs) für Datenbank und Cookie beträgt 31 Tage. Die Fristen der Einmalcodes und des zweiten Faktors bleiben unverändert. Sitzungen nach einer Anmeldung mit [Passkey](passkeys.md) gelten genauso lange. Abmelden, Passwortwechsel und Kontosperre widerrufen die betroffenen Sitzungen. Bereits abgelaufene Sitzungen erfordern eine neue Anmeldung.
 
 Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in Protokolle oder Testberichte.
 
@@ -40,7 +40,7 @@ Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in P
 
 Unter `/registrieren` steht ausschließlich der Hinweis zur Bewerbung. Die vorab freigegebene Verwaltung erstellt ihr Konto unter `/einladung`. Unter **Mitglieder → Einladen** können alle Mitglieder die Willkommensmail vorab ansehen. **Einladung senden** gibt eine neue Adresse zur Registrierung frei und versendet die Mail mit einem öffentlichen Beispielbild. Im Testbetrieb müssen Empfänger in `MITTE_SES_TESTADRESSEN` stehen und von AWS zugelassen sein. Im Produktivbetrieb nur angeforderte Einladungen verschicken.
 
-Mitglieder können eigene offene Einladungen nach einer Minute erneut versenden. Bereits registrierte oder gesperrte Personen erhalten keine weiteren Einladungen. Die Antwort an Mitglieder verrät weder den Kontostatus einer fremden Adresse noch, ob jemand anderes sie eingeladen hat. Nur die Verwaltung kann fremde Einladungen erneut versenden, Adressen ohne Versand freigeben und Konten sperren. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
+Mitglieder können eigene offene Einladungen nach einer Minute erneut versenden. Bereits registrierte oder gesperrte Personen erhalten keine weiteren Einladungen. Die Antwort an Mitglieder verrät weder den Kontostatus einer fremden Adresse noch, ob jemand anderes sie eingeladen hat. Nur die Verwaltung kann fremde Einladungen erneut versenden, Adressen ohne Versand freigeben und Konten sperren. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Beides löscht alle [Passkeys](passkeys.md) des Kontos. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
 
 ### Persönliche Einladungslinks
 
@@ -101,6 +101,8 @@ Der [Prüflauf](../.github/workflows/pruefen.yml) startet für Pull Requests und
 3. GitHub vergleicht den aktuellen Zweig mit der geprüften Version und prüft nach der Veröffentlichung [Versionskennung](https://staging.mitte.de/gesundheit/version) und [Betriebsbereitschaft](https://staging.mitte.de/gesundheit). Bei einem Fehler zuerst den Zweig und den letzten Render-Vorgang vergleichen. Danach den fehlgeschlagenen Auftrag für den aktuellen Stand erneut starten.
 
 Für die Geräteübersicht vor dem ersten Start die Ergänzungen zu `mitte.sitzung` im [Schema](../apps/staging/schema.sql) anwenden. Die neue Nummer ist unabhängig vom Sitzungscookie. Der Dienst speichert nur eine grobe Gerätebezeichnung und die letzte Verlängerung. Der vorherige Programmstand kann die ergänzte Tabelle weiter nutzen.
+
+Für [Passkeys](passkeys.md#veröffentlichen) vor dem ersten Start die Tabelle `mitte.passkey` sowie ihre Rechte und Richtlinie einspielen. Ohne die Tabelle startet der Dienst nicht. Das gilt für beide Dienste.
 
 ## Freigabe für Kontomails
 
@@ -169,7 +171,7 @@ MITTE_TEST_SOCKET=/tmp npm run test:staging
 MITTE_TEST_SOCKET=/tmp npm run test:browser
 ```
 
-Die Tests erstellen eigene zufällig benannte Datenbanken und entfernen sie wieder. Die Browserprüfung braucht Chrome, die PostgreSQL-Werkzeuge und den freien lokalen Port 4347. Sie verwendet zwei getrennte Browserprofile und vergleicht die gespeicherten Einträge mit einer wiederhergestellten Kopie. Anmeldung beim Anbieter, Medienspeicher und Mailzustellung sind in diesen Tests simuliert.
+Die Tests erstellen eigene zufällig benannte Datenbanken und entfernen sie wieder. Die Browserprüfung braucht Chrome, die PostgreSQL-Werkzeuge und die freien lokalen Ports 4347, 4349 und 4351. Sie verwendet zwei getrennte Browserprofile und vergleicht die gespeicherten Einträge mit einer wiederhergestellten Kopie. Anmeldung beim Anbieter, Medienspeicher und Mailzustellung sind in diesen Tests simuliert.
 
 **In einer separaten Testumgebung** mit zwei erlaubten Postfächern Registrierung, QR-Code, erneutes Anmelden, Passwortwechsel, Abmeldung und Sperre prüfen. Eine Aufgabe zuweisen, eine Diskussion beantworten, eine Entscheidung festhalten und einen privaten Bildanhang versenden. Mit einem dritten Konto den Zugriff auf Nachricht und Bild ausschließen. Eingehende E-Mails und Links prüfen. Bei unberechtigtem Zugriff, Datenverlust oder Fehlversand den Test stoppen und den Dienst sperren.
 

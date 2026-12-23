@@ -1,3 +1,3 @@
 # Dokumentation
 
-Bei Architekturentscheidungen halten wir die Alternativen, die Begründung und die offenen Einwände fest.
+Bei Architekturentscheidungen halten wir die Alternativen, die Begründung und die offenen Einwände fest. Ein Beispiel ist die Entscheidung zu [Passkeys](passkeys.md).

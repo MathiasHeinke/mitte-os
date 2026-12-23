@@ -44,6 +44,8 @@ try {
   await pool.query('SELECT k.persoenlich,k.beigetreten,e.angelegt,e.erledigt_am,e.weitere,e.zusatz FROM mitte.konto k CROSS JOIN mitte.eintrag e LIMIT 0')
   const index=await pool.query("SELECT 1 WHERE to_regclass('mitte.ein_rueckblick') IS NOT NULL")
   if (!index.rowCount) throw Object.assign(new Error('Datenbank für Rückblicke fehlt.'),{code:'SCHEMA_FEHLT'})
+  const passkeys=await pool.query("SELECT 1 WHERE to_regclass('mitte.passkey') IS NOT NULL")
+  if (!passkeys.rowCount) throw Object.assign(new Error('Datenbank für Passkeys fehlt.'),{code:'SCHEMA_FEHLT'})
   const speicher=await supabase?.speicher({einrichten:!testbetrieb})
   let beenden,versand
   if (!testbetrieb) {
@@ -61,7 +63,9 @@ try {
     if (speicher && env.MITTE_SICHERUNG_SPEICHER) beenden=tageslauf(pool,speicher,ziel(env))
     else console.warn('Datensicherung nicht eingerichtet')
   }
-  const server=dienst({pool,anbieter:supabase,speicher,versand,testbetrieb,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de'})
+  const server=dienst({pool,anbieter:supabase,speicher,versand,testbetrieb,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
+    // Der Browser sieht die eigene Domain, nicht die Adresse des Dienstes hinter Cloudflare.
+    passkeys:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}})
   const stoppen=!testbetrieb && supabase?rueckblickStarten(pool,versand,server.postausgang):null
   server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE bereit':'MITTE geschlossen. Supabase-Schlüssel fehlt.'))
   process.once('SIGTERM',()=>{
