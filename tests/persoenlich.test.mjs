@@ -20,6 +20,27 @@ test('Im Changelog bleibt der Name auch ohne passendes Mitgliedsfoto sichtbar',(
   assert.ok(eintrag().includes('href="https://github.com/shayansal"'))
 })
 
+test('Der Changelog verwendet für alle drei Beiträge von shayansal das zugeordnete MITTE-Profil',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const eintrag=()=>ausfuehren("beitragsbild('shayansal')")
+  ausfuehren(`daten.konten.push(
+    {name:'Shayan Saleh',status:'aktiv',foto:'aaaaaaaaaaaaaaaa'},
+    {name:'Andere Person',status:'aktiv',foto:'bbbbbbbbbbbbbbbb',kontakt:{github:'https://github.com/shayansal'}}
+  )`)
+  assert.doesNotMatch(eintrag(),/<img/)
+  ausfuehren(`daten.konten.push({name:'Shayan Salehi',status:'aktiv',foto:'cccccccccccccccc'})`)
+  const zeilen=ausfuehren('neuigkeiten()').split('<li>').filter(z=>z.includes('href="https://github.com/shayansal"'))
+  assert.equal(zeilen.length,3)
+  for (const zeile of zeilen) {
+    assert.ok(zeile.includes('src="/api/bilder/cccccccccccccccc"'))
+    assert.ok(zeile.includes('<span>Shayan Salehi</span>'))
+  }
+  ausfuehren("mitgliedskonto('Shayan Salehi').kontakt={github:'https://github.com/andere-person'}")
+  assert.doesNotMatch(eintrag(),/<img/)
+  ausfuehren("Object.assign(mitgliedskonto('Shayan Salehi'),{kontakt:{},status:'gesperrt'})")
+  assert.doesNotMatch(eintrag(),/<img/)
+})
+
 test('Die ersten neun Änderungen von v0.2 zeigen jeweils Profilfoto, Namen und den gemeinsamen Commit',()=>{
   const {ausfuehren}=arbeitsbereich()
   ausfuehren(`daten.konten.push({

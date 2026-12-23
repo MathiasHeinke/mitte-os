@@ -87,18 +87,21 @@ const versionsfilme=new Map([
 
 // Die Zuordnung folgt dem ursprünglichen Beitrag auf GitHub, auch bei späterer Übernahme.
 const mitwirkende={
-  christianreber:'Christian Reber',
-  shayansal:'Schayan Salehi'
+  christianreber:{name:'Christian Reber'},
+  shayansal:{name:'Schayan Salehi',profilname:'Shayan Salehi'}
 }
 
 function beitragsbild(kennung) {
-  const name=mitwirkende[kennung]
-  if (!name) return '<span class="vorschauzeichen"><img src="/os/medien/zeichen.webp" alt="MITTE OS · Vorschau"></span>'
+  const zuordnung=mitwirkende[kennung]
+  if (!zuordnung) return '<span class="vorschauzeichen"><img src="/os/medien/zeichen.webp" alt="MITTE OS · Vorschau"></span>'
   const github='https://github.com/'+kennung
-  const person=mitgliedskonto(name)
-  // Nur vorhandene Fotos aus MITTE OS verwenden. Externe Profile erst auf Klick öffnen.
+  // Git und MITTE können unterschiedliche Schreibweisen verwenden. Nur ausdrücklich
+  // zugeordnete Namen berücksichtigen, nie ähnlich klingende oder beliebige Profillinks.
+  const person=(zuordnung.profilname && mitgliedskonto(zuordnung.profilname)) || mitgliedskonto(zuordnung.name)
   const profil=person?.kontakt?.github?.toLowerCase().replace(/\/$/,'')
-  const foto=person?.foto && (!profil || profil===github)
+  const passt=person && (!profil || profil===github)
+  const name=passt?person.name:zuordnung.name
+  const foto=passt && person.foto
   const motiv=foto?bild(name):`<span class="person" aria-hidden="true">${text(name[0])}</span>`
   return `<a class="mitwirkend" href="${github}" target="_blank" rel="noopener noreferrer"
     aria-label="${text(name)} auf GitHub">${motiv}<span>${text(name)}</span></a>`
