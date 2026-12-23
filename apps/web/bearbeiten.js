@@ -224,7 +224,10 @@ function aufgabenEditor() {
   const quelle=!alt && reiter?.startsWith('aus-')?findeFrage(reiter.slice(4)):null
   const p=alt?null:findeProjekt(reiter)
   const filter=einstieg().split('/')
+  const nr=new URLSearchParams(location.search).get('beitrag')
+  const aus=quelle && nr!==null && (nr==='0'?quelle:quelle.beitraege[Number(nr)-1])
   const a=vorlage()||alt||{
+    ...(aus?{titel:quelle.titel,inhalt:(nr==='0'?quelle.grund:aus.inhalt)+'\n\n'+location.origin+'/os/frage/'+quelle.id+(nr==='0'?'':'?kommentar='+Number(nr))}:{}),
     hilfe:filter[1]==='mithelfen',projekt:p?.id||quelle?.projekt||'',prioritaet:'normal',
     person:filter[0]==='aufgaben' && filter[1]==='meine'?profil().name:'',
     status:filter[0]==='aufgaben' && filter[1]==='arbeit'?'arbeit':'offen'

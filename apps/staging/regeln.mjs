@@ -1,7 +1,7 @@
 import { nachricht, neueNachrichtGueltig } from '../api/nachrichten.mjs'
 import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
 import { zustimmungGueltig } from '../api/zustimmung.mjs'
-import { antwortbezugGueltig, kommentarGueltig } from '../api/kommentare.mjs'
+import { diskussionGueltig, antwortbezugGueltig, kommentarGueltig } from '../api/kommentare.mjs'
 import { z } from 'zod'
 import { isDeepStrictEqual as gleich } from 'node:util'
 
@@ -16,7 +16,10 @@ const inhalt=z.string().max(100000)
 const zeit=z.number().int().positive().max(8640000000000000)
 const textfassung=z.strictObject({person,inhalt:inhalt.min(1),zeit})
 const kommentar=textfassung.extend({bearbeitet:z.literal(true).optional()})
-const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person),antwortAuf:z.number().int().positive().optional()})
+const hilfreich=z.array(person).optional()
+const auszug=z.strictObject({ganz:z.literal(true).optional(),von:z.number().int(),version:z.number().int(),start:z.number().int(),ende:z.number().int()}).optional()
+const beitrag=kommentar.extend({hilfreich,auszug,versionen:z.array(z.strictObject({inhalt,ersetzt:zeit.optional()})).optional(),
+  anzahl:z.literal(0),zustimmung:z.array(person),antwortAuf:z.number().int().positive().optional()})
 const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschlossen:z.boolean().optional(),
   ergebnis:z.string().trim().min(1).max(500).optional(),grund:inhalt.optional()})
 const projektsymbol=z.enum(['projekte','maske','code','produkt','forschung','vergleich','daten','wolke',
@@ -32,7 +35,7 @@ const formate={
   aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt:optionalerBezug,
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
     fertig:z.boolean(),hilfe:hilfe.optional(),frage:bezug,kommentare:z.array(kommentar)}),
-  fragen:z.strictObject({id,titel,grund:inhalt,vorstellung:z.literal(true).optional(),projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
+  fragen:z.strictObject({hilfreich,versionen:z.array(z.strictObject({titel,inhalt,ersetzt:zeit.optional()})).optional(),id,titel,grund:inhalt,vorstellung:z.literal(true).optional(),projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
     verlauf:z.array(schritt),beitraege:z.array(beitrag),zustimmung:z.array(person).optional()}),
   feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
     erledigt:z.boolean(),kommentare:z.array(kommentar)}),
@@ -60,12 +63,13 @@ function kommentarePruefen(alt,neu,ich) {
 }
 function fragePruefen(f,alt,profil) {
   const ich=profil.name
+  pruefe(diskussionGueltig(alt,f,ich),403)
   if (f.vorstellung) pruefe(!f.projekt && f.grund.trim())
   if (!alt) {
     pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length && !f.zustimmung?.length,403)
     return
   }
-  for (const k of ['titel','grund','projekt','person','vorstellung']) pruefe(alt[k]===f[k],403)
+  for (const k of ['projekt','person','vorstellung']) pruefe(alt[k]===f[k],403)
   // Ältere Diskussionen und Oberflächen kennen die Zustimmung zum Ausgangsbeitrag noch nicht.
   const zustimmung=alt.zustimmung??[]
   if (alt.zustimmung) f.zustimmung??=zustimmung
@@ -93,7 +97,7 @@ function fragePruefen(f,alt,profil) {
     const v=alt.beitraege[i]
     pruefe(antwortbezugGueltig(b,i))
     if (!v) pruefe(b.person===ich && !b.zustimmung.length && b.inhalt.trim(),403)
-    else pruefe(kommentarGueltig(v,{...b,zustimmung:v.zustimmung},ich) && zustimmungGueltig(b.zustimmung,v.zustimmung,ich),403)
+    else pruefe(zustimmungGueltig(b.zustimmung,v.zustimmung,ich),403)
   }
 }
 

@@ -1114,7 +1114,7 @@ test('Ein Antwortverweis übersteht Korrekturen, Likes und erneutes Laden ohne T
   const antwort={...original,person:'Kai',inhalt:'Morgen!',antwortAuf:1}
   f.beitraege.push(antwort)
   assert.equal((await schreiben(b,2,'fragen',f,2)).status,200)
-  Object.assign(original,{inhalt:'Wer kann morgen testen?',bearbeitet:true})
+  Object.assign(original,{versionen:[{inhalt:original.inhalt}],inhalt:'Wer kann morgen testen?',bearbeitet:true})
   antwort.zustimmung=['Kim']
   assert.equal((await schreiben(a,1,'fragen',f,3)).status,200)
   const {inhalt,zusatz}=(await pool.query('SELECT inhalt,zusatz FROM mitte.eintrag WHERE id=$1',[f.id])).rows[0]

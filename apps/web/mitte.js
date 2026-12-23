@@ -216,9 +216,11 @@ function gespraech() {
   const name=autor?.konto?`<a href="/os/mitglieder/${autor.konto}">${text(f.person)}</a>`:text(f.person)
   return `${kopf(text(f.titel))}
     <div class="autor">${bild(f.person)}${name} ${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}
-      <div class="reaktionen">${zustimmungsknopf(f,fertig)}</div></div>
+    </div>
+    <div data-quelle="0">${f.grund?beitraege.lesen(f.grund):''}</div>
+    ${beitragsAktionen.leiste(0,fertig,!fertig && f.person===profil().name?taste('frage-aendern','stift','Frage bearbeiten'):'')}
     ${frageMerken(f)}
-    ${f.grund?beitraege.lesen(f.grund):''}
+    ${f.beitraege.length?knopf('zwischenstand',icon('liste',16)+' Zwischenstand','','weiter'):''}
     ${b?`<a class="beschluss verweis" href="/os/${ausListe('entscheidung/'+f.id)}">
       <strong>${icon('entscheidung',16)} Entscheidung ansehen ${icon('rechts',15)}</strong>${text(b.ergebnis)}</a>`:status}
     ${alt.length?`<details><summary>Verlauf</summary>${alt.map(frageVerlauf).join('')}</details>`:''}
@@ -247,6 +249,8 @@ function zitatText(original) {
   return text(kurz.length>160?kurz.slice(0,159)+'…':kurz)
 }
 function antwortVorschau(nummer) {
+  const zitat=notizen.get(notizSchluessel())?.auszug
+  if (zitat) return beitragsAktionen.zitat(zitat,true)
   const original=frage.beitraege[nummer-1]
   if (!original) return ''
   return `<div class="zitat">
@@ -281,11 +285,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     const zeit=`<time datetime="${new Date(a.zeit).toISOString()}" title="${datum(a.zeit)} · ${new Date(a.zeit).toLocaleTimeString('de-DE')}">${abstand(a.zeit)}</time>`
     const {stift,inhalt}=beitraege.korrektur(a,i,geschlossen)
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
-    const reaktionen=diskussion?`
-      ${zustimmungsknopf(a,geschlossen,i)}
-      ${geschlossen?'':knopf('antwort','Antworten',i,'antwort')}
-    `:''
-    const aktionen=reaktionen || stift?`<div class="reaktionen">${reaktionen}${stift}</div>`:''
+    const aktionen=!diskussion && stift?`<div class="reaktionen">${stift}</div>`:''
     const angaben=folge?'':`<strong>${text(a.person)}</strong>${zeit}`
     const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
     return `${linie}<article data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
@@ -293,8 +293,8 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
       <div class="wortlaut">
         ${angaben || markierung || aktionen?`<div class="beitragskopf">${angaben}${markierung}${aktionen}</div>`:''}
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
-        ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
-        ${inhalt}
+        ${diskussion && a.auszug?beitragsAktionen.zitat(a.auszug):diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
+        ${diskussion?`<div data-quelle="${i+1}">${inhalt}</div>${beitragsAktionen.leiste(i+1,geschlossen,stift)}`:inhalt}
       </div>
     </article>`
   }).join('')
@@ -564,6 +564,8 @@ hauptteil.addEventListener('submit',e=>{
     const antwortAuf=notizen.get(notizSchluessel())?.antwortAuf
     const beitrag={person,inhalt,zeit,anzahl:0,zustimmung:[]}
     if (antwortAuf) beitrag.antwortAuf=antwortAuf
+    const auszug=notizen.get(notizSchluessel())?.auszug
+    if (auszug) beitrag.auszug=auszug
     frage.beitraege.push(beitrag)
   }
   if (seite==='feedback') beitraege.ticketLeeren()
@@ -605,6 +607,7 @@ document.addEventListener('click',e=>{
   const {aktion,wert}=ziel.dataset
   if(aktion==='rubrik') return rubrikUmschalten(ziel)
   if(aktion!=='menue' && aktion!=='profil') document.body.classList.remove('offen')
+  if(frage && beitragsAktionen.aktion(aktion,wert,ziel)) return
   if(dokumentation.aktion(aktion,wert)) return
   if(zugang(aktion,wert)||gemeinsam.aktion(aktion,wert)) return
   switch(aktion) {
@@ -659,7 +662,7 @@ document.addEventListener('click',e=>{
       const antwortAuf=aktion==='antwort'?Number(wert)+1:undefined
       notizen.set(notizSchluessel(),{wert:feld.value,antwortAuf})
       $('#beitrag .antwortziel').innerHTML=antwortVorschau(antwortAuf)
-      feld.focus({preventScroll:true})
+      feld.focus()
       break
     }
   }

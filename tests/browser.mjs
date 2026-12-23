@@ -325,7 +325,7 @@ try {
   await eintragen(a,'aufgabe/neu','aufgaben-editor',{titel:'Testaufgabe',inhalt:'@Kai **Bitte testen**'})
   await eintragen(a,'frage/neu','fragen-editor',{titel:'Wie geht es weiter?',grund:'Beispiel'})
   // Beide Browser stimmen auf demselben Stand ab. Ein Entwurf muss den Abgleich überleben.
-  const stimmenknopf='.autor [data-aktion=zustimmen]'
+  const stimmenknopf='#seite > .diskussionsleiste [data-aktion=zustimmen]'
   await a.waitForSelector(stimmenknopf)
   await b.route('**/api/stand?seit=*',r=>r.fulfill({status:204}))
   await b.goto(a.url())

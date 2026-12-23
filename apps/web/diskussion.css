@@ -1,0 +1,31 @@
+.diskussionsleiste.reaktionen {
+  margin:4px 0 0; width:100%; max-width:32rem; display:flex;
+  align-items:center; justify-content:space-between; gap:0; flex-wrap:wrap
+}
+.diskussionsleiste.reaktionen button {
+  min-height:44px; min-width:44px; width:auto; padding:0 6px; justify-content:center;
+  gap:5px; border-radius:22px; color:var(--leise); font-variant-numeric:tabular-nums
+}
+.diskussionsleiste svg {width:18px;height:18px}
+.diskussionsleiste [data-aktion=zustimmen]:is([aria-pressed=true],:hover):enabled {color:#b32359;background:#ffeff5}
+.diskussionsleiste [data-aktion=hilfreich]:is([aria-pressed=true],:hover):enabled {color:#896000;background:#fff5d5}
+body[data-seite=frage] .beitragszeile {border-top:1px solid var(--linie);padding:14px 0 4px}
+body[data-seite=frage] .beitragszeile .person {margin-top:0}
+#seite>.diskussionsleiste {border-block:1px solid var(--linie);margin:14px 0 8px;max-width:none}
+.zitat.fest {width:100%;text-align:left}
+.zitat.fest span {white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.zitat.fest:hover {background:var(--aktiv)}
+.beitragsdialog {width:min(92vw,34rem);max-height:80dvh;padding:18px 22px;border:1px solid var(--linie);border-radius:18px;background:var(--karte,#fff);color:var(--schrift);overflow-wrap:anywhere}
+.beitragsdialog::backdrop {background:#15192355}
+.dialogkopf {display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.dialogkopf button,.beitragsdialog .wahl {min-height:44px;padding:8px 12px;border-radius:10px}
+.beitragsdialog .wahl {width:100%;justify-content:flex-start}
+.beitragsdialog .wahl:hover,.dialogkopf button:hover {background:var(--hover)}
+.beitragsdialog section {padding:14px 0;border-top:1px solid var(--linie)}
+.beitragsdialog small {display:block;color:var(--leise);margin-bottom:6px}
+.beitragsdialog :is(input,textarea) {width:100%;padding:10px;border:1px solid var(--linie);border-radius:8px;margin:6px 0 14px;font:inherit}
+.beitragsdialog .ausgabe {white-space:pre-wrap}
+@media(max-width:520px) {
+  .diskussionsleiste [data-aktion=antwort] span {position:absolute;width:1px;height:1px;overflow:hidden}
+  .diskussionsleiste.reaktionen button {padding:0 3px;gap:3px}
+}

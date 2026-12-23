@@ -245,28 +245,32 @@ async function stimmenAbgleichen(paket,versuche) {
   const aktuell=stand.daten.fragen.find(f=>f.id===wert.id)
   const lokal=findeFrage(wert.id)
   const basis=JSON.parse(grundstand.get(key))
-  const ohneStimmen=f=>JSON.stringify(f,(k,v)=>k==='zustimmung'?undefined:v)
+  const ohneStimmen=f=>JSON.stringify(f,(k,v)=>k==='zustimmung' || k==='hilfreich'?undefined:v)
   const vorher=ohneStimmen(basis)
   const nurStimmen=ohneStimmen(lokal)===vorher
   // Inhaltliche Konflikte bleiben sichtbar. Eine neue Antwort darf sich mit fremden Stimmen kreuzen.
   if (!nurStimmen && (versuche>=3 || ohneStimmen(aktuell)!==vorher)) return false
   const neu=nurStimmen?structuredClone(aktuell):lokal
   if (nurStimmen && (istAbgeschlossen(aktuell) || versuche>=3)) {
-    hinweis(istAbgeschlossen(aktuell)?'Die Diskussion wurde inzwischen abgeschlossen.':'Die Zustimmung konnte nicht gespeichert werden. Bitte versuche es erneut.')
+    hinweis(istAbgeschlossen(aktuell)?'Die Diskussion wurde inzwischen abgeschlossen.':'Die Reaktion konnte nicht gespeichert werden. Bitte versuche es erneut.')
   } else {
     const ich=profil().name
-    const dabei=e=>e.zustimmung?.includes(ich)??false
     function abgleichen(alt,eigen,server,ziel) {
-      const liste=server.zustimmung??[]
-      if (dabei(alt)===dabei(eigen) || dabei(server)===dabei(eigen)) {
-        if (server.zustimmung) ziel.zustimmung=liste
-      } else ziel.zustimmung=dabei(eigen)?[...liste,ich]:liste.filter(n=>n!==ich)
+      for (const art of ['zustimmung','hilfreich']) {
+        const dabei=e=>e[art]?.includes(ich)??false
+        const liste=server[art]??[]
+        if (dabei(alt)===dabei(eigen) || dabei(server)===dabei(eigen)) {
+          if (server[art]) ziel[art]=liste
+          else delete ziel[art]
+        } else ziel[art]=dabei(eigen)?[...liste,ich]:liste.filter(n=>n!==ich)
+      }
     }
     abgleichen(basis,lokal,aktuell,neu)
     basis.beitraege.forEach((b,i)=>abgleichen(b,lokal.beitraege[i],aktuell.beitraege[i],neu.beitraege[i]))
   }
   // Eine vor der ersten Stimme geschlossene Frage hat noch keine Liste.
   if (!neu.zustimmung) delete lokal.zustimmung
+  if (!neu.hilfreich) delete lokal.hilfreich
   Object.assign(lokal,neu)
   grundstand.set(key,JSON.stringify(aktuell))
   fassungen[key]=stand.fassungen[key]

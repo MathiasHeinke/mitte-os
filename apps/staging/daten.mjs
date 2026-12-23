@@ -28,10 +28,20 @@ function aufteilen(e) {
   if (hilfe) zusatz.hilfe=hilfe
   if (vorstellung) zusatz.vorstellung=true
   const feld=e.beitraege?'beitraege':'kommentare'
-  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf)) {
+  if (e.beitraege) {
+    for (const key of ['versionen','hilfreich']) if (e[key]) {
+      zusatz[key]=e[key]
+      delete inhalt[key]
+    }
+  }
+  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf || k.versionen || k.hilfreich || k.auszug)) {
     inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,...k},i)=>{
       if (bearbeitet) (zusatz.bearbeitet??=[]).push(i)
       if (antwortAuf) (zusatz.antworten??=[]).push([i,antwortAuf])
+      for (const key of ['versionen','hilfreich','auszug']) if (k[key]) {
+        ;(zusatz.beitragsdaten??=[]).push([i,key,k[key]])
+        delete k[key]
+      }
       return k
     })
   }
@@ -42,6 +52,9 @@ function ergaenzen(inhalt,zusatz) {
   if (!zusatz) return inhalt
   if (zusatz.hilfe) inhalt.hilfe=zusatz.hilfe
   if (zusatz.vorstellung) inhalt.vorstellung=true
+  if (zusatz.versionen) inhalt.versionen=zusatz.versionen
+  if (zusatz.hilfreich) inhalt.hilfreich=zusatz.hilfreich
+  for (const [i,key,wert] of zusatz.beitragsdaten??[]) inhalt.beitraege[i][key]=wert
   const beitraege=inhalt.beitraege??inhalt.kommentare
   for (const i of zusatz.bearbeitet??[]) beitraege[i].bearbeitet=true
   for (const [i,nummer] of zusatz.antworten??[]) inhalt.beitraege[i].antwortAuf=nummer

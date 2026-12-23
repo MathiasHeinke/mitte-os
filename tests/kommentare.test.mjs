@@ -42,7 +42,7 @@ for (const [bereich,objekt] of Object.entries(faelle)) {
   if (bereich==='fragen') Object.assign(beitrag,{anzahl:0,zustimmung:['Lea']})
   const alt={...objekt,[feld]:[beitrag]}
   const stand=e=>({...basis,[bereich]:[e]})
-  const korrektur=(inhalt,werte)=>({...objekt,[feld]:[{...beitrag,bearbeitet:true,inhalt,...werte}]})
+  const korrektur=(inhalt,werte)=>({...objekt,[feld]:[{...beitrag,...(bereich==='fragen'?{versionen:[{inhalt:beitrag.inhalt}]}:{}),bearbeitet:true,inhalt,...werte}]})
   const neu=korrektur(beitrag.inhalt+' Noch ein Hinweis.')
   test(bereich+' · Nur eigene Kommentare dürfen nachträglich korrigiert werden',()=>{
     assert.deepEqual(validieren(bereich,neu,alt,basis,ich),neu)
@@ -79,4 +79,33 @@ test('Abonnierte Diskussionen melden jede neue Antwort einmal, Korrekturen bleib
   const hinweise=benachrichtigungen(stand([]),stand([antwort]),ich,mitAbos)
   assert.deepEqual(hinweise.map(h=>[h.konto,h.art]),[[2,'antwort'],[3,'antwort']])
   assert.deepEqual(benachrichtigungen(stand([antwort]),stand([{...antwort,inhalt:'Hallo!',bearbeitet:true}]),ich,mitAbos),[])
+})
+
+test('Diskussion: Nur die eigene Originalfassung lässt sich unverändert archivieren',()=>{
+  const alt={...faelle.fragen,person:'Kai',beitraege:[]}
+  const neu={...alt,titel:'Korrigiert',grund:'Anders',versionen:[{titel:alt.titel,inhalt:alt.grund}]}
+  const lokal=(v,k,wer=ich)=>lokaleKommentareGueltig({fragen:[v]},{fragen:[k]},wer.name)
+  const pruefen=(v,k,wer=ich)=>validieren('fragen',k,v,basis,wer)
+  assert.deepEqual(pruefen(alt,neu),neu)
+  assert.ok(lokal(alt,neu))
+  for (const [v,k,wer] of [
+    [alt,neu,admin],[alt,{...neu,versionen:[{titel:alt.titel,inhalt:'Falsch'}]}],
+    [neu,{...neu,versionen:[]}],[neu,{...neu,hilfreich:['Lea']}],
+    [alt,{...alt,hilfreich:['Kai','Kai']}],
+    [alt,{...neu,verlauf:[{person:'Kai',zeit:8,abgeschlossen:true}]}]
+  ]) {
+    assert.throws(()=>pruefen(v,k,wer))
+    assert.equal(lokal(v,k,wer),false)
+  }
+  const b={person:'Kai',zeit:2,inhalt:'Antwort',anzahl:0,zustimmung:[]}
+  const auszug={von:0,version:0,start:0,ende:5}
+  const mit=a=>({...neu,beitraege:[{...b,auszug:a}]})
+  assert.ok(lokal(neu,mit(auszug)))
+  assert.deepEqual(pruefen(neu,mit(auszug)),mit(auszug))
+  for (const fehler of [{version:2},{von:1},{start:-1},{ende:50},{ende:0}]) {
+    const k=mit({...auszug,...fehler})
+    assert.throws(()=>pruefen(neu,k))
+    assert.equal(lokal(neu,k),false)
+  }
+  assert.throws(()=>pruefen(mit(auszug),mit({...auszug,version:1})))
 })

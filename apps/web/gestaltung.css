@@ -379,7 +379,7 @@ body[data-seite=aufgaben] .reiter {flex-wrap:nowrap;overflow-x:auto;scrollbar-wi
 .vorgang>a:hover .person.frei {border-color:var(--leise)}
 body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 
-/* Im Verlauf steht die Reaktion in der Kopfzeile, unter dem Text bleibt kein eigener Aktionsbereich. */
+/* Beiträge mit festem Antwortfeld am unteren Rand. */
 .austausch {border-top:1px solid var(--linie);margin-top:25px;padding-top:18px}
 .austausch h2 {display:flex;align-items:baseline;gap:7px;font-size:15px;margin:0 0 11px}
 .austausch h2 span,.beitragszeile time {color:var(--leise);font-size:12px;font-weight:420;letter-spacing:0}

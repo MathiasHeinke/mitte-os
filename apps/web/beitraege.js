@@ -412,6 +412,7 @@ const beitraege = (() => {
     if (!k || k.person!==profil().name || k.inhalt!==entwurf?.basis || (frage && istAbgeschlossen(frage))) return
     const inhalt=form.elements.inhalt.value
     if (!inhalt.trim() || inhalt===k.inhalt) return
+    if (frage) (k.versionen??=[]).push({inhalt:k.inhalt,ersetzt:Date.now()})
     k.inhalt=inhalt
     k.bearbeitet=true
     sichern()
@@ -423,5 +424,5 @@ const beitraege = (() => {
     }
     bilderAnzeigen()
   }
-  return {lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}
+  return {bilderAnzeigen,lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}
 })()
