@@ -284,6 +284,56 @@ try {
   console.log('Projektbeschreibung und Symbol gespeichert und erneut bearbeitet')
   await eintragen(a,'aufgabe/neu','aufgaben-editor',{titel:'Testaufgabe',inhalt:'@Kai **Bitte testen**'})
   await eintragen(a,'frage/neu','fragen-editor',{titel:'Wie geht es weiter?',grund:'Beispiel'})
+  // Beide Browser stimmen auf demselben Stand ab. Ein Entwurf muss den Abgleich überleben.
+  const stimmenknopf='.autor [data-aktion=zustimmen]'
+  await a.waitForSelector(stimmenknopf)
+  await b.route('**/api/stand?seit=*',r=>r.fulfill({status:204}))
+  await b.goto(a.url())
+  await b.waitForSelector(stimmenknopf)
+  const stimmen=async (p,knopf)=>{
+    const antwort=p.waitForResponse(r=>r.request().method()==='PUT')
+    await p.click(knopf)
+    const status=(await antwort).status()
+    await p.waitForFunction(()=>!schreibt)
+    assert.equal(await p.evaluate(()=>offen || konflikt),false)
+    return status
+  }
+  // Ein Abschluss vor der allerersten Stimme hinterlässt auch im zweiten Tab keine lokale Stimme.
+  assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
+  konfliktErwartet=true
+  assert.equal(await stimmen(b,stimmenknopf),409)
+  assert.equal(await b.evaluate(()=>frage.zustimmung),undefined)
+  assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
+  await b.reload()
+  await b.fill('#beitrag textarea','Mein Entwurf')
+  assert.equal(await stimmen(a,stimmenknopf),200)
+  konfliktErwartet=true
+  assert.equal(await stimmen(b,stimmenknopf),409)
+  assert.equal(konfliktErwartet,false)
+  assert.equal(await b.inputValue('#beitrag textarea'),'Mein Entwurf')
+  await b.reload()
+  await b.waitForSelector(stimmenknopf)
+  assert.equal(await b.innerText(stimmenknopf),'2')
+  // Auch das Zurücknehmen darf eine inzwischen geschriebene Antwort nicht verlieren.
+  await a.reload()
+  await a.fill('#beitrag textarea','Eine Antwort')
+  assert.equal(await stimmen(a,'#beitrag [type=submit]'),200)
+  konfliktErwartet=true
+  assert.equal(await stimmen(b,stimmenknopf),409)
+  await b.reload()
+  await b.getByText('Eine Antwort',{exact:true}).waitFor()
+  assert.equal(await b.innerText(stimmenknopf),'1')
+  assert.equal(await b.getAttribute(stimmenknopf,'aria-pressed'),'false')
+  await a.reload()
+  assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
+  konfliktErwartet=true
+  assert.equal(await stimmen(b,stimmenknopf),409)
+  await b.unroute('**/api/stand?seit=*')
+  await b.reload()
+  await b.waitForSelector(stimmenknopf+':disabled')
+  assert.equal(await b.innerText(stimmenknopf),'1')
+  assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
+  console.log('Parallele Zustimmungen, Entwurf, Antwort und Abschluss ok')
   await weg(a,'wissen/neu')
   const artikeltext=a.locator('#artikel-editor [name=inhalt]')
   await artikeltext.fill(('Absatz. '.repeat(24)+'Beitrag\n').repeat(500)+'Testtext')

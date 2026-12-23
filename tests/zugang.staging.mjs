@@ -316,6 +316,7 @@ test('Nur die Verwaltung darf Entscheidungen festhalten. Der bisherige Verlauf b
   const neu={...f,verlauf:[{zeit:Date.now(),person:'Kim',grund:'Testlauf',ergebnis:'Erste Aufgabe'}]}
   assert.equal((await schreiben(c,3,'fragen',neu,1)).status,403)
   assert.equal((await schreiben(a,1,'fragen',neu,1)).status,200)
+  assert.equal((await lesen(a)).daten.fragen.find(e=>e.id===f.id).zustimmung,undefined)
   assert.equal((await schreiben(a,1,'fragen',f,2)).status,403)
   assert.equal((await lesen(c)).profil.hinweise.length,2)
 })

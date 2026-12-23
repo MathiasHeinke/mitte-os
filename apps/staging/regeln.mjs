@@ -53,14 +53,14 @@ function fragePruefen(f,alt,profil) {
   for (const k of ['titel','grund','projekt','person']) pruefe(alt[k]===f[k],403)
   // Ältere Diskussionen und Oberflächen kennen die Zustimmung zum Ausgangsbeitrag noch nicht.
   const zustimmung=alt.zustimmung??[]
-  f.zustimmung??=zustimmung
+  if (alt.zustimmung) f.zustimmung??=zustimmung
   const historie=alt.verlauf
   const vorher=historie.at(-1)
   const fertig=!!(vorher?.ergebnis || vorher?.abgeschlossen)
   if (f.verlauf.length!==historie.length) {
     const b=f.verlauf.at(-1)
     pruefe(f.verlauf.length===historie.length+1 && gleich(f.verlauf.slice(0,-1),historie) &&
-      gleich(alt.beitraege,f.beitraege) && gleich(zustimmung,f.zustimmung),403)
+      gleich(alt.beitraege,f.beitraege) && gleich(zustimmung,f.zustimmung??[]),403)
     if (b.ergebnis) pruefe(!vorher?.ergebnis && profil.verwaltung && b.grund?.trim() && b.abgeschlossen===undefined,403)
     else {
       pruefe(!b.grund && b.person===ich,403)
@@ -70,7 +70,7 @@ function fragePruefen(f,alt,profil) {
     return
   }
   pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length &&
-    zustimmungGueltig(f.zustimmung,zustimmung,ich),403)
+    zustimmungGueltig(f.zustimmung??[],zustimmung,ich),403)
   for (const [i,b] of f.beitraege.entries()) {
     const v=alt.beitraege[i]
     if (!v) pruefe(b.person===ich && !b.zustimmung.length,403)

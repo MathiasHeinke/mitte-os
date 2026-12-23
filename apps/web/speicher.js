@@ -170,18 +170,59 @@ async function artikelAbgleichen(paket) {
   return true
 }
 
+// Antworten werden nur angehängt. Eine bestehende Antwort behält daher ihren Index.
+// Nur den eigenen geänderten Wunsch auf den neuen Stand übertragen, nie erneut umschalten.
+async function stimmenAbgleichen(paket,versuche) {
+  if (paket.aenderungen?.length!==1) return false
+  const {bereich,wert,fassung}=paket.aenderungen[0]
+  if (bereich!=='fragen' || !fassung) return false
+  const key='fragen/'+wert.id
+  const stand=await laden()
+  if (!stand || stand.profil.id!==profil().id || !(stand.fassungen[key]>fassung)) return false
+  const aktuell=stand.daten.fragen.find(f=>f.id===wert.id)
+  const lokal=findeFrage(wert.id)
+  const basis=JSON.parse(grundstand.get(key))
+  const ohneStimmen=f=>JSON.stringify(f,(k,v)=>k==='zustimmung'?undefined:v)
+  const vorher=ohneStimmen(basis)
+  const nurStimmen=ohneStimmen(lokal)===vorher
+  // Inhaltliche Konflikte bleiben sichtbar. Eine neue Antwort darf sich mit fremden Stimmen kreuzen.
+  if (!nurStimmen && (versuche>=3 || ohneStimmen(aktuell)!==vorher)) return false
+  const neu=nurStimmen?structuredClone(aktuell):lokal
+  if (nurStimmen && (istAbgeschlossen(aktuell) || versuche>=3)) {
+    hinweis(istAbgeschlossen(aktuell)?'Die Diskussion wurde inzwischen abgeschlossen.':'Die Zustimmung konnte nicht gespeichert werden. Bitte versuche es erneut.')
+  } else {
+    const ich=profil().name
+    const dabei=e=>e.zustimmung?.includes(ich)??false
+    function abgleichen(alt,eigen,server,ziel) {
+      const liste=server.zustimmung??[]
+      if (dabei(alt)===dabei(eigen) || dabei(server)===dabei(eigen)) {
+        if (server.zustimmung) ziel.zustimmung=liste
+      } else ziel.zustimmung=dabei(eigen)?[...liste,ich]:liste.filter(n=>n!==ich)
+    }
+    abgleichen(basis,lokal,aktuell,neu)
+    basis.beitraege.forEach((b,i)=>abgleichen(b,lokal.beitraege[i],aktuell.beitraege[i],neu.beitraege[i]))
+  }
+  // Eine vor der ersten Stimme geschlossene Frage hat noch keine Liste.
+  if (!neu.zustimmung) delete lokal.zustimmung
+  Object.assign(lokal,neu)
+  grundstand.set(key,JSON.stringify(aktuell))
+  fassungen[key]=stand.fassungen[key]
+  return true
+}
+
 // Schnell aufeinanderfolgende Änderungen werden nacheinander bestätigt.
 async function speichern() {
-  let wiederholt=false
+  let versuche=0
   schreibt=true
   try {
     while (offen) {
       offen=false
       const paket=await paketBauen()
+      if (paket.aenderungen?.length===0) continue
       const antwort=await schreiben(paket)
       if (antwort.status===401) return zurStartseite()
-      if (antwort.status===409 && !wiederholt && await artikelAbgleichen(paket)) {
-        wiederholt=true
+      if (antwort.status===409 && ((!versuche && await artikelAbgleichen(paket)) || await stimmenAbgleichen(paket,versuche))) {
+        versuche++
         offen=true
         continue
       }
@@ -218,7 +259,7 @@ async function speichern() {
     fehlerZeigen('Lokale Änderungen sind noch nicht gespeichert.',sichern,'Erneut versuchen')
   } finally {
     schreibt=false
-    if (wiederholt) aktualisieren()
+    if (versuche) aktualisieren()
   }
 }
 

@@ -60,9 +60,13 @@ Mitglieder können dem Ausgangsbeitrag einer Diskussion genauso zustimmen wie de
 
 Die Namen stehen im vorhandenen Eintrag der Diskussion im Feld `zustimmung`, wie bei den Antworten. So gelten dieselbe Prüfung und derselbe Schutz bei gleichzeitigen Änderungen. Eine eigene Tabelle würde parallele Zustimmungen ohne Konflikt speichern, bräuchte aber einen zweiten Weg zum Lesen, Schreiben und Sichern. Den Ausgangsbeitrag als erste Antwort zu speichern, würde die Nummern aller Antworten und damit die Verweise aus E-Mails verschieben.
 
-Das Datenbankschema bleibt gleich, bestehende Daten müssen nicht umgestellt werden. Fehlt das Feld, gilt die Diskussion als noch ohne Zustimmung. Der Server ergänzt es beim nächsten Speichern. Lässt eine noch geöffnete ältere Oberfläche das Feld weg, bleibt der gespeicherte Stand erhalten.
+Das Datenbankschema bleibt gleich. Der Server ergänzt das Feld erst mit der ersten Zustimmung. Lässt eine ältere Oberfläche das Feld weg, bleibt der gespeicherte Stand erhalten.
 
-**Offener Einwand.** Eine ältere Fassung des Servers lehnt Änderungen an Diskussionen ab, die das neue Feld bereits enthalten. Vor einer Rückkehr zu einer solchen Fassung muss deshalb geklärt werden, ob sie das Feld annimmt. Es ungeprüft zu entfernen, würde Zustimmungen löschen.
+Bei gleichzeitigen Stimmen lädt der Browser die Diskussion erneut. Er übernimmt nur die eigene Änderung und versucht bis zu dreimal, sie zu speichern. Inzwischen abgeschlossene Diskussionen bleiben geschlossen.
+
+**Rückkehr zur vorherigen Oberfläche**
+
+Als Rückfallversion dient der Commit `c94d9a06a17675bd856cb1e6c201eb2268af4220`. Diese Fassung erhält gespeicherte Stimmen beim Antworten und Abschließen. Ältere Server lehnen solche Diskussionen beim Speichern ab. Das Feld muss beim Wechsel erhalten bleiben.
 
 ## Feedback
 
