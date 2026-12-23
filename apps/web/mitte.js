@@ -66,12 +66,6 @@ const stimmenzahl = a=>(a.anzahl||0)+(a.zustimmung?.length||0)-(a.ablehnung?.len
 const eigeneStimme = a=>a.zustimmung?.includes(profil().name)?1:a.ablehnung?.includes(profil().name)?-1:0
 const punktzahl = zahl=>zahl<0?'−'+-zahl:String(zahl)
 const punkte = zahl=>`${punktzahl(zahl)} ${Math.abs(zahl)===1?'Punkt':'Punkte'}`
-function stimmenInListe(f) {
-  if (!f.anzahl && !f.zustimmung?.length && !f.ablehnung?.length) return ''
-  const zahl=stimmenzahl(f), eigene=eigeneStimme(f)
-  const label=`${punkte(zahl)} für den Ausgangsbeitrag${eigene?` · Du hast ${eigene>0?'dafür':'dagegen'} gestimmt`:''}`
-  return `<span class="anzahl${eigene?` eigene-stimme${eigene<0?' dagegen':''}`:''}" role="img" aria-label="${label}" title="${label}">${icon(zahl<0?'runter':'hoch',17)} ${punktzahl(zahl)}</span>`
-}
 // Karma ist die Summe der Punkte auf eigenen Beiträgen. Die eigene Stimme zählt nicht mit.
 function karmastand() {
   const stand=new Map()
@@ -95,16 +89,15 @@ function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
       letzte?'Antwort von '+text(wer):'Von '+text(wer)+(f.vorstellung?'':' '+punkt+' Noch keine Antwort')
     const ziel=ausListe('frage/'+f.id+themenpfad(thema))
     const sprung=ungelesen<0?'':(ziel.includes('?')?'&amp;':'?')+'kommentar='+(ungelesen+1)
-    return `<a data-leseziel="frage-${text(f.id)}" class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
+    return `<div class="fragenzeile">${stimmknoepfe(f,fertig,'',f.id)}<a data-leseziel="frage-${text(f.id)}" class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
       ${fertig?`<span class="ergebnis">${icon('haken',19)}</span>`:bild(f.vorstellung?f.person:wer)}
       <span class="beschreibung"><strong>${text(f.titel)}</strong>
         <small class="frageninfo"><span${!f.vorstellung && !f.projekt?' class="allgemein"':''}>${f.vorstellung?'Vorstellungen':projektname(f.projekt)} ${punkt} </span>${aktivitaet} <span class="wann">${punkt} ${abstand(zeit)}</span></small></span>
       <span class="fragenzahlen">
         ${neu?`<span class="neue-antworten" aria-hidden="true">${neu} neu</span><span class="nur-vorlesen">${neu} ${neu===1?'neue Antwort':'neue Antworten'}</span>`:''}
-        ${stimmenInListe(f)}
         <span class="anzahl" role="img" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',17)} ${anzahl}</span>
       </span>
-    </a>`
+    </a></div>`
   }).join('')||`<p class="leer">${leer}</p>`}</div>`
 }
 function themenfilter(titel) {
@@ -249,10 +242,12 @@ function gespraech() {
 // Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
 const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
 // Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Listen.
-function stimmknoepfe(a,geschlossen,nummer='') {
+// In Diskussionslisten stehen die Pfeile übereinander und nennen ihre Diskussion.
+function stimmknoepfe(a,geschlossen,nummer='',inListe='') {
   const eigene=eigeneStimme(a), zahl=stimmenzahl(a)
-  const taste=(aktion,name,motiv,gewaehlt)=>`<button data-aktion="${aktion}" data-wert="${nummer}" aria-label="${name}" title="${name}" aria-pressed="${gewaehlt}" ${geschlossen?'disabled':''}>${icon(motiv,15)}</button>`
-  return `<span class="stimmen" role="group" aria-label="Bewertung">
+  const bezug=inListe?` data-frage="${text(inListe)}"`:''
+  const taste=(aktion,name,motiv,gewaehlt)=>`<button data-aktion="${aktion}" data-wert="${nummer}"${bezug} aria-label="${name}" title="${name}" aria-pressed="${gewaehlt}" ${geschlossen?'disabled':''}>${icon(motiv,15)}</button>`
+  return `<span class="stimmen${inListe?' hochkant':''}" role="group" aria-label="Bewertung${inListe?' des Ausgangsbeitrags':''}">
     ${taste('zustimmen','Dafür stimmen','hoch',eigene>0)}
     <span class="punkte" aria-label="${punkte(zahl)}">${punktzahl(zahl)}</span>
     ${taste('dagegen','Dagegen stimmen','runter',eigene<0)}
@@ -662,7 +657,8 @@ document.addEventListener('click',e=>{
     }
     case 'zustimmen':
     case 'dagegen': {
-      const a=wert?frage.beitraege[wert]:frage, ich=profil().name
+      const inListe=ziel.dataset.frage
+      const a=inListe?findeFrage(inListe):wert?frage.beitraege[wert]:frage, ich=profil().name
       const [feld,gegenteil]=aktion==='zustimmen'?['zustimmung','ablehnung']:['ablehnung','zustimmung']
       const bisher=a[feld]||[]
       a[feld]=bisher.includes(ich)?bisher.filter(n=>n!==ich):[...bisher,ich]
@@ -670,7 +666,7 @@ document.addEventListener('click',e=>{
       if (a[gegenteil]?.includes(ich)) a[gegenteil]=a[gegenteil].filter(n=>n!==ich)
       sichern()
       const gruppe=ziel.closest('.stimmen'), rahmen=gruppe.parentElement
-      gruppe.outerHTML=stimmknoepfe(a,false,wert)
+      gruppe.outerHTML=stimmknoepfe(a,false,wert,inListe)
       rahmen.querySelector(`[data-aktion="${aktion}"]`).focus()
       break
     }

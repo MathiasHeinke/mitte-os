@@ -182,27 +182,31 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(ausfuehren('location.href'),vorher)
 })
 
-test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags und blenden ihn ohne Stimmen aus',()=>{
+test('Diskussionslisten zeigen links die Punkte des Ausgangsbeitrags mit Pfeilen und zählen keine Antworten mit',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')
   const zeile=()=>ausfuehren("fragenliste([findeFrage('modelle')])")
+  const gewaehlt=()=>zeile().match(/aria-pressed="\w+"/g).join()
   ausfuehren("findeFrage('modelle').beitraege=[{anzahl:4,zustimmung:['Kim Beispiel']}]")
-  assert.doesNotMatch(zeile(),/motiv-(hoch|runter)/)
+  assert.match(zeile(),/^<div class="liste"><div class="fragenzeile"><span class="stimmen hochkant" role="group" aria-label="Bewertung des Ausgangsbeitrags">/)
+  assert.match(zeile(),/data-aktion="zustimmen" data-wert="" data-frage="modelle".*aria-label="0 Punkte">0<.*data-aktion="dagegen" data-wert="" data-frage="modelle".*<a data-leseziel/s)
   assert.match(zeile(),/aria-label="1 Antwort"/)
+  // Knöpfe stehen neben dem Link und nie darin.
+  assert.doesNotMatch(zeile().slice(zeile().indexOf('<a ')),/<button/)
   ausfuehren("findeFrage('modelle').zustimmung=['Kai']")
-  assert.match(zeile(),/aria-label="1 Punkt für den Ausgangsbeitrag"/)
-  assert.doesNotMatch(zeile(),/eigene-stimme|<button/)
+  assert.match(zeile(),/aria-label="1 Punkt">1</)
+  assert.equal(gewaehlt(),'aria-pressed="false",aria-pressed="false"')
   ausfuehren("findeFrage('modelle').zustimmung.push('Kim Beispiel')")
-  assert.match(zeile(),/eigene-stimme".*2 Punkte für den Ausgangsbeitrag · Du hast dafür gestimmt/)
-  // Stimmen dagegen ziehen Punkte ab. Auch ein Gleichstand bleibt sichtbar.
+  assert.match(zeile(),/aria-label="2 Punkte">2</)
+  assert.equal(gewaehlt(),'aria-pressed="true",aria-pressed="false"')
+  // Stimmen dagegen ziehen Punkte ab.
   ausfuehren("findeFrage('modelle').ablehnung=['Lea','Mira']")
-  assert.match(zeile(),/aria-label="0 Punkte für den Ausgangsbeitrag/)
-  ausfuehren("findeFrage('modelle').zustimmung=[]")
-  assert.match(zeile(),/aria-label="−2 Punkte für den Ausgangsbeitrag".*motiv-runter.*−2</)
-  ausfuehren("findeFrage('modelle').ablehnung=['Kim Beispiel']")
-  assert.match(zeile(),/eigene-stimme dagegen".*−1 Punkt für den Ausgangsbeitrag · Du hast dagegen gestimmt/)
-  ausfuehren("findeFrage('modelle').ablehnung=[]")
-  assert.doesNotMatch(zeile(),/motiv-(hoch|runter)/)
+  assert.match(zeile(),/aria-label="0 Punkte">0</)
+  ausfuehren("Object.assign(findeFrage('modelle'),{zustimmung:[],ablehnung:['Lea','Kim Beispiel']})")
+  assert.match(zeile(),/aria-label="−2 Punkte">−2</)
+  assert.equal(gewaehlt(),'aria-pressed="false",aria-pressed="true"')
+  ausfuehren("findeFrage('modelle').verlauf.push({zeit:1,person:'Kai',abgeschlossen:true})")
+  assert.equal(zeile().match(/ disabled>/g).length,2)
 })
 
 test('Karma zählt die Punkte auf eigenen Beiträgen ohne die eigene Stimme',()=>{

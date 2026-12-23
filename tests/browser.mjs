@@ -374,8 +374,9 @@ try {
   assert.equal(await b.innerText('.autor .punkte'),'1')
   await weg(b,'abgeschlossen')
   const zeile=b.locator('a.reihe').filter({hasText:'Wie geht es weiter?'})
-  const stimmenzahl=zeile.getByRole('img',{name:'1 Punkt für den Ausgangsbeitrag'})
+  const stimmenzahl=b.locator('.fragenzeile').filter({hasText:'Wie geht es weiter?'}).locator('.punkte')
   assert.equal(await stimmenzahl.innerText(),'1')
+  assert.equal(await b.locator('.fragenzeile').filter({hasText:'Wie geht es weiter?'}).locator('button:disabled').count(),2)
   assert.equal(await zeile.getByRole('img',{name:'1 Antwort'}).innerText(),'1')
   assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
   await weg(b,'fragen')
@@ -390,11 +391,21 @@ try {
   }))
   // Während die Liste offen ist, nimmt die andere Person ihre Stimme zurück und stimmt erneut zu.
   assert.equal(await stimmen(a,stimmenknopf),200)
-  await stimmenzahl.waitFor({state:'detached'})
+  await stimmenzahl.filter({hasText:/^0$/}).waitFor()
   assert.equal(await zeile.getByRole('img',{name:'1 Antwort'}).innerText(),'1')
   assert.equal(await stimmen(a,stimmenknopf),200)
-  await stimmenzahl.waitFor()
-  await stimmenzahl.click()
+  await stimmenzahl.filter({hasText:/^1$/}).waitFor()
+  // Auch in der Liste stimmt die zweite Person ab. Die Diskussion zeigt denselben Stand.
+  const inListe=aktion=>'.fragenzeile:has-text("Wie geht es weiter?") [data-aktion='+aktion+']'
+  assert.equal(await stimmen(b,inListe('dagegen')),200)
+  assert.equal(await stimmenzahl.innerText(),'0')
+  assert.equal(await stimmen(b,inListe('dagegen')),200)
+  assert.equal(await stimmenzahl.innerText(),'1')
+  assert.ok(await zeile.evaluate(el=>{
+    const pfeile=el.previousElementSibling.getBoundingClientRect(), main=el.closest('main')
+    return main.scrollWidth<=main.clientWidth && pfeile.left>=0 && pfeile.right<=el.getBoundingClientRect().left
+  }))
+  await zeile.click()
   await b.waitForSelector(stimmenknopf)
   assert.equal(await b.innerText('.autor .punkte'),'1')
   // Die zweite Person stimmt dagegen, wechselt die Richtung und nimmt ihre Stimme zurück.
