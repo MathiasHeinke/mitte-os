@@ -20,6 +20,22 @@ test('Im Changelog bleibt der Name auch ohne passendes Mitgliedsfoto sichtbar',(
   assert.ok(eintrag().includes('href="https://github.com/shayansal"'))
 })
 
+test('Die ersten neun Änderungen von v0.2 zeigen jeweils Profilfoto, Namen und den gemeinsamen Commit',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`daten.konten.push({
+    name:'Christian Reber',status:'aktiv',konto:23,foto:'1234567890abcdef',
+    kontakt:{github:'https://github.com/christianreber'}
+  })`)
+  const vorschau=ausfuehren('neuigkeiten()').split('</section>')[0]
+  const beitraege=vorschau.split('<li>').slice(1).filter(zeile=>zeile.includes('/commit/e99b409'))
+  assert.equal(beitraege.length,9)
+  for (const zeile of beitraege) {
+    assert.ok(zeile.includes('href="https://github.com/christianreber"'))
+    assert.ok(zeile.includes('src="/api/bilder/1234567890abcdef"'))
+    assert.ok(zeile.includes('<span>Christian Reber</span>'))
+  }
+})
+
 test('Vorstellungen gehören zur eigenen Rubrik und lassen sich auch als Verwaltung nicht zur Entscheidung erklären',()=>{
   const f={id:randomUUID(),titel:'Hallo',vorstellung:true,projekt:'',grund:'Ich möchte mithelfen.',
     person:'Kim',zeit:1,entwurf:'',verlauf:[],beitraege:[]}

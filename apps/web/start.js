@@ -80,7 +80,7 @@ function startseite() {
     </div>`
 }
 
-// Nur veröffentlichte Videos eintragen. Das Vorschaubild liegt bei MITTE.
+// Nur veröffentlichte Videos eintragen.
 const versionsfilme=new Map([
   ['0.1',{id:'zm8bHanrgQ0',titel:'Das Betriebssystem für moderne Demokratie'}]
 ])
@@ -125,17 +125,19 @@ function neuigkeiten() {
     })
     return `<section><h2>${titel}${verweis}${youtube}</h2>${player}<ul role="list">${punkte.join('')}</ul></section>`
   }
+  // Die ersten neun Änderungen von v0.2 wurden zusammen auf GitHub veröffentlicht.
+  const ersteFassung02=['e99b409ec1841648fa650ca8c19eccc351c84578','christianreber']
   return kopf('Changelog')+'<div class="versionsliste">'+
     version(aktuelleVersion,[
-      ['Auf der Startseite erscheinen deine Aufgaben und ungelesene Hinweise.'],
-      ['Die Diskussionsliste zeigt, wer zuletzt geantwortet hat. Ein Klick öffnet die erste ungelesene Antwort.'],
-      ['Du kannst Diskussionen speichern und abonnieren.'],
-      ['Eigene Kommentare lassen sich nachträglich bearbeiten.'],
-      ['Unter „Nachrichten“ kannst du mehrere Personen für einen Gruppenchat auswählen.'],
-      ['Fragen zur Zukunft unserer Gesellschaft helfen dir, dich bei MITTE vorzustellen.'],
-      ['Unter „Mithelfen“ findest du Aufgaben mit Zeitaufwand und Ansprechperson.'],
-      ['Tages- und Wochenrückblick sind voreingestellt. Ein Link in der E-Mail führt zu den Einstellungen.'],
-      ['Ungelesene Nachrichten und neue Versionen sind rot markiert.']
+      ['Auf der Startseite erscheinen deine Aufgaben und ungelesene Hinweise.',...ersteFassung02],
+      ['Die Diskussionsliste zeigt, wer zuletzt geantwortet hat. Ein Klick öffnet die erste ungelesene Antwort.',...ersteFassung02],
+      ['Du kannst Diskussionen speichern und abonnieren.',...ersteFassung02],
+      ['Eigene Kommentare lassen sich nachträglich bearbeiten.',...ersteFassung02],
+      ['Unter „Nachrichten“ kannst du mehrere Personen für einen Gruppenchat auswählen.',...ersteFassung02],
+      ['Fragen zur Zukunft unserer Gesellschaft helfen dir, dich bei MITTE vorzustellen.',...ersteFassung02],
+      ['Unter „Mithelfen“ findest du Aufgaben mit Zeitaufwand und Ansprechperson.',...ersteFassung02],
+      ['Tages- und Wochenrückblick sind voreingestellt. Ein Link in der E-Mail führt zu den Einstellungen.',...ersteFassung02],
+      ['Ungelesene Nachrichten und neue Versionen sind rot markiert.',...ersteFassung02]
     ],vergleich)+
     version('0.1',[
       ['Andere Geräte lassen sich unter „Mein Konto“ abmelden.','5791b8617f434d62cda3cb1c879a878b25b8cf67','christianreber'],
