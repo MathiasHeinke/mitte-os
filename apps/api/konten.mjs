@@ -1,7 +1,7 @@
 import { profilPruefen } from './profil.mjs'
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { sitzungsdauer as dauer } from './sitzung.mjs'
+import { geraet, sitzungsdauer as dauer } from './sitzung.mjs'
 
 const ableiten = promisify(scrypt)
 const pruefwert = (passwort,salz) => ableiten(passwort,salz,64,{
@@ -31,6 +31,13 @@ export function kontodienst(db) {
   // Bestehende lokale Datenbanken erhalten die Spalte beim Start. Vorhandene Profile bleiben unverändert.
   if (!db.prepare('PRAGMA table_info(profil)').all().some(s=>s.name==='kontakt')) {
     db.exec("ALTER TABLE profil ADD COLUMN kontakt TEXT NOT NULL DEFAULT '{}'")
+  }
+  const spalten=db.prepare('PRAGMA table_info(sitzung)').all()
+  for (const [feld,typ] of [['nummer','TEXT'],['geraet','TEXT'],['aktiv','INTEGER']]) {
+    if (!spalten.some(s=>s.name===feld)) db.exec('ALTER TABLE sitzung ADD COLUMN '+feld+' '+typ)
+  }
+  for (const s of db.prepare('SELECT kennung FROM sitzung WHERE nummer IS NULL').all()) {
+    db.prepare('UPDATE sitzung SET nummer=? WHERE kennung=?').run(randomUUID(),s.kennung)
   }
   const aktiv=db.prepare(`SELECT z.id, z.name, z.mail FROM sitzung s JOIN zugang z
     ON z.id=s.konto WHERE s.kennung=? AND s.bis>?`)
@@ -109,13 +116,19 @@ export function kontodienst(db) {
     const token=keks?.slice(schluessel.length+1)
     const bisher=token && fingerabdruck(token)
     const konto=bisher && aktiv.get(bisher,Date.now())
+    const name=geraet(anfrage.headers['user-agent'])
+    const liste=()=>db.prepare(`SELECT nummer,geraet,aktiv,kennung=? AS aktuell FROM sitzung
+      WHERE konto=? AND bis>? ORDER BY aktuell DESC, aktiv DESC`).all(bisher,konto.id,Date.now())
+      .map(e=>({...e,aktuell:!!e.aktuell}))
+    const beenden=nummer=>db.prepare('DELETE FROM sitzung WHERE konto=? AND kennung<>? AND nummer=? AND bis>?')
+      .run(konto.id,bisher,nummer,Date.now()).changes===1
     function cookie(wert) {
       antwort.setHeader('Set-Cookie',`${schluessel}=${wert}; Path=/; Max-Age=${wert?dauer:0}; HttpOnly; SameSite=Strict`)
     }
     function verlaengern() {
       const jetzt=Date.now()
-      if (!konto || !db.prepare('UPDATE sitzung SET bis=? WHERE kennung=? AND bis>?')
-        .run(jetzt+dauer*1000,bisher,jetzt).changes) return false
+      if (!konto || !db.prepare('UPDATE sitzung SET bis=?,geraet=?,aktiv=? WHERE kennung=? AND bis>?')
+        .run(jetzt+dauer*1000,name,jetzt,bisher,jetzt).changes) return false
       cookie(token)
       return true
     }
@@ -123,10 +136,11 @@ export function kontodienst(db) {
       if (bisher) db.prepare('DELETE FROM sitzung WHERE kennung=?').run(bisher)
       db.prepare('DELETE FROM sitzung WHERE bis<=?').run(Date.now())
       const wert=id?randomBytes(32).toString('hex'):''
-      if (id) db.prepare('INSERT INTO sitzung VALUES (?,?,?)').run(fingerabdruck(wert),id,Date.now()+dauer*1000)
+      if (id) db.prepare('INSERT INTO sitzung(kennung,konto,bis,nummer,geraet,aktiv) VALUES (?,?,?,?,?,?)')
+        .run(fingerabdruck(wert),id,Date.now()+dauer*1000,randomUUID(),name,Date.now())
       cookie(wert)
     }
-    return {profil:konto && profil(konto),setzen,verlaengern,gueltig:()=>bisher && !!aktiv.get(bisher,Date.now())}
+    return {profil:konto && profil(konto),setzen,verlaengern,liste,beenden,gueltig:()=>bisher && !!aktiv.get(bisher,Date.now())}
   }
   return {sitzung,anmelden,mitglieder}
 }

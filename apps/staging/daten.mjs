@@ -42,6 +42,8 @@ async function datenLesen(db,profil) {
 }
 
 export async function laden(pool,profil,seit,versand) {
+  // Die Sitzungsprüfung liest die Versionsnummer bereits mit.
+  if (seit!==null && String(profil.version)===seit) return null
   return transaktion(pool,async db=>{
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
     const {version}=(await db.query('SELECT version FROM mitte.stand')).rows[0]
@@ -53,6 +55,36 @@ export async function laden(pool,profil,seit,versand) {
     const {rows:[konto]}=await db.query('SELECT mailvorschau FROM mitte.konto WHERE id=$1',[id])
     return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,mailvorschau:konto.mailvorschau!==false,produktiverVersand:versand.produktiv?.()||false,versand:versand.erlaubt(mail),hinweise}}
   })
+}
+
+// Nur Versionsnummern merken, nie Nachrichten oder Profile. Die aktuelle Sichtbarkeit
+// und Reihenfolge bestimmt bei jedem Abgleich die Datenbank. Nach Neustart oder
+// Verdrängung aus dem Speicher erhält der Browser automatisch den vollständigen Stand.
+export function abgleichErstellen() {
+  const index=new Map()
+  let anzahl=0
+  return (stand,seit)=>{
+    const schluessel=version=>stand.profil.id+'/'+version
+    const basis=index.get(schluessel(seit))
+    if (basis) {
+      stand.basis=Number(seit)
+      for (const bereich of bereiche) {
+        stand.daten[bereich]=stand.daten[bereich].map(e=>{
+          const key=bereich+'/'+e.id
+          return basis[key]===stand.fassungen[key]?e.id:e
+        })
+      }
+    }
+    const key=schluessel(stand.version)
+    if (index.has(key)) return
+    index.set(key,stand.fassungen)
+    anzahl+=Object.keys(stand.fassungen).length
+    while (index.size>128 || anzahl>50000) {
+      const [alt,werte]=index.entries().next().value
+      anzahl-=Object.keys(werte).length
+      index.delete(alt)
+    }
+  }
 }
 
 async function bildPruefen(bild,aenderungen) {
@@ -110,9 +142,15 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
 async function schreibzugriff(db,profil) {
   // Erst lesen, wenn vorherige Schreibvorgänge abgeschlossen sind.
   await db.query('SELECT version FROM mitte.stand FOR UPDATE')
+  await sitzungPruefen(db,profil)
+}
+
+// Zwischen dem Eingang einer Anfrage und dem Schreiben können Abmeldung,
+// Sperre oder ein Wechsel der Verwaltungsrechte liegen.
+export async function sitzungPruefen(db,profil) {
   const gueltig=await db.query(`SELECT 1 FROM mitte.konto k JOIN mitte.sitzung s ON k.id=s.konto
-    WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND s.kennung=$3 AND s.bis>now()`,
-    [profil.id,profil.generation,profil.kennung])
+    WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND s.kennung=$3 AND s.bis>clock_timestamp()
+      AND k.verwaltung=$4 FOR SHARE OF s`,[profil.id,profil.generation,profil.kennung,profil.verwaltung])
   pruefe(gueltig.rowCount,401)
 }
 

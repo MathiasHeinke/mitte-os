@@ -312,6 +312,9 @@ test('Staging teilt Inhalte, lässt offene Versandaufträge in Ruhe und versende
   assert.match(verlaengert.headers.get('set-cookie'),/^mitte-test-sitzung=/)
   const {profil}=await lesen(a)
   assert.equal(profil.testbetrieb,true)
+  const fremd=await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis,testbetrieb) VALUES('hauptseite',1,now()+interval '1 day',false) RETURNING nummer")
+  assert.equal((await (await a('/api/sitzungen')).json()).length,1)
+  assert.equal((await a('/api/sitzungen/'+fremd.rows[0].nummer+'/beenden',{},1)).status,404)
   assert.equal(profil.versand,false)
   const m={id:randomUUID(),von:'Kim',an:'Kai',inhalt:'Nur ein Test',zeit:Date.now(),gelesen:[]}
   assert.equal((await schreiben(a,1,'nachrichten',m)).status,200)
@@ -353,6 +356,96 @@ test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennun
     assert.doesNotMatch(fassung,/Foto|1234567812345678|\/api\/bilder|bild:/)
   }
 })
+test('Geräte sind auf das eigene Konto begrenzt und Abmeldungen bleiben wirksam',async t=>{
+  const {a,b,browser,pool}=await starten(t)
+  const zweites=browser()
+  assert.equal((await zweites('/api/sitzungen')).status,401)
+  assert.equal((await zweites('/anmelden',{mail,passwort})).status,303)
+  assert.equal((await zweites('/zweiter-faktor',{code:'123456'})).status,303)
+  const antwort=await a('/api/sitzungen')
+  assert.match(antwort.headers.get('cache-control'),/no-store/)
+  const liste=await antwort.json()
+  assert.deepEqual(liste.map(s=>s.aktuell),[true,false])
+  const [hier,dort]=liste
+  assert.deepEqual(Object.keys(dort).sort(),['aktiv','aktuell','geraet','nummer'])
+  assert.ok(dort.aktiv && dort.geraet)
+  const pfad=s=>'/api/sitzungen/'+s.nummer+'/beenden'
+  const [fremd]=await (await b('/api/sitzungen')).json()
+  assert.equal((await a(pfad(fremd),{},1)).status,404)
+  assert.equal((await b(pfad(dort),{},2)).status,404)
+  assert.equal((await a(pfad(hier),{},1)).status,404)
+  assert.equal((await a(pfad(dort),{},2)).status,401)
+  assert.equal((await a(pfad(dort),{},1,'https://example.org')).status,403)
+  assert.equal((await a(pfad(dort),{},1)).status,204)
+  assert.equal((await a(pfad(dort),{},1)).status,404)
+  assert.equal((await zweites('/api/sitzung',{},1)).status,401)
+  assert.equal((await zweites('/api/stand')).status,401)
+  assert.equal((await b('/api/stand')).status,200)
+  await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES('alt',1,now()-interval '1 second')")
+  assert.deepEqual((await (await a('/api/sitzungen')).json()).map(s=>s.nummer),[hier.nummer])
+})
+
+test('Unveränderte Einträge werden beim Abgleich nur per Kennung übertragen',async t=>{
+  const {a,b,c}=await starten(t)
+  const x=aufgabe()
+  x.inhalt='Lange Beschreibung '.repeat(400)
+  assert.equal((await schreiben(a,1,'aufgaben',x)).status,200)
+  const lesen=async (konto,seit)=>(await konto('/api/stand?abgleich=1'+(seit===undefined?'':'&seit='+seit))).json()
+  const basis=await lesen(b)
+  assert.equal(basis.daten.aufgaben[0].inhalt,x.inhalt)
+  const privat={id:randomUUID(),von:'Kim',an:'Lea',inhalt:'Nur im Postfach',zeit:Date.now(),gelesen:[]}
+  assert.equal((await schreiben(a,1,'nachrichten',privat)).status,200)
+  const kurz=await lesen(b,basis.version)
+  assert.deepEqual(kurz.daten.aufgaben,[x.id])
+  assert.equal(kurz.basis,basis.version)
+  assert.ok(!JSON.stringify(kurz).includes(privat.id))
+  assert.ok(JSON.stringify(kurz).length<JSON.stringify(basis).length/2)
+  const fremd=await lesen(c,basis.version)
+  assert.equal(fremd.basis,undefined)
+  assert.equal(fremd.daten.nachrichten[0].inhalt,privat.inhalt)
+  assert.equal((await schreiben(a,1,'aufgaben',{...x,inhalt:'Geändert'},1)).status,200)
+  assert.equal((await lesen(b,kurz.version)).daten.aufgaben[0].inhalt,'Geändert')
+  assert.equal((await b('/api/stand?seit='+kurz.version)).status,200)
+})
+
+test('Nur der passende Dateiinhalt ist langfristig speicherbar',async t=>{
+  const {a,browser}=await starten(t)
+  const r=await a('/os/')
+  assert.match(r.headers.get('cache-control'),/no-store/)
+  const html=await r.text()
+  const dateien=[...html.matchAll(/(?:src|href)="(\/os\/[^"]+)"/g)].map(t=>t[1])
+  assert.ok(dateien.length>=27)
+  const gast=browser()
+  for (const weg of dateien) {
+    assert.match(weg,/\?v=[0-9a-f]{20}$/)
+    const datei=await gast(weg)
+    assert.equal(datei.status,200,weg)
+    assert.match(datei.headers.get('cache-control'),/private, max-age=31536000, immutable/)
+    assert.equal(datei.headers.has('set-cookie'),false)
+    if (weg.includes('beispiele.js')) assert.match(await datei.text(),/personen = \[\]/)
+    if (weg.includes('gestaltung.css')) assert.match(await datei.text(),/geist\.woff2\?v=/)
+    if (weg.includes('bildzeichen.js')) assert.match(await datei.text(),/hugeicons\.svg\?v=/)
+  }
+  for (const pfad of ['/os/mitte.js','/os/mitte.js?v='+'f'.repeat(20),'/api/stand?v='+'a'.repeat(20)]) {
+    assert.match((await a(pfad)).headers.get('cache-control'),/no-store/)
+  }
+})
+
+test('Verwaltung und Abschluss einer Frage prüfen die Rolle auch beim Speichern',async t=>{
+  const {a,b,c}=await starten(t)
+  assert.equal((await b('/verwaltung')).status,403)
+  assert.equal((await b('/verwaltung',{id:1,aktion:'sperren'})).status,403)
+  assert.equal((await a('/verwaltung',{id:1,aktion:'sperren'})).status,403)
+  const f={id:randomUUID(),titel:'Offene Frage',person:'Kai',zeit:1,grund:'',projekt:'',entwurf:'',verlauf:[],beitraege:[]}
+  assert.equal((await schreiben(b,2,'fragen',f)).status,200)
+  assert.equal((await schreiben(c,3,'fragen',{...f,zeit:2,zustimmung:['Lea']},1)).status,403)
+  const schliessen=person=>({...f,zeit:2,verlauf:[{person,zeit:2,abgeschlossen:true}]})
+  assert.equal((await schreiben(c,3,'fragen',schliessen('Kai'),1)).status,403)
+  assert.equal((await schreiben(c,3,'fragen',schliessen('Lea'),1)).status,403)
+  assert.equal((await schreiben(b,2,'fragen',schliessen('Kai'),1)).status,200)
+  assert.equal((await schreiben(a,1,'fragen',{...f,verlauf:[...schliessen('Kai').verlauf,{zeit:3,person:'Kim',abgeschlossen:false}]},2)).status,200)
+})
+
 test('Gleichzeitige Aufgaben, Konflikte, keine doppelten Hinweise bei Wiederholung',async t=>{
   const {a,b}=await starten(t)
   const x=aufgabe(),y=aufgabe()

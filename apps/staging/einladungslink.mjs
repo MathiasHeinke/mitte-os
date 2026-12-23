@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { transaktion } from './daten.mjs'
+import { sitzungPruefen, transaktion } from './daten.mjs'
 import { pruefe } from './regeln.mjs'
 
 // Nur das angemeldete Mitglied kann den eigenen Link abrufen oder ersetzen.
@@ -8,6 +8,7 @@ export async function eigenerLink(pool,profil,ursprung,ersetzen) {
     const konto=await db.query(`SELECT id FROM mitte.konto WHERE id=$1 AND generation=$2
       AND aktiv AND uid IS NOT NULL FOR UPDATE`,[profil.id,profil.generation])
     pruefe(konto.rowCount,401)
+    await sitzungPruefen(db,profil)
     if (ersetzen!==null) {
       // Das Löschen entwertet auch begonnene Anmeldungen. Ein alter Tab darf keinen neuen Link ersetzen.
       const geloescht=await db.query('DELETE FROM mitte.einladungslink WHERE konto=$1 AND schluessel=$2',[profil.id,ersetzen])

@@ -71,9 +71,11 @@ function fragePruefen(f,alt,profil) {
   }
   pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length &&
     zustimmungGueltig(f.zustimmung??[],zustimmung,ich),403)
+  // Eine Stimme allein verändert nicht den Zeitpunkt des letzten Beitrags.
+  if (f.beitraege.length===alt.beitraege.length) pruefe(f.zeit===alt.zeit,403)
   for (const [i,b] of f.beitraege.entries()) {
     const v=alt.beitraege[i]
-    if (!v) pruefe(b.person===ich && !b.zustimmung.length,403)
+    if (!v) pruefe(b.person===ich && !b.zustimmung.length && b.inhalt.trim(),403)
     else pruefe(gleich({...b,zustimmung:v.zustimmung},v) && zustimmungGueltig(b.zustimmung,v.zustimmung,ich),403)
   }
 }

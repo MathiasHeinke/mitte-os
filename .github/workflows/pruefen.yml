@@ -1,0 +1,87 @@
+name: MITTE OS prüfen
+on:
+  pull_request:
+  push:
+    branches: [staging, main]
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    name: Programm, Datenbank und Browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Quelltext und Website abrufen
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Node.js einrichten
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Anwendung prüfen
+        env:
+          MITTE_WEBSITE: ${{ github.workspace }}/quellen/mitte.de/website
+        run: |
+          npm ci --ignore-scripts
+          npm test
+      - name: Mit eigener Testdatenbank und Chrome prüfen
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          export MITTE_TEST_SOCKET="$(mktemp -d)" MITTE_TEST_PORT=55892
+          export PGDATA="$RUNNER_TEMP/mitte-test"
+          initdb -A trust --encoding=UTF8 --locale=C
+          pg_ctl -l "$RUNNER_TEMP/datenbank.log" -o "-h '' -k $MITTE_TEST_SOCKET -p $MITTE_TEST_PORT" start
+          trap 'pg_ctl -m fast stop' EXIT
+          npm run test:staging
+          npm run test:browser
+
+  staging:
+    name: Testversion veröffentlichen und vergleichen
+    needs: pruefen
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && github.repository == 'christianreber/mitte-os'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency: mitte-staging
+    steps:
+      - name: Nur den aktuellen Stand des Testzweigs veröffentlichen
+        env:
+          AUSLOESER: ${{ secrets.MITTE_STAGING_DEPLOY_HOOK }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          aktuell() {
+            local spitze
+            spitze=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/staging" --jq .object.sha) || exit 1
+            if [[ "$spitze" != "$GITHUB_SHA" ]]; then
+              echo "Ein neuerer Stand hat Vorrang."
+              exit 0
+            fi
+          }
+          stand() {
+            curl -fsS --max-time 15 https://staging.mitte.de/gesundheit/version || true
+          }
+          aktuell
+          if [[ "$(stand)" == "$GITHUB_SHA" ]]; then
+            curl -fsS --max-time 20 https://staging.mitte.de/gesundheit | grep -Fxq 'Bereit'
+            exit 0
+          fi
+          if [[ ! "$AUSLOESER" =~ ^https://api\.render\.com/deploy/srv-dclp7ec0916s73a2unrg\?key=[a-zA-Z0-9_-]+$ ]]; then
+            echo "Der Auslöser des Testdienstes fehlt oder passt nicht."
+            exit 1
+          fi
+          curl --silent --fail --max-time 30 --output /dev/null --request POST "$AUSLOESER&ref=$GITHUB_SHA"
+          for versuch in {1..24}; do
+            sleep 10
+            aktuell
+            if [[ "$(stand)" == "$GITHUB_SHA" ]]; then
+              curl -fsS --max-time 20 https://staging.mitte.de/gesundheit | grep -Fxq 'Bereit'
+              echo "staging.mitte.de liefert den geprüften Stand aus."
+              exit 0
+            fi
+          done
+          echo "Die veröffentlichte Version stimmt noch nicht mit dem Testzweig überein."
+          exit 1

@@ -20,6 +20,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS anzeigename ON mitte.konto(lower(name));
 CREATE TABLE IF NOT EXISTS mitte.sitzung (
   kennung text PRIMARY KEY, konto integer NOT NULL REFERENCES mitte.konto, bis timestamptz NOT NULL
 );
+-- Für die Geräteübersicht wird nur die unabhängige Nummer veröffentlicht.
+ALTER TABLE mitte.sitzung
+  ADD COLUMN IF NOT EXISTS nummer uuid NOT NULL DEFAULT gen_random_uuid(),
+  ADD COLUMN IF NOT EXISTS geraet text,
+  ADD COLUMN IF NOT EXISTS aktiv_am timestamptz,
+  ADD COLUMN IF NOT EXISTS testbetrieb boolean;
+CREATE UNIQUE INDEX IF NOT EXISTS sitzungsnummer ON mitte.sitzung(nummer);
 CREATE TABLE IF NOT EXISTS mitte.einmal (
   konto integer PRIMARY KEY REFERENCES mitte.konto, zweck text NOT NULL, wert text NOT NULL,
   bis timestamptz NOT NULL, versuche integer NOT NULL DEFAULT 0

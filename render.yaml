@@ -52,7 +52,8 @@ services:
     buildCommand: npm ci --omit=dev --ignore-scripts
     startCommand: npm run staging
     healthCheckPath: /gesundheit
-    autoDeployTrigger: commit
+    # GitHub veröffentlicht den geprüften Stand. Keine zweite Veröffentlichung beim Push.
+    autoDeployTrigger: "off"
     envVars:
       - key: NODE_VERSION
         value: "24"

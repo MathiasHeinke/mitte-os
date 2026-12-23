@@ -4,12 +4,13 @@ import { mediumSenden } from '../api/medien.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
-import { bildLesen, laden, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
+import { abgleichErstellen, bildLesen, laden, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
 import { eigenerLink } from './einladungslink.mjs'
-import { sitzungsdauer } from '../api/sitzung.mjs'
+import { abmeldepfad, sitzungsdauer } from '../api/sitzung.mjs'
+import { oberflaeche, statischeDatei } from './dateien.mjs'
 
 async function lesen(req,grenze) {
   const stuecke=[]
@@ -34,7 +35,8 @@ const meldungen={
 export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false}) {
   // Im Testbetrieb weder neue Versandaufträge erzeugen noch den gemeinsamen Postausgang abarbeiten.
   if (testbetrieb) versand={erlaubt:()=>false}
-  const konto=zugang(pool,anbieter,versand,links,speicher)
+  const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb)
+  const abgleichen=abgleichErstellen()
   const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
   const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
@@ -71,6 +73,9 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         await pool.query('SELECT version FROM mitte.stand')
         return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
       }
+      if (testbetrieb && pfad==='/gesundheit/version' && lesenAnfrage) {
+        return antwort(200,process.env.RENDER_GIT_COMMIT || 'lokal')
+      }
       if (sicher) pruefe(headers.host===new URL(ursprung).host,403)
       if (testbetrieb && /^\/(?:passwort|einladung|verwaltung)(?:\/|$)/.test(pfad)) {
         pruefe(lesenAnfrage,403)
@@ -78,12 +83,9 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       }
       const wert=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(praefix+name+'='))?.split('=')[1]||''
       const keks=wert('sitzung'),vorstufe=wert('anmeldung')
-      if (lesenAnfrage && pfad==='/os/beispiele.js') {
-        return antwort(200,'const personen = [], beispiele = []','text/javascript; charset=utf-8')
-      }
       if (lesenAnfrage && pfad==='/robots.txt') return antwort(200,'User-agent: *\nDisallow: /\n')
       if (lesenAnfrage && (pfad==='/konto.css' || pfad==='/konto.js' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
-        const datei=await dateiLesen(pfad)
+        const datei=await statischeDatei(url,res)
         pruefe(datei,404)
         return antwort(200,datei.inhalt,datei.format)
       }
@@ -117,7 +119,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         return html(seiteWeb)
       }
       if (pfad==='/api/sitzung' && method==='PUT') {
-        pruefe(await konto.verlaengern(keks,headers['x-mitte-profil']),401)
+        pruefe(await konto.verlaengern(keks,headers['x-mitte-profil'],headers['user-agent']),401)
         res.setHeader('Set-Cookie',cookie('sitzung',keks,sitzungsdauer))
         return antwort(204)
       }
@@ -126,6 +128,12 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/sitzungen' && lesenAnfrage) return json(await konto.sitzungen(profil))
+        const beenden=abmeldepfad.exec(pfad)
+        if (beenden && method==='PUT') {
+          await konto.beenden(profil,beenden[1])
+          return antwort(204)
+        }
         if (pfad==='/api/mailvorschau') {
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let felder
@@ -155,7 +163,9 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         }
         if (pfad==='/api/stand') {
           if (lesenAnfrage) {
-            const stand=await laden(pool,profil,url.searchParams.get('seit'),versand)
+            const seit=url.searchParams.get('seit')
+            const stand=await laden(pool,profil,seit,versand)
+            if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
             if (stand && testbetrieb) stand.profil.testbetrieb=true
             return stand?json(stand):antwort(204)
           }
@@ -177,15 +187,14 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         pruefe(lesenAnfrage)
         if (pfad==='/os') return weiter('/os/')
         if (!profil) return weiter('/anmelden?weiter='+encodeURIComponent(pfad+url.search))
-        const datei=await dateiLesen('/os/index.html')
-        return antwort(200,datei.inhalt,datei.format)
+        return html(oberflaeche)
       }
       pruefe(lesenAnfrage || method==='POST')
       const mitBild=pfad==='/einladung/abschliessen' && headers['content-type']?.startsWith('multipart/form-data')
       if (mitBild && !lesenAnfrage) pruefe(wert('bestaetigung'),401)
       const felder=lesenAnfrage?null:Object.fromEntries(mitBild?await profilFormular(req):new URLSearchParams(await lesen(req,8192)))
       if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)
-      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress})
+      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress,browser:headers['user-agent']})
       if (typeof ergebnis==='string') return html(ergebnis)
       const cookies=[]
       for (const [feld,name,dauer] of [['keks','sitzung',sitzungsdauer],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {

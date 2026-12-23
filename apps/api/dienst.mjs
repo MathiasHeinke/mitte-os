@@ -7,6 +7,7 @@ import { mediumSenden } from './medien.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { kontodienst } from './konten.mjs'
+import { abmeldepfad } from './sitzung.mjs'
 import { benachrichtigungen, betreff } from './benachrichtigungen.mjs'
 import { dateiLesen, ersatzseite, formular, integrieren, nachbarseite } from './website.mjs'
 
@@ -201,6 +202,14 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
       if (pfad.startsWith('/api/') && !profil) return senden(401)
+      if (pfad==='/api/sitzungen' || abmeldepfad.test(pfad)) {
+        const id=anfrage.headers['x-mitte-profil']
+        if ((id || anfrage.method==='PUT') && id!==String(profil.id)) return senden(401)
+        if (pfad==='/api/sitzungen' && anfrage.method==='GET') return json(sitzung.liste())
+        const ziel=abmeldepfad.exec(pfad)
+        if (ziel && anfrage.method==='PUT') return senden(sitzung.beenden(ziel[1])?204:404)
+        return senden(405)
+      }
       if (pfad==='/api/sitzung' && anfrage.method==='PUT') {
         if (anfrage.headers['x-mitte-profil']!==String(profil.id) || !sitzung.verlaengern()) return senden(401)
         return senden(204)

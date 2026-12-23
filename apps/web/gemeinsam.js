@@ -263,7 +263,7 @@ const gemeinsam = (() => {
     if (id==='einladen') return einladen()
     if (mitglied(id)) return mitgliedsprofil(mitglied(id))
     const aktionen = `<div class="zeile">
-      ${profil().verwaltung?taste('konto-mitglieder','einstellungen','Mitglieder verwalten'):''}
+      ${profil().verwaltung && !profil().testbetrieb?taste('konto-mitglieder','einstellungen','Mitglieder verwalten'):''}
       <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
     </div>`
     return kopf('Mitglieder', aktionen) + personenliste(teamnamen(), true)

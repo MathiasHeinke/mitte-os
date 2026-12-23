@@ -248,7 +248,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   </section>`
 }
 function frageUmschalten() {
-  if (!frage || beschluss(frage)) return
+  if (!frage || beschluss(frage) || (profil().staging && !profil().verwaltung && frage.person!==profil().name)) return
   const abgeschlossen=!istAbgeschlossen(frage)
   frage.zeit=Date.now()
   frage.verlauf.push({person:profil().name,zeit:frage.zeit,abgeschlossen})

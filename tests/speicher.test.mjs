@@ -9,6 +9,25 @@ import { once } from 'node:events'
 import { DatabaseSync } from 'node:sqlite'
 import { lokalerDienst } from '../apps/api/dienst.mjs'
 import { arbeitsbereich } from './arbeitsbereich.mjs'
+import { geraet } from '../apps/api/sitzung.mjs'
+
+test('Nur grobe Angaben zum Gerät bleiben erhalten',()=>{
+  assert.equal(geraet('Mozilla/5.0 (iPhone) Version/20.0 Safari/604.1'),'Safari auf iPhone')
+  assert.equal(geraet('Mozilla/5.0 (Macintosh) Chrome/133.0 Safari/537.36 Edg/137.0'),'Edge auf macOS')
+  assert.equal(geraet('<Text>'),'Unbekanntes Gerät')
+})
+
+test('Auch lokal lässt sich nur eine andere eigene Sitzung beenden',async t=>{
+  const {cookie,konto,ort,senden,holen}=await starten(t)
+  const r=await senden('/anmelden',konto)
+  const zweiter=r.headers.get('set-cookie').split(';')[0]
+  const [hier,dort]=await (await holen('/api/sitzungen')).json()
+  const abmelden=s=>fetch(ort+'/api/sitzungen/'+s.nummer+'/beenden',{method:'PUT',headers:{cookie,origin:ort,'X-Mitte-Profil':'1'}})
+  assert.equal((await abmelden(hier)).status,404)
+  assert.equal((await abmelden(dort)).status,204)
+  assert.equal((await fetch(ort+'/api/stand',{headers:{cookie:zweiter}})).status,401)
+  assert.equal((await holen('/api/stand')).status,200)
+})
 
 async function starten(t,datei=':memory:',neuesKonto=true,passwort=randomUUID()) {
   const dienst=lokalerDienst(datei,process.env.MITTE_WEBSITE)

@@ -35,6 +35,10 @@ async function sitzungVerlaengern() {
 window.addEventListener('pageshow',e=>{ if (e.persisted) sitzungVerlaengern() })
 document.addEventListener('visibilitychange',sitzungVerlaengern)
 function aktivitaet(e) {
+  if (e.isTrusted && daten && !verlassen) {
+    if (Date.now()-letzteAktion>30000) planen(0)
+    letzteAktion=Date.now()
+  }
   if (e.isTrusted && Date.now()>=naechsteVerlaengerung) sitzungVerlaengern()
 }
 for (const ereignis of ['pointerdown','keydown','wheel']) {
@@ -55,14 +59,28 @@ function merken(stand) {
 
 async function laden(seit) {
   const headers=profil().id?{'X-Mitte-Profil':String(profil().id)}:{}
-  const antwort=await fetch(seit===undefined?'/api/stand':'/api/stand?seit='+seit,{headers})
+  const pfad=seit===undefined?'/api/stand?abgleich=1':'/api/stand?seit='+seit+'&abgleich=1'
+  const antwort=await fetch(pfad,{headers})
   if (antwort.status===401) {
     zurStartseite()
     return null
   }
   if (antwort.status===204) return null
   if (!antwort.ok) throw new Error('Daten nicht verfügbar')
-  return antwort.json()
+  const stand=await antwort.json()
+  if (stand.basis!==undefined) {
+    if (stand.basis!==seit || stand.profil.id!==profil().id) return laden()
+    for (const bereich of fachbereiche) {
+      const liste=stand.daten[bereich]
+      for (const [i,wert] of liste.entries()) {
+        if (typeof wert!=='string') continue
+        const key=bereich+'/'+wert
+        if (!grundstand.has(key) || fassungen[key]!==stand.fassungen[key]) return laden()
+        liste[i]=JSON.parse(grundstand.get(key))
+      }
+    }
+  }
+  return stand
 }
 
 async function schreiben(paket) {
@@ -153,8 +171,29 @@ async function starten() {
   $('#seite').removeAttribute('aria-busy')
   wechselSeite()
   void sitzungVerlaengern()
-  setInterval(aktualisieren,2000)
-  document.addEventListener('visibilitychange',aktualisieren)
+  planen(2000)
+  document.addEventListener('visibilitychange',zurueckImTab)
+  window.addEventListener('pageshow',e=>{ if (e.persisted) zurueckImTab() })
+  window.addEventListener('online',zurueckImTab)
+}
+
+let timer, letzteAktion=Date.now(), fehlerpause=0
+function planen(ms) {
+  clearTimeout(timer)
+  timer=undefined
+  if (!document.hidden && !verlassen) timer=setTimeout(()=>{
+    timer=undefined
+    void aktualisieren()
+  },ms)
+}
+function zurueckImTab() {
+  letzteAktion=Date.now()
+  fehlerpause=0
+  planen(0)
+}
+function wartezeit() {
+  const ruhe=Date.now()-letzteAktion
+  return fehlerpause || (ruhe<30000?2000:ruhe<120000?10000:30000)
 }
 
 function sichern() {
@@ -277,7 +316,7 @@ async function speichern() {
     fehlerZeigen('Lokale Änderungen sind noch nicht gespeichert.',sichern,'Erneut versuchen')
   } finally {
     schreibt=false
-    if (versuche) aktualisieren()
+    if (!offen) planen(versuche?0:300)
   }
 }
 
@@ -285,16 +324,18 @@ function abgleichMoeglich() {
   return !verlassen && !document.hidden && !schreibt && !offen && !konflikt &&
     !document.querySelector('.schreibfeld[aria-busy="true"]') &&
     !document.querySelector(':is(select:open)') &&
-    !document.querySelector('#einladungslink, #konto-formular[data-geaendert]') && !document.activeElement.closest('#konto-formular input')
+    !document.querySelector('#einladungslink, #konto-formular[data-geaendert], [data-abbruch]:not([hidden])') && !document.activeElement.closest('#konto-formular input')
 }
 
 async function aktualisieren() {
-  if (liest || !abgleichMoeglich()) return
+  if (liest) return
+  if (!abgleichMoeglich()) return planen(wartezeit())
   liest=true
   const vorher=version
   const vorgang=abgleich
   try {
     const stand=await laden(vorher)
+    fehlerpause=0
     if (!abgleichMoeglich() || vorher!==version || vorgang!==abgleich) return
     $('#speicherhinweis').hidden=true
     if (stand && stand.version>version) {
@@ -303,9 +344,11 @@ async function aktualisieren() {
       uebernehmen(stand.daten,stand.profil)
     }
   } catch {
-    if (abgleichMoeglich()) fehlerZeigen('Der Dienst ist nicht erreichbar.',aktualisieren,'Erneut versuchen')
+    fehlerpause=Math.min(30000,fehlerpause*2 || 4000)
+    if (abgleichMoeglich()) fehlerZeigen('Der Dienst ist nicht erreichbar.',zurueckImTab,'Erneut versuchen')
   } finally {
     liest=false
+    if (timer===undefined) planen(vorgang!==abgleich?300:wartezeit())
   }
 }
 

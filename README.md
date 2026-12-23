@@ -14,6 +14,8 @@ Mit gültiger Anmeldung öffnet [mitte.de](https://mitte.de/) direkt MITTE OS. �
 
 Die Anmeldung gilt 31 Tage. Beim Öffnen und bei der Rückkehr in den sichtbaren Arbeitsbereich beginnt die Frist erneut. Bei längerer Nutzung verlängern Eingaben die Sitzung höchstens einmal pro halbe Stunde. Automatische Datenabfragen haben keinen Einfluss auf die Frist. Melde dich auf gemeinsam genutzten Geräten nach der Arbeit ab.
 
+Unter [Mein Konto](https://mitte.de/os/konto/sicherheit) siehst du die Sitzungen deiner Browser. Du kannst einen anderen Browser abmelden, ohne die aktuelle Sitzung zu beenden. Die angezeigte Uhrzeit entspricht der letzten Verlängerung. Ältere Sitzungen erhalten ihre Geräteangabe beim nächsten Besuch. Die Testversion verwaltet nur ihre eigenen Sitzungen.
+
 ## Architektur der geschlossenen Beta
 
 [mitte.de](https://mitte.de/) läuft mit `main`. [staging.mitte.de](https://staging.mitte.de/) folgt dem Zweig `staging`. Beide Dienste nutzen dieselben Konten, Dateien und Projekte. Wer auf Staging schreibt, ändert echte Inhalte. Die Anmeldung gilt nur für die gewählte Domain. Automatisierte Tests verwenden eine getrennte lokale Datenbank.
@@ -42,6 +44,10 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 **Verweise mit @.** Tippe beim Schreiben `@` und einen Teil des Namens oder Titels. Die Suche schlägt Mitglieder und Seiten vor, zum Beispiel Artikel, Aufgaben und Projekte. Der gewählte Eintrag steht als Link im Text und zeigt auch nach einer Umbenennung den aktuellen Namen oder Titel. Erwähnte Mitglieder werden benachrichtigt. Ein Verweis auf eine Seite löst keine Benachrichtigung aus.
 
 **Zusammenarbeit.** Zwei Personen können verschiedene Aufgaben gleichzeitig ändern. Ändern beide denselben Eintrag, bleibt die zuerst gespeicherte Fassung erhalten. Der zweite Entwurf lässt sich herunterladen. Direktnachrichten und ihre Bilder sind in der Anwendung nur für die beiden Beteiligten sichtbar.
+
+**Berechtigungen.** Mitglieder können Aufgaben gemeinsam bearbeiten und Artikel um neue Fassungen ergänzen. Autorenschaft, fremde Kommentare und frühere Fassungen bleiben erhalten. Nur die Person, die eine Frage gestellt hat, und die Verwaltung können sie abschließen oder wieder öffnen. Förmliche Entscheidungen und das Sperren von Konten liegen bei der Verwaltung. Der [Server](apps/staging/regeln.mjs) prüft diese Regeln auch bei direkten Anfragen.
+
+**Ladezeiten.** Der Browser behält [versionierte Programmdateien](apps/staging/dateien.mjs) einschließlich Schrift und Symbolen. Antworten mit Kontodaten, hochgeladene Bilder und Seiteninhalte werden nicht zwischengespeichert. Im sichtbaren Tab fragt MITTE OS nach 2 Sekunden, nach 30 Sekunden Ruhe alle 10 Sekunden und nach zwei Minuten alle 30 Sekunden nach Änderungen. Beim Zurückkehren beginnt der Abgleich sofort. Der Server prüft die Sichtbarkeit erneut und überträgt für unveränderte Beiträge nach Möglichkeit nur ihre Kennung. Fehlt der Vergleichsstand, lädt der Browser die vollständigen Daten.
 
 **Benachrichtigungen.** Der Server speichert die Änderung und den [Versandauftrag](apps/staging/postausgang.mjs) gemeinsam. Direkt danach stößt er den Versand an. Die E-Mail zeigt Name, Profilbild und bis zu 500 Zeichen des Beitrags oder die geänderten Werte. Links führen zum jeweiligen Gespräch oder Kommentar und gegebenenfalls zum Projekt. Medien aus Beiträgen bleiben in MITTE OS. Antworten schreibst du dort.
 
@@ -75,5 +81,7 @@ Für jede Einfachauswahl im Arbeitsbereich gilt derselbe Standard wie für „Te
 ## Mitmachen
 
 Die dauerhaften Zweige sind `main` und `staging`. Benenne kurzlebige Arbeitszweige nach der Änderung, ohne Werkzeugpräfix. Übernimm geprüfte Änderungen zeitnah aus `staging` in `main` und entferne vollständig übernommene Arbeitszweige. Offene Beiträge bleiben bis zur Prüfung getrennt.
+
+[GitHub Actions](.github/workflows/pruefen.yml) prüft Pull Requests und beide Zweige mit einer eigenen Datenbank und Chrome. Nur ein erfolgreicher Lauf auf `staging` darf die Testversion veröffentlichen. Die [Betriebsanleitung](dokumentation/staging.md) erklärt die Versionskontrolle und den getrennten Schritt für den Livebetrieb.
 
 Welche Aufgabe würdest du mit MITTE OS gern gemeinsam lösen? [Teile deine Idee oder deinen Einwand auf GitHub.](https://github.com/christianreber/mitte-os/issues)

@@ -5,6 +5,23 @@ import weiterleitung from '../apps/staging/weiterleitung.mjs'
 const testseite='https://staging.mitte.de'
 const aufruf=(url,optionen)=>weiterleitung.fetch(new Request(url,optionen))
 
+test('Nur versionierte Programmdateien bleiben im Browser und gehen ohne Sitzung an den Dienst',async t=>{
+  const cache='private, max-age=31536000, immutable'
+  const pfad='/os/speicher.js?v='+'a'.repeat(20)
+  const headers={'Cache-Control':cache}
+  const besuch=weg=>aufruf(testseite+weg,{headers:{Cookie:'__Host-mitte-test-sitzung='+'b'.repeat(64)}})
+  t.mock.method(globalThis,'fetch',async(url,anfrage)=>{
+    if (url.endsWith(pfad)) assert.equal(anfrage.headers.has('Cookie'),false)
+    return new Response('Inhalt',{headers})
+  })
+  assert.equal((await besuch(pfad)).headers.get('Cache-Control'),cache)
+  for (const weg of ['/os/speicher.js','/os/aufgaben','/api/stand','/api/bilder/123456789abced01?v='+'a'.repeat(20)]) {
+    assert.match((await besuch(weg)).headers.get('Cache-Control'),/no-store/)
+  }
+  headers['Set-Cookie']='test=1'
+  assert.match((await besuch(pfad)).headers.get('Cache-Control'),/no-store/)
+})
+
 test('Nur die Testseite und deren Sitzung gelangen an den Testdienst',async t=>{
   const sitzung='__Host-mitte-test-sitzung='+'a'.repeat(64)
   const cookie='__Host-mitte-sitzung='+'b'.repeat(64)+'; '+sitzung

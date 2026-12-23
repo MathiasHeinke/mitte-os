@@ -92,6 +92,16 @@ Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfü
 
 Änderungen an der Software zuerst lokal prüfen und auf `staging` veröffentlichen. Jeder Stand dort hat Zugriff auf echte Daten. Keine ungeprüften Beiträge übernehmen. Vorab testen, ob `main` alle neu gespeicherten Daten lesen und weiterbearbeiten kann. Erst nach Freigabe den geprüften Stand nach `main` übernehmen und den Produktivdienst manuell veröffentlichen. Danach die Version im Render-Dashboard und die Anmeldung auf beiden Domains prüfen.
 
+### Automatische Prüfung und Testversion
+
+Der [Prüflauf](../.github/workflows/pruefen.yml) startet für Pull Requests und Änderungen an beiden Zweigen. Er verwendet nur lokale Testkonten und eine kurzlebige PostgreSQL-Datenbank ohne Netzwerkzugriff. Für den letzten Schritt läuft ein separater Auftrag ohne ausgecheckten Quelltext. Nur dieser Auftrag erhält bei Änderungen auf `staging` den Auslöser des Testdienstes.
+
+1. In GitHub unter „Settings → Secrets and variables → Actions“ den [Deploy Hook](https://render.com/docs/deploy-hooks) von **mitte-os-test** als `MITTE_STAGING_DEPLOY_HOOK` hinterlegen. Die Adresse bleibt geheim. Bei einem Wechsel des Dienstes auch die geprüfte Dienstkennung im Prüflauf anpassen.
+2. Den automatischen Start bei Render für beide Dienste deaktivieren. So startet der Testdienst erst nach erfolgreicher Prüfung. Die Veröffentlichung von `main` erfolgt weiter separat.
+3. GitHub vergleicht den aktuellen Zweig mit der geprüften Version und prüft nach der Veröffentlichung [Versionskennung](https://staging.mitte.de/gesundheit/version) und [Betriebsbereitschaft](https://staging.mitte.de/gesundheit). Bei einem Fehler zuerst den Zweig und den letzten Render-Vorgang vergleichen. Danach den fehlgeschlagenen Auftrag für den aktuellen Stand erneut starten.
+
+Für die Geräteübersicht vor dem ersten Start die Ergänzungen zu `mitte.sitzung` im [Schema](../apps/staging/schema.sql) anwenden. Die neue Nummer ist unabhängig vom Sitzungscookie. Der Dienst speichert nur eine grobe Gerätebezeichnung und die letzte Verlängerung. Der vorherige Programmstand kann die ergänzte Tabelle weiter nutzen.
+
 Der Versandzugang darf nur als `updates@mitte.de` über Frankfurt senden und den Kontostatus lesen. Die [Produktivfreigabe](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) erfolgt durch Amazon. Die Anwendung verlangt zusätzlich aktiven Versand und die [Sperrlisten für dauerhafte Rückläufer und Beschwerden](https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html). Nach 15 Minuten ohne erfolgreiche Bestätigung gilt wieder die Testliste. Bei Störungen die Meldungen im Render-Protokoll sowie den Status im SES-Konto prüfen. Rückmeldungen zum Absenderpostfach kontrollieren. Bei einer Beschwerde weitere Einladungen stoppen und die Ursache klären. Gesperrte Empfänger erst nach Klärung und ausdrücklichem Wunsch erneut anschreiben. Kein Newsletterversand über diesen Zugang.
 
 ## Wer bekommt sofort eine E-Mail?

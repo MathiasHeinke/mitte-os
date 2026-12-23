@@ -123,7 +123,15 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       <div class="kontozugang verteilt">
         <span class="zeile leise">${icon('schloss',16)}${zugang}</span>
         ${taste('abmelden','Abmelden')}
-      </div>`,async felder=>{
+      </div>
+      <section class="geraete" aria-labelledby="geraetetitel">
+        <div class="verteilt"><h2 id="geraetetitel">Angemeldete Geräte</h2>
+          <button type="button" class="weiter" id="geraete-laden">Aktualisieren</button>
+        </div>
+        <small>Jeder Browser hat eine eigene Sitzung${profil().testbetrieb?' auf Staging':''}. Die letzte Aktivität ist eine ungefähre Angabe.</small>
+        <div id="sitzungen"></div>
+        <div id="geraeteinfo" role="status"></div>
+      </section>`,async felder=>{
       const form=$('#konto-formular')
       const speichern=form.querySelector('[type=submit]')
       if (speichern.disabled) return
@@ -158,6 +166,56 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     })
   }
 
+  function geraeteVerbinden() {
+    const liste=$('#sitzungen'),info=$('#geraeteinfo'),laden=$('#geraete-laden')
+    const headers={'X-Mitte-Profil':String(profil().id)}
+    const zeit=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'})
+    async function anzeigen(meldung='') {
+      laden.disabled=true
+      info.textContent='Geräte werden geladen …'
+      try {
+        const r=await fetch('/api/sitzungen',{headers})
+        if (r.status===401) return zurStartseite()
+        if (!r.ok) throw new Error()
+        const sitzungen=await r.json()
+        liste.innerHTML=sitzungen.map(s=>`<div class="geraet verteilt">
+          <div><strong>${text(s.geraet||'Unbekanntes Gerät')}</strong>
+            <small>${s.aktuell?'Diese Sitzung':s.aktiv?'Zuletzt aktiv am '+zeit.format(new Date(s.aktiv))+' Uhr':'Frühere Anmeldung'}</small>
+          </div>
+          ${s.aktuell?'':`<div class="zeile">
+            <button type="button" class="weiter" data-abbruch hidden>Abbrechen</button>
+            <button type="button" class="sekundaer" data-beenden="${text(s.nummer)}">Abmelden</button>
+          </div>`}
+        </div>`).join('')
+        info.textContent=meldung
+      } catch {
+        info.textContent='Die Liste konnte nicht geladen werden. Bitte aktualisiere sie.'
+      } finally { laden.disabled=false }
+    }
+    laden.onclick=()=>anzeigen()
+    liste.onclick=async e=>{
+      const knopf=e.target.closest('button')
+      if (!knopf || laden.disabled) return
+      const ziel=knopf.parentElement.querySelector('[data-beenden]')
+      const abbruch=knopf.parentElement.querySelector('[data-abbruch]')
+      if (knopf===abbruch || abbruch.hidden) {
+        abbruch.hidden=knopf===abbruch
+        ziel.textContent=abbruch.hidden?'Abmelden':'Jetzt abmelden'
+        return
+      }
+      laden.disabled=ziel.disabled=abbruch.disabled=true
+      try {
+        const r=await fetch('/api/sitzungen/'+ziel.dataset.beenden+'/beenden',{method:'PUT',headers})
+        if (r.status===401) return zurStartseite()
+        if (!r.ok && r.status!==404) throw new Error()
+        await anzeigen(r.ok?'Sitzung beendet.':'Diese Sitzung ist nicht mehr verfügbar.')
+      } catch {
+        info.textContent='Abmelden fehlgeschlagen. Bitte versuche es erneut.'
+        laden.disabled=ziel.disabled=abbruch.disabled=false
+      }
+    }
+    void anzeigen()
+  }
   function profilVerbinden() {
     const schalter=$('#mailvorschau')
     if (schalter) {
@@ -186,6 +244,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     }
     const foto=$('#konto-formular #profilbild')
     if (!foto) return
+    geraeteVerbinden()
     const form=foto.form
     const ort=form.elements.ort
     const kontakt=Object.keys(kontaktfelder).map(feld=>form.elements[feld])
@@ -245,6 +304,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     }
   }
   function verwaltung() {
+    if (profil().testbetrieb) return kontoinhalt('Verwaltung','<a class="weiter" href="https://mitte.de/verwaltung">Zugänge auf mitte.de verwalten →</a>')
     if (profil().staging) return kontoinhalt('Verwaltung','<a class="weiter" href="/verwaltung">Einladungen und Zugänge verwalten →</a>')
     const anzahl = team.filter(person => person.status === 'offen').length
     return kontoinhalt('Verwaltung', `

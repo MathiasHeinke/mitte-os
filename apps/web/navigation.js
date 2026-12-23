@@ -152,7 +152,7 @@ function profilmenue(konto) {
     <div id="profilmenue" aria-label="Profil" hidden>
       ${punkt('konto-sicherheit','person','Mein Konto')}
       ${punkt('konto-benachrichtigungen','post','Benachrichtigungen')}
-      ${konto.verwaltung?punkt('konto-verwaltung','einstellungen','Verwaltung'):''}
+      ${konto.verwaltung && !konto.testbetrieb?punkt('konto-verwaltung','einstellungen','Verwaltung'):''}
       ${punkt('info','info','Über MITTE OS')}
       ${punkt('konto-abmelden','aus','Abmelden')}
     </div>
