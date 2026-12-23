@@ -11,7 +11,8 @@ function erforderlich(name) {
   if (!env[name]) throw new Error('Staging-Einstellung fehlt – '+name)
   return env[name]
 }
-const ursprung='https://staging.mitte.de'
+if (env.RENDER_GIT_BRANCH!=='main') throw new Error('Der Produktivdienst benötigt den Zweig main.')
+const ursprung='https://'+erforderlich('RENDER_EXTERNAL_HOSTNAME')
 const projekt=erforderlich('MITTE_STAGING_PROJEKT')
 const datenbank=erforderlich('MITTE_STAGING_DATENBANK')
 if (!URL.canParse(datenbank)) throw new Error('Datenbankadresse ungültig.')

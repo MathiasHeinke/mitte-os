@@ -12,13 +12,13 @@ Nach der ersten Anmeldung führt ein ausblendbarer Hinweis von den Aufgaben zu P
 
 ## Architektur der geschlossenen Beta
 
-[mitte.de](https://mitte.de/) und [staging.mitte.de](https://staging.mitte.de/) nutzen während des internen Tests denselben Dienst, dieselben Konten, Dateien und Projekte. Änderungen auf Staging wirken sich unmittelbar auf den [Arbeitsbereich](https://mitte.de/os/) aus. Die Anmeldung gilt jeweils nur für die gewählte Domain. Für automatisierte Tests gibt es eine getrennte lokale Datenbank.
+[mitte.de](https://mitte.de/) läuft mit `main`. [staging.mitte.de](https://staging.mitte.de/) folgt dem Zweig `staging`. Beide Dienste nutzen dieselben Konten, Dateien und Projekte. Wer auf Staging schreibt, ändert echte Inhalte. Die Anmeldung gilt nur für die gewählte Domain. Automatisierte Tests verwenden eine getrennte lokale Datenbank.
 
 Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](https://mitte.de/registrieren) erklärt den internen Test und verlinkt die E-Mail-Adresse für Bewerbungen. Die freie Registrierung ist auf beiden Domains gesperrt. Für ein Konto brauchst du einen gültigen Einladungslink oder eine freigegebene E-Mail-Adresse. Nach dem Anmelden erscheinen **Dashboard** und **Abmelden**.
 
 | Baustein | Aufgabe |
 | --- | --- |
-| Cloudflare | Liefert die öffentliche Website samt Statistik aus und leitet Konto- und OS-Anfragen an den gemeinsamen Dienst auf Render weiter. |
+| Cloudflare | Liefert die öffentliche Website samt Statistik aus und leitet Konto- und OS-Anfragen direkt an den Produktivdienst auf Render weiter. |
 | [Website](https://github.com/christianreber/mitte.de/tree/main/website) | Eine fest verknüpfte Fassung liefert die Startseite, Bibliothek, Informationsseiten und Medien. Der Server ergänzt das Kontomenü. |
 | [Webanwendung](apps/web/) und [Server](apps/staging/dienst.mjs) | Ein Node.js-Dienst in Frankfurt liefert die Oberfläche aus, prüft die Sitzung und entscheidet, welche Einträge sichtbar und bearbeitbar sind. |
 | [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder und Videos liegen in einem privaten Speicherbereich. |
