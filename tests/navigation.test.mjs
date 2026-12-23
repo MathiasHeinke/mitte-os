@@ -208,7 +208,7 @@ test('Ausgangsbeitrag und Antworten einer Diskussion haben denselben Knopf für 
   // Die Beispiele haben wie ältere Diskussionen noch keine Zustimmung zum Ausgangsbeitrag.
   const vorher=knoepfe()
   assert.equal(vorher.length,1+beitraege.length)
-  assert.match(vorher[0],/data-wert="" aria-label="Zustimmen" aria-pressed="false" >.*0<\/button>$/)
+  assert.match(vorher[0],/data-wert="" aria-label="Zustimmen" aria-pressed="false" >.*svg><\/button>$/)
   ausfuehren(`fragen.find(f=>f.id==='${id}').zustimmung=['Kim Beispiel','Kai']`)
   assert.match(knoepfe()[0],/aria-pressed="true" >.*2<\/button>$/)
   ausfuehren(`fragen.find(f=>f.id==='${id}').verlauf.push({zeit:1,person:'Kai',abgeschlossen:true})`)

@@ -331,6 +331,7 @@ try {
   await b.goto(a.url())
   await b.waitForSelector(stimmenknopf)
   const stimmen=async (p,knopf)=>{
+    if (knopf==='[data-aktion=frage-status]') await p.click('#seite > .diskussionsleiste [data-aktion=mehr-beitrag]')
     const antwort=p.waitForResponse(r=>speichert(r))
     await p.click(knopf)
     const status=(await antwort).status()
@@ -699,6 +700,7 @@ try {
   await weg(a,'fragen')
   assert.equal(await a.innerText('#navigation .zahl.fragen:visible'),'1')
   await a.getByText('Wie geht es weiter?',{exact:true}).first().click()
+  await a.click('#seite > .diskussionsleiste [data-aktion=mehr-beitrag]')
   await a.getByText('Entscheidung festhalten',{exact:true}).first().click()
   await a.fill('[name=ergebnis]','Mit dem Test beginnen')
   await a.fill('[name=grund]','Fehler vor dem Start erkennen')

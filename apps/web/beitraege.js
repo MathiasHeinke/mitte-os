@@ -373,13 +373,13 @@ const beitraege = (() => {
     const eigen=k.person===profil().name
     const entwurf=eigen && korrekturen.get(schluessel(i))
     if (!entwurf) {
-      const stift=eigen && !geschlossen?taste('kommentar-aendern','stift','Kommentar bearbeiten',i):''
+      const stift=!frage && eigen && !geschlossen?taste('kommentar-aendern','stift','Kommentar bearbeiten',i):''
       return {stift,inhalt:lesen(k.inhalt)}
     }
     const konflikt=geschlossen || k.inhalt!==entwurf.basis
     const meldung=geschlossen?'Die Diskussion wurde inzwischen abgeschlossen.':'Dieser Kommentar wurde inzwischen geändert.'
     const eingabe=`<textarea rows="2" name="inhalt" required aria-label="Kommentar bearbeiten">${text(entwurf.inhalt)}</textarea>`
-    return {stift:'',inhalt:`<form id="korrektur-${i}" data-korrektur="${i}" ${konflikt?'data-konflikt':''}>
+    return {inArbeit:true,stift:'',inhalt:`<form id="korrektur-${i}" data-korrektur="${i}" ${konflikt?'data-konflikt':''}>
       ${konflikt?'<p role="alert">'+meldung+' Kopiere deinen Entwurf vor dem Abbrechen.</p>':''}
       ${feld(eingabe)}
       <div class="aktionen">
@@ -403,7 +403,8 @@ const beitraege = (() => {
     }
     korrekturen.delete(schluessel(i))
     zeichnen()
-    $(`[data-aktion="kommentar-aendern"][data-wert="${i}"]`)?.focus({preventScroll:true})
+    const fokus=frage?`[data-aktion="mehr-beitrag"][data-wert="${Number(i)+1}"]`:`[data-aktion="kommentar-aendern"][data-wert="${i}"]`
+    $(fokus)?.focus({preventScroll:true})
   }
   function speichern(form) {
     const i=form.dataset.korrektur

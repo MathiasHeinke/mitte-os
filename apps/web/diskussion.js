@@ -3,20 +3,20 @@ const beitragsAktionen=(()=>{
   const beitrag=nr=>nr?frage.beitraege[nr-1]:frage
   const inhalt=nr=>nr?beitrag(nr).inhalt:frage.grund
   const aktuell=nr=>beitrag(nr).versionen?.length||0
-  function leiste(nr,zu,stift='') {
-    const k=beitrag(nr)
-    const tasteFuer=(aktion,titel,zeichen,extra='')=>`<button type="button" data-aktion="${aktion}" data-wert="${nr}"
-      aria-label="${titel}" title="${titel}" ${extra}>${zeichen}</button>`
-    const antwort=nr?`<button type="button" data-aktion="antwort" data-wert="${nr-1}" aria-label="Antworten" title="Antworten">${icon('chat',18)}<span>Antworten</span></button>`:
-      tasteFuer('zum-feld','Antworten',icon('chat',18)+k.beitraege.length)
-    const zitat=tasteFuer('zitieren','Zitieren',`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h6v7l-4 5H4l3-6H4zM14 6h6v7l-4 5h-2l3-6h-3z"/></svg>`)
+  function markierung(k,nr) {
+    if (k.versionen?.length) return `<button type="button" class="standlink" data-aktion="historie"
+      data-wert="${nr}" aria-label="Versionshistorie" title="Versionshistorie">bearbeitet</button>`
+    return k.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
+  }
+  function leiste(nr,zu) {
+    const antwort=nr?`data-aktion="antwort" data-wert="${nr-1}"`:'data-aktion="zum-feld"'
+    const zitat=`<button type="button" data-aktion="zitieren" data-wert="${nr}">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h6v7l-4 5H4l3-6H4zM14 6h6v7l-4 5h-2l3-6h-3z"/></svg>Zitieren</button>`
     return `<div class="reaktionen diskussionsleiste" role="group" aria-label="Aktionen zum Beitrag">
-      ${zu?'':antwort+(inhalt(nr)?.trim()?zitat:'')}
-      ${zustimmungsknopf(k,zu,nr?nr-1:'')}
-      ${tasteFuer('hilfreich','Hilfreich',`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 17c0-3-4-3-4-8a7 7 0 1 1 14 0c0 5-4 5-4 8zM10 21h4M12 17v-6"/></svg>`+(k.hilfreich?.length||0),`aria-description="${k.hilfreich?.length||0} Markierungen" aria-pressed="${!!k.hilfreich?.includes(profil().name)}" ${zu?'disabled':''}`)}
-      ${stift}
-      ${aktuell(nr)?tasteFuer('historie','Versionshistorie',icon('verlauf',17)+`<span>V${aktuell(nr)+1}</span>`):''}
-      ${tasteFuer('mehr-beitrag','Weitere Aktionen', '<span aria-hidden="true">•••</span>')}
+      ${zu?'':`<button type="button" ${antwort}>${icon('chat',17)}Antworten</button>${inhalt(nr)?.trim()?zitat:''}`}
+      ${zustimmungsknopf(beitrag(nr),zu,nr?nr-1:'')}
+      <button type="button" data-aktion="mehr-beitrag" data-wert="${nr}" aria-label="Weitere Aktionen"
+        aria-haspopup="dialog" title="Weitere Aktionen">•••</button>
     </div>`
   }
   function dialog(titel,html) {
@@ -75,7 +75,7 @@ const beitragsAktionen=(()=>{
   }
 
   // Die Auswahl vor dem Fokuswechsel auf dem Knopf sichern.
-  let markierung
+  let markierteStelle
   function markiert(nr) {
     const s=window.getSelection()
     const feld=$(`[data-quelle="${nr}"] .lesefassung`)
@@ -88,12 +88,12 @@ const beitragsAktionen=(()=>{
   }
   document.addEventListener('pointerdown',e=>{
     const taste=e.target.closest('[data-aktion="zitieren"]')
-    markierung=taste?{taste,wert:markiert(Number(taste.dataset.wert))}:null
+    markierteStelle=taste?{taste,wert:markiert(Number(taste.dataset.wert))}:null
   })
   function zitieren(nr,ziel) {
     const s=inhalt(nr)
-    const auswahl=markierung?.taste===ziel?markierung.wert:markiert(nr)
-    markierung=null
+    const auswahl=markierteStelle?.taste===ziel?markierteStelle.wert:markiert(nr)
+    markierteStelle=null
     if (auswahl && (auswahl.ende<=auswahl.start || auswahl.ende>s.length))
       return hinweis('Bitte wähle den Text erneut aus.')
     const auszug={von:nr,version:aktuell(nr),...(auswahl||{start:0,ende:s.length,ganz:true})}
@@ -110,7 +110,7 @@ const beitragsAktionen=(()=>{
     const vorlage=document.createElement('template')
     vorlage.innerHTML=beitraege.lesen(s)
     const wort=a.ganz?beitraege.kurz(s):vorlage.content.textContent.slice(a.start,a.ende)
-    const label=`${text(k.person)} · V${a.version+1}${s!==inhalt(a.von)?' · inzwischen bearbeitet':''}`
+    const label=`${text(k.person)} ${s!==inhalt(a.von)?'· frühere Fassung':''}`
     const html=`<div><strong>${label}</strong><span>${text(wort||'Bild')}</span></div>`
     if (entwurf) return `<div class="zitat">${html}<button type="button" data-aktion="antwort-entfernen" aria-label="Antwortbezug entfernen">${icon('schliessen',15)}</button></div>`
     return `<button type="button" class="zitat fest" data-aktion="historie" data-wert="${a.von}" title="Versionshistorie öffnen">${html}${icon('verlauf',15)}</button>`
@@ -128,10 +128,31 @@ const beitragsAktionen=(()=>{
   }
   function mehr(nr) {
     const offen=!istAbgeschlossen(frage)
-    const optionen=['Gesprächsfaden','Link kopieren']
-    if (offen) optionen.push('Vorschlag','Einwand','Quelle ergänzen')
-    if (!frage.vorstellung && !beschluss(frage)) optionen.push('Aufgabe vorbereiten')
-    const d=dialog('Weitere Aktionen',optionen.map(t=>`<button class="wahl" type="button">${t}</button>`).join(''))
+    const stand=frage
+    const k=beitrag(nr), ich=profil().name
+    const eigen=k.person===ich
+    const edit=nr?knopf('kommentar-aendern','Kommentar bearbeiten',nr-1):knopf('frage-aendern','Frage bearbeiten')
+    const verwalten=!nr && !frage.vorstellung && !beschluss(frage)
+    const status=verwalten && (!profil().staging || profil().verwaltung || eigen)
+    const wahl=t=>`<button class="wahl" type="button">${t}</button>`
+    const d=dialog(nr?'Beitrag':'Diskussion',`<div class="beitragswahl">
+      ${offen && eigen?edit:''}
+      <button data-aktion="hilfreich" data-wert="${nr}" aria-pressed="${!!k.hilfreich?.includes(ich)}" ${offen?'':'disabled'}>Hilfreich <span>${k.hilfreich?.length||''}</span></button>
+      ${nr?wahl('Gesprächsfaden'):frageMerken(frage)}
+      ${wahl('Link kopieren')}
+      ${offen?`<details><summary>Antwortvorlagen</summary>${['Vorschlag','Einwand','Quelle ergänzen'].map(wahl).join('')}</details>`:''}
+      ${!frage.vorstellung && !beschluss(frage)?wahl('Aufgabe vorbereiten'):''}
+      ${verwalten && profil().verwaltung?knopf('beschluss','Entscheidung festhalten'):''}
+      ${status?knopf('frage-status',offen?'Abschließen':'Wieder öffnen'):''}
+    </div>`)
+    d.querySelector('.beitragswahl').addEventListener('click',e=>{
+      if (frage!==stand || offen===istAbgeschlossen(stand)) {
+        e.stopPropagation()
+        e.preventDefault()
+        d.close()
+        hinweis('Die Diskussion hat sich geändert. Bitte öffne das Menü erneut.')
+      } else if (e.target.closest('[data-aktion],[data-privat]')) d.close()
+    },true)
     const quelle=`${location.origin}/os/frage/${frage.id}${nr?'?kommentar='+nr:''}`
     d.querySelectorAll('.wahl').forEach(el=>el.onclick=async()=>{
       d.close()
@@ -227,8 +248,7 @@ const beitragsAktionen=(()=>{
         k.hilfreich=alt.includes(ich)?alt.filter(n=>n!==ich):[...alt,ich]
         sichern()
         ziel.ariaPressed=String(k.hilfreich.includes(ich))
-        ziel.lastChild.textContent=String(k.hilfreich.length)
-        ziel.setAttribute('aria-description',k.hilfreich.length+' Markierungen')
+        hinweis(k.hilfreich.includes(ich)?'Als hilfreich markiert':'Markierung entfernt')
         break
       }
       case 'zwischenstand': zwischenstand(); break
@@ -236,5 +256,5 @@ const beitragsAktionen=(()=>{
     }
     return true
   }
-  return {leiste,aktion,zitat}
+  return {leiste,aktion,zitat,markierung}
 })()

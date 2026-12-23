@@ -216,20 +216,14 @@ function gespraech() {
   const name=autor?.konto?`<a href="/os/mitglieder/${autor.konto}">${text(f.person)}</a>`:text(f.person)
   return `${kopf(text(f.titel))}
     <div class="autor">${bild(f.person)}${name} ${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}
+      ${beitragsAktionen.markierung(f,0)}
     </div>
     <div data-quelle="0">${f.grund?beitraege.lesen(f.grund):''}</div>
-    ${beitragsAktionen.leiste(0,fertig,!fertig && f.person===profil().name?taste('frage-aendern','stift','Frage bearbeiten'):'')}
-    ${frageMerken(f)}
-    ${f.beitraege.length?knopf('zwischenstand',icon('liste',16)+' Zwischenstand','','weiter'):''}
+    ${beitragsAktionen.leiste(0,fertig)}
     ${b?`<a class="beschluss verweis" href="/os/${ausListe('entscheidung/'+f.id)}">
       <strong>${icon('entscheidung',16)} Entscheidung ansehen ${icon('rechts',15)}</strong>${text(b.ergebnis)}</a>`:status}
     ${alt.length?`<details><summary>Verlauf</summary>${alt.map(frageVerlauf).join('')}</details>`:''}
-    ${f.vorstellung?'':`<div class="optionen">
-      ${!b && (!profil().staging || profil().verwaltung || f.person===profil().name)?knopf('frage-status',fertig?'Wieder öffnen':icon('haken',16)+' Abschließen','',fertig?'sekundaer':'primaer'):''}
-      ${profil().verwaltung&&!b?knopf('beschluss','Entscheidung festhalten') : ''}
-      ${!b?knopf('aufgabe',icon('plus',15)+' Aufgabe','','sekundaer'):''}
-      ${naechste?`<a class="weiter"  href="/os/frage/${naechste.id}${themenpfad(reiter)}">Nächste offene Frage ${icon('pfeil',16)}</a>`:''}
-    </div>
+    ${f.vorstellung?'':`${naechste?`<a class="weiter" href="/os/frage/${naechste.id}${themenpfad(reiter)}">Nächste offene Frage ${icon('pfeil',16)}</a>`:''}
     ${umsetzung(f)}`}
 
     ${diskussionsverlauf(f.beitraege,true,fertig)}`
@@ -237,7 +231,7 @@ function gespraech() {
 
 // Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
 const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
-const zustimmungen = a=>icon('zustimmung',14)+stimmenzahl(a)
+const zustimmungen = a=>icon('zustimmung',17)+(stimmenzahl(a)||'')
 // Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Liste.
 function zustimmungsknopf(a,geschlossen,nummer='') {
   return `<button data-aktion="zustimmen" data-wert="${nummer}" aria-label="Zustimmen" aria-pressed="${!!a.zustimmung?.includes(profil().name)}" ${geschlossen?'disabled':''}>${zustimmungen(a)}</button>`
@@ -283,8 +277,8 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     const davor=eintraege[i-1]
     const folge=!diskussion && davor && a.person===davor.person && a.zeit-davor.zeit<300000
     const zeit=`<time datetime="${new Date(a.zeit).toISOString()}" title="${datum(a.zeit)} · ${new Date(a.zeit).toLocaleTimeString('de-DE')}">${abstand(a.zeit)}</time>`
-    const {stift,inhalt}=beitraege.korrektur(a,i,geschlossen)
-    const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
+    const {stift,inhalt,inArbeit}=beitraege.korrektur(a,i,geschlossen)
+    const markierung=diskussion?beitragsAktionen.markierung(a,i+1):a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
     const aktionen=!diskussion && stift?`<div class="reaktionen">${stift}</div>`:''
     const angaben=folge?'':`<strong>${text(a.person)}</strong>${zeit}`
     const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
@@ -294,14 +288,15 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
         ${angaben || markierung || aktionen?`<div class="beitragskopf">${angaben}${markierung}${aktionen}</div>`:''}
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
         ${diskussion && a.auszug?beitragsAktionen.zitat(a.auszug):diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
-        ${diskussion?`<div data-quelle="${i+1}">${inhalt}</div>${beitragsAktionen.leiste(i+1,geschlossen,stift)}`:inhalt}
+        ${diskussion?`<div data-quelle="${i+1}">${inhalt}</div>${inArbeit?'':beitragsAktionen.leiste(i+1,geschlossen)}`:inhalt}
       </div>
     </article>`
   }).join('')
   const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':ticket?'Antwort':'Kommentar'}" placeholder="${diskussion?'Beitrag':ticket?'Antwort':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
   const senden=`<button type="submit" class="primaer" aria-label="${diskussion?'Beitrag senden':ticket?'Antwort senden':'Kommentar senden'}" title="Senden (⌘ oder Strg + Eingabe)" ${wert.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
   return `<section class="austausch">
-    <h2>${diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}</h2>
+    <h2>${diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}
+      ${diskussion && eintraege.length?knopf('zwischenstand','Zwischenstand','','weiter'):''}</h2>
     ${zeilen}
     ${geschlossen?'':`<form id="${typ}">${diskussion?`<div class="antwortziel" aria-live="polite">${antwortVorschau(antwortAuf)}</div>`:''}${beitraege.feld(feld,senden)}</form>`}
   </section>`

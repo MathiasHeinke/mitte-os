@@ -1,17 +1,32 @@
 .diskussionsleiste.reaktionen {
-  margin:4px 0 0; width:100%; max-width:32rem; display:flex;
-  align-items:center; justify-content:space-between; gap:0; flex-wrap:wrap
+  margin:2px 0 0 -6px;max-width:29rem;display:flex;align-items:center;
+  gap:clamp(4px,2vw,22px);flex-wrap:wrap
 }
 .diskussionsleiste.reaktionen button {
-  min-height:44px; min-width:44px; width:auto; padding:0 6px; justify-content:center;
-  gap:5px; border-radius:22px; color:var(--leise); font-variant-numeric:tabular-nums
+  min-height:44px;min-width:44px;width:auto;padding:0 6px;justify-content:center;
+  gap:6px;border-radius:12px;color:var(--leise);font-variant-numeric:tabular-nums
 }
-.diskussionsleiste svg {width:18px;height:18px}
-.diskussionsleiste [data-aktion=zustimmen]:is([aria-pressed=true],:hover):enabled {color:#b32359;background:#ffeff5}
-.diskussionsleiste [data-aktion=hilfreich]:is([aria-pressed=true],:hover):enabled {color:#896000;background:#fff5d5}
-body[data-seite=frage] .beitragszeile {border-top:1px solid var(--linie);padding:14px 0 4px}
+.diskussionsleiste [data-aktion=mehr-beitrag] {margin-left:auto;letter-spacing:2px}
+.diskussionsleiste [data-aktion=zustimmen][aria-pressed=true]:enabled {color:var(--blau);background:var(--aktiv)}
+body[data-seite=frage] .beitragszeile {border-top:1px solid var(--linie);padding:16px 0 4px}
 body[data-seite=frage] .beitragszeile .person {margin-top:0}
-#seite>.diskussionsleiste {border-block:1px solid var(--linie);margin:14px 0 8px;max-width:none}
+body[data-seite=frage] .austausch h2 {align-items:center;margin-bottom:4px}
+body[data-seite=frage] .austausch h2 button {margin-left:auto;min-height:44px;font-size:12px;font-weight:450}
+.standlink {color:var(--leise);font-size:12px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--kontur)}
+.standlink:hover {color:var(--blau)}
+.beitragsdialog:has(.beitragswahl) {max-width:22rem;background:var(--rechts)}
+.beitragswahl .merkaktionen {display:contents}
+.beitragsdialog .beitragswahl button,.beitragswahl summary {
+  display:flex;align-items:center;justify-content:flex-start;min-height:44px;width:100%;
+  padding:8px 12px;font-size:14px;font-weight:450;box-shadow:none;border:0;background:none;color:var(--schrift);cursor:pointer
+}
+.beitragswahl summary::after {content:'+';margin-left:auto}
+.beitragswahl details[open] summary::after {content:'−'}
+.beitragswahl details button {padding-left:28px}
+.beitragswahl details,.beitragsdialog .beitragswahl [data-aktion=frage-status] {border-top:1px solid var(--linie);margin-top:5px;padding-top:5px}
+.beitragsdialog .beitragswahl [aria-pressed=true] {color:var(--blau)}
+.beitragswahl [data-aktion=hilfreich][aria-pressed=true]::before {content:'✓'}
+.beitragsdialog .beitragswahl button:hover,.beitragswahl summary:hover {background:var(--hover);border-radius:8px}
 .zitat.fest {width:100%;text-align:left}
 .zitat.fest span {white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 .zitat.fest:hover {background:var(--aktiv)}
@@ -25,7 +40,7 @@ body[data-seite=frage] .beitragszeile .person {margin-top:0}
 .beitragsdialog small {display:block;color:var(--leise);margin-bottom:6px}
 .beitragsdialog :is(input,textarea) {width:100%;padding:10px;border:1px solid var(--linie);border-radius:8px;margin:6px 0 14px;font:inherit}
 .beitragsdialog .ausgabe {white-space:pre-wrap}
-@media(max-width:520px) {
-  .diskussionsleiste [data-aktion=antwort] span {position:absolute;width:1px;height:1px;overflow:hidden}
-  .diskussionsleiste.reaktionen button {padding:0 3px;gap:3px}
+@media(max-width:420px) {
+  .diskussionsleiste.reaktionen {gap:0}
+  .diskussionsleiste.reaktionen button {padding:0 4px;gap:4px}
 }
