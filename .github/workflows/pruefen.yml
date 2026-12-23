@@ -41,8 +41,12 @@ jobs:
           npm run test:browser
 
   macos:
-    name: Mac-App mit dem nächsten Web und Dienst
-    runs-on: macos-15
+    name: Mac-App mit dem nächsten Web und Dienst (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 20
     steps:
       - name: Quelltext, Website und bisherige Mac-Versionen abrufen

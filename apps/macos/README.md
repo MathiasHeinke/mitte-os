@@ -50,7 +50,7 @@ npm ci --ignore-scripts
 npm run test:kompatibilitaet
 ```
 
-Der [Kompatibilitätstest](../desktop/tests/kompatibilitaet.sh) startet eine lokale Datenbank und den nächsten Stand von Web und Server. Für jeden Versionsstand mit der Git-Markierung `mac-vX.Y.Z` führt er die damaligen App-Quellen mit der zugehörigen Electron-Version gegen diesen lokalen Dienst aus. Alle Testkonten und Sitzungen sind isoliert. Die Prüfung umfasst Anmeldung mit zweitem Faktor, erneutes Öffnen, Symbolwahl, Direktlinks, Verlauf, Nachrichtenzähler, Mitteilungen, Abmeldung, Netzverlust und Neustart. Der Test fängt die Mitteilung vor der Anzeige durch macOS ab und simuliert den Klick. Die [automatische Prüfung](../../.github/workflows/pruefen.yml) läuft vor der Veröffentlichung auf Staging.
+Der [Kompatibilitätstest](../desktop/tests/kompatibilitaet.sh) startet eine lokale Datenbank und den nächsten Stand von Web und Server. Für jeden Versionsstand mit der Git-Markierung `mac-vX.Y.Z` führt er die damaligen App-Quellen mit der zugehörigen Electron-Version gegen diesen lokalen Dienst aus. Alle Testkonten und Sitzungen sind isoliert. Die Prüfung umfasst Anmeldung mit zweitem Faktor, erneutes Öffnen, Symbolwahl, Direktlinks, Verlauf, Nachrichtenzähler, Mitteilungen, Abmeldung, Netzverlust und Neustart. Der Test fängt die Mitteilung vor der Anzeige durch macOS ab und simuliert den Klick. Die [automatische Prüfung](../../.github/workflows/pruefen.yml) läuft vor der Veröffentlichung auf Staging auf je einem Mac mit Apple-Chip und einem Intel-Mac.
 
 - `npm test` prüft Adressregeln, Nachrichten und Update-Zustände.
 - `npm run test:app` prüft ohne PostgreSQL die Oberfläche mit einer lokalen Datenbank im Arbeitsspeicher.
@@ -62,13 +62,13 @@ Der [Kompatibilitätstest](../desktop/tests/kompatibilitaet.sh) startet eine lok
 
 Im Verzeichnis `apps/desktop` erstellt `npm run paket -- arm64` die Fassung für Apple Silicon und `npm run paket -- x64` die Intel-Fassung. Für den Paketbau werden Xcode, Google Chrome und eine Developer ID Application im Schlüsselbund verwendet. Der Paketbau erzeugt den [Hintergrund](Installation.html) für normale und hochauflösende Bildschirme. Das [Laufwerkssymbol](Laufwerk.svg) verwendet das Monogramm „Aussicht“. Beide Befehle erzeugen unter `ausgabe/<Architektur>/` eine signierte App, ein signiertes DMG zum Installieren, ein ZIP für Updates und eine JSON-Datei mit Versionsnummer, Dateigröße und SHA-256-Prüfsumme. Sie laden die Pakete nirgends hoch.
 
-Für die spätere Verteilung außerhalb des App Store ist die [Prüfung durch Apple](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) vorgesehen. Erst mit der ausdrücklichen Option `--apple-pruefung PROFILNAME` nach der Architektur sendet der Paketbau App und DMG an Apple und heftet die Prüfbestätigung an. Der Profilname verweist auf einen vorhandenen Eintrag für `notarytool` im Schlüsselbund. Das ZIP und seine Prüfsumme werden nach dem Anheften neu erstellt.
+Für die Verteilung außerhalb des App Store werden beide Fassungen [von Apple geprüft](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow). Erst mit der ausdrücklichen Option `--apple-pruefung PROFILNAME` nach der Architektur sendet der Paketbau App und DMG an Apple und heftet die Prüfbestätigung an. Der Profilname verweist auf einen vorhandenen Eintrag für `notarytool` im Schlüsselbund. Das ZIP und seine Prüfsumme werden nach dem Anheften neu erstellt.
 
-**Vorgeschlagener Ablauf für den Hauptchat**
+### Freigabe und Aktualisierungen
 
 1. Die Desktop-Version in `apps/desktop/package.json` und der zugehörigen Sperrdatei gemeinsam erhöhen. Alle Tests ausführen und die geprüften App-Quellen mit `mac-vX.Y.Z` markieren.
 2. Beide Pakete für die Verteilung mit derselben Signaturidentität wie die installierte Version erstellen. Die Installation und den Wechsel auf beiden Prozessorfamilien prüfen.
 3. DMG und ZIP für beide Architekturen unter der jeweiligen GitHub-Veröffentlichung `mac-vX.Y.Z` bereitstellen. Die Dateinamen aus dem Paketbau beibehalten.
 4. Erst wenn die Downloads erreichbar sind, die Dateien `mitte-mac-arm64.json` und `mitte-mac-x64.json` unter der festen GitHub-Veröffentlichung `mac-aktuell` austauschen. Das [Dateiformat von Squirrel.Mac](https://github.com/Squirrel/Squirrel.Mac#update-file-json-format) verweist auf die versionsgebundenen ZIP-Dateien. Die App verwendet nur neuere Versionen. Eine Korrektur erhält deshalb eine höhere Versionsnummer.
 
-Die Veröffentlichung ist vom lokalen Paketbau getrennt. Bis zum Einrichten von `mac-aktuell` gibt es keine öffentliche Update-Quelle.
+Die Veröffentlichung ist vom lokalen Paketbau getrennt. Vor der Freigabe im Web beide Downloads ohne Anmeldung abrufen und ihre Prüfsummen mit den geprüften Paketen vergleichen.
