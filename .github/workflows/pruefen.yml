@@ -40,9 +40,37 @@ jobs:
           npm run test:staging
           npm run test:browser
 
+  macos:
+    name: Mac-App mit dem nächsten Web und Dienst
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Quelltext, Website und bisherige Mac-Versionen abrufen
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - name: Node.js einrichten
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Desktop und Dienst mit isolierten Daten prüfen
+        run: |
+          npm ci --ignore-scripts
+          cd apps/desktop
+          npm ci --ignore-scripts
+          ./node_modules/.bin/install-electron
+          if ! brew list --versions postgresql@17 >/dev/null; then
+            brew install postgresql@17
+          fi
+          export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
+          npm run test:kompatibilitaet
+
   staging:
     name: Testversion veröffentlichen und vergleichen
-    needs: pruefen
+    needs: [pruefen, macos]
     if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && github.repository == 'christianreber/mitte-os'
     runs-on: ubuntu-24.04
     timeout-minutes: 12

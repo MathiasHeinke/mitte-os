@@ -1,0 +1,37 @@
+// Ohne Browserautomatisierung laufen lassen, damit macOS die Sichtbarkeit selbst meldet.
+const {app, BrowserWindow, webContents, Notification} = require('electron')
+const {setTimeout: warten} = require('node:timers/promises')
+const assert = require('node:assert/strict')
+const hinweise = []
+Notification.prototype.show = function () { hinweise.push(this.body) }
+assert.match(process.env.MITTE_TEST_ORT, /^http:\/\/127\.0\.0\.1:\d+$/)
+require('../hauptprozess.cjs')
+
+async function bis(test, schritt) {
+  for (let i = 0; i < 100; i++) {
+    if (await test()) return
+    await warten(100)
+  }
+  throw new Error('Zeitüberschreitung bei ' + schritt)
+}
+
+async function pruefen() {
+  let web
+  await bis(async () => {
+    web = webContents.getAllWebContents().find(w => w.getURL().startsWith(process.env.MITTE_TEST_ORT + '/os/'))
+    return web && await web.executeJavaScript('!!document.querySelector("#navigation .zahl.nachrichten")')
+  }, 'Anmeldung')
+  const fenster = BrowserWindow.getAllWindows()[0]
+  fenster.hide()
+  await bis(() => web.executeJavaScript('document.hidden'), 'ausgeblendetem Fenster')
+  process.send('verdeckt')
+  await bis(() => app.dock.getBadge() === '1', 'Hintergrundabgleich')
+  assert.deepEqual(hinweise, ['Eine neue Nachricht'])
+  app.emit('activate')
+  await bis(() => web.executeJavaScript('!document.hidden && document.querySelector("#navigation .zahl.nachrichten")?.textContent === "1"'), 'Rückkehr zur App')
+  assert.deepEqual(hinweise, ['Eine neue Nachricht'], 'Keine doppelte Mitteilung beim Einblenden')
+  console.log('Ausgeblendetes Fenster, Zähler und vertrauliche Mitteilung geprüft.')
+  app.quit()
+}
+
+app.whenReady().then(pruefen).catch(fehler => { console.error(fehler); app.exit(1) })

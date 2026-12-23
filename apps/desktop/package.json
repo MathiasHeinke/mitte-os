@@ -1,0 +1,28 @@
+{
+  "name": "mitte-os-desktop",
+  "productName": "Mitte",
+  "description": "Gemeinsamer Arbeitsbereich von MITTE",
+  "author": "MITTE",
+  "version": "0.2.0",
+  "private": true,
+  "main": "hauptprozess.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "test:app": "node tests/app.cjs",
+    "paket": "node paket.cjs",
+    "test:wechsel": "node tests/wechsel.cjs",
+    "test:kompatibilitaet": "bash tests/kompatibilitaet.sh",
+    "test:paket": "node tests/paket.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "semver@7": "7.8.6",
+    "minimatch@9": "11.0.22",
+    "minimatch@10": "11.0.22",
+    "tar": "8.1.12"
+  }
+}

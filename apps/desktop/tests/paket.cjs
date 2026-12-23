@@ -1,0 +1,61 @@
+const assert = require('node:assert/strict')
+const {execFileSync} = require('node:child_process')
+const {join, resolve} = require('node:path')
+const {tmpdir} = require('node:os')
+const {readFileSync, readlinkSync, mkdtempSync, rmdirSync, createReadStream, statSync} = require('node:fs')
+const {createHash} = require('node:crypto')
+const {kanal} = require('../aktualisierung.cjs')
+const {version} = require('../package.json')
+
+function befehl(programm, ...argumente) {
+  return execFileSync(programm, argumente, {encoding: 'utf8', stdio: 'pipe'}).trim()
+}
+
+async function pruefen(architektur) {
+  const ordner = resolve('ausgabe', architektur)
+  const info = JSON.parse(readFileSync(join(ordner, kanal(architektur)), 'utf8'))
+  assert.equal(info.currentRelease, version)
+  const name = 'Mitte-' + version + '-' + architektur
+  const zip = join(ordner, name + '.zip')
+  const dmg = join(ordner, name + '.dmg')
+  const eintrag = info.releases.find(e => e.version === version).updateTo
+  assert.ok(eintrag.url.endsWith('/' + name + '.zip'))
+  assert.equal(eintrag.size, statSync(zip).size)
+  const hash = createHash('sha256')
+  for await (const teil of createReadStream(zip)) hash.update(teil)
+  assert.equal(eintrag.sha256, hash.digest('hex'))
+  befehl('codesign', '--verify', '--strict', dmg)
+  befehl('hdiutil', 'verify', dmg)
+  assert.match(befehl('xattr', dmg), /com\.apple\.ResourceFork/)
+  const ort = mkdtempSync(join(tmpdir(), 'mitte-laufwerk-'))
+  befehl('hdiutil', 'attach', '-nobrowse', '-noautoopen', '-readonly', '-mountpoint', ort, dmg)
+  try {
+    const app = join(ort, 'Mitte.app')
+    befehl('codesign', '--verify', '--deep', '--strict', app)
+    const feld = name => befehl('plutil', '-extract', name, 'raw', '-o', '-', join(app, 'Contents/Info.plist'))
+    assert.equal(feld('CFBundleShortVersionString'), version)
+    assert.equal(feld('CFBundleVersion'), version)
+    assert.equal(feld('CFBundleName'), 'Mitte')
+    assert.equal(feld('CFBundleDisplayName'), 'Mitte')
+    assert.equal(feld('CFBundleExecutable'), 'Mitte')
+    assert.equal(feld('CFBundleIdentifier'), 'de.mitte.os')
+    assert.equal(feld('CFBundleURLTypes.0.CFBundleURLSchemes.0'), 'mitte')
+    assert.equal(befehl('lipo', '-archs', join(app, 'Contents/MacOS/Mitte')), architektur === 'arm64' ? 'arm64' : 'x86_64')
+    assert.equal(readlinkSync(join(ort, 'Applications')), '/Applications')
+    assert.ok(readFileSync(join(ort, '.VolumeIcon.icns')).equals(readFileSync(join(ordner, 'Installation/Laufwerk.icns'))))
+    const hintergrund = befehl('sips', '-g', 'pixelWidth', '-g', 'pixelHeight', join(ort, '.background.tiff'))
+    assert.match(hintergrund, /pixelWidth: 660/)
+    assert.match(hintergrund, /pixelHeight: 424/)
+    const finder = readFileSync(join(ort, '.DS_Store'))
+    assert.ok(finder.includes('.background.tiff') && finder.includes('{660, 424}'))
+    // Die beiden Finder-Einträge müssen links und rechts vom Pfeil liegen.
+    const punkte = Array.from(finder.toString('latin1').matchAll(/Ilocblob/g), m =>
+      [finder.readUInt32BE(m.index + 12), finder.readUInt32BE(m.index + 16)])
+    assert.deepEqual(punkte.sort((a, b) => a[0] - b[0]), [[177, 198], [483, 198]])
+    console.log(architektur + ' · Signaturen, Update, Laufwerk, Symbol, Hintergrund und Positionen geprüft.')
+  } finally {
+    befehl('hdiutil', 'detach', ort)
+    rmdirSync(ort)
+  }
+}
+pruefen(process.argv[2] || process.arch).catch(fehler => { console.error(fehler); process.exitCode = 1 })

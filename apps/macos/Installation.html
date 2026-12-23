@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Mitte installieren</title>
+  <style>
+    @font-face { font-family: Geist; src: url('../web/medien/geist.woff2'); font-weight: 100 900 }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      position: relative;
+      height: 100vh;
+      overflow: hidden;
+      color: #271f22;
+      font: 15px/1.5 Geist, sans-serif;
+      text-align: center;
+      background: radial-gradient(ellipse at 63% 74%, #fff8cc 0%, #fff8d000 37%),
+        radial-gradient(ellipse at 54% 37%, #fffdf6e3 0%, #fffdf600 72%),
+        linear-gradient(173deg, #c0c6d7 0%, #f5e5dc 32%, #ffebd4 53%, #ffc181 80%, #df825e);
+    }
+    h1 { margin: 0; padding-top: 45px; font-size: 34px; font-weight: 810; line-height: 1.15; letter-spacing: -.065em }
+    p { margin: 10px 0 0; letter-spacing: -.025em; color: #554849 }
+    .pfeil { position: absolute; top: 180px; left: calc(50% - 45px); color: #826259 }
+    .sonne {
+      position: absolute;
+      left: 60%;
+      bottom: 76px;
+      width: 49px;
+      height: 49px;
+      background: #fffef2;
+      border-radius: 50%;
+      box-shadow: 0 0 17px #fffbd9, 0 0 58px 25px #ffe5a7b3;
+    }
+    .tal { width: 100%; height: 137px; position: absolute; bottom: 0; left: 0 }
+  </style>
+</head>
+<body>
+  <h1>Mitte</h1>
+  <p>Ziehe Mitte in den Ordner „Programme“.</p>
+  <svg class="pfeil" width="90" height="38" viewBox="0 0 90 38" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 19h58m-15-14 15 14-15 14"/>
+    <path d="M13 19h.5" opacity=".6"/><path d="M5 19h.5" opacity=".32"/>
+  </svg>
+  <div class="sonne"></div>
+  <img class="tal" src="../desktop/medien/Tal.webp" alt="">
+</body>
+</html>

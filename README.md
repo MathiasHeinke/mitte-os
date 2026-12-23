@@ -40,6 +40,7 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 | --- | --- |
 | Cloudflare | Liefert die öffentliche Website samt Statistik aus und leitet Konto- und OS-Anfragen direkt an den Produktivdienst auf Render weiter. |
 | [Website](https://github.com/christianreber/mitte.de/tree/main/website) | Eine fest verknüpfte Fassung liefert die Startseite, Bibliothek, Informationsseiten und Medien. Der Server ergänzt das Kontomenü. |
+| [Mac-App](apps/macos/) | Öffnet den Arbeitsbereich mit eigener Anmeldung, Dock-Symbol, Nachrichtenhinweisen und einem Neustartknopf für geladene Updates. |
 | [Webanwendung](apps/web/) und [Server](apps/staging/dienst.mjs) | Ein Node.js-Dienst in Frankfurt liefert die Oberfläche aus, prüft die Sitzung und entscheidet, welche Einträge sichtbar und bearbeitbar sind. |
 | [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder und Videos liegen in einem privaten Speicherbereich. |
 | [Amazon SES](apps/api/versand.mjs) | Verschickt Einladungen, Bestätigungscodes und Benachrichtigungen über Frankfurt. Bis Amazon den Versand freigibt, gilt die Testliste. |

@@ -1,0 +1,100 @@
+const {build, Platform, Arch} = require('electron-builder')
+const {execFileSync, spawnSync} = require('node:child_process')
+const {createHash} = require('node:crypto')
+const {createReadStream, statSync, writeFileSync, renameSync, unlinkSync} = require('node:fs')
+const {join, resolve} = require('node:path')
+const {gestaltung} = require('./installation.cjs')
+const {productName, version} = require('./package.json')
+const {kanal, paketname, verzeichnis} = require('./aktualisierung.cjs')
+
+function einstellungen(architektur, ausgabe) {
+  return {
+    targets: Platform.MAC.createTarget(['dir'], Arch[architektur]),
+    publish: 'never',
+    config: {
+      appId: 'de.mitte.os',
+      productName,
+      directories: {output: ausgabe},
+      files: ['hauptprozess.cjs', 'adressen.cjs', 'aktualisierung.cjs', 'arbeitsbereich.cjs', 'arbeitsbereich.css',
+        'bruecke.cjs', 'menue.cjs', 'nachrichten.cjs', 'fenstergroesse.cjs', 'fenster.*', 'medien/**'],
+      forceCodeSigning: true,
+      protocols: [{name: productName, schemes: ['mitte']}],
+      electronFuses: {
+        runAsNode: false, enableCookieEncryption: true, enableNodeOptionsEnvironmentVariable: false,
+        enableNodeCliInspectArguments: false, onlyLoadAppFromAsar: true,
+        enableEmbeddedAsarIntegrityValidation: true, grantFileProtocolExtraPrivileges: false
+      },
+      mac: {
+        electronLanguages: ['de', 'en'],
+        // Datendateien sind bereits durch die Signatur des umgebenden Pakets geschützt.
+        signIgnore: ['\\.(pak|dat|bin|icns|asar)$'],
+        icon: resolve('../macos/Aussicht.icns'),
+        category: 'public.app-category.productivity',
+        hardenedRuntime: true,
+        entitlements: resolve('../macos/rechte.plist'),
+        entitlementsInherit: resolve('../macos/rechte.plist'),
+        notarize: false,
+        extendInfo: {CFBundleDevelopmentRegion: 'de'}
+      }
+    }
+  }
+}
+
+// Nur der ausdrücklich angeforderte Apple-Prüflauf überträgt Dateien.
+function beglaubigen(datei, ziel, profil) {
+  const antwort = execFileSync('xcrun', ['notarytool', 'submit', datei, '--keychain-profile', profil,
+    '--wait', '--output-format', 'json'], {encoding: 'utf8'})
+  if (JSON.parse(antwort).status !== 'Accepted') throw new Error('Apple hat das Paket nicht bestätigt.')
+  execFileSync('xcrun', ['stapler', 'staple', ziel])
+  execFileSync('xcrun', ['stapler', 'validate', ziel])
+}
+
+async function paket(architektur, profil) {
+  const name = kanal(architektur)
+  const ausgabe = resolve('ausgabe', architektur)
+  const basis = paketname(version, architektur)
+  await build(einstellungen(architektur, ausgabe))
+  const ordner = join(ausgabe, architektur === 'arm64' ? 'mac-arm64' : 'mac')
+  const programm = join(ordner, productName + '.app')
+  execFileSync('codesign', ['--verify', '--deep', '--strict', programm])
+  const zip = join(ausgabe, basis + '.zip')
+  const archivieren = () => execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', programm, zip])
+  archivieren()
+  if (profil) {
+    beglaubigen(zip, programm, profil)
+    unlinkSync(zip)
+    archivieren()
+  }
+  const hash = createHash('sha256')
+  for await (const teil of createReadStream(zip)) hash.update(teil)
+  const daten = verzeichnis(version, architektur, hash.digest('hex'), statSync(zip).size)
+  writeFileSync(join(ausgabe, name), JSON.stringify(daten, null, 2) + '\n')
+  const zwischenstand = basis + '-Entwurf-' + process.pid + '.dmg'
+  const dmg = join(ausgabe, zwischenstand)
+  const optionen = await gestaltung(ausgabe)
+  const auftrag = einstellungen(architektur, ausgabe)
+  auftrag.targets = Platform.MAC.createTarget(['dmg'], Arch[architektur])
+  auftrag.prepackaged = programm
+  auftrag.config.dmg = {...optionen, artifactName: zwischenstand}
+  await build(auftrag)
+  const signatur = spawnSync('codesign', ['-dv', '--verbose=4', programm], {encoding: 'utf8'}).stderr
+  const aussteller = signatur.match(/^Authority=(Developer ID Application: .+)$/m)?.[1]
+  if (!aussteller) throw new Error('Das Paket benötigt eine Developer-ID-Signatur.')
+  execFileSync('codesign', ['--force', '--timestamp', '--sign', aussteller, dmg])
+  if (profil) beglaubigen(dmg, dmg, profil)
+  execFileSync('xcrun', ['swift', resolve('../macos/Symbol.swift'), dmg, optionen.icon])
+  execFileSync('codesign', ['--verify', '--strict', dmg])
+  renameSync(dmg, join(ausgabe, basis + '.dmg'))
+  console.log('Lokales Paket erstellt in ' + ausgabe)
+}
+module.exports = {einstellungen}
+if (require.main === module) {
+  const [, , architektur = process.arch, option, profil] = process.argv
+  if (option && (option !== '--apple-pruefung' || !profil)) {
+    throw new Error('Für die Apple-Prüfung bitte --apple-pruefung und den Profilnamen angeben.')
+  }
+  paket(architektur, option === '--apple-pruefung' ? profil : undefined).catch(fehler => {
+    console.error(fehler.message)
+    process.exit(1)
+  })
+}

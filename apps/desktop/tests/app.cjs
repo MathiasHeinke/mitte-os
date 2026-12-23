@@ -1,0 +1,385 @@
+const assert = require('node:assert/strict')
+const {existsSync, mkdtempSync, rmSync, realpathSync} = require('node:fs')
+const {tmpdir} = require('node:os')
+const {join, resolve} = require('node:path')
+const {once} = require('node:events')
+const {setTimeout: warten} = require('node:timers/promises')
+const {_electron} = require('playwright-core')
+
+async function pruefen() {
+  const schluss = []
+  const datenbank = !!process.env.MITTE_TEST_SOCKET
+  const pfad = resolve(process.env.MITTE_TEST_APP || join(__dirname, '..'))
+  const {version, productName} = require(join(pfad, 'package.json'))
+  // Der erste Prototyp und die Freigabefassung haben beide die Version 0.2.0.
+  const vorab = !!process.env.MITTE_TEST_APP && productName === 'MITTE OS'
+  const alt = vorab && version === '0.2.0'
+  const aktuell = !vorab || existsSync(join(pfad, 'fenstergroesse.cjs'))
+  const profil = realpathSync(mkdtempSync(join(tmpdir(), 'mitte-mac-')))
+  let programm, fenster, hintergrund
+  let ort, pool
+  const starten = async () => {
+    programm = await _electron.launch({
+      executablePath: require(join(pfad, 'node_modules/electron')), args: ['--user-data-dir=' + profil, '.'],
+      cwd: pfad, env: {...process.env, MITTE_TEST_ORT: ort}, timeout: 15000
+    })
+
+    await bis(() => {
+      fenster = programm.windows().find(f => f.url().endsWith('/fenster.html'))
+      return !!fenster
+    }, 'App-Fenster')
+    fenster.setDefaultTimeout(6000)
+    fenster.on('pageerror', e => { throw e })
+    await fenster.waitForSelector('main', {state: 'attached'})
+    await programm.evaluate(({app, Notification}) => {
+      globalThis.hinweise = []
+      Notification.prototype.show = function () { globalThis.hinweise.push(this) }
+      const setzen = app.dock.setIcon.bind(app.dock)
+      app.dock.setIcon = datei => {
+        globalThis.dockBild = datei.split('/').at(-1)
+        setzen(datei)
+      }
+    })
+    assert.equal(await programm.evaluate(({app}) => app.getPath('userData')), profil)
+    if (!vorab) {
+      assert.equal(await fenster.title(), 'Mitte')
+      assert.deepEqual(await programm.evaluate(({app, Menu}) => {
+        const menue = Menu.getApplicationMenu().items[0]
+        return [app.getName(), app.getVersion(), menue.label, menue.submenu.items[0].label]
+      }), ['Mitte', version, 'Mitte', 'Über Mitte'])
+    }
+  }
+  const inhalt = code => programm.evaluate(({webContents}, quelle) => {
+    const web = webContents.getAllWebContents().find(w => w.getURL().startsWith('http://127.0.0.1:'))
+    return web?.executeJavaScript(quelle, true)
+  }, code)
+  async function bis(test, beschreibung) {
+    for (let i = 0; i < 100; i++) {
+      if (await test()) return
+      await warten(100)
+    }
+    throw new Error('Zeitüberschreitung bei ' + beschreibung)
+  }
+  const webseite = code => bis(() => inhalt(code), code)
+  const webfenster = () => programm.windows().find(f => f.url().startsWith(ort))
+  const dockBild = nummer => bis(() => programm.evaluate((_e, n) => globalThis.dockBild === n + '.png', nummer), 'Vorschau im Dock')
+  const bild = async (name, seite = fenster) => {
+    if (!process.env.MITTE_BILDER) return
+    await seite.screenshot({path: join(process.env.MITTE_BILDER, name + '.png'), scale: 'css'})
+  }
+  async function fensterlage() {
+    if (!aktuell) return
+    const {rahmen, platz} = await programm.evaluate(({BrowserWindow, screen}) => {
+      const rahmen = BrowserWindow.getAllWindows()[0].getBounds()
+      return {rahmen, platz: screen.getDisplayMatching(rahmen).workArea}
+    })
+    // Die verfügbare Fläche kann sich zwischen Fensterstart und Messung mit dem Dock
+    // verändern. Die exakten Rundungen prüfen wir separat mit festen Bildschirmmaßen.
+    for (const [achse, mass, anteil, minimum] of [['x', 'width', .72, 720], ['y', 'height', .86, 480]]) {
+      const groesse = Math.min(platz[mass], Math.max(minimum, platz[mass] * anteil))
+      const mitte = platz[achse] + platz[mass] / 2
+      assert.ok(Math.abs(rahmen[mass] - groesse) <= platz[mass] * .01, 'Proportionale Größe auf ' + achse)
+      assert.ok(Math.abs(rahmen[achse] + rahmen[mass] / 2 - mitte) <= platz[mass] * .005, 'Zentrierung auf ' + achse)
+    }
+  }
+  async function eingang(gruppe = false) {
+    const id = crypto.randomUUID()
+    const an = gruppe ? ['Mila', 'Lara'] : 'Mila'
+    await pool.query("INSERT INTO mitte.eintrag(bereich,id,autor,empfang,inhalt,fassung,weitere) VALUES ('nachrichten',$1,2,1,$2,1,$3)",
+      [id, {id, von: 'Leo', an, gelesen: [], zeit: Date.now(), inhalt: 'Privater Testinhalt'}, gruppe ? [3] : null])
+    await pool.query('UPDATE mitte.stand SET version = version + 1')
+    return id
+  }
+  async function anfang() {
+    if (alt) return
+    await programm.evaluate(({Menu}) => {
+      const menue = Menu.getApplicationMenu().items.find(e => e.label === 'Gehe zu')
+      menue.submenu.items[0].click()
+    })
+    await warten(150)
+    assert.equal(await inhalt('location.pathname !== "about:blank" && !!document.querySelector("#mac-verlauf[hidden]")'), true)
+    assert.equal(await programm.evaluate(({webContents}) => {
+      const web = webContents.getAllWebContents().find(w => w.getURL().startsWith('http://127.0.0.1:'))
+      return web?.navigationHistory.canGoBack()
+    }), false)
+  }
+  try {
+    const person = {name: 'Mila', mail: 'mila@example.org', passwort: 'Testwert-lokal-2026'}
+    if (datenbank) {
+      const {pruefumgebung} = await import('../../../tests/pruefumgebung.mjs')
+      const u = await pruefumgebung({after: fn => schluss.push(fn)}, 4359)
+      ort = u.ort
+      pool = u.pool
+      const {mail} = person
+      await u.pool.query('INSERT INTO mitte.konto(mail,verwaltung) VALUES($1,true)', [mail])
+      const browser = u.browser()
+      await browser('/einladung', {mail})
+      await browser('/einladung', {mail, code: u.post.at(-1).text.match(/\d{6}/)[0]})
+      await browser('/einladung/abschliessen', person)
+      assert.equal((await browser('/zweiter-faktor', {code: '123456'})).headers.get('location'), '/os/')
+    } else {
+      const {lokalerDienst} = await import('../../api/dienst.mjs')
+      const {stagingseite} = await import('../../api/website.mjs')
+      const {registrierung} = await import('../../../tests/profil.mjs')
+      const dienst = lokalerDienst(':memory:', stagingseite)
+      dienst.listen(0, '127.0.0.1')
+      await once(dienst, 'listening')
+      schluss.push(() => dienst.close())
+      ort = 'http://127.0.0.1:' + dienst.address().port
+      const r = await fetch(ort + '/registrieren', {method: 'POST', headers: {origin: ort},
+        body: registrierung(person), redirect: 'manual'})
+      assert.equal(r.headers.get('location'), '/os/')
+    }
+    await starten()
+    await fenster.waitForSelector('form')
+    assert.equal(await fenster.locator('.motive input').count(), 5)
+    assert.equal(await fenster.locator(':checked').inputValue(), '6')
+    if (!alt) {
+      assert.deepEqual(await fenster.evaluate(() => [innerWidth, innerHeight]), [820, 554])
+      assert.equal(await fenster.locator('header').count(), 0)
+    }
+    if (aktuell) {
+      assert.equal(await fenster.locator('.motive').innerText(), '')
+      assert.equal(await fenster.getByRole('radio', {name: 'Aussicht'}).isChecked(), true)
+      await fenster.locator('.wortmarke').evaluate(bild => bild.decode())
+    }
+    await bild('Einrichtung')
+    if (aktuell) {
+      await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(720, 480))
+      await bild('Kleine Einrichtung')
+      assert.equal(await fenster.locator('form').evaluate(form => form.getBoundingClientRect().bottom < innerHeight), true)
+      await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(820, 554))
+    }
+    if (!alt) {
+      for (const n of [2, 3, 4, 5, 6]) {
+        await fenster.locator('.motive label').nth(n - 2).click()
+        await dockBild(n)
+      }
+    }
+    await fenster.locator('.motive label').nth(3).click()
+    if (!alt) await dockBild(5)
+    await fenster.locator('[type=submit]').click()
+    await webseite('document.querySelector("[name=mail]") !== null')
+    await anfang()
+    await fensterlage()
+    await bild('Anmeldung', webfenster())
+    assert.equal(await inhalt('typeof require + typeof window.mitte'), 'undefinedundefined')
+    await inhalt('document.querySelector("[name=mail]").value="mila@example.org"; document.querySelector("[name=passwort]").value="Testwert-lokal-2026"; document.querySelector("[name=mail]").form.requestSubmit()')
+    if (datenbank) {
+      await webseite('!!document.querySelector("[name=code]")')
+      await inhalt('const feld = document.querySelector("[name=code]"); feld.value="123456"; feld.form.requestSubmit()')
+    }
+    await webseite('!!document.querySelector("#navigation .zahl.nachrichten")')
+    await anfang()
+    if (!vorab) {
+      assert.equal(await inhalt('document.querySelector("#profilmenue [data-aktion=info]").textContent.trim()'), 'Über Mitte')
+      assert.equal(await inhalt('document.querySelector(\'#navigation a[href="/os/neuigkeiten"]\').textContent.trim()'), 'Neu in Mitte')
+      assert.ok(await inhalt('document.title.endsWith(" · Mitte")'))
+    }
+    await bild('Arbeitsbereich', webfenster())
+    if (!vorab) {
+      await inhalt('document.querySelector("#profilknopf").click()')
+      await inhalt('document.querySelector("#profilmenue [data-aktion=info]").click()')
+      await webseite('location.pathname === "/os/info" && document.title === "Über Mitte"')
+      assert.equal(await inhalt('document.querySelector("#seite > .kopf h1").textContent'), 'Über Mitte')
+      await bild('Über Mitte', webfenster())
+    }
+    console.log('Einrichtung, Anmeldung und Trennung der Oberflächen geprüft.')
+    await programm.close()
+    programm = null
+    if (pool) {
+      const {spawn} = require('node:child_process')
+      hintergrund = spawn(require(join(pfad, 'node_modules/electron')),
+        ['--user-data-dir=' + profil, join(pfad, 'tests/hintergrund.cjs')], {
+          cwd: pfad, env: {...process.env, MITTE_TEST_ORT: ort}, stdio: ['ignore', 'inherit', 'inherit', 'ipc']
+        })
+      const ende = once(hintergrund, 'exit')
+      const signal = await Promise.race([once(hintergrund, 'message'), ende])
+      assert.equal(signal[0], 'verdeckt')
+      await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('leo@example.org','Leo',$1)", [crypto.randomUUID()])
+      await eingang()
+      assert.equal((await ende)[0], 0)
+      hintergrund = null
+    }
+    await starten()
+    await webseite('!!document.querySelector("#navigation .zahl.nachrichten")')
+    await fensterlage()
+    const position = () => programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].getBounds())
+    const anfangslage = await position()
+    if (aktuell) {
+      await programm.evaluate(({BrowserWindow}) => {
+        const f = BrowserWindow.getAllWindows()[0]
+        const ort = f.getBounds()
+        f.setBounds({...ort, width: Math.max(720, ort.width - 80), height: Math.max(480, ort.height - 60)})
+      })
+    }
+    const vorAuswahl = await position()
+    assert.equal(await fenster.locator('form').isHidden(), true)
+    if (!vorab) {
+      assert.equal(await fenster.locator('.motive img, .wortmarke[src]').count(), 0)
+      assert.equal(await inhalt('document.querySelector("#profilmenue [data-aktion=mac-laden]") === null'), true)
+    }
+    await programm.evaluate(({Menu}) => {
+      const menue = Menu.getApplicationMenu().items[0].submenu
+      menue.items.find(e => e.label.startsWith('App-Symbol')).click()
+    })
+    await fenster.waitForSelector('form')
+    assert.equal(await fenster.locator(':checked').inputValue(), '5')
+    if (!alt) {
+      await fenster.locator('.motive label').nth(2).click()
+      await dockBild(4)
+      await fenster.locator('#abbrechen').click()
+      await dockBild(5)
+      await programm.evaluate(({Menu}) => Menu.getApplicationMenu().items[0].submenu.items.find(e => e.label.startsWith('App-Symbol')).click())
+      await fenster.waitForSelector('form')
+      assert.equal(await fenster.locator(':checked').inputValue(), '5')
+    }
+    await fenster.locator('.motive label').nth(1).click()
+    await fenster.locator('[type=submit]').click()
+    await fenster.waitForSelector('form', {state: 'hidden'})
+    if (aktuell) {
+      assert.deepEqual(await position(), vorAuswahl)
+      await programm.evaluate(({BrowserWindow}, lage) => BrowserWindow.getAllWindows()[0].setBounds(lage), anfangslage)
+    }
+    await anfang()
+    await programm.evaluate(({app}) => app.emit('open-url', {preventDefault() {}}, 'mitte://os/aufgaben'))
+    await webseite('location.pathname === "/os/aufgaben" && !!document.querySelector("#navigation .zahl.nachrichten")')
+    if (!alt) {
+      const masse = await programm.evaluate(({BrowserWindow}) => {
+        const f = BrowserWindow.getAllWindows()[0]
+        const [width, height] = f.getContentSize()
+        const inhalt = f.contentView.children.find(k => k.webContents?.getURL().startsWith('http:'))
+        return {width, height, web: inhalt.getBounds()}
+      })
+      assert.deepEqual(masse.web, {x: 0, y: 0, width: masse.width, height: masse.height})
+      for (const [breite, hoehe] of [[720, 480], [780, 560], [masse.width, masse.height]]) {
+        await programm.evaluate(({BrowserWindow}, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [breite, hoehe])
+        await webseite('innerWidth === ' + breite)
+        await webseite('getComputedStyle(document.querySelector("#mac-verlauf")).position === "fixed"')
+        const abstand = await inhalt(`(() => {
+          const pfeile = document.querySelector('#mac-verlauf').getBoundingClientRect()
+          const schalter = [...document.querySelectorAll('.marke button, header button')]
+            .map(e => e.getBoundingClientRect()).filter(r => r.width)
+          return pfeile.left >= 80 && schalter.every(r => r.left >= pfeile.right)
+        })()`)
+        assert.ok(abstand, 'Freie Fenstersteuerung bei ' + breite + ' Pixeln')
+        if (breite === 720) await bild('Kleines Fenster', webfenster())
+      }
+    }
+    await bild('Verlauf', webfenster())
+    if (alt) await fenster.locator('#zurueck').click()
+    else await webfenster().locator('#mac-verlauf [aria-label="Zurück"]').click({timeout: 5000})
+    await webseite('location.pathname !== "/os/aufgaben" && !!document.querySelector("#navigation .zahl.nachrichten")')
+    if (alt) await fenster.locator('#vor').click()
+    else await webfenster().locator('#mac-verlauf [aria-label="Vorwärts"]').click({timeout: 5000})
+    await webseite('location.pathname === "/os/aufgaben" && !!document.querySelector("#navigation .zahl.nachrichten")')
+    await inhalt('const feld = document.querySelector("#navigation .zahl.nachrichten"); feld.hidden=false; feld.textContent="3"')
+    await bis(() => programm.evaluate(({app}) => app.dock.getBadge() === '3'), 'Dock-Zähler')
+    console.log('Sitzung nach Neustart, Direktlink, Verlauf und Dock geprüft.')
+    await programm.evaluate(({app, session}) => {
+      session.fromPartition('persist:mitte-os').webRequest.onBeforeRequest((anfrage, antwort) => {
+        antwort({cancel: anfrage.resourceType === 'mainFrame'})
+      })
+      app.emit('open-url', {preventDefault() {}}, 'mitte://os/start')
+    })
+    await fenster.waitForSelector('#wiederholen')
+    if (aktuell) {
+      assert.equal(await fenster.locator('#wiederholen').evaluate(e => getComputedStyle(e).outlineStyle), 'none')
+      await bild('Verbindungsfehler')
+    }
+    await programm.evaluate(({session}) => session.fromPartition('persist:mitte-os').webRequest.onBeforeRequest(null))
+    await fenster.locator('#wiederholen').click()
+    await webseite('location.pathname === "/os/start" && !!document.querySelector("#navigation .zahl.nachrichten")')
+    console.log('Wiederherstellung nach Netzverlust geprüft.')
+    if (pool && aktuell) {
+      // Der Posteingang bleibt bei eins. Eine andere Nachricht wurde parallel gelesen.
+      const meldungen = () => programm.evaluate(() => globalThis.hinweise.map(h => h.body))
+      await bis(() => programm.evaluate(({app}) => app.dock.getBadge() === '1'), 'Lesestand beim erneuten Öffnen')
+      assert.deepEqual(await meldungen(), [])
+      await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].focus())
+      await pool.query(`UPDATE mitte.eintrag SET inhalt = jsonb_set(inhalt,'{gelesen}','["Mila"]'), fassung = fassung + 1 WHERE bereich = 'nachrichten'`)
+      await eingang()
+      await bis(async () => (await meldungen()).length === 1, 'Mitteilung im aktiven Fenster')
+      assert.deepEqual(await meldungen(), ['Eine neue Nachricht'])
+      await programm.evaluate(() => { globalThis.hinweise[0].emit('click') })
+      await webseite('location.pathname === "/os/nachrichten/mitglied-Leo" && !!document.querySelector("#nachrichtenverlauf")')
+      await bis(() => programm.evaluate(({app}) => !app.dock.getBadge()), 'gelesenem Gespräch')
+      await webseite('!schreibt && !offen')
+      await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].focus())
+      await bis(() => programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isFocused()), 'Fokus beim Lesen')
+      await eingang()
+      await webseite('document.querySelector("#nachrichtenverlauf").textContent.split("Privater Testinhalt").length === 4')
+      await webseite('!schreibt && !offen')
+      assert.deepEqual(await meldungen(), ['Eine neue Nachricht'])
+      console.log('Mitteilung bei gleicher Anzahl, Klick zum Gespräch und aktives Lesen geprüft.')
+      await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('lara@example.org','Lara',$1)", [crypto.randomUUID()])
+      const gruppe = await eingang(true)
+      await bis(async () => (await meldungen()).length === 2, 'Gruppenmitteilung')
+      await programm.evaluate(() => { globalThis.hinweise[1].emit('click') })
+      await webseite('location.pathname === "/os/nachrichten/gruppe-' + gruppe + '" && !!document.querySelector("#nachrichtenverlauf")')
+      await webseite('!ausstehend && !!persoenlich().gruppen')
+      const umschalten = () => programm.evaluate(({Menu}) => {
+        const eintrag = Menu.getApplicationMenu().items[0].submenu.items.find(e => e.label.startsWith('Bei neuen Nachrichten'))
+        eintrag.click()
+        return eintrag.checked
+      })
+      assert.equal(await umschalten(), false)
+      await eingang()
+      await bis(() => programm.evaluate(({app}) => app.dock.getBadge() === '1'), 'Zähler bei abgeschalteten Mitteilungen')
+      assert.equal(await umschalten(), true)
+      assert.deepEqual(await meldungen(), ['Eine neue Nachricht', 'Eine neue Nachricht'])
+      console.log('Gruppengespräch und abgeschaltete Mitteilungen geprüft.')
+    }
+    if (aktuell) {
+      await fenster.evaluate(() => {
+        window.fehler = false
+        const seite = document.querySelector('#fehler')
+        new MutationObserver(() => { if (!seite.hidden) window.fehler = true }).observe(seite, {attributes: true})
+      })
+      await programm.evaluate(({webContents}) => {
+        const web = webContents.getAllWebContents().find(w => w.getURL().startsWith('http://127.0.0.1:'))
+        globalThis.wechsel = []
+        web.on('did-navigate', (_e, url, status) => globalThis.wechsel.push([new URL(url).pathname, status]))
+        web.on('did-fail-load', (_e, code, text, url, hauptseite) => {
+          if (hauptseite) globalThis.wechsel.push([url, code, text])
+        })
+      })
+      await inhalt('document.querySelector("#profilknopf").click()')
+      await inhalt('document.querySelector("[data-aktion=konto-abmelden]").click()')
+      await webseite('location.pathname === "/anmelden" && !!document.querySelector("[name=mail]")')
+      assert.deepEqual(await programm.evaluate(() => globalThis.wechsel), [['/anmelden', 200]])
+      assert.equal(await fenster.evaluate(() => window.fehler), false, 'Keine Fehlerseite beim Abmelden')
+      assert.equal(await programm.evaluate(({app}) => app.dock.getBadge()), '')
+      await anfang()
+      console.log('Abmelden und geleerter Verlauf geprüft.')
+    }
+    await programm.evaluate(({autoUpdater}) => {
+      globalThis.neustarts = 0
+      autoUpdater.quitAndInstall = () => { globalThis.neustarts++ }
+      autoUpdater.emit('update-available')
+    })
+    assert.equal(await fenster.locator('#neustart').isHidden(), true)
+    await programm.evaluate(({autoUpdater}) => autoUpdater.emit('update-downloaded', {}, '', '0.2.1'))
+    let knopf = fenster
+    if (!alt) await bis(() => {
+      knopf = programm.windows().find(f => f.url().endsWith('/fenster.html#meldung'))
+      return !!knopf
+    }, 'Neustartknopf')
+    await knopf.locator('#neustart').waitFor({timeout: 5000})
+    await bild('Neustart', knopf)
+    await inhalt('window.onbeforeunload = e => { e.preventDefault(); e.returnValue = true }; void 0')
+    await knopf.locator('#neustart').click()
+    await knopf.getByText(/Änderungen gespeichert/).waitFor({timeout: 5000})
+    assert.equal(await programm.evaluate(() => globalThis.neustarts), 0)
+    await inhalt('window.onbeforeunload = null')
+    await knopf.locator('#neustart').click()
+    await bis(() => programm.evaluate(() => globalThis.neustarts === 1), 'direktem Neustart')
+    console.log('Update-Schaltfläche und Schutz vor ungespeicherten Änderungen geprüft.')
+  } finally {
+    hintergrund?.kill()
+    await programm?.evaluate(({app}) => app.exit(0)).catch(() => {})
+    for (const beenden of schluss.reverse()) await beenden()
+    rmSync(profil, {recursive: true, force: true, maxRetries: 3})
+  }
+}
+pruefen().catch(fehler => { console.error(fehler); process.exitCode = 1 })

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 433 100">
+  <title>MITTE.</title>
+  <!-- Originalkontur aus website/punkte.js, wortmarke(100), mit dem Verlauf von .titel span. -->
+  <defs>
+    <linearGradient id="morgen" x1="74.8" y1="-77.5" x2="358.2" y2="177.5" gradientUnits="userSpaceOnUse">
+      <stop offset=".21" stop-color="#161821"/>
+      <stop offset=".4" stop-color="#342e2b"/>
+      <stop offset=".6" stop-color="#ae3519"/>
+      <stop offset=".75" stop-color="#ef8937"/>
+      <stop offset="1" stop-color="#ffd777"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#morgen)" d="M0 0 H35 L56 65.625 L77 0 H112 V100 H86 V40.625 L67 100 H45 L26 40.625 V100 H0 Z M118 0 h26 v100 h-26 Z M150 0 h174 v23 h-174 Z M179 23 h26 v77 h-26 Z M269 23 h26 v77 h-26 Z M330 0 h26 v100 h-26 Z M330 0 h74 v23 h-74 Z M330 38 h67 v23 h-67 Z M330 77 h74 v23 h-74 Z M410 77 h23 v23 h-23 Z"/>
+</svg>
