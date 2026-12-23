@@ -182,17 +182,17 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(ausfuehren('location.href'),vorher)
 })
 
-test('Diskussionslisten zeigen links die Punkte des Ausgangsbeitrags mit Pfeilen und zählen keine Antworten mit',()=>{
+test('Diskussionslisten zeigen unter dem Titel die Punkte des Ausgangsbeitrags mit Pfeilen und zählen keine Antworten mit',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')
   const zeile=()=>ausfuehren("fragenliste([findeFrage('modelle')])")
   const gewaehlt=()=>zeile().match(/aria-pressed="\w+"/g).join()
   ausfuehren("findeFrage('modelle').beitraege=[{anzahl:4,zustimmung:['Kim Beispiel']}]")
-  assert.match(zeile(),/^<div class="liste"><div class="fragenzeile"><span class="stimmen hochkant" role="group" aria-label="Bewertung des Ausgangsbeitrags">/)
-  assert.match(zeile(),/data-aktion="zustimmen" data-wert="" data-frage="modelle".*aria-label="0 Punkte">0<.*data-aktion="dagegen" data-wert="" data-frage="modelle".*<a data-leseziel/s)
-  assert.match(zeile(),/aria-label="1 Antwort"/)
-  // Knöpfe stehen neben dem Link und nie darin.
-  assert.doesNotMatch(zeile().slice(zeile().indexOf('<a ')),/<button/)
+  assert.match(zeile(),/^<div class="liste"><div class="fragenzeile"><a data-leseziel="frage-modelle"/)
+  // Knöpfe stehen unter dem Link und nie darin.
+  assert.match(zeile(),/<\/a>\s*<div class="fragenleiste"><span class="stimmen pille" role="group" aria-label="Bewertung des Ausgangsbeitrags">/)
+  assert.doesNotMatch(zeile().slice(0,zeile().indexOf('</a>')),/<button/)
+  assert.match(zeile(),/data-aktion="zustimmen" data-wert="" data-frage="modelle".*aria-label="0 Punkte">0<.*data-aktion="dagegen" data-wert="" data-frage="modelle".*<a class="pille" href="\/os\/frage\/modelle[^"]*" aria-label="1 Antwort">/s)
   ausfuehren("findeFrage('modelle').zustimmung=['Kai']")
   assert.match(zeile(),/aria-label="1 Punkt">1</)
   assert.equal(gewaehlt(),'aria-pressed="false",aria-pressed="false"')

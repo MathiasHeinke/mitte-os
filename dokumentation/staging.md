@@ -62,7 +62,7 @@ Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nac
 
 ## Stimmen und Karma in Diskussionen
 
-Mitglieder können für oder gegen den Ausgangsbeitrag einer Diskussion stimmen, genauso wie bei den Antworten und auch beim eigenen Beitrag. Zwischen den beiden Pfeilen steht der Punktestand: Stimmen dafür minus Stimmen dagegen. Ein zweiter Klick nimmt die Stimme zurück, der andere Pfeil wechselt die Richtung. In den Diskussionslisten stehen Pfeile und Punktestand des Ausgangsbeitrags links neben jeder Zeile. Dort kannst du direkt abstimmen. Der Server lässt nur Änderungen an der eigenen Stimme zu und lehnt eine Stimme ab, die zugleich dafür und dagegen zählt. In abgeschlossenen Diskussionen bleibt der Stand unverändert.
+Mitglieder können für oder gegen den Ausgangsbeitrag einer Diskussion stimmen, genauso wie bei den Antworten und auch beim eigenen Beitrag. Die Pfeile stehen unter dem Beitrag, dazwischen der Punktestand: Stimmen dafür minus Stimmen dagegen. Ein zweiter Klick nimmt die Stimme zurück, der andere Pfeil wechselt die Richtung. In den Diskussionslisten stehen Pfeile und Punktestand des Ausgangsbeitrags unter dem Titel, daneben die Zahl der Antworten. Dort kannst du direkt abstimmen. Der Server lässt nur Änderungen an der eigenen Stimme zu und lehnt eine Stimme ab, die zugleich dafür und dagegen zählt. In abgeschlossenen Diskussionen bleibt der Stand unverändert.
 
 Das Karma eines Mitglieds ist die Summe der Punkte auf seinen Diskussionen und Antworten. Die eigene Stimme zählt dabei nicht. Es steht in der Mitgliederliste und im Profil. Der Browser berechnet es aus den Diskussionen, die alle Mitglieder sehen. Es wird nicht gespeichert.
 

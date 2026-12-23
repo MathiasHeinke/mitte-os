@@ -88,14 +88,14 @@ small {font-size:12px;display:block;margin-top:3px}
 .beschreibung strong {font-size:1rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.38}
 .reihe>svg:last-child {color:var(--leise);opacity:.72}
 .anzahl {display:flex;align-items:center;gap:7px;color:var(--leise);font-size:1rem;font-variant-numeric:tabular-nums}
-.fragenzeile {display:flex;align-items:center;gap:16px}
-.fragenzeile>.reihe {flex:1;min-width:0}
+.fragenzeile>.reihe {padding-bottom:7px}
+.fragenleiste {display:flex;align-items:center;gap:8px;padding:0 0 12px 43px}
+.pille {display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;background:var(--feld);color:var(--leise);font-size:12px;font-weight:550;font-variant-numeric:tabular-nums}
+a.pille:hover {color:var(--schrift);background:color-mix(in srgb,var(--feld) 88%,var(--schrift))}
 .fragenzahlen {display:flex;align-items:center;gap:13px;flex:none}
 .neue-antworten {padding:0 8px;border-radius:12px;background:#dcece2;color:var(--blau);font-weight:550;font-size:12px;line-height:21px;white-space:nowrap}
-.fragenzahlen .anzahl {min-width:calc(24px + 2ch)}
 @media(max-width:480px) {
   .fragenzahlen {flex-direction:column;gap:4px}
-  .fragenzahlen .anzahl {gap:5px;font-size:12px;min-width:calc(22px + 2ch)}
 }
 .ergebnis {border-radius:50%;width:30px;height:30px;display:grid;place-items:center;background:color-mix(in srgb,var(--gruen) 12%,transparent);color:var(--gruen);flex:none}
 .liste+.sekundaer {margin-top:22px}
@@ -410,25 +410,28 @@ a.zitat:hover {background:var(--aktiv)}
 .reaktionen button[aria-pressed=true] {color:var(--blau)}
 .stimmen {display:flex;align-items:center;gap:1px}
 .stimmen .punkte {min-width:2ch;text-align:center;font-size:12px;font-weight:550;font-variant-numeric:tabular-nums}
-.stimmen.hochkant {flex-direction:column;gap:0;flex:none;min-width:30px;color:var(--leise)}
-.stimmen.hochkant button {padding:3px 7px;border-radius:5px}
+.stimmen.pille {padding:0 2px;gap:0}
+.stimmen.pille button {padding:5px;border-radius:50%}
+.reaktionen.ausgang {margin:12px 0 4px;justify-content:flex-start}
+.ausgang .stimmen {min-height:28px;padding:0 2px;border-radius:22px;background:var(--feld)}
+.ausgang .stimmen button {padding:5px;border-radius:50%}
+.reaktionen.unten {margin:3px 0 0 -5px;gap:12px;justify-content:flex-start}
+.reaktionen.unten button {padding:2px 5px}
 .stimmen button:is(:hover,[aria-pressed=true]):enabled {background:var(--aktiv)}
 .stimmen button:disabled {opacity:.5}
 .stimmen button:is(:hover:enabled,[aria-pressed=true]),
 .stimmen:has([data-aktion=zustimmen][aria-pressed=true]) .punkte {color:var(--blau)}
 .stimmen button[data-aktion=dagegen]:is(:hover:enabled,[aria-pressed=true]),
 .stimmen:has([data-aktion=dagegen][aria-pressed=true]) .punkte {color:var(--mitteilung)}
-@media(max-width:480px) {
-  .fragenzeile {gap:9px}
-  .stimmen.hochkant {min-width:26px}
-  .stimmen.hochkant button {padding:5px}
+@media(pointer:coarse) {
+  .pille {height:36px;border-radius:18px}
+  .stimmen.pille button {padding:9px}
 }
 .karma {display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 .karma svg {color:var(--leise)}
 @media (max-width:760px),(pointer:coarse) {
   .beitragskopf {align-items:center}
   .reaktionen {align-items:center}
-  .beitragszeile:has([data-aktion="zustimmen"]) .person {margin-top:11px}
   .reaktionen button:is([data-aktion="antwort"],[data-aktion="zustimmen"],[data-aktion="dagegen"]),.zum-antworttext {
     min-height:44px;min-width:44px;justify-content:center;padding-inline:6px
   }

@@ -325,7 +325,7 @@ try {
   await eintragen(a,'aufgabe/neu','aufgaben-editor',{titel:'Testaufgabe',inhalt:'@Kai **Bitte testen**'})
   await eintragen(a,'frage/neu','fragen-editor',{titel:'Wie geht es weiter?',grund:'Beispiel'})
   // Beide Browser stimmen auf demselben Stand ab. Ein Entwurf muss den Abgleich überleben.
-  const stimmenknopf='.autor [data-aktion=zustimmen]'
+  const stimmenknopf='.ausgang [data-aktion=zustimmen]'
   await a.waitForSelector(stimmenknopf)
   await b.route('**/api/stand?seit=*',r=>r.fulfill({status:204}))
   await b.goto(a.url())
@@ -353,7 +353,7 @@ try {
   assert.equal(await b.inputValue('#beitrag textarea'),'Mein Entwurf')
   await b.reload()
   await b.waitForSelector(stimmenknopf)
-  assert.equal(await b.innerText('.autor .punkte'),'2')
+  assert.equal(await b.innerText('.ausgang .punkte'),'2')
   // Auch das Zurücknehmen darf eine inzwischen geschriebene Antwort nicht verlieren.
   await a.reload()
   await a.fill('#beitrag textarea','Eine Antwort')
@@ -362,7 +362,7 @@ try {
   assert.equal(await stimmen(b,stimmenknopf),409)
   await b.reload()
   await b.getByText('Eine Antwort',{exact:true}).waitFor()
-  assert.equal(await b.innerText('.autor .punkte'),'1')
+  assert.equal(await b.innerText('.ausgang .punkte'),'1')
   assert.equal(await b.getAttribute(stimmenknopf,'aria-pressed'),'false')
   await a.reload()
   assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
@@ -371,13 +371,13 @@ try {
   await b.unroute('**/api/stand?seit=*')
   await b.reload()
   await b.waitForSelector(stimmenknopf+':disabled')
-  assert.equal(await b.innerText('.autor .punkte'),'1')
+  assert.equal(await b.innerText('.ausgang .punkte'),'1')
   await weg(b,'abgeschlossen')
   const zeile=b.locator('a.reihe').filter({hasText:'Wie geht es weiter?'})
   const stimmenzahl=b.locator('.fragenzeile').filter({hasText:'Wie geht es weiter?'}).locator('.punkte')
   assert.equal(await stimmenzahl.innerText(),'1')
   assert.equal(await b.locator('.fragenzeile').filter({hasText:'Wie geht es weiter?'}).locator('button:disabled').count(),2)
-  assert.equal(await zeile.getByRole('img',{name:'1 Antwort'}).innerText(),'1')
+  assert.equal((await zeile.locator('xpath=..').getByRole('link',{name:'1 Antwort'}).innerText()).trim(),'1')
   assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
   await weg(b,'fragen')
   const groesse=b.viewportSize()
@@ -392,7 +392,7 @@ try {
   // Während die Liste offen ist, nimmt die andere Person ihre Stimme zurück und stimmt erneut zu.
   assert.equal(await stimmen(a,stimmenknopf),200)
   await stimmenzahl.filter({hasText:/^0$/}).waitFor()
-  assert.equal(await zeile.getByRole('img',{name:'1 Antwort'}).innerText(),'1')
+  assert.equal((await zeile.locator('xpath=..').getByRole('link',{name:'1 Antwort'}).innerText()).trim(),'1')
   assert.equal(await stimmen(a,stimmenknopf),200)
   await stimmenzahl.filter({hasText:/^1$/}).waitFor()
   // Auch in der Liste stimmt die zweite Person ab. Die Diskussion zeigt denselben Stand.
@@ -402,18 +402,18 @@ try {
   assert.equal(await stimmen(b,inListe('dagegen')),200)
   assert.equal(await stimmenzahl.innerText(),'1')
   assert.ok(await zeile.evaluate(el=>{
-    const pfeile=el.previousElementSibling.getBoundingClientRect(), main=el.closest('main')
-    return main.scrollWidth<=main.clientWidth && pfeile.left>=0 && pfeile.right<=el.getBoundingClientRect().left
+    const leiste=el.nextElementSibling.getBoundingClientRect(), main=el.closest('main')
+    return main.scrollWidth<=main.clientWidth && leiste.left>=0 && leiste.right<=innerWidth && leiste.top>=el.getBoundingClientRect().bottom-1
   }))
   await zeile.click()
   await b.waitForSelector(stimmenknopf)
-  assert.equal(await b.innerText('.autor .punkte'),'1')
+  assert.equal(await b.innerText('.ausgang .punkte'),'1')
   // Die zweite Person stimmt dagegen, wechselt die Richtung und nimmt ihre Stimme zurück.
-  const dagegen='.autor [data-aktion=dagegen]'
+  const dagegen='.ausgang [data-aktion=dagegen]'
   for (const [knopf,zahl,gedrueckt] of [[dagegen,'0',dagegen],[stimmenknopf,'2',stimmenknopf],[stimmenknopf,'1','']]) {
     assert.equal(await stimmen(b,knopf),200)
-    assert.equal(await b.innerText('.autor .punkte'),zahl)
-    assert.equal(await b.locator('.autor [aria-pressed=true]').count(),gedrueckt?1:0)
+    assert.equal(await b.innerText('.ausgang .punkte'),zahl)
+    assert.equal(await b.locator('.ausgang [aria-pressed=true]').count(),gedrueckt?1:0)
     if (gedrueckt) assert.ok(await b.locator(gedrueckt).evaluate(el=>el.ariaPressed==='true' && el===document.activeElement))
   }
   await b.setViewportSize(groesse)

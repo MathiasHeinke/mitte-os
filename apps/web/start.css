@@ -13,6 +13,8 @@ body:is([data-seite=start],[data-seite=neuigkeiten]) #seite {
 .eingang details .reihe {font-size:13px;color:var(--schrift)}
 .eingang details .reihe small {margin-top:0}
 .startinhalt .reihe {padding:11px 0}
+.startinhalt .fragenzeile>.reihe {padding-bottom:6px}
+.startinhalt .fragenleiste {padding-left:40px}
 .startinhalt .reihe .person {width:27px;height:27px}
 .einstieg {padding:16px 20px}
 .einstieg .startlinks {gap:8px}

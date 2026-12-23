@@ -89,15 +89,17 @@ function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
       letzte?'Antwort von '+text(wer):'Von '+text(wer)+(f.vorstellung?'':' '+punkt+' Noch keine Antwort')
     const ziel=ausListe('frage/'+f.id+themenpfad(thema))
     const sprung=ungelesen<0?'':(ziel.includes('?')?'&amp;':'?')+'kommentar='+(ungelesen+1)
-    return `<div class="fragenzeile">${stimmknoepfe(f,fertig,'',f.id)}<a data-leseziel="frage-${text(f.id)}" class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
+    return `<div class="fragenzeile"><a data-leseziel="frage-${text(f.id)}" class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
       ${fertig?`<span class="ergebnis">${icon('haken',19)}</span>`:bild(f.vorstellung?f.person:wer)}
       <span class="beschreibung"><strong>${text(f.titel)}</strong>
         <small class="frageninfo"><span${!f.vorstellung && !f.projekt?' class="allgemein"':''}>${f.vorstellung?'Vorstellungen':projektname(f.projekt)} ${punkt} </span>${aktivitaet} <span class="wann">${punkt} ${abstand(zeit)}</span></small></span>
       <span class="fragenzahlen">
         ${neu?`<span class="neue-antworten" aria-hidden="true">${neu} neu</span><span class="nur-vorlesen">${neu} ${neu===1?'neue Antwort':'neue Antworten'}</span>`:''}
-        <span class="anzahl" role="img" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',17)} ${anzahl}</span>
       </span>
-    </a></div>`
+    </a>
+    <div class="fragenleiste">${stimmknoepfe(f,fertig,'',f.id)}
+      <a class="pille" href="/os/${ziel}${sprung}" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',16)} ${anzahl}</a>
+    </div></div>`
   }).join('')||`<p class="leer">${leer}</p>`}</div>`
 }
 function themenfilter(titel) {
@@ -221,10 +223,10 @@ function gespraech() {
   const autor=mitgliedskonto(f.person)
   const name=autor?.konto?`<a href="/os/mitglieder/${autor.konto}">${text(f.person)}</a>`:text(f.person)
   return `${kopf(text(f.titel))}
-    <div class="autor">${bild(f.person)}${name} ${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}
-      <div class="reaktionen">${stimmknoepfe(f,fertig)}</div></div>
+    <div class="autor">${bild(f.person)}${name} ${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</div>
     ${frageMerken(f)}
     ${f.grund?beitraege.lesen(f.grund):''}
+    <div class="reaktionen ausgang">${stimmknoepfe(f,fertig)}</div>
     ${b?`<a class="beschluss verweis" href="/os/${ausListe('entscheidung/'+f.id)}">
       <strong>${icon('entscheidung',16)} Entscheidung ansehen ${icon('rechts',15)}</strong>${text(b.ergebnis)}</a>`:status}
     ${alt.length?`<details><summary>Verlauf</summary>${alt.map(frageVerlauf).join('')}</details>`:''}
@@ -242,12 +244,12 @@ function gespraech() {
 // Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
 const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
 // Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Listen.
-// In Diskussionslisten stehen die Pfeile übereinander und nennen ihre Diskussion.
+// In Diskussionslisten stehen die Pfeile unter dem Titel und nennen ihre Diskussion.
 function stimmknoepfe(a,geschlossen,nummer='',inListe='') {
   const eigene=eigeneStimme(a), zahl=stimmenzahl(a)
   const bezug=inListe?` data-frage="${text(inListe)}"`:''
   const taste=(aktion,name,motiv,gewaehlt)=>`<button data-aktion="${aktion}" data-wert="${nummer}"${bezug} aria-label="${name}" title="${name}" aria-pressed="${gewaehlt}" ${geschlossen?'disabled':''}>${icon(motiv,15)}</button>`
-  return `<span class="stimmen${inListe?' hochkant':''}" role="group" aria-label="Bewertung${inListe?' des Ausgangsbeitrags':''}">
+  return `<span class="stimmen${inListe?' pille':''}" role="group" aria-label="Bewertung${inListe?' des Ausgangsbeitrags':''}">
     ${taste('zustimmen','Dafür stimmen','hoch',eigene>0)}
     <span class="punkte" aria-label="${punkte(zahl)}">${punktzahl(zahl)}</span>
     ${taste('dagegen','Dagegen stimmen','runter',eigene<0)}
@@ -296,9 +298,10 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
     const reaktionen=diskussion?`
       ${stimmknoepfe(a,geschlossen,i)}
-      ${geschlossen?'':knopf('antwort','Antworten',i,'antwort')}
+      ${geschlossen?'':knopf('antwort',icon('chat',15)+' Antworten',i,'antwort')}
     `:''
-    const aktionen=reaktionen || stift?`<div class="reaktionen">${reaktionen}${stift}</div>`:''
+    // Stimmen und Antworten stehen unter dem Beitrag, der Stift bleibt in der Kopfzeile.
+    const aktionen=stift?`<div class="reaktionen">${stift}</div>`:''
     const angaben=folge?'':`<strong>${text(a.person)}</strong>${zeit}`
     const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
     return `${linie}<article data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
@@ -308,6 +311,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
         ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
         ${inhalt}
+        ${reaktionen?`<div class="reaktionen unten">${reaktionen}</div>`:''}
       </div>
     </article>`
   }).join('')

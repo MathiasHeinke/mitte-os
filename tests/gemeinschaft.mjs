@@ -63,7 +63,7 @@ async function lesestellePruefen(p) {
       return hauptteil.scrollTop
     })
     assert.ok(oben>0)
-    await p.locator('.liste a.reihe').nth(14).click()
+    await p.locator('.liste a.reihe').nth(8).click()
     await p.goBack()
     await p.locator('.liste a.reihe').first().waitFor()
     assert.equal(await p.locator('main').evaluate(el=>el.scrollTop),oben)
