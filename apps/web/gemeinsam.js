@@ -138,7 +138,7 @@ const gemeinsam = (() => {
     const perMail=`<section class="einladebereich">
       <div class="verteilt"><h2>Per E-Mail einladen</h2>${vorschau}</div>
       <div class="einladezeile">
-        <input type="email" name="mail" aria-label="E-Mail-Adresse" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off">
+        <input type="email" name="mail" aria-label="E-Mail-Adresse" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off" data-1p-ignore>
         <button type="submit" class="sekundaer">Einladung senden</button>
       </div>
       <small>Bitte lade nur Personen ein, die darum gebeten haben.</small>

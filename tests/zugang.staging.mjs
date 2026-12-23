@@ -60,9 +60,37 @@ async function starten(t) {
   u.post.length=0
   return {...u,a,b,c}
 }
+test('Nur ein aktiver Arbeitsbereich verlängert die eigene gültige Sitzung auf 31 Tage',async t=>{
+  const {a,b,pool,browser}=await starten(t)
+  const rest=async()=>Number((await pool.query('SELECT extract(epoch FROM bis-now()) AS rest FROM mitte.sitzung WHERE konto=1')).rows[0]?.rest)
+  const monat=31*24*60*60
+  assert.ok(Math.abs(await rest()-monat)<30)
+  await pool.query("UPDATE mitte.sitzung SET bis=now()+interval '10 minutes' WHERE konto=1")
+  for (const weg of ['/','/api/sitzung','/api/stand','/api/stand?seit=1','/os/speicher.js']) {
+    assert.equal((await a(weg)).headers.has('set-cookie'),false)
+  }
+  assert.equal((await a('/api/sitzung',{},1,'https://example.org')).status,403)
+  assert.equal((await a('/api/sitzung',{},2)).status,401)
+  assert.equal((await browser()('/api/sitzung',{},1)).status,401)
+  assert.ok(await rest()<=600)
+  const neu=await a('/api/sitzung',{},1)
+  assert.equal(neu.status,204)
+  assert.match(neu.headers.get('set-cookie'),/^mitte-sitzung=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2678400$/)
+  assert.ok(Math.abs(await rest()-monat)<30)
+  await pool.query("UPDATE mitte.sitzung SET bis=now()-interval '1 second' WHERE konto=1")
+  const abgelaufen=await a('/api/sitzung',{},1)
+  assert.equal(abgelaufen.status,401)
+  assert.equal(abgelaufen.headers.has('set-cookie'),false)
+  assert.ok(await rest()<0)
+  assert.equal((await a('/api/stand')).status,401)
+  await pool.query('UPDATE mitte.konto SET aktiv=false WHERE id=2')
+  assert.equal((await b('/api/sitzung',{},2)).status,401)
+})
+
 test('Die Website bietet je nach Sitzung den Zugang oder das Dashboard an',async t=>{
   const {a,browser}=await starten(t)
   const gast=browser()
+  assert.match(await (await a('/verwaltung')).text(),/id="freigabe"[^>]+autocomplete="off" data-1p-ignore/)
   for (const weg of ['/','/bibliothek/','/datenschutz/','/impressum/','/statistik/']) {
     const antwort=await gast(weg)
     assert.equal(antwort.status,200,weg)
@@ -278,7 +306,10 @@ test('Staging teilt Inhalte, lässt offene Versandaufträge in Ruhe und versende
   assert.equal((await a('/anmelden',{mail,passwort})).status,303)
   assert.equal((await a('/api/stand')).status,401)
   const antwort=await a('/zweiter-faktor',{code:'123456'})
-  assert.match(antwort.headers.get('set-cookie'),/mitte-test-sitzung=/)
+  assert.match(antwort.headers.get('set-cookie'),/mitte-test-sitzung=[^,]+Max-Age=2678400/)
+  const verlaengert=await a('/api/sitzung',{},1)
+  assert.equal(verlaengert.status,204)
+  assert.match(verlaengert.headers.get('set-cookie'),/^mitte-test-sitzung=/)
   const {profil}=await lesen(a)
   assert.equal(profil.testbetrieb,true)
   assert.equal(profil.versand,false)

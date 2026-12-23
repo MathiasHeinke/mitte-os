@@ -209,7 +209,7 @@ function leisteAufbauen(navigation,konto) {
       ${zaehler?`<span class="zahl ${ziel}" hidden></span>`:''}</a>`
   }
   navigation.innerHTML=`<div class="marke">
-    <a href="/" aria-label="Mitte, Startseite"><img src="/os/medien/zeichen.webp" alt="">Mitte</a>
+    <a href="/#anfang" aria-label="Mitte, Startseite"><img src="/os/medien/zeichen.webp" alt="">Mitte</a>
     <button class="suche" data-aktion="suche" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k" title="Suchen und Befehle" aria-label="Suchen und Befehle">${icon('suche',16)} <kbd>⌘ K</kbd></button>
     ${taste('menue','seite','Seitenleiste schließen')}</div>
     <div class="gruppen">

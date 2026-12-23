@@ -21,6 +21,8 @@ Der [Bauplan](../render.yaml) liegt auf `main`. Die Ergänzung `MITTE_BETRIEB=te
 
 Für `staging.mitte.de/*` gilt eine [eigene Weiterleitung](../apps/staging/weiterleitung.mjs) auf Cloudflare. Sie sendet nur Sitzungscookies der Testversion an den Testdienst. Der Testdienst verwendet dieselben Mitglieder und Inhalte. Das Kennzeichen „Staging · Echte Daten“ erinnert daran. Benachrichtigungen bleiben dort als Vorschau gespeichert. Der Dienst verarbeitet keine offenen Versandaufträge. Einladung, Passwortwechsel und Verwaltung sind über mitte.de erreichbar. Die tägliche Sicherung läuft ausschließlich auf dem Produktivdienst.
 
+`GET /api/sitzung` prüft die Anmeldung für das öffentliche Menü. Nur `PUT /api/sitzung` verlängert eine bestehende Sitzung. Der Dienst prüft Herkunft, Profilnummer, aktives Konto und Ablaufzeit. Die [Frist](../apps/api/sitzung.mjs) für Datenbank und Cookie beträgt 31 Tage. Die Fristen der Einmalcodes und des zweiten Faktors bleiben unverändert. Abmelden, Passwortwechsel und Kontosperre widerrufen die betroffenen Sitzungen. Bereits abgelaufene Sitzungen erfordern eine neue Anmeldung.
+
 Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in Protokolle oder Testberichte.
 
 | Variable | Wert |

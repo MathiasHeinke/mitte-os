@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { transaktion } from './daten.mjs'
 import { absender, linkAnnehmen, linkcodePruefen, linkcodeSenden } from './einladungslink.mjs'
 import { pruefe } from './regeln.mjs'
+import { sitzungsdauer } from '../api/sitzung.mjs'
 
 const kennung=()=>randomBytes(32).toString('hex')
 const hash=wert=>createHash('sha256').update(wert).digest('hex')
@@ -102,6 +103,15 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     const {rows}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,s.kennung FROM mitte.sitzung s
       JOIN mitte.konto k ON k.id=s.konto WHERE s.kennung=$1 AND s.bis>now() AND k.aktiv`,[hash(wert)])
     return rows[0]
+  }
+  async function verlaengern(wert,profil) {
+    if (!/^[a-f0-9]{64}$/.test(wert) || !/^[1-9]\d{0,9}$/.test(profil)) return false
+    // Abgelaufene oder widerrufene Sitzungen werden nie neu angelegt.
+    const r=await pool.query(`UPDATE mitte.sitzung s
+      SET bis=GREATEST(s.bis,now()+$3 * interval '1 second')
+      FROM mitte.konto k WHERE k.id=s.konto AND k.aktiv AND s.kennung=$1
+        AND k.id::text=$2 AND s.bis>now()`,[hash(wert),profil,sitzungsdauer])
+    return r.rowCount===1
   }
   async function codeSenden(mail,zweck,link) {
     const code=String(randomInt(100000,1000000))
@@ -267,7 +277,8 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
       LEFT JOIN mitte.konto e ON k.eingeladen_von=e.id ORDER BY k.id`)
     return seite('Zugänge',`<p><a href="/os/mitglieder">Zurück zu den Mitgliedern</a></p>
       <p>Alle Mitglieder haben einen <a href="/os/mitglieder/einladen">persönlichen Einladungslink</a>. Hier kannst du auch einzelne Adressen für die <a href="/einladung">Registrierung</a> freigeben.</p>`+
-      formular('/verwaltung',verborgen('aktion','einladen')+mailfeld(),'Adresse freigeben')+
+      formular('/verwaltung',verborgen('aktion','einladen')+
+        '<label for="freigabe">E-Mail-Adresse</label><input id="freigabe" name="mail" type="email" autocomplete="off" data-1p-ignore data-grenze="254" required>','Adresse freigeben')+
       rows.map(k=>`<small>${text(k.name||'Eingeladen')} · ${text(k.mail)}${k.von?' · Eingeladen von '+text(k.von):''}${!k.aktiv?' · gesperrt':''}</small>`+
         (k.id===profil.id?'':formular('/verwaltung',verborgen('aktion',k.aktiv?'sperren':'aktivieren')+verborgen('id',k.id),
           k.aktiv?'Sperren':'Wieder freigeben'))).join(''))
@@ -316,7 +327,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
         const r=await db.query('SELECT 1 FROM mitte.konto WHERE id=$1 AND aktiv AND generation=$2 FOR UPDATE',[v.k.id,v.k.generation])
         if (!r.rowCount) return false
         await db.query('DELETE FROM mitte.sitzung WHERE bis<=now() OR kennung=$1',[hash(keks)])
-        await db.query("INSERT INTO mitte.sitzung VALUES($1,$2,now()+interval '12 hours')",[hash(token),v.k.id])
+        await db.query("INSERT INTO mitte.sitzung VALUES($1,$2,now()+$3 * interval '1 second')",[hash(token),v.k.id,sitzungsdauer])
         return true
       })
       return aktiv?{ziel:v.weiter,keks:token,vorstufe:''}:neustart()
@@ -373,5 +384,5 @@ export function zugang(pool,anbieter,versand,ursprung,speicher) {
     }
     pruefe(false,404)
   }
-  return {sitzung,bearbeiten,einladen}
+  return {sitzung,verlaengern,bearbeiten,einladen}
 }

@@ -10,6 +10,10 @@ KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übe
 
 Nach der ersten Anmeldung führt ein ausblendbarer Hinweis von den Aufgaben zu Projekten, Diskussionen und dem eigenen Profil. Für die Einrichtung der Authenticator-App kannst du den QR-Code scannen oder auf demselben Gerät einen Schlüssel eingeben.
 
+Mit gültiger Anmeldung öffnet [mitte.de](https://mitte.de/) direkt MITTE OS. Über das Logo erreichst du die [öffentliche Startseite](https://mitte.de/#anfang). Links zu einzelnen Abschnitten und Unterseiten bleiben erhalten.
+
+Die Anmeldung gilt 31 Tage. Beim Öffnen und bei der Rückkehr in den sichtbaren Arbeitsbereich beginnt die Frist erneut. Bei längerer Nutzung verlängern Eingaben die Sitzung höchstens einmal pro halbe Stunde. Automatische Datenabfragen haben keinen Einfluss auf die Frist. Melde dich auf gemeinsam genutzten Geräten nach der Arbeit ab.
+
 ## Architektur der geschlossenen Beta
 
 [mitte.de](https://mitte.de/) läuft mit `main`. [staging.mitte.de](https://staging.mitte.de/) folgt dem Zweig `staging`. Beide Dienste nutzen dieselben Konten, Dateien und Projekte. Wer auf Staging schreibt, ändert echte Inhalte. Die Anmeldung gilt nur für die gewählte Domain. Automatisierte Tests verwenden eine getrennte lokale Datenbank.
@@ -69,5 +73,7 @@ Für jede Einfachauswahl im Arbeitsbereich gilt derselbe Standard wie für „Te
 - Ergänze neue Symbole und Bedienhilfen in [auswahl.js](apps/web/auswahl.js). Prüfe auf einem schmalen und einem breiten Bildschirm, dass das Menü vollständig erreichbar ist und keine Inhalte verschiebt.
 
 ## Mitmachen
+
+Die dauerhaften Zweige sind `main` und `staging`. Benenne kurzlebige Arbeitszweige nach der Änderung, ohne Werkzeugpräfix. Übernimm geprüfte Änderungen zeitnah aus `staging` in `main` und entferne vollständig übernommene Arbeitszweige. Offene Beiträge bleiben bis zur Prüfung getrennt.
 
 Welche Aufgabe würdest du mit MITTE OS gern gemeinsam lösen? [Teile deine Idee oder deinen Einwand auf GitHub.](https://github.com/christianreber/mitte-os/issues)

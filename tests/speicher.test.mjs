@@ -171,6 +171,18 @@ test('Die Startseite ist öffentlich, Arbeitsbereich und Bilder erfordern eine S
   }
 })
 
+test('Lokal läuft die Sitzung ebenfalls 31 Tage und nur das richtige Konto kann sie verlängern',async t=>{
+  const {anmeldung,cookie,ort,senden}=await starten(t)
+  const auffrischen=id=>fetch(ort+'/api/sitzung',{method:'PUT',headers:{cookie,origin:ort,'X-Mitte-Profil':String(id)}})
+  assert.match(anmeldung.headers.get('set-cookie'),/Max-Age=2678400/)
+  assert.equal((await auffrischen(2)).status,401)
+  const neu=await auffrischen(1)
+  assert.equal(neu.status,204)
+  assert.equal(neu.headers.get('set-cookie'),anmeldung.headers.get('set-cookie'))
+  await senden('/abmelden',{},cookie)
+  assert.equal((await auffrischen(1)).status,401)
+})
+
 test('Registrieren, Abmelden, falsches Passwort, erneutes Anmelden',async t=>{
   const {senden,holen,konto,cookie,ort}=await starten(t)
   const stand=await (await holen('/api/stand')).json()

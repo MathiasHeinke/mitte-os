@@ -9,6 +9,7 @@ import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
 import { eigenerLink } from './einladungslink.mjs'
+import { sitzungsdauer } from '../api/sitzung.mjs'
 
 async function lesen(req,grenze) {
   const stuecke=[]
@@ -37,6 +38,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
   const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
   const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
+  const cookie=(name,token,dauer)=>`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`
   const server=createServer(async(req,res)=>{
     const antwort=(status,inhalt,format='text/plain; charset=utf-8')=>{
       res.writeHead(status,{'Content-Type':format})
@@ -114,6 +116,11 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         }
         return html(seiteWeb)
       }
+      if (pfad==='/api/sitzung' && method==='PUT') {
+        pruefe(await konto.verlaengern(keks,headers['x-mitte-profil']),401)
+        res.setHeader('Set-Cookie',cookie('sitzung',keks,sitzungsdauer))
+        return antwort(204)
+      }
       const profil=await konto.sitzung(keks)
       if (pfad==='/api/sitzung' && lesenAnfrage) return json({id:profil?.id||0})
       if (pfad.startsWith('/api/')) {
@@ -181,9 +188,9 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress})
       if (typeof ergebnis==='string') return html(ergebnis)
       const cookies=[]
-      for (const [feld,name,dauer] of [['keks','sitzung',43200],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
+      for (const [feld,name,dauer] of [['keks','sitzung',sitzungsdauer],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
         const token=ergebnis[feld]
-        if (token!==undefined) cookies.push(`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`)
+        if (token!==undefined) cookies.push(cookie(name,token,dauer))
       }
       if (cookies.length) res.setHeader('Set-Cookie',cookies)
       if (ergebnis.html) return html(ergebnis.html,ergebnis.status)

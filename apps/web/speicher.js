@@ -15,15 +15,31 @@ async function abmelden() {
     hinweis('Abmelden fehlgeschlagen. Bitte prüfe die Verbindung.')
   }
 }
-async function sitzungPruefen() {
-  if (verlassen || document.hidden || !profil().id) return
+// Nur im sichtbaren Arbeitsbereich verlängern. Die regelmäßige Abfrage
+// des Datenstands darf eine unbenutzte Sitzung nicht am Leben halten.
+let verlaengerungLaeuft=false, naechsteVerlaengerung=0
+async function sitzungVerlaengern() {
+  if (verlassen || document.hidden || !profil().id || verlaengerungLaeuft) return
+  verlaengerungLaeuft=true
+  naechsteVerlaengerung=Date.now()+60000
   try {
-    const antwort=await fetch('/api/sitzung')
-    if (antwort.ok && (await antwort.json()).id!==profil().id) zurStartseite()
-  } catch {}
+    const antwort=await fetch('/api/sitzung',{method:'PUT',headers:{'X-Mitte-Profil':String(profil().id)}})
+    if (antwort.status===401) return zurStartseite()
+    if (antwort.ok) naechsteVerlaengerung=Date.now()+30*60*1000
+  } catch {
+    // Nach einer Unterbrechung beim nächsten Bedienen erneut versuchen.
+  } finally {
+    verlaengerungLaeuft=false
+  }
 }
-window.addEventListener('pageshow',e=>{ if (e.persisted) sitzungPruefen() })
-document.addEventListener('visibilitychange',sitzungPruefen)
+window.addEventListener('pageshow',e=>{ if (e.persisted) sitzungVerlaengern() })
+document.addEventListener('visibilitychange',sitzungVerlaengern)
+function aktivitaet(e) {
+  if (e.isTrusted && Date.now()>=naechsteVerlaengerung) sitzungVerlaengern()
+}
+for (const ereignis of ['pointerdown','keydown','wheel']) {
+  document.addEventListener(ereignis,aktivitaet,{passive:true,capture:true})
+}
 
 let version=0, offen=false, schreibt=false, liest=false, konflikt=false
 let grundstand=new Map(), fassungen={}, abgleich=0
@@ -136,6 +152,7 @@ async function starten() {
   }
   $('#seite').removeAttribute('aria-busy')
   wechselSeite()
+  void sitzungVerlaengern()
   setInterval(aktualisieren,2000)
   document.addEventListener('visibilitychange',aktualisieren)
 }

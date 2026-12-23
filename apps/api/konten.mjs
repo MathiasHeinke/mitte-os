@@ -1,12 +1,12 @@
 import { profilPruefen } from './profil.mjs'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
+import { sitzungsdauer as dauer } from './sitzung.mjs'
 
 const ableiten = promisify(scrypt)
 const pruefwert = (passwort,salz) => ableiten(passwort,salz,64,{
   N:2**17, r:8, p:1, maxmem:192*1024*1024
 })
-const dauer = 12*60*60
 const fingerabdruck = wert => createHash('sha256').update(wert).digest('hex')
 const normal = wert => wert.trim().normalize('NFC').toLowerCase()
 const fehler = (meldung,status=400) => ({meldung,status})
@@ -106,16 +106,27 @@ export function kontodienst(db) {
   function sitzung(anfrage,antwort) {
     const schluessel='mitte_os_'+anfrage.socket.localPort
     const keks=(anfrage.headers.cookie || '').split(';').map(s=>s.trim()).find(s=>s.startsWith(schluessel+'='))
-    const bisher=keks && fingerabdruck(keks.slice(schluessel.length+1))
+    const token=keks?.slice(schluessel.length+1)
+    const bisher=token && fingerabdruck(token)
     const konto=bisher && aktiv.get(bisher,Date.now())
+    function cookie(wert) {
+      antwort.setHeader('Set-Cookie',`${schluessel}=${wert}; Path=/; Max-Age=${wert?dauer:0}; HttpOnly; SameSite=Strict`)
+    }
+    function verlaengern() {
+      const jetzt=Date.now()
+      if (!konto || !db.prepare('UPDATE sitzung SET bis=? WHERE kennung=? AND bis>?')
+        .run(jetzt+dauer*1000,bisher,jetzt).changes) return false
+      cookie(token)
+      return true
+    }
     function setzen(id) {
       if (bisher) db.prepare('DELETE FROM sitzung WHERE kennung=?').run(bisher)
       db.prepare('DELETE FROM sitzung WHERE bis<=?').run(Date.now())
       const wert=id?randomBytes(32).toString('hex'):''
       if (id) db.prepare('INSERT INTO sitzung VALUES (?,?,?)').run(fingerabdruck(wert),id,Date.now()+dauer*1000)
-      antwort.setHeader('Set-Cookie',`${schluessel}=${wert}; Path=/; Max-Age=${id?dauer:0}; HttpOnly; SameSite=Strict`)
+      cookie(wert)
     }
-    return {profil:konto && profil(konto),setzen,gueltig:()=>bisher && !!aktiv.get(bisher,Date.now())}
+    return {profil:konto && profil(konto),setzen,verlaengern,gueltig:()=>bisher && !!aktiv.get(bisher,Date.now())}
   }
   return {sitzung,anmelden,mitglieder}
 }
