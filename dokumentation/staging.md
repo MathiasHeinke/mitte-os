@@ -54,6 +54,16 @@ Bei einer Neuanmeldung sind Ort und Profilbild Pflicht. Ein kurzer Text zur Mita
 
 Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nach einem Passwortwechsel ist eine erneute Anmeldung erforderlich. Ein falscher App-Code lässt sich direkt korrigieren. Nach fünf Fehlversuchen oder fünf Minuten ist eine neue Anmeldung nötig.
 
+## Zustimmung in Diskussionen
+
+Mitglieder können dem Ausgangsbeitrag einer Diskussion genauso zustimmen wie den Antworten, auch dem eigenen. Der Server lässt nur Änderungen an der eigenen Zustimmung zu. In abgeschlossenen Diskussionen bleibt der Stand unverändert.
+
+Die Namen stehen im vorhandenen Eintrag der Diskussion im Feld `zustimmung`, wie bei den Antworten. So gelten dieselbe Prüfung und derselbe Schutz bei gleichzeitigen Änderungen. Eine eigene Tabelle würde parallele Zustimmungen ohne Konflikt speichern, bräuchte aber einen zweiten Weg zum Lesen, Schreiben und Sichern. Den Ausgangsbeitrag als erste Antwort zu speichern, würde die Nummern aller Antworten und damit die Verweise aus E-Mails verschieben.
+
+Das Datenbankschema bleibt gleich, bestehende Daten müssen nicht umgestellt werden. Fehlt das Feld, gilt die Diskussion als noch ohne Zustimmung. Der Server ergänzt es beim nächsten Speichern. Lässt eine noch geöffnete ältere Oberfläche das Feld weg, bleibt der gespeicherte Stand erhalten.
+
+**Offener Einwand.** Eine ältere Fassung des Servers lehnt Änderungen an Diskussionen ab, die das neue Feld bereits enthalten. Vor einer Rückkehr zu einer solchen Fassung muss deshalb geklärt werden, ob sie das Feld annimmt. Es ungeprüft zu entfernen, würde Zustimmungen löschen.
+
 ## Feedback
 
 Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.

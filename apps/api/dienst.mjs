@@ -1,4 +1,5 @@
 import { projektstatusGueltig } from './projektstatus.mjs'
+import { zustimmungenGueltig } from './zustimmung.mjs'
 import { einladung } from './einladung.mjs'
 import { profilAenderung, profilFormular, profilPasst } from './profil.mjs'
 import { mediumSenden } from './medien.mjs'
@@ -28,7 +29,8 @@ function gueltig(daten) {
       return Array.isArray(liste) && liste.every(e=>typeof e?.id==='string' && kennung.test(e.id)) &&
         new Set(liste.map(e=>e.id)).size===liste.length
     }) && daten.dokumente.every(d=>d.fassungen?.length && (d.kommentare===undefined || Array.isArray(d.kommentare))) &&
-    daten.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege)) &&
+    daten.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege) &&
+      [f,...f.beitraege].every(e=>Array.isArray(e?.zustimmung??[]))) &&
     daten.aufgaben.every(a=>Array.isArray(a.kommentare))
 }
 
@@ -111,6 +113,9 @@ export function lokalerDienst(datei,website=nachbarseite) {
     })
     const projekte=new Map(alt?.projekte.map(p=>[p.id,p]))
     if (!paket.daten.projekte.every(p=>projektstatusGueltig(p,projekte.get(p.id),paket.daten))) return 400
+    // Ein veralteter Stand ist ein Konflikt und kein Eingriff in fremde Zustimmungen.
+    if (paket.version!==vorher.version) return 409
+    if (!zustimmungenGueltig(paket.daten.fragen,alt?.fragen,profil.name)) return 403
     const inhalt=JSON.stringify(paket.daten)
     const bilder=[]
     let groesse=0

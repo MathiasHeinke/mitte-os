@@ -66,6 +66,40 @@ test('Auch lokale Artikel ohne Kommentarliste können kommentiert werden',async 
   assert.deepEqual((await lesen()).daten.dokumente[0],artikel)
 })
 
+test('Lokal ändert jede Person nur ihre eigene Zustimmung zu Ausgangsbeitrag und Antworten',async t=>{
+  const {schreiben,lesen}=await starten(t)
+  const {daten}=arbeitsbereich()
+  const antwort={person:'Kai',inhalt:'Hinweis',zeit:1,anzahl:0,zustimmung:[]}
+  const f={id:randomUUID(),titel:'Frage',grund:'',projekt:'',person:'Kai',zeit:1,entwurf:'',verlauf:[],beitraege:[antwort]}
+  daten.fragen.push(f)
+  assert.equal((await schreiben(daten)).status,200)
+  for (const [eintrag,zustimmung,status] of [
+    [f,['Kai'],403],[antwort,['Kai'],403],[f,['Kim Beispiel','Kim Beispiel'],403],[f,'Kim Beispiel',400]
+  ]) {
+    const bisher=eintrag.zustimmung
+    eintrag.zustimmung=zustimmung
+    assert.equal((await schreiben(daten,1)).status,status)
+    eintrag.zustimmung=bisher
+  }
+  f.zustimmung=['Kim Beispiel']
+  antwort.zustimmung=['Kim Beispiel']
+  assert.equal((await schreiben(daten,1)).status,200)
+  // Ein veralteter Stand bleibt ein Konflikt.
+  assert.equal((await schreiben(daten,1)).status,409)
+  // Eine ältere Oberfläche sendet die Zustimmung zum Ausgangsbeitrag nicht mit.
+  delete f.zustimmung
+  assert.equal((await schreiben(daten,2)).status,200)
+  f.zustimmung=['Kim Beispiel']
+  assert.deepEqual((await lesen()).daten.fragen.at(-1),f)
+  f.verlauf.push({zeit:2,person:'Kim Beispiel',abgeschlossen:true})
+  assert.equal((await schreiben(daten,3)).status,200)
+  f.zustimmung=[]
+  assert.equal((await schreiben(daten,4)).status,403)
+  // Wieder öffnen und die Zustimmung ändern kann gemeinsam ankommen.
+  f.verlauf.push({zeit:3,person:'Kim Beispiel',abgeschlossen:false})
+  assert.equal((await schreiben(daten,4)).status,200)
+})
+
 test('Auch lokal kann ein Projekt ohne Zuordnung geplant und später gestartet werden',async t=>{
   const {schreiben,lesen}=await starten(t)
   const {daten}=arbeitsbereich()
