@@ -47,8 +47,6 @@ services:
     name: mitte-os-test
     runtime: node
     branch: staging
-    domains:
-      - staging.mitte.de
     region: frankfurt
     plan: free
     buildCommand: npm ci --omit=dev --ignore-scripts
