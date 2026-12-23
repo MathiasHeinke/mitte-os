@@ -1103,6 +1103,26 @@ test('Ein fehlendes Profilfoto verhindert weder den Kommentar noch den Link zur 
   }
 })
 
+test('Ein Antwortverweis übersteht Korrekturen, Likes und erneutes Laden ohne Textkopie',async t=>{
+  const {a,b,pool}=await starten(t)
+  const f={id:randomUUID(),titel:'Wer testet?',person:'Kim',zeit:Date.now(),grund:'',
+    projekt:'',entwurf:'',verlauf:[],beitraege:[]}
+  assert.equal((await schreiben(a,1,'fragen',f)).status,200)
+  const original={person:'Kim',zeit:Date.now(),inhalt:'Wer hat Zeit?',anzahl:0,zustimmung:[]}
+  f.beitraege.push(original)
+  assert.equal((await schreiben(a,1,'fragen',f,1)).status,200)
+  const antwort={...original,person:'Kai',inhalt:'Morgen!',antwortAuf:1}
+  f.beitraege.push(antwort)
+  assert.equal((await schreiben(b,2,'fragen',f,2)).status,200)
+  Object.assign(original,{inhalt:'Wer kann morgen testen?',bearbeitet:true})
+  antwort.zustimmung=['Kim']
+  assert.equal((await schreiben(a,1,'fragen',f,3)).status,200)
+  const {inhalt,zusatz}=(await pool.query('SELECT inhalt,zusatz FROM mitte.eintrag WHERE id=$1',[f.id])).rows[0]
+  assert.ok(!('antwortAuf' in inhalt.beitraege[1]))
+  assert.deepEqual(zusatz.antworten,[[1,1]])
+  assert.deepEqual((await lesen(b)).daten.fragen,[f])
+})
+
 test('v0.1 kann gemeinsame Inhalte bearbeiten, ohne Merkmale von v0.2 zu verlieren',async t=>{
   const {a,pool}=await starten(t)
   const zeit=Date.now()

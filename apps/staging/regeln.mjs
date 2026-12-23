@@ -1,7 +1,7 @@
 import { nachricht, neueNachrichtGueltig } from '../api/nachrichten.mjs'
 import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
 import { zustimmungGueltig } from '../api/zustimmung.mjs'
-import { kommentarGueltig } from '../api/kommentare.mjs'
+import { antwortbezugGueltig, kommentarGueltig } from '../api/kommentare.mjs'
 import { z } from 'zod'
 import { isDeepStrictEqual as gleich } from 'node:util'
 
@@ -16,7 +16,7 @@ const inhalt=z.string().max(100000)
 const zeit=z.number().int().positive().max(8640000000000000)
 const textfassung=z.strictObject({person,inhalt:inhalt.min(1),zeit})
 const kommentar=textfassung.extend({bearbeitet:z.literal(true).optional()})
-const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person)})
+const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person),antwortAuf:z.number().int().positive().optional()})
 const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschlossen:z.boolean().optional(),
   ergebnis:z.string().trim().min(1).max(500).optional(),grund:inhalt.optional()})
 const projektsymbol=z.enum(['projekte','maske','code','produkt','forschung','vergleich','daten','wolke',
@@ -91,6 +91,7 @@ function fragePruefen(f,alt,profil) {
   if (f.beitraege.length===alt.beitraege.length) pruefe(f.zeit===alt.zeit,403)
   for (const [i,b] of f.beitraege.entries()) {
     const v=alt.beitraege[i]
+    pruefe(antwortbezugGueltig(b,i))
     if (!v) pruefe(b.person===ich && !b.zustimmung.length && b.inhalt.trim(),403)
     else pruefe(kommentarGueltig(v,{...b,zustimmung:v.zustimmung},ich) && zustimmungGueltig(b.zustimmung,v.zustimmung,ich),403)
   }

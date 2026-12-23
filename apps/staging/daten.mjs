@@ -28,10 +28,10 @@ function aufteilen(e) {
   if (hilfe) zusatz.hilfe=hilfe
   if (vorstellung) zusatz.vorstellung=true
   const feld=e.beitraege?'beitraege':'kommentare'
-  if (e[feld]?.some(k=>k.bearbeitet)) {
-    zusatz.bearbeitet=[]
-    inhalt[feld]=e[feld].map(({bearbeitet,...k},i)=>{
-      if (bearbeitet) zusatz.bearbeitet.push(i)
+  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf)) {
+    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,...k},i)=>{
+      if (bearbeitet) (zusatz.bearbeitet??=[]).push(i)
+      if (antwortAuf) (zusatz.antworten??=[]).push([i,antwortAuf])
       return k
     })
   }
@@ -44,6 +44,7 @@ function ergaenzen(inhalt,zusatz) {
   if (zusatz.vorstellung) inhalt.vorstellung=true
   const beitraege=inhalt.beitraege??inhalt.kommentare
   for (const i of zusatz.bearbeitet??[]) beitraege[i].bearbeitet=true
+  for (const [i,nummer] of zusatz.antworten??[]) inhalt.beitraege[i].antwortAuf=nummer
   return inhalt
 }
 

@@ -1,5 +1,11 @@
 import { isDeepStrictEqual as gleich } from 'node:util'
 
+// Wie bei Direktlinks zählt die erste Antwort als 1. Beiträge werden nur angehängt.
+export function antwortbezugGueltig(beitrag,index) {
+  const nr=beitrag.antwortAuf
+  return nr===undefined || (Number.isSafeInteger(nr) && nr>0 && nr<=index)
+}
+
 // Autor und Zeitpunkt bleiben bei jeder Korrektur unverändert.
 // Die Zustimmung wird unabhängig davon geprüft.
 export function kommentarGueltig(alt,neu,ich) {
@@ -11,6 +17,7 @@ export function kommentarGueltig(alt,neu,ich) {
 
 // Die lokale Vorschau speichert auch ältere Beispieldaten als vollständige Liste.
 export function lokaleKommentareGueltig(alt,neu,ich) {
+  if (neu.fragen?.some(f=>!f.beitraege.every(antwortbezugGueltig))) return false
   if (!alt) return true
   for (const bereich of ['fragen','aufgaben','feedback','dokumente']) {
     const diskussion=bereich==='fragen'

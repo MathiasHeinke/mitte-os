@@ -17,6 +17,25 @@ const faelle={
   feedback:{...eintrag,zeit:1,inhalt:'Feedback',art:'fehler',erledigt:false}
 }
 
+test('Zitate verweisen nur auf frühere Beiträge derselben Diskussion und bleiben bei Korrekturen erhalten',()=>{
+  const erster={person:'Kim',zeit:2,inhalt:'Eine Idee',anzahl:0,zustimmung:[]}
+  const alt={...faelle.fragen,beitraege:[erster]}
+  const neu={...erster,zeit:3,inhalt:'Gute Idee!',person:'Kai',antwortAuf:1}
+  const mit=beitrag=>({...alt,beitraege:[erster,beitrag]})
+  const lokal=(vorher,nachher)=>lokaleKommentareGueltig({fragen:[vorher]},{fragen:[nachher]},ich.name)
+  assert.deepEqual(validieren('fragen',mit(neu),alt,basis,ich),mit(neu))
+  assert.ok(lokal(alt,mit(neu)))
+  for (const antwortAuf of [0,-1,1.5,'1',null,2,3]) {
+    const falsch=mit({...neu,antwortAuf})
+    assert.throws(()=>validieren('fragen',falsch,alt,basis,ich))
+    assert.equal(lokal(alt,falsch),false)
+  }
+  const ohne={...neu,inhalt:'Geändert',bearbeitet:true}
+  delete ohne.antwortAuf
+  assert.throws(()=>validieren('fragen',mit(ohne),mit(neu),basis,ich),{status:403})
+  assert.equal(lokal(mit(neu),mit(ohne)),false)
+})
+
 for (const [bereich,objekt] of Object.entries(faelle)) {
   const feld=bereich==='fragen'?'beitraege':'kommentare'
   const beitrag={person:'Kai',zeit:2,inhalt:'**Hallo** @Lea! ![Bild](bild:0123456789abcdef)'}
