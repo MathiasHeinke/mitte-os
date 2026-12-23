@@ -89,6 +89,7 @@ small {font-size:12px;display:block;margin-top:3px}
 .reihe>svg:last-child {color:var(--leise);opacity:.72}
 .anzahl {display:flex;align-items:center;gap:7px;color:var(--leise);font-size:1rem;font-variant-numeric:tabular-nums}
 .anzahl.eigene-stimme {color:var(--blau)}
+.anzahl.eigene-stimme.dagegen {color:var(--mitteilung)}
 .fragenzahlen {display:flex;align-items:center;gap:13px;flex:none}
 .neue-antworten {padding:0 8px;border-radius:12px;background:#dcece2;color:var(--blau);font-weight:550;font-size:12px;line-height:21px;white-space:nowrap}
 .fragenzahlen .anzahl {min-width:calc(24px + 2ch)}
@@ -407,11 +408,19 @@ a.zitat:hover {background:var(--aktiv)}
 .reaktionen button:is(:hover,[aria-pressed=true]):enabled {color:var(--blau);background:var(--aktiv)}
 .reaktionen button:disabled {opacity:.85}
 .reaktionen button[aria-pressed=true] {color:var(--blau)}
+.stimmen {display:flex;align-items:center;gap:1px}
+.stimmen .punkte {min-width:2ch;text-align:center;font-size:12px;font-weight:550;font-variant-numeric:tabular-nums}
+.stimmen:has([data-aktion=zustimmen][aria-pressed=true]) .punkte {color:var(--blau)}
+.stimmen:has([data-aktion=dagegen][aria-pressed=true]) .punkte,
+.reaktionen button[data-aktion=dagegen]:is(:hover,[aria-pressed=true]):enabled,
+.reaktionen button[data-aktion=dagegen][aria-pressed=true] {color:var(--mitteilung)}
+.karma {display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.karma svg {color:var(--leise)}
 @media (max-width:760px),(pointer:coarse) {
   .beitragskopf {align-items:center}
   .reaktionen {align-items:center}
   .beitragszeile:has([data-aktion="zustimmen"]) .person {margin-top:11px}
-  .reaktionen button:is([data-aktion="antwort"],[data-aktion="zustimmen"]),.zum-antworttext {
+  .reaktionen button:is([data-aktion="antwort"],[data-aktion="zustimmen"],[data-aktion="dagegen"]),.zum-antworttext {
     min-height:44px;min-width:44px;justify-content:center;padding-inline:6px
   }
 }

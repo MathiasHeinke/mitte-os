@@ -119,6 +119,44 @@ test('Lokal ändert jede Person nur ihre eigene Zustimmung zu Ausgangsbeitrag un
   assert.equal((await schreiben(daten,4)).status,200)
 })
 
+test('Lokal stimmt jede Person nur für sich dagegen und nie zugleich dafür',async t=>{
+  const {schreiben,lesen}=await starten(t)
+  const {daten}=arbeitsbereich()
+  const antwort={person:'Kai',inhalt:'Hinweis',zeit:1,anzahl:0,zustimmung:[]}
+  const f={id:randomUUID(),titel:'Frage',grund:'',projekt:'',person:'Kai',zeit:1,entwurf:'',verlauf:[],beitraege:[antwort]}
+  daten.fragen.push(f)
+  assert.equal((await schreiben(daten)).status,200)
+  for (const [eintrag,ablehnung,status] of [
+    [f,['Kai'],403],[antwort,['Kai'],403],[antwort,['Kim Beispiel','Kim Beispiel'],403],[antwort,'Kim Beispiel',400]
+  ]) {
+    eintrag.ablehnung=ablehnung
+    assert.equal((await schreiben(daten,1)).status,status)
+    delete eintrag.ablehnung
+  }
+  f.ablehnung=['Kim Beispiel']
+  antwort.ablehnung=['Kim Beispiel']
+  antwort.zustimmung=['Kim Beispiel']
+  assert.equal((await schreiben(daten,1)).status,403)
+  antwort.zustimmung=[]
+  assert.equal((await schreiben(daten,1)).status,200)
+  // Der Wechsel der Richtung kommt in einer Speicherung an.
+  Object.assign(antwort,{zustimmung:['Kim Beispiel'],ablehnung:[]})
+  assert.equal((await schreiben(daten,2)).status,200)
+  // Eine ältere Oberfläche sendet die Stimmen dagegen nicht mit und bearbeitet trotzdem weiter.
+  delete f.ablehnung
+  delete antwort.ablehnung
+  assert.equal((await schreiben(daten,3)).status,200)
+  const gespeichert=(await lesen()).daten.fragen.at(-1)
+  assert.deepEqual(gespeichert.ablehnung,['Kim Beispiel'])
+  assert.deepEqual(gespeichert.beitraege[0],{...antwort,ablehnung:[]})
+  f.ablehnung=['Kim Beispiel']
+  antwort.ablehnung=[]
+  f.verlauf.push({zeit:2,person:'Kim Beispiel',abgeschlossen:true})
+  assert.equal((await schreiben(daten,4)).status,200)
+  f.ablehnung=[]
+  assert.equal((await schreiben(daten,5)).status,403)
+})
+
 test('Auch lokal kann ein Projekt ohne Zuordnung geplant und später gestartet werden',async t=>{
   const {schreiben,lesen}=await starten(t)
   const {daten}=arbeitsbereich()

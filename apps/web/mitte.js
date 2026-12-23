@@ -61,14 +61,27 @@ const abschnitt = (titel,rechts='') => `<div class="verteilt abschnitt"><h2>${ti
 
 const zumThema = thema => f=>thema==='vorstellungen'?!!f.vorstellung:!f.vorstellung && (!thema || (thema==='allgemein'?!f.projekt:f.projekt===thema))
 const themenpfad = thema => thema?'/'+encodeURIComponent(thema):''
-const stimmenzahl = a=>(a.anzahl||0)+(a.zustimmung?.length||0)
+// Stimmen dafür zählen einen Punkt, Stimmen dagegen ziehen einen ab.
+const stimmenzahl = a=>(a.anzahl||0)+(a.zustimmung?.length||0)-(a.ablehnung?.length||0)
+const eigeneStimme = a=>a.zustimmung?.includes(profil().name)?1:a.ablehnung?.includes(profil().name)?-1:0
+const punktzahl = zahl=>zahl<0?'−'+-zahl:String(zahl)
+const punkte = zahl=>`${punktzahl(zahl)} ${Math.abs(zahl)===1?'Punkt':'Punkte'}`
 function stimmenInListe(f) {
-  const zahl=stimmenzahl(f)
-  if (!zahl) return ''
-  const eigene=f.zustimmung?.includes(profil().name)
-  const label=`${zahl} ${zahl===1?'Zustimmung':'Zustimmungen'} zum Ausgangsbeitrag${eigene?' · Du hast zugestimmt':''}`
-  return `<span class="anzahl${eigene?' eigene-stimme':''}" role="img" aria-label="${label}" title="${label}">${icon('zustimmung',17)} ${zahl}</span>`
+  if (!f.anzahl && !f.zustimmung?.length && !f.ablehnung?.length) return ''
+  const zahl=stimmenzahl(f), eigene=eigeneStimme(f)
+  const label=`${punkte(zahl)} für den Ausgangsbeitrag${eigene?` · Du hast ${eigene>0?'dafür':'dagegen'} gestimmt`:''}`
+  return `<span class="anzahl${eigene?` eigene-stimme${eigene<0?' dagegen':''}`:''}" role="img" aria-label="${label}" title="${label}">${icon(zahl<0?'runter':'hoch',17)} ${punktzahl(zahl)}</span>`
 }
+// Karma ist die Summe der Punkte auf eigenen Beiträgen. Die eigene Stimme zählt nicht mit.
+function karmastand() {
+  const stand=new Map()
+  for (const f of fragen) for (const e of [f,...f.beitraege]) {
+    const fremde=liste=>liste?.filter(n=>n!==e.person).length||0
+    stand.set(e.person,(stand.get(e.person)||0)+(e.anzahl||0)+fremde(e.zustimmung)-fremde(e.ablehnung))
+  }
+  return stand
+}
+const karma = name=>karmastand().get(name)||0
 function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
   return `<div class="liste">${liste.map(f=>{
     const fertig=istAbgeschlossen(f)
@@ -216,7 +229,7 @@ function gespraech() {
   const name=autor?.konto?`<a href="/os/mitglieder/${autor.konto}">${text(f.person)}</a>`:text(f.person)
   return `${kopf(text(f.titel))}
     <div class="autor">${bild(f.person)}${name} ${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}
-      <div class="reaktionen">${zustimmungsknopf(f,fertig)}</div></div>
+      <div class="reaktionen">${stimmknoepfe(f,fertig)}</div></div>
     ${frageMerken(f)}
     ${f.grund?beitraege.lesen(f.grund):''}
     ${b?`<a class="beschluss verweis" href="/os/${ausListe('entscheidung/'+f.id)}">
@@ -235,10 +248,15 @@ function gespraech() {
 
 // Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
 const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
-const zustimmungen = a=>icon('zustimmung',14)+stimmenzahl(a)
-// Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Liste.
-function zustimmungsknopf(a,geschlossen,nummer='') {
-  return `<button data-aktion="zustimmen" data-wert="${nummer}" aria-label="Zustimmen" aria-pressed="${!!a.zustimmung?.includes(profil().name)}" ${geschlossen?'disabled':''}>${zustimmungen(a)}</button>`
+// Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Listen.
+function stimmknoepfe(a,geschlossen,nummer='') {
+  const eigene=eigeneStimme(a), zahl=stimmenzahl(a)
+  const taste=(aktion,name,motiv,gewaehlt)=>`<button data-aktion="${aktion}" data-wert="${nummer}" aria-label="${name}" title="${name}" aria-pressed="${gewaehlt}" ${geschlossen?'disabled':''}>${icon(motiv,15)}</button>`
+  return `<span class="stimmen" role="group" aria-label="Bewertung">
+    ${taste('zustimmen','Dafür stimmen','hoch',eigene>0)}
+    <span class="punkte" aria-label="${punkte(zahl)}">${punktzahl(zahl)}</span>
+    ${taste('dagegen','Dagegen stimmen','runter',eigene<0)}
+  </span>`
 }
 // Ein Zitat verweist auf den aktuellen Beitrag. Auch mehrfache Antworten
 // speichern keine zweite Kopie des Textes oder der Bilder.
@@ -282,7 +300,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     const {stift,inhalt}=beitraege.korrektur(a,i,geschlossen)
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
     const reaktionen=diskussion?`
-      ${zustimmungsknopf(a,geschlossen,i)}
+      ${stimmknoepfe(a,geschlossen,i)}
       ${geschlossen?'':knopf('antwort','Antworten',i,'antwort')}
     `:''
     const aktionen=reaktionen || stift?`<div class="reaktionen">${reaktionen}${stift}</div>`:''
@@ -642,13 +660,18 @@ document.addEventListener('click',e=>{
       zeichnen()
       break
     }
-    case 'zustimmen': {
+    case 'zustimmen':
+    case 'dagegen': {
       const a=wert?frage.beitraege[wert]:frage, ich=profil().name
-      const bisher=a.zustimmung||[]
-      a.zustimmung=bisher.includes(ich)?bisher.filter(n=>n!==ich):[...bisher,ich]
+      const [feld,gegenteil]=aktion==='zustimmen'?['zustimmung','ablehnung']:['ablehnung','zustimmung']
+      const bisher=a[feld]||[]
+      a[feld]=bisher.includes(ich)?bisher.filter(n=>n!==ich):[...bisher,ich]
+      // Ein Wechsel der Richtung nimmt die bisherige Stimme zurück.
+      if (a[gegenteil]?.includes(ich)) a[gegenteil]=a[gegenteil].filter(n=>n!==ich)
       sichern()
-      ziel.ariaPressed=String(a.zustimmung.includes(ich))
-      ziel.innerHTML=zustimmungen(a)
+      const gruppe=ziel.closest('.stimmen'), rahmen=gruppe.parentElement
+      gruppe.outerHTML=stimmknoepfe(a,false,wert)
+      rahmen.querySelector(`[data-aktion="${aktion}"]`).focus()
       break
     }
     case 'antwort-zurueck': history.back(); break

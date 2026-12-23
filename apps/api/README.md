@@ -6,7 +6,7 @@
 - `PUT /api/stand` prüft die vorherige Version und schreibt den neuen Stand mit neuen Bildern in einem gemeinsamen Vorgang. Bei veralteter Version antwortet der Dienst mit Status 409 und lässt den bisherigen Inhalt unverändert.
 - `GET /api/bilder/{kennung}` liefert ein gespeichertes Bild. Jede Fassung eines Artikels kann dieselbe Bildkennung verwenden.
 
-Dieser Dienst ist ausschließlich für lokale Tests mit fiktiven Daten vorgesehen. Er prüft die Sitzung vor dem Zugriff auf den Arbeitsbereich. Bei Zustimmungen in Diskussionen lässt er nur Änderungen an der eigenen zu. Die übrigen Berechtigungen für einzelne Inhalte werden noch nicht auf dem Server durchgesetzt. Er darf nicht im Netzwerk freigegeben werden. Einzelheiten stehen in der [Testanleitung](../../dokumentation/lokaler-test.md).
+Dieser Dienst ist ausschließlich für lokale Tests mit fiktiven Daten vorgesehen. Er prüft die Sitzung vor dem Zugriff auf den Arbeitsbereich. Bei Stimmen in Diskussionen lässt er nur Änderungen an der eigenen zu. Die übrigen Berechtigungen für einzelne Inhalte werden noch nicht auf dem Server durchgesetzt. Er darf nicht im Netzwerk freigegeben werden. Einzelheiten stehen in der [Testanleitung](../../dokumentation/lokaler-test.md).
 
 ## Lokale Konten
 

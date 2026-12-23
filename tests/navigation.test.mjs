@@ -182,35 +182,61 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(ausfuehren('location.href'),vorher)
 })
 
-test('Diskussionslisten zählen nur Stimmen für den Ausgangsbeitrag und blenden die Null aus',()=>{
+test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags und blenden ihn ohne Stimmen aus',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')
   const zeile=()=>ausfuehren("fragenliste([findeFrage('modelle')])")
   ausfuehren("findeFrage('modelle').beitraege=[{anzahl:4,zustimmung:['Kim Beispiel']}]")
-  assert.doesNotMatch(zeile(),/motiv-zustimmung/)
+  assert.doesNotMatch(zeile(),/motiv-(hoch|runter)/)
   assert.match(zeile(),/aria-label="1 Antwort"/)
   ausfuehren("findeFrage('modelle').zustimmung=['Kai']")
-  assert.match(zeile(),/aria-label="1 Zustimmung zum Ausgangsbeitrag"/)
+  assert.match(zeile(),/aria-label="1 Punkt für den Ausgangsbeitrag"/)
   assert.doesNotMatch(zeile(),/eigene-stimme|<button/)
   ausfuehren("findeFrage('modelle').zustimmung.push('Kim Beispiel')")
-  assert.match(zeile(),/eigene-stimme.*2 Zustimmungen zum Ausgangsbeitrag/)
+  assert.match(zeile(),/eigene-stimme".*2 Punkte für den Ausgangsbeitrag · Du hast dafür gestimmt/)
+  // Stimmen dagegen ziehen Punkte ab. Auch ein Gleichstand bleibt sichtbar.
+  ausfuehren("findeFrage('modelle').ablehnung=['Lea','Mira']")
+  assert.match(zeile(),/aria-label="0 Punkte für den Ausgangsbeitrag/)
   ausfuehren("findeFrage('modelle').zustimmung=[]")
-  assert.doesNotMatch(zeile(),/motiv-zustimmung/)
+  assert.match(zeile(),/aria-label="−2 Punkte für den Ausgangsbeitrag".*motiv-runter.*−2</)
+  ausfuehren("findeFrage('modelle').ablehnung=['Kim Beispiel']")
+  assert.match(zeile(),/eigene-stimme dagegen".*−1 Punkt für den Ausgangsbeitrag · Du hast dagegen gestimmt/)
+  ausfuehren("findeFrage('modelle').ablehnung=[]")
+  assert.doesNotMatch(zeile(),/motiv-(hoch|runter)/)
 })
 
-test('Ausgangsbeitrag und Antworten einer Diskussion haben denselben Knopf für die Zustimmung',()=>{
+test('Karma zählt die Punkte auf eigenen Beiträgen ohne die eigene Stimme',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`fragen.length=0
+    fragen.push({id:'a',person:'Kai',zustimmung:['Kai','Lea'],ablehnung:['Mira'],beitraege:[
+      {person:'Lea',anzahl:3,zustimmung:['Kai'],ablehnung:[]},
+      {person:'Kai',anzahl:0,zustimmung:[],ablehnung:['Lea','Mira']},
+      {person:'Mira',anzahl:0,zustimmung:['Mira']}]})`)
+  assert.equal(ausfuehren("karma('Kai')"),-2)
+  assert.equal(ausfuehren("karma('Lea')"),4)
+  assert.equal(ausfuehren("karma('Mira')"),0)
+  assert.equal(ausfuehren("karma('Unbekannt')"),0)
+})
+
+test('Ausgangsbeitrag und Antworten einer Diskussion haben dieselben Knöpfe für Stimmen dafür und dagegen',()=>{
   const {oeffnen,ausfuehren,daten}=arbeitsbereich()
   const {id,beitraege}=daten.fragen.find(f=>!f.verlauf.length && f.beitraege.length)
   const knoepfe=()=>{
     oeffnen('frage/'+id)
-    return ausfuehren('gespraech()').match(/<button data-aktion="zustimmen".*?<\/button>/g)
+    return ausfuehren('gespraech()').match(/<span class="stimmen".*?<\/button>\s*<\/span>/gs)
   }
   // Die Beispiele haben wie ältere Diskussionen noch keine Zustimmung zum Ausgangsbeitrag.
   const vorher=knoepfe()
   assert.equal(vorher.length,1+beitraege.length)
-  assert.match(vorher[0],/data-wert="" aria-label="Zustimmen" aria-pressed="false" >.*0<\/button>$/)
+  const gewaehlt=k=>k.match(/aria-pressed="\w+"/g).join()
+  assert.match(vorher[0],/data-aktion="zustimmen" data-wert="" aria-label="Dafür stimmen".*aria-label="0 Punkte">0<.*data-aktion="dagegen" data-wert="" aria-label="Dagegen stimmen"/s)
+  assert.equal(gewaehlt(vorher[0]),'aria-pressed="false",aria-pressed="false"')
   ausfuehren(`fragen.find(f=>f.id==='${id}').zustimmung=['Kim Beispiel','Kai']`)
-  assert.match(knoepfe()[0],/aria-pressed="true" >.*2<\/button>$/)
+  assert.match(knoepfe()[0],/aria-label="2 Punkte">2</)
+  assert.equal(gewaehlt(knoepfe()[0]),'aria-pressed="true",aria-pressed="false"')
+  ausfuehren(`Object.assign(fragen.find(f=>f.id==='${id}'),{zustimmung:[],ablehnung:['Kim Beispiel']})`)
+  assert.match(knoepfe()[0],/aria-label="−1 Punkt">−1</)
+  assert.equal(gewaehlt(knoepfe()[0]),'aria-pressed="false",aria-pressed="true"')
   ausfuehren(`fragen.find(f=>f.id==='${id}').verlauf.push({zeit:1,person:'Kai',abgeschlossen:true})`)
-  assert.ok(knoepfe().every(k=>/ disabled>/.test(k)))
+  assert.ok(knoepfe().every(k=>k.match(/ disabled>/g).length===2))
 })

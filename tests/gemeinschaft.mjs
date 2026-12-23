@@ -128,9 +128,9 @@ async function antwortenPruefen(a,b) {
   await zeile.click()
   const erstes=a.locator('article').first()
   await a.locator('.leselinie + article').getByText(/Vorschlag 1 ·/).waitFor()
-  const aktionen=a.locator('.reaktionen :is([data-aktion="antwort"],[data-aktion="zustimmen"])')
+  const aktionen=a.locator('.reaktionen :is([data-aktion="antwort"],[data-aktion="zustimmen"],[data-aktion="dagegen"])')
   const groessen=await aktionen.evaluateAll(liste=>liste.map(el=>[el.offsetWidth,el.offsetHeight]))
-  assert.ok(groessen.length===29 && groessen.every(([w,h])=>w>=44 && h>=44))
+  assert.ok(groessen.length===44 && groessen.every(([w,h])=>w>=44 && h>=44))
   const feld=a.locator('#beitrag textarea')
   const antwort=erstes.getByText('Antworten',{exact:true})
   const entwurf='Ich bin dabei!'

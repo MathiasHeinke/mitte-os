@@ -60,11 +60,13 @@ Bei einer Neuanmeldung sind Ort und Profilbild Pflicht. Ein kurzer Text zur Mita
 
 Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nach einem Passwortwechsel ist eine erneute Anmeldung erforderlich. Ein falscher App-Code lässt sich direkt korrigieren. Nach fünf Fehlversuchen oder fünf Minuten ist eine neue Anmeldung nötig.
 
-## Zustimmung in Diskussionen
+## Stimmen und Karma in Diskussionen
 
-Mitglieder können dem Ausgangsbeitrag einer Diskussion genauso zustimmen wie den Antworten, auch dem eigenen. Der Server lässt nur Änderungen an der eigenen Zustimmung zu. In abgeschlossenen Diskussionen bleibt der Stand unverändert.
+Mitglieder können für oder gegen den Ausgangsbeitrag einer Diskussion stimmen, genauso wie bei den Antworten und auch beim eigenen Beitrag. Zwischen den beiden Pfeilen steht der Punktestand: Stimmen dafür minus Stimmen dagegen. Ein zweiter Klick nimmt die Stimme zurück, der andere Pfeil wechselt die Richtung. Der Server lässt nur Änderungen an der eigenen Stimme zu und lehnt eine Stimme ab, die zugleich dafür und dagegen zählt. In abgeschlossenen Diskussionen bleibt der Stand unverändert.
 
-Die Namen stehen im vorhandenen Eintrag der Diskussion im Feld `zustimmung`, wie bei den Antworten. So gelten dieselbe Prüfung und derselbe Schutz bei gleichzeitigen Änderungen. Eine eigene Tabelle würde parallele Zustimmungen ohne Konflikt speichern, bräuchte aber einen zweiten Weg zum Lesen, Schreiben und Sichern. Den Ausgangsbeitrag als erste Antwort zu speichern, würde die Nummern aller Antworten und damit die Verweise aus E-Mails verschieben.
+Das Karma eines Mitglieds ist die Summe der Punkte auf seinen Diskussionen und Antworten. Die eigene Stimme zählt dabei nicht. Es steht in der Mitgliederliste und im Profil. Der Browser berechnet es aus den Diskussionen, die alle Mitglieder sehen. Es wird nicht gespeichert.
+
+Die Namen stehen im vorhandenen Eintrag der Diskussion in den Feldern `zustimmung` und `ablehnung`, wie bei den Antworten. Sendet eine ältere Oberfläche das Feld `ablehnung` nicht mit, behält der Server den gespeicherten Stand. So gelten dieselbe Prüfung und derselbe Schutz bei gleichzeitigen Änderungen. Eine eigene Tabelle würde parallele Zustimmungen ohne Konflikt speichern, bräuchte aber einen zweiten Weg zum Lesen, Schreiben und Sichern. Den Ausgangsbeitrag als erste Antwort zu speichern, würde die Nummern aller Antworten und damit die Verweise aus E-Mails verschieben.
 
 Der Server ergänzt das Feld erst mit der ersten Zustimmung. Lässt eine ältere Oberfläche das Feld weg, bleibt der gespeicherte Stand erhalten.
 

@@ -85,6 +85,10 @@
     <path d="M12 5.5V19"/>
     <path d="M18 11C18 11 13.5811 5.00001 12 5C10.4188 4.99999 6 11 6 11"/>
   </symbol>
+  <symbol id="runter" viewBox="0 0 24 24"> <!-- ArrowDown02 -->
+    <path d="M12 18.5V5"/>
+    <path d="M18 13C18 13 13.5811 19 12 19C10.4188 19 6 13 6 13"/>
+  </symbol>
   <symbol id="pfeil" viewBox="0 0 24 24"> <!-- ArrowRight02 -->
     <path d="M18.5 12L4.99997 12"/>
     <path d="M13 18C13 18 19 13.5811 19 12C19 10.4188 13 6 13 6"/>

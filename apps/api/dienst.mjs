@@ -36,7 +36,7 @@ function gueltig(daten) {
         new Set(liste.map(e=>e.id)).size===liste.length
     }) && daten.dokumente.every(d=>d.fassungen?.length && (d.kommentare===undefined || Array.isArray(d.kommentare))) &&
     daten.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege) &&
-      [f,...f.beitraege].every(e=>Array.isArray(e?.zustimmung??[]))) &&
+      [f,...f.beitraege].every(e=>Array.isArray(e?.zustimmung??[]) && Array.isArray(e?.ablehnung??[]))) &&
     daten.aufgaben.every(a=>Array.isArray(a.kommentare))
 }
 
@@ -142,7 +142,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
     })
     const projekte=new Map(alt?.projekte.map(p=>[p.id,p]))
     if (!paket.daten.projekte.every(p=>projektstatusGueltig(p,projekte.get(p.id),paket.daten))) return 400
-    // Ein veralteter Stand ist ein Konflikt und kein Eingriff in fremde Zustimmungen.
+    // Ein veralteter Stand ist ein Konflikt und kein Eingriff in fremde Stimmen.
     if (paket.version!==vorher.version) return 409
     if (!zustimmungenGueltig(paket.daten.fragen,alt?.fragen,profil.name)) return 403
     if (!lokaleKommentareGueltig(alt,paket.daten,profil.name)) return 403
