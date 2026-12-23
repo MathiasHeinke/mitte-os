@@ -40,6 +40,132 @@ const privat=(p,selektor)=>speichern(p,()=>p.click(selektor),'persoenlich')
 async function foto(p,name) {
   if (process.env.MITTE_VORSCHAU) await p.screenshot({path:process.env.MITTE_VORSCHAU+'/'+name+'.png'})
 }
+// Die erste ungelesene Antwort kann höher als der Bildschirm sein. Während
+// jemand liest oder schreibt, verändern andere Mitglieder denselben Verlauf.
+async function lesestellePruefen(p) {
+  const jetzt=Date.now(), id=randomUUID()
+  const beitraege=Array.from({length:26},(_,i)=>({
+    person:'Mira',zeit:jetzt+i,anzahl:0,zustimmung:[],
+    inhalt:'Antwort '+(i+1)+' · '+'Was können wir gemeinsam verbessern? '.repeat(i===18?160:4)
+  }))
+  for (let i=0;i<24;i++) {
+    const f={id:i?randomUUID():id,titel:'Gespräch '+i,person:'Mira',zeit:jetzt-i,
+      grund:'Wie können wir helfen?',verlauf:[],entwurf:'',beitraege:i?[]:beitraege}
+    await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('fragen',$1,1,2,$2)",[f.id,f])
+  }
+  await u.pool.query('UPDATE mitte.stand SET version=version+1')
+  for (const width of [1280,390]) {
+    await p.setViewportSize({width,height:800})
+    await oeffnen(p,'fragen')
+    const oben=await p.evaluate(async()=>{
+      await document.fonts.ready
+      hauptteil.scrollTop=800
+      return hauptteil.scrollTop
+    })
+    assert.ok(oben>0)
+    await p.locator('.liste a.reihe').nth(14).click()
+    await p.goBack()
+    await p.locator('.liste a.reihe').first().waitFor()
+    assert.equal(await p.locator('main').evaluate(el=>el.scrollTop),oben)
+    // Die oberste sichtbare Frage wandert nach oben, der Rest der Liste bleibt stehen.
+    const erste=await p.evaluate(()=>{
+      const oben=hauptteil.getBoundingClientRect().top
+      return alle('.liste a.reihe').find(el=>el.getBoundingClientRect().bottom>=oben+6).pathname.split('/')[3]
+    })
+    await u.pool.query(`UPDATE mitte.eintrag SET fassung=fassung+1,
+      inhalt=jsonb_set(inhalt,'{zeit}',to_jsonb($1::bigint)) WHERE id=$2`,[Date.now()+1000,erste])
+    await u.pool.query('UPDATE mitte.stand SET version=version+1')
+    await p.evaluate(()=>aktualisieren())
+    await p.waitForFunction(id=>document.querySelector('.liste a.reihe').pathname==='/os/frage/'+id,erste)
+    assert.ok(Math.abs(await p.locator('main').evaluate(el=>el.scrollTop)-oben)<=1)
+    await oeffnen(p,'frage/'+id+'?kommentar=19')
+    const ziel=p.locator('.austausch article').nth(18)
+    const abstand=()=>ziel.evaluate(el=>el.getBoundingClientRect().top-el.closest('main').getBoundingClientRect().top)
+    const start=await abstand()
+    assert.ok(start>=0 && start<40)
+    const eingabe=p.locator('#beitrag textarea')
+    await eingabe.fill('Das möchte ich ergänzen.')
+    await eingabe.evaluate(el=>el.setSelectionRange(4,10,'backward'))
+    const text='Längere Korrektur. '.repeat(width===390?20:95)
+    await u.pool.query(`UPDATE mitte.eintrag SET fassung=fassung+1,
+      inhalt=jsonb_set(inhalt,'{beitraege,2,inhalt}',to_jsonb($1::text)) WHERE id=$2`,[text,id])
+    await u.pool.query('UPDATE mitte.stand SET version=version+1')
+    await p.evaluate(()=>aktualisieren())
+    await p.waitForFunction(text=>frage.beitraege[2].inhalt===text,text)
+    assert.ok(Math.abs(await abstand()-start)<=1)
+    assert.deepEqual(await eingabe.evaluate(el=>[document.activeElement===el,el.selectionStart,el.selectionEnd,el.selectionDirection]),[true,4,10,'backward'])
+    await p.locator('#beitrag .formatwahl').click()
+    await p.locator('#beitrag [data-format=vorschau]').click()
+    await u.pool.query('UPDATE mitte.stand SET version=version+1')
+    await p.evaluate(()=>aktualisieren())
+    assert.equal(await p.locator('#beitrag .schreibvorschau').innerText(),'Das möchte ich ergänzen.')
+    // Die nächste Antwort liegt vollständig hinter dem fixierten Schreibfeld.
+    await oeffnen(p,'frage/'+id)
+    await p.waitForFunction(()=>!ausstehend && persoenlich().gelesen?.[id]>0)
+    const sichtbar=await p.evaluate(()=>persoenlich().gelesen[id]+1)
+    await p.evaluate(n=>{
+      const verdeckt=alle('.austausch article')[n].getBoundingClientRect().top
+      hauptteil.scrollTop+=verdeckt-$('#beitrag').getBoundingClientRect().top-10
+    },sichtbar)
+    await p.waitForFunction(n=>!ausstehend && persoenlich().gelesen?.[id]>=n,sichtbar)
+    assert.equal(await p.evaluate(()=>persoenlich().gelesen[id]),sichtbar)
+  }
+}
+async function antwortenPruefen(a,b) {
+  const jetzt=Date.now()-60000, id=randomUUID()
+  const beitraege=Array.from({length:14},(_,i)=>({
+    person:i===1?'Kim':'Mira',zeit:jetzt+i,anzahl:0,zustimmung:[],
+    inhalt:'Vorschlag '+(i+1)+' · Wie wäre es mit einem gemeinsamen Test?'
+  }))
+  const f={id,titel:'Wie testen wir zusammen?',person:'Mira',zeit:jetzt,projekt:'',
+    grund:'Wer hat Zeit?',verlauf:[],entwurf:'',beitraege}
+  await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('fragen',$1,1,2,$2)",[id,f])
+  await u.pool.query('UPDATE mitte.stand SET version=version+1')
+  await a.setViewportSize({width:390,height:800})
+  await oeffnen(a,'fragen')
+  const zeile=a.locator('a.reihe').filter({hasText:f.titel})
+  assert.equal(await zeile.locator('.neue-antworten').innerText(),'13 neu')
+  await zeile.click()
+  const erstes=a.locator('article').first()
+  await a.locator('.leselinie + article').getByText(/Vorschlag 1 ·/).waitFor()
+  const aktionen=a.locator('.reaktionen :is([data-aktion="antwort"],[data-aktion="zustimmen"])')
+  const groessen=await aktionen.evaluateAll(liste=>liste.map(el=>[el.offsetWidth,el.offsetHeight]))
+  assert.ok(groessen.length===29 && groessen.every(([w,h])=>w>=44 && h>=44))
+  const feld=a.locator('#beitrag textarea')
+  const antwort=erstes.getByText('Antworten',{exact:true})
+  const entwurf='Ich bin dabei!'
+  await feld.fill(entwurf)
+  await antwort.click()
+  const vorschau=a.locator('#beitrag .zitat')
+  assert.match(await vorschau.innerText(),/Antwort an Mira/)
+  await a.getByLabel('Antwortbezug entfernen').click()
+  assert.equal(await vorschau.count(),0)
+  assert.equal(await feld.inputValue(),entwurf)
+  await antwort.click()
+  await oeffnen(b,'frage/'+id)
+  await b.locator('article').first().locator('[data-aktion="kommentar-aendern"]').click()
+  await b.fill('#korrektur-0 textarea','Gemeinsamer Test am **Freitag**?')
+  await speichern(b,()=>b.click('#korrektur-0 [type=submit]'))
+  await a.evaluate(()=>aktualisieren())
+  await vorschau.getByText('Gemeinsamer Test am Freitag?').waitFor()
+  assert.equal(await a.locator('.leselinie').count(),1)
+  assert.equal(await feld.inputValue(),entwurf)
+  await speichern(a,()=>a.click('#beitrag [type=submit]'))
+  assert.equal(await vorschau.count(),0)
+  await oeffnen(a,'frage/'+id+'?aus=fragen&kommentar=15')
+  const zitat=a.locator('article a.zitat')
+  assert.match(await zitat.innerText(),/Gemeinsamer Test am Freitag/)
+  assert.equal(await zitat.getAttribute('href'),'/os/frage/'+id+'?aus=fragen&kommentar=1')
+  const scroll=()=>a.locator('main').evaluate(el=>el.scrollTop)
+  const stelle=await scroll()
+  await zitat.click()
+  await a.locator('article.mailziel').getByText('Freitag').waitFor()
+  assert.ok(await scroll()<stelle)
+  await a.getByText('Zurück zur Antwort von Kim').click()
+  await a.waitForURL('**/frage/'+id+'?aus=fragen&kommentar=15')
+  await a.waitForFunction(y=>Math.abs(hauptteil.scrollTop-y)<=1,stelle)
+  assert.equal(await a.locator('article').last().locator('.lesefassung').innerText(),entwurf)
+}
 try {
   const a=await anmelden('Kim'),b=await anmelden('Mira')
   await a.getByText('Stell dich vor',{exact:true}).click()
@@ -107,6 +233,7 @@ try {
   const zeile=a.locator('a.reihe.ungelesen').filter({hasText:'Antwort von Mira'})
   await zeile.waitFor()
   assert.equal(await zeile.locator('.person').innerText(),'M')
+  assert.equal(await zeile.locator('.neue-antworten').innerText(),'1 neu')
   assert.equal(await a.locator('.zahl.fragen').innerText(),'1')
   assert.equal(await a.getByText('Hallo, ich bin Kim').count(),0)
   await foto(a,'fragen')
@@ -116,6 +243,7 @@ try {
   await a.waitForFunction(()=>!ausstehend && persoenlich().gelesen?.[id]===2)
   await oeffnen(a,'fragen')
   assert.equal(await a.locator('.reihe.ungelesen').count(),0)
+  assert.equal(await a.locator('.neue-antworten').count(),0)
   await oeffnen(a,'start')
   assert.equal(await a.locator('.eingang').count(),0)
   // Zwei weitere Hinweise, damit der Einzelklick und die Sammelaktion getrennt geprüft werden.
@@ -341,6 +469,8 @@ try {
   assert.equal(await a.evaluate(()=>weg()),'nachrichten/mitglied-Mira')
   await oeffnen(d,'nachrichten')
   assert.equal(await d.evaluate(()=>daten.nachrichten.length),0)
+  await lesestellePruefen(a)
+  await antwortenPruefen(a,b)
   assert.deepEqual(fehler,[])
   console.log('Start, Vorstellungen, Lesezeichen, Abo, Lesestand, Hilfe, Posteingang, E-Mail-Wahl, Neuigkeiten und Gruppenchats geprüft.')
 } finally {

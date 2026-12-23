@@ -89,7 +89,8 @@ small {font-size:12px;display:block;margin-top:3px}
 .reihe>svg:last-child {color:var(--leise);opacity:.72}
 .anzahl {display:flex;align-items:center;gap:7px;color:var(--leise);font-size:1rem;font-variant-numeric:tabular-nums}
 .anzahl.eigene-stimme {color:var(--blau)}
-.fragenzahlen {display:flex;gap:13px;flex:none}
+.fragenzahlen {display:flex;align-items:center;gap:13px;flex:none}
+.neue-antworten {padding:0 8px;border-radius:12px;background:#dcece2;color:var(--blau);font-weight:550;font-size:12px;line-height:21px;white-space:nowrap}
 .fragenzahlen .anzahl {min-width:calc(24px + 2ch)}
 @media(max-width:480px) {
   .fragenzahlen {flex-direction:column;gap:4px}
@@ -382,6 +383,18 @@ body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 .austausch {border-top:1px solid var(--linie);margin-top:25px;padding-top:18px}
 .austausch h2 {display:flex;align-items:baseline;gap:7px;font-size:15px;margin:0 0 11px}
 .austausch h2 span,.beitragszeile time {color:var(--leise);font-size:12px;font-weight:420;letter-spacing:0}
+.leselinie {display:flex;align-items:center;gap:12px;line-height:28px;color:var(--blau);font-size:12px;font-weight:550}
+.leselinie::before,.leselinie::after {content:"";flex:1;background:currentColor;opacity:.38;height:1px}
+.zitat {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;margin:4px 0 6px;padding:5px 12px;border-left:3px solid var(--blau);border-radius:3px 9px 9px 3px;background:var(--karte);font-size:12px;line-height:18px;color:var(--leise)}
+.zitat>div {min-width:0}
+.zitat :is(strong,span) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zitat strong {color:var(--blau);font-weight:550}
+.zitat>svg {flex:none}
+a.zitat:hover {background:var(--aktiv)}
+.antwortziel .zitat {padding:2px 0 2px 12px;margin:0 0 6px}
+.antwortziel button {width:44px;height:44px;flex:none;justify-content:center}
+.zum-antworttext {color:var(--blau);font-size:12px;gap:5px;min-height:28px;text-align:left}
+.zum-antworttext:hover {text-decoration:underline}
 .beitragszeile {display:grid;grid-template-columns:25px minmax(0,1fr);gap:10px;padding:8px 0}
 .beitragszeile .person {width:25px;height:25px;margin-top:1px;font-size:11px}
 .beitragszeile .wortlaut {grid-column:2;min-width:0}
@@ -394,6 +407,14 @@ body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 .reaktionen button:is(:hover,[aria-pressed=true]):enabled {color:var(--blau);background:var(--aktiv)}
 .reaktionen button:disabled {opacity:.85}
 .reaktionen button[aria-pressed=true] {color:var(--blau)}
+@media (max-width:760px),(pointer:coarse) {
+  .beitragskopf {align-items:center}
+  .reaktionen {align-items:center}
+  .beitragszeile:has([data-aktion="zustimmen"]) .person {margin-top:11px}
+  .reaktionen button:is([data-aktion="antwort"],[data-aktion="zustimmen"]),.zum-antworttext {
+    min-height:44px;min-width:44px;justify-content:center;padding-inline:6px
+  }
+}
 #seite:has(.austausch form) {padding-bottom:0}
 .austausch form {
   position:sticky;

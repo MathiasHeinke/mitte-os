@@ -35,7 +35,7 @@ async function persoenlichSpeichern(befehl) {
       abgleich++
       profil().persoenlich=stand
       // Lesestatus darf weder ein offenes Formular noch den Scrollpunkt verändern.
-      if (['start','fragen','gespeichert'].includes(seite)) zeichnen()
+      if (['start','fragen','abgeschlossen','gespeichert'].includes(seite)) zeichnen()
       else leiste()
     }
     return true
@@ -47,12 +47,23 @@ async function persoenlichSpeichern(befehl) {
 
 function ersteUngelesene(f) {
   const ab=persoenlich().gelesen?.[f.id]||0
-  return f.beitraege.findIndex((b,i)=>i>=ab && b.person!==profil().name)
+  const ich=profil().name
+  for (let i=ab;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich) return i
+  return -1
+}
+
+function neueAntworten(f,erste) {
+  if (erste<0) return 0
+  const ich=profil().name
+  let anzahl=1
+  for (let i=erste+1;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich) anzahl++
+  return anzahl
 }
 
 // Nur tatsächlich sichtbare Antworten zählen. Beim schnellen Scrollen entsteht
 // ein einziger Schreibvorgang. Ein älterer Tab darf den Lesestand nicht zurücksetzen.
 let beobachter, lesetimer, lesemarke
+let feldgroesse
 function gelesenMelden() {
   clearTimeout(lesetimer)
   if (!lesemarke) return
@@ -62,16 +73,30 @@ function gelesenMelden() {
 }
 function lesenBeobachten() {
   beobachter?.disconnect()
+  feldgroesse?.disconnect()
+  feldgroesse=null
   if (lesemarke && (seite!=='frage' || id!==lesemarke.id)) gelesenMelden()
-  if (seite!=='frage' || !frage || document.hidden || ersteUngelesene(frage)<0) return
+  if (seite!=='frage' || !frage || document.hidden) return
+  let anzahl=ersteUngelesene(frage)
+  if (anzahl<0) return
+  // Das mitwachsende Schreibfeld verdeckt den unteren Teil des Lesebereichs.
+  const feld=$('#beitrag')
+  const feldhoehe=feld?.offsetHeight||0
+  if (feld) {
+    feldgroesse=new ResizeObserver(()=>{
+      if (feld.offsetHeight!==feldhoehe) requestAnimationFrame(()=>{
+        if (feld.isConnected && feld.offsetHeight!==feldhoehe) lesenBeobachten()
+      })
+    })
+    feldgroesse.observe(feld)
+  }
   const eintraege=alle('.austausch .beitragszeile')
   // Ein Direktlink auf eine späte Antwort darf übersprungene Beiträge nicht als gelesen melden.
   const kennung=frage.id, gesehen=new Set()
-  let anzahl=ersteUngelesene(frage)
   beobachter=new IntersectionObserver(sichtbar=>{
     if (document.hidden || seite!=='frage' || id!==kennung) return
     for (const e of sichtbar) {
-      if (e.isIntersecting && e.target.isConnected) gesehen.add(e.target)
+      if (e.isIntersecting && e.intersectionRect.height>0 && e.target.isConnected) gesehen.add(e.target)
     }
     const vorher=anzahl
     while (anzahl<eintraege.length && (gesehen.has(eintraege[anzahl]) || frage.beitraege[anzahl].person===profil().name)) anzahl++
@@ -79,7 +104,7 @@ function lesenBeobachten() {
     lesemarke={id,anzahl}
     clearTimeout(lesetimer)
     lesetimer=setTimeout(gelesenMelden,350)
-  },{root:hauptteil})
+  },{root:hauptteil,rootMargin:`0px 0px -${feldhoehe}px 0px`,threshold:0.001})
   eintraege.slice(anzahl).forEach(el=>beobachter.observe(el))
 }
 // Erst das sichtbare Ziel zählt, auch bei Links aus einer E-Mail oder einem neuen Tab.

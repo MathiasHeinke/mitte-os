@@ -14,10 +14,27 @@ function adresseBereinigen() {
   if (weg()==='konto/ort') history.replaceState(null,'','/os/konto/sicherheit')
   if (weg()==='aufgaben/frei') history.replaceState(null,'','/os/aufgaben')
 }
-function navigieren(ziel) {
+// Beim Zurück- und Vorwärtsgehen zählt die Lesestelle dieses Besuchs.
+// Sie bleibt nur im Tab und gelangt weder in geteilte Links noch in den Speicher.
+const lesestellen=new Map()
+let lesepfad
+function lesestelleWechseln(zurueck) {
+  const alt=lesepfad
+  lesepfad=location.pathname+location.search+(history.state?.antwort?'#von-'+history.state.antwort:'')
+  const stelle=leseposition()
+  if (alt && stelle) {
+    lesestellen.delete(alt)
+    lesestellen.set(alt,stelle)
+    if (lesestellen.size>50) lesestellen.delete(lesestellen.keys().next().value)
+  }
+  return zurueck && lesestellen.get(lesepfad)
+}
+
+function navigieren(ziel,antwort=0) {
+  const zurListe=seite==='frage' && ziel===einstieg()
   const pfad='/os/'+ziel
-  if (location.pathname+location.search!==pfad) history.pushState(null,'',pfad)
-  wechselSeite()
+  if (antwort || location.pathname+location.search!==pfad) history.pushState(antwort?{antwort}:null,'',pfad)
+  wechselSeite(zurListe)
 }
 function ersetzeSeite(ziel) {
   history.replaceState(null,'','/os/'+ziel)
@@ -28,13 +45,14 @@ function internerLink(e) {
   const link=e.target.closest('a[href^="/os/"]')
   if (!link || link.target || link.hasAttribute('download') || link.hash) return false
   e.preventDefault()
-  navigieren(link.pathname.slice('/os/'.length)+link.search)
+  const antwort=Number(link.dataset.antwort)||0
+  navigieren(link.pathname.slice('/os/'.length)+link.search,antwort)
   return true
 }
 adresseBereinigen()
 window.addEventListener('popstate',()=>{
   adresseBereinigen()
-  wechselSeite()
+  wechselSeite(true)
 })
 
 function einstieg() {

@@ -16,6 +16,7 @@ const abgeschlossene = () => fragen.filter(istAbgeschlossen).sort((a,b)=>b.verla
 const entschieden = () => fragen.filter(beschluss).sort((a,b)=>beschluss(b).zeit-beschluss(a).zeit)
 const neuId = () => crypto.randomUUID()
 const notizen = new Map()
+let neuAb=-1
 const hauptteil = $('main')
 let projekt, seite, id, reiter, frage, meldung, kontoAktion
 function hinweis(inhalt) {
@@ -75,16 +76,18 @@ function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
     const letzte=f.beitraege.at(-1)
     const wer=letzte?.person||f.person
     const ungelesen=ersteUngelesene(f)
+    const neu=neueAntworten(f,ungelesen)
     const zeit=fertig?f.verlauf.at(-1).zeit:beitragszeit(f)
     const aktivitaet=fertig?(beschluss(f)?'Mit Entscheidung':'Abgeschlossen'):
       letzte?'Antwort von '+text(wer):'Von '+text(wer)+(f.vorstellung?'':' '+punkt+' Noch keine Antwort')
     const ziel=ausListe('frage/'+f.id+themenpfad(thema))
     const sprung=ungelesen<0?'':(ziel.includes('?')?'&amp;':'?')+'kommentar='+(ungelesen+1)
-    return `<a class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
-      ${fertig?`<span class="ergebnis">${icon('haken',19)}</span>`:bild(wer)}
-      <span class="beschreibung"><strong>${ungelesen<0?'':'<span class="nur-vorlesen">Neue Antwort · </span>'}${text(f.titel)}</strong>
+    return `<a data-leseziel="frage-${text(f.id)}" class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
+      ${fertig?`<span class="ergebnis">${icon('haken',19)}</span>`:bild(f.vorstellung?f.person:wer)}
+      <span class="beschreibung"><strong>${text(f.titel)}</strong>
         <small class="frageninfo"><span${!f.vorstellung && !f.projekt?' class="allgemein"':''}>${f.vorstellung?'Vorstellungen':projektname(f.projekt)} ${punkt} </span>${aktivitaet} <span class="wann">${punkt} ${abstand(zeit)}</span></small></span>
       <span class="fragenzahlen">
+        ${neu?`<span class="neue-antworten" aria-hidden="true">${neu} neu</span><span class="nur-vorlesen">${neu} ${neu===1?'neue Antwort':'neue Antworten'}</span>`:''}
         ${stimmenInListe(f)}
         <span class="anzahl" role="img" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',17)} ${anzahl}</span>
       </span>
@@ -237,11 +240,41 @@ const zustimmungen = a=>icon('zustimmung',14)+stimmenzahl(a)
 function zustimmungsknopf(a,geschlossen,nummer='') {
   return `<button data-aktion="zustimmen" data-wert="${nummer}" aria-label="Zustimmen" aria-pressed="${!!a.zustimmung?.includes(profil().name)}" ${geschlossen?'disabled':''}>${zustimmungen(a)}</button>`
 }
+// Ein Zitat verweist auf den aktuellen Beitrag. Auch mehrfache Antworten
+// speichern keine zweite Kopie des Textes oder der Bilder.
+function zitatText(original) {
+  const kurz=beitraege.kurz(original.inhalt)||'Beitrag ansehen'
+  return text(kurz.length>160?kurz.slice(0,159)+'…':kurz)
+}
+function antwortVorschau(nummer) {
+  const original=frage.beitraege[nummer-1]
+  if (!original) return ''
+  return `<div class="zitat">
+    <div><strong>Antwort an ${text(original.person)}</strong><span>${zitatText(original)}</span></div>
+    <button type="button" data-aktion="antwort-entfernen" aria-label="Antwortbezug entfernen" title="Antwortbezug entfernen">${icon('schliessen',15)}</button>
+  </div>`
+}
 // Kurze Folgen derselben Person teilen eine Kopfzeile.
 function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   const ticket=seite==='feedback'
   const typ=diskussion?'beitrag':'kommentar'
-  const wert=notizen.get(notizSchluessel())||''
+  const {wert='',antwortAuf}=notizen.get(notizSchluessel())||{}
+  const zitate=new Map()
+  const pfad=diskussion?mitEinstieg(weg()):''
+  function zitat(nummer,von) {
+    if (!zitate.has(nummer)) {
+      const original=eintraege[nummer-1]
+      zitate.set(nummer,`<div><strong>${text(original.person)}</strong><span>${zitatText(original)}</span></div>`)
+    }
+    const ziel=text(pfad)+(pfad.includes('?')?'&amp;':'?')+'kommentar='+nummer
+    return `<a class="zitat" data-antwort="${von}" href="/os/${ziel}" title="Zum ursprünglichen Beitrag">
+      ${zitate.get(nummer)}${icon('hoch',15)}
+    </a>`
+  }
+  const von=diskussion && eintraege[history.state?.antwort-1]
+  const zurueck=von && von.antwortAuf===Number(new URLSearchParams(location.search).get('kommentar'))
+  // Die Trennlinie bleibt für diesen Besuch stehen, auch wenn der Lesestand fortschreitet.
+  if (diskussion && neuAb<0) neuAb=ersteUngelesene(frage)
   const zeilen=eintraege.map((a,i)=>{
     const davor=eintraege[i-1]
     const folge=!diskussion && davor && a.person===davor.person && a.zeit-davor.zeit<300000
@@ -254,10 +287,13 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     `:''
     const aktionen=reaktionen || stift?`<div class="reaktionen">${reaktionen}${stift}</div>`:''
     const angaben=folge?'':`<strong>${text(a.person)}</strong>${zeit}`
-    return `<article class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
+    const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
+    return `${linie}<article data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
       ${folge?'':bild(a.person)}
       <div class="wortlaut">
         ${angaben || markierung || aktionen?`<div class="beitragskopf">${angaben}${markierung}${aktionen}</div>`:''}
+        ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
+        ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
         ${inhalt}
       </div>
     </article>`
@@ -267,7 +303,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   return `<section class="austausch">
     <h2>${diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}</h2>
     ${zeilen}
-    ${geschlossen?'':`<form id="${typ}">${beitraege.feld(feld,senden)}</form>`}
+    ${geschlossen?'':`<form id="${typ}">${diskussion?`<div class="antwortziel" aria-live="polite">${antwortVorschau(antwortAuf)}</div>`:''}${beitraege.feld(feld,senden)}</form>`}
   </section>`
 }
 function frageUmschalten() {
@@ -317,7 +353,57 @@ function seiteBestimmen() {
   projekt=seite==='projekt'?findeProjekt(id):seite==='entwurf'?findeProjekt('agenten'):findeProjekt(frage?.projekt)
   return ansichten[seite]
 }
-function zeichnen() {
+// Im Gespräch zählt der erste sichtbare Beitrag. In Listen wandert eine Frage
+// mit neuer Antwort nach oben. Zwei Nachbarzeilen halten dann den Ausschnitt fest.
+function leseposition() {
+  if (!['fragen','abgeschlossen','gespeichert','frage'].includes(seite)) return
+  const oben=hauptteil.scrollTop, ziele=[]
+  if (oben>0) {
+    const rand=hauptteil.getBoundingClientRect()
+    for (const el of alle('#seite [data-leseziel]')) {
+      const rechteck=el.getBoundingClientRect()
+      if (rechteck.bottom<rand.top+6) continue
+      if (rechteck.top>=rand.bottom) break
+      ziele.push({ziel:el.dataset.leseziel,versatz:rechteck.top-rand.top})
+      if (seite==='frage' || ziele.length===3) break
+    }
+  }
+  return {oben,ziele}
+}
+function weiterlesen({oben,ziele}) {
+  if (!ziele.length) { hauptteil.scrollTop=oben; return }
+  const rand=hauptteil.getBoundingClientRect().top
+  const stellen=[]
+  for (const el of alle('#seite [data-leseziel]')) {
+    const stelle=ziele.find(e=>e.ziel===el.dataset.leseziel)
+    if (stelle) stellen.push(hauptteil.scrollTop+el.getBoundingClientRect().top-rand-stelle.versatz)
+    if (stellen.length===ziele.length) break
+  }
+  stellen.sort((a,b)=>a-b)
+  hauptteil.scrollTop=stellen[Math.floor(stellen.length/2)]??oben
+}
+// Während des Schreibens bleiben Tastatur, Rückgängig-Verlauf und Vorschau offen.
+// Nur der Inhalt vor dem Antwortfeld wird ersetzt, solange Antworten erlaubt sind.
+function diskussionAbgleichen(html) {
+  const feld=$('.austausch > #beitrag')
+  if (!feld) return false
+  const vorlage=document.createElement('template')
+  vorlage.innerHTML=html
+  const neu=vorlage.content.querySelector('.austausch > #beitrag')
+  if (!neu) return false
+  function davorErsetzen(alt,neu) {
+    while (alt.previousSibling) alt.previousSibling.remove()
+    while (neu.previousSibling) alt.before(neu.parentNode.firstChild)
+  }
+  davorErsetzen(feld.parentNode,neu.parentNode)
+  davorErsetzen(feld,neu)
+  const ziel=feld.querySelector('.antwortziel')
+  const vorschau=neu.querySelector('.antwortziel')
+  if (!ziel.isEqualNode(vorschau)) ziel.replaceWith(vorschau)
+  return true
+}
+function zeichnen(abgleich=false) {
+  const stelle=leseposition()
   const inhalt=seiteBestimmen()
   document.body.dataset.seite=seite
   document.body.classList.toggle('gast',!angemeldet())
@@ -327,7 +413,9 @@ function zeichnen() {
     $('header').replaceChildren()
   }
   kontoAktion=null
-  $('#seite').innerHTML = inhalt()
+  const html=inhalt()
+  const bleibt=abgleich && seite==='frage' && diskussionAbgleichen(html)
+  if (!bleibt) $('#seite').innerHTML=html
   auswahlGestalten()
   eingabenPruefen(hauptteil)
   if (seite==='konto') profilVerbinden()
@@ -337,12 +425,14 @@ function zeichnen() {
   gemeinsam.nachher()
   dokumentation.nachher()
   editorStart()
-  beitraege.nachher()
+  beitraege.nachher(bleibt)
+  if (stelle) weiterlesen(stelle)
   lesenBeobachten()
   $('#seite [autofocus]')?.focus({preventScroll:true})
 }
-function wechselSeite() {
+function wechselSeite(zurueck=false) {
   if (!daten) return
+  const stelle=lesestelleWechseln(zurueck)
   const parameter=new URLSearchParams(location.search)
   const nachricht=parameter.get('nachricht')
   if (weg()==='nachrichten' && nachricht) {
@@ -357,15 +447,23 @@ function wechselSeite() {
   document.body.classList.remove('offen')
   hauptteil.focus({preventScroll:true})
   hauptteil.scrollTop = 0
+  neuAb=-1
   zeichnen()
   // Auch korrigierte Kommentare behalten ihre Position und ihre Direktlinks.
   const nummer=Number(parameter.get('kommentar'))
   const treffer=seite==='nachrichten' && nachricht?
     Array.from(document.querySelectorAll('[data-nachricht]')).find(e=>e.dataset.nachricht===nachricht):
     document.querySelectorAll('.austausch .beitragszeile')[nummer-1]
-  if (treffer) {
+  if (stelle) weiterlesen(stelle)
+  else if (treffer) {
     treffer.classList.add('mailziel')
-    treffer.scrollIntoView({block:'center'})
+    if (treffer.matches('.beitragszeile')) {
+      // Kurze Beiträge über dem Schreibfeld zentrieren, lange am Anfang zeigen.
+      const platz=hauptteil.clientHeight-($('.austausch > form')?.offsetHeight||0)
+      const davor=treffer.previousElementSibling
+      const rand=Math.max(davor?.matches('.leselinie')?davor.offsetHeight+6:16,(platz-treffer.offsetHeight)/2)
+      hauptteil.scrollTop+=treffer.getBoundingClientRect().top-hauptteil.getBoundingClientRect().top-rand
+    } else treffer.scrollIntoView({block:'center'})
     setTimeout(()=>treffer.classList.remove('mailziel'),4000)
   } else if (seite==='wissen' && reiter==='kommentare') {
     const feld=$('.doku-artikel #kommentar textarea')
@@ -427,7 +525,8 @@ function info() {
 }
 document.addEventListener('input',e=>{
   if(e.target.matches('.austausch > form textarea')) {
-    notizen.set(notizSchluessel(),e.target.value)
+    const schluessel=notizSchluessel()
+    notizen.set(schluessel,{...notizen.get(schluessel),wert:e.target.value})
     e.target.form.querySelector('[type=submit]').disabled=!beitraege.mitAnhaengen(e.target.value).trim()
   }
 })
@@ -462,7 +561,10 @@ hauptteil.addEventListener('submit',e=>{
   } else {
     if (!frage || istAbgeschlossen(frage)) return
     frage.zeit=zeit
-    frage.beitraege.push({person,inhalt,zeit,anzahl:0,zustimmung:[]})
+    const antwortAuf=notizen.get(notizSchluessel())?.antwortAuf
+    const beitrag={person,inhalt,zeit,anzahl:0,zustimmung:[]}
+    if (antwortAuf) beitrag.antwortAuf=antwortAuf
+    frage.beitraege.push(beitrag)
   }
   if (seite==='feedback') beitraege.ticketLeeren()
   notizen.delete(notizSchluessel())
@@ -549,12 +651,15 @@ document.addEventListener('click',e=>{
       ziel.innerHTML=zustimmungen(a)
       break
     }
+    case 'antwort-zurueck': history.back(); break
+    case 'antwort-entfernen':
     case 'antwort': {
       const feld=$('#beitrag textarea')
       if (feld.hidden) $('#beitrag [data-format=vorschau]').click()
-      feld.value='@'+frage.beitraege[wert].person+' '+feld.value
-      feld.dispatchEvent(new Event('input',{bubbles:true}))
-      feld.focus()
+      const antwortAuf=aktion==='antwort'?Number(wert)+1:undefined
+      notizen.set(notizSchluessel(),{wert:feld.value,antwortAuf})
+      $('#beitrag .antwortziel').innerHTML=antwortVorschau(antwortAuf)
+      feld.focus({preventScroll:true})
       break
     }
   }
@@ -574,7 +679,8 @@ function uebernehmen(stand,konto) {
   kontenLaden(stand,konto)
   const fokus=document.activeElement
   const feld=fokus.closest('main form')?.id
-  const position=fokus.selectionStart
+  const position=fokus.selectionStart, ende=fokus.selectionEnd, richtung=fokus.selectionDirection
+  const feldposition=fokus.scrollTop
   const verweis=verweise.offen()
   const details=$('.gruppenmitglieder, .mithelfenhinweis')
   for(const key of ['aufgaben','projekte','fragen','teams','dokumente','feedback']) if(stand[key]) stand[key]=abgleichen(daten[key],stand[key])
@@ -584,17 +690,20 @@ function uebernehmen(stand,konto) {
   fragen=daten.fragen
   // Ein Abgleich darf eine laufende Wiedergabe im Changelog nicht unterbrechen.
   if (seite==='neuigkeiten' && angemeldet() && $('.versionsliste iframe')) return leiste()
-  zeichnen()
+  zeichnen(true)
   if (details) {
     const neu=$('.gruppenmitglieder, .mithelfenhinweis')
     if (neu) neu.open=details.open
   }
-  if (feld && ['TEXTAREA','INPUT','SELECT'].includes(fokus.tagName)) {
+  if (feld && !fokus.isConnected && ['TEXTAREA','INPUT','SELECT'].includes(fokus.tagName)) {
     const eingabe=fokus.name?$('#'+feld)?.elements.namedItem(fokus.name):$('#'+feld+' textarea')
     if (fokus.type==='checkbox' && eingabe && !eingabe.focus) {
       Array.from(eingabe).find(f=>f.value===fokus.value)?.focus({preventScroll:true})
     } else eingabe?.focus({preventScroll:true})
-    if (position!=null) eingabe?.setSelectionRange(position,position)
+    if (position!=null && eingabe) {
+      eingabe.setSelectionRange(position,ende,richtung)
+      eingabe.scrollTop=feldposition
+    }
     if (verweis) verweise.fortsetzen(eingabe,verweis)
   }
 }

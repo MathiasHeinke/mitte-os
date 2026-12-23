@@ -394,7 +394,7 @@ const beitraege = (() => {
     korrekturen.set(schluessel(i),{basis:k.inhalt,inhalt:k.inhalt,dateien:new Set()})
     zeichnen()
     const eingabe=$('#korrektur-'+i+' textarea')
-    eingabe.focus()
+    eingabe.focus({preventScroll:true})
     eingabe.setSelectionRange(eingabe.value.length,eingabe.value.length)
   }
   function beenden(i,gespeichert='') {
@@ -417,8 +417,10 @@ const beitraege = (() => {
     sichern()
     beenden(i,inhalt)
   }
-  function nachher() {
-    alle('.schreibfeld').forEach(verbinden)
+  function nachher(beitragBleibt) {
+    for (const rahmen of alle('.schreibfeld')) {
+      if (!beitragBleibt || !rahmen.closest('#beitrag')) verbinden(rahmen)
+    }
     bilderAnzeigen()
   }
   return {lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}

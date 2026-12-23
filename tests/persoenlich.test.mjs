@@ -74,6 +74,28 @@ test('Vorstellungen gehören zur eigenen Rubrik und lassen sich auch als Verwalt
   assert.doesNotMatch(ausfuehren('gespraech()'),/Entscheidung festhalten|Abschließen/)
 })
 
+test('Vorstellungen behalten auf der Startseite und in der Liste das Profilfoto der vorgestellten Person',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  ausfuehren(`
+    daten.konten.push(
+      {name:'Sam',status:'aktiv',foto:'aaaaaaaaaaaaaaaa'},
+      {name:'Jule',status:'aktiv',foto:'bbbbbbbbbbbbbbbb'}
+    )
+    fragen=[{id:'beispiel',titel:'Hallo, ich bin Sam',vorstellung:true,person:'Sam',zeit:1,
+      verlauf:[],beitraege:[{person:'Jule',zeit:2,inhalt:'Willkommen!'}]}]
+  `)
+  oeffnen('start')
+  const start=ausfuehren('startseite()').split('Neu bei MITTE').at(-1)
+  oeffnen('fragen/vorstellungen')
+  for (const liste of [start,ausfuehren('diskussionen()')]) {
+    assert.ok(liste.includes('src="/api/bilder/aaaaaaaaaaaaaaaa"'))
+    assert.ok(liste.includes('Antwort von Jule'))
+  }
+  ausfuehren('fragen[0].vorstellung=false')
+  oeffnen('fragen')
+  assert.ok(ausfuehren('diskussionen()').includes('src="/api/bilder/bbbbbbbbbbbbbbbb"'))
+})
+
 test('Mithelfen bevorzugt passende Kenntnisse und blendet abgeschlossene Aufgaben aus',()=>{
   const {ausfuehren}=arbeitsbereich()
   ausfuehren(`
