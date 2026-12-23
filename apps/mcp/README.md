@@ -47,10 +47,10 @@ Die Anmeldung gilt 31 Tage und verlängert sich, wenn dein Agent auf MITTE OS zu
 | --- | --- |
 | Lesen und suchen | `ueberblick`, `suchen`, `auflisten`, `lesen`, `medium_lesen` |
 | Aufgaben und Projekte | `aufgabe_erstellen`, `aufgabe_bearbeiten`, `projekt_erstellen`, `projekt_bearbeiten` |
-| Diskussionen | `diskussion_starten`, `beitrag_schreiben`, `zustimmung_setzen`, `diskussion_umschalten` |
+| Diskussionen | `diskussion_starten`, `beitrag_schreiben`, `zustimmung_setzen`, `diskussion_verfolgen`, `diskussion_umschalten` |
 | Entscheidungen (nur Verwaltung) | `entscheidung_festhalten`, `entscheidung_aufheben` |
 | Dokumentation | `artikel_erstellen`, `artikel_bearbeiten` |
-| Kommentare und Feedback | `kommentieren`, `feedback_erstellen`, `feedback_abschliessen` |
+| Kommentare und Feedback | `kommentieren`, `beitrag_korrigieren`, `feedback_erstellen`, `feedback_abschliessen` |
 | Teams und Nachrichten | `team_erstellen`, `team_bearbeiten`, `nachricht_senden`, `nachrichten_gelesen` |
 | Eigenes Konto | `profil_ansehen`, `profil_bearbeiten`, `mailvorschau_setzen` |
 | Einladungen | `einladung_ansehen`, `einladung_senden`, `einladungslink_abrufen`, `einladungslink_ersetzen` |
@@ -61,8 +61,10 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 
 - **Zustimmung.** Du kannst einzelnen Beiträgen und dem Ausgangsbeitrag einer Diskussion zustimmen.
 - **Kontaktangaben.** Im Profil kannst du Instagram, X, LinkedIn, Crunchbase, GitHub, Telefon, E-Mail und zwei Websites eintragen, ändern und entfernen. Alle Mitglieder sehen diese Angaben.
-- **Gruppengespräche.** Der Agent kann sie lesen. Schreiben und als gelesen markieren kannst du sie im Browser.
-- **Korrekturen.** Eigene Beiträge und Kommentare korrigierst du im Browser.
+- **Antworten.** Dein Agent kann auf einen bestimmten Beitrag einer Diskussion antworten. Nenne ihm dafür die Person oder den Inhalt des Beitrags.
+- **Korrekturen.** Eigene Beiträge und Kommentare kannst du korrigieren. Danach steht dort, dass sie bearbeitet wurden. In Diskussionen geht das nur, solange sie offen sind. Der Ausgangsbeitrag einer Diskussion lässt sich nicht ändern.
+- **Speichern und abonnieren.** Du kannst Diskussionen für später speichern und deine gespeicherten Diskussionen auflisten. Zu neuen Antworten in abonnierten Diskussionen bekommst du Hinweise. Welche davon per E-Mail kommen, stellst du im Browser ein.
+- **Gruppengespräche.** Nenne alle anderen Personen der Gruppe. Eine andere Zusammensetzung ist ein eigenes Gespräch. Der Agent kann Gruppennachrichten lesen, schreiben und als gelesen markieren.
 - **Bilder und Videos.** Nenne dem Agenten den vollständigen Pfad der Datei. Bilder kannst du in Aufgaben, Diskussionen, Artikeln, Kommentaren, Nachrichten und Feedback verwenden, Videos nur im Feedback.
 - **Quellen für die Bibliothek.** `quelle_vorschlagen` bereitet einen Link zu GitHub vor. Den Vorschlag reichst du dort selbst ein.
 

@@ -208,12 +208,88 @@ test('Gruppengespräche bleiben von Direktnachrichten getrennt',async t=>{
   for (const name of andere) assert.ok(!(await texte(name)).includes('Nur in der Runde'))
   assert.deepEqual((await rufen('suchen',{suche:'Nur in der Runde'})).eintraege.map(e=>e.mit),[[...andere].sort()])
   await scheitert('lesen',{bereich:'gespraeche',id:'Unbekannt, '+andere[0]},/Unbekannt/)
+  // Reihenfolge und eigener Name ändern nichts daran, wer zur Gruppe gehört.
+  const antwort=await rufen('nachricht_senden',{an:['ich',...[...andere].reverse()].join(', '),inhalt:'Zweite in der Runde'})
+  assert.deepEqual(antwort.an,[...andere].sort())
+  assert.equal(antwort.link,(await rufen('lesen',{bereich:'gespraeche',id:andere.join(', ')})).link)
+  assert.deepEqual(await texte(andere.join(', ')),['Nur in der Runde','Zweite in der Runde'])
+  assert.deepEqual(await rufen('nachrichten_gelesen',{von:andere.join(', ')}),{markiert:0,weiterhin_ungelesen:0})
+  await scheitert('nachricht_senden',{an:'ich',inhalt:'Hallo'},/nicht selbst/)
   const gruppe=(id,von,an)=>({id,von,an,zeit:1,inhalt:'x',gelesen:[]})
   const alles={ich:'A',profil:{persoenlich:{gruppen:{eins:1}}},daten:{nachrichten:[
     gruppe('eins','B',['A','C']),gruppe('zwei','C',['B','A']),gruppe('drei','A',['C','B']),gruppe('vier','B',['C','D']),gruppe('fünf','B','A')]}}
   assert.deepEqual(gespraeche(alles,'').map(({mit,nachrichten,ungelesen,link})=>({mit,nachrichten,ungelesen,link})),[
     {mit:['B','C'],nachrichten:3,ungelesen:1,link:'/os/nachrichten/gruppe-eins'},
     {mit:'B',nachrichten:1,ungelesen:1,link:'/os/nachrichten/mitglied-B'}])
+})
+
+test('Eigene Beiträge lassen sich gezielt schreiben und korrigieren',async t=>{
+  const u=await starten(t)
+  await u.anmelden()
+  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration)
+  const {id}=await rufen('diskussion_starten',{titel:'Welcher Weg?'})
+  await rufen('beitrag_schreiben',{id,inhalt:'Erster'})
+  await rufen('beitrag_schreiben',{id,inhalt:'Zweiter',antwort_auf:1})
+  await scheitert('beitrag_schreiben',{id,inhalt:'Ins Leere',antwort_auf:3},/Beitrag 3 gibt es nicht/)
+  const lesen=async(bereich,id)=>{
+    const e=await rufen('lesen',{bereich,id})
+    return (e.beitraege.eintraege??e.kommentare.eintraege)
+  }
+  const [erster,zweiter]=await lesen('diskussionen',id), vorher=(await u.stand()).daten.fragen.find(f=>f.id===id)
+  assert.deepEqual([erster.antwort_auf,zweiter.antwort_auf],[undefined,1])
+  const korrektur={bereich:'diskussionen',id,beitrag:2,stand:zweiter.stand}
+  await scheitert('beitrag_korrigieren',{...korrektur,inhalt:'Zweiter'},/bereits diesen Inhalt/)
+  await scheitert('beitrag_korrigieren',{...korrektur,inhalt:' '},/leer/)
+  await scheitert('beitrag_korrigieren',{...korrektur,beitrag:1,inhalt:'Verwechselt'},/inzwischen geändert/)
+  await rufen('beitrag_korrigieren',{...korrektur,inhalt:'Zweiter, genauer'})
+  await scheitert('beitrag_korrigieren',{...korrektur,inhalt:'Mit altem Stand'},/inzwischen geändert/)
+  const nachher=(await u.stand()).daten.fragen.find(f=>f.id===id)
+  assert.deepEqual(nachher,{...vorher,beitraege:[vorher.beitraege[0],{...vorher.beitraege[1],inhalt:'Zweiter, genauer',bearbeitet:true}]})
+  await rufen('diskussion_umschalten',{id,abgeschlossen:true})
+  await scheitert('beitrag_korrigieren',{...korrektur,stand:(await lesen('diskussionen',id))[1].stand,inhalt:'Zu spät'},/abgeschlossen/)
+
+  const {daten}=await u.stand(), fremde=daten.fragen.find(f=>!f.verlauf.length && f.beitraege.some(b=>b.person!==u.konto.name))
+  const nummer=fremde.beitraege.findIndex(b=>b.person!==u.konto.name)+1, beitrag=(await lesen('diskussionen',fremde.id))[nummer-1]
+  assert.equal(beitrag.stand,undefined)
+  await scheitert('beitrag_korrigieren',{bereich:'diskussionen',id:fremde.id,beitrag:nummer,stand:'x',inhalt:'Untergeschoben'},/nur eigene/)
+
+  const artikel=(await rufen('artikel_erstellen',{titel:'Mit Kommentar',inhalt:'Text'})).id, aufgabe=(await rufen('aufgabe_erstellen',{titel:'Mit Kommentar'})).id
+  const feedback=(await rufen('feedback_erstellen',{art:'wunsch',titel:'Mit Kommentar',inhalt:'Text'})).id
+  for (const [bereich,id] of Object.entries({artikel,aufgaben:aufgabe,feedback})) {
+    await rufen('kommentieren',{bereich,id,inhalt:'Alt'})
+    const e=(await rufen('lesen',{bereich,id})).kommentare.eintraege.at(-1)
+    await rufen('beitrag_korrigieren',{bereich,id,beitrag:e.nummer,stand:e.stand,inhalt:'Neu'})
+    const danach=(await rufen('lesen',{bereich,id})).kommentare.eintraege.at(-1)
+    assert.deepEqual([danach.inhalt,danach.bearbeitet,danach.zeit],['Neu',true,e.zeit],bereich)
+  }
+})
+
+test('Diskussionen lassen sich merken und abonnieren',async t=>{
+  const u=await starten(t)
+  await u.anmelden()
+  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration), {daten}=await u.stand()
+  const {id}=daten.fragen.find(f=>f.person!==u.konto.name && f.beitraege.every(b=>b.person!==u.konto.name))
+  const zustand=async()=>{
+    const {gemerkt,abonniert}=await rufen('lesen',{bereich:'diskussionen',id})
+    return {gemerkt,abonniert}
+  }
+  const gespeicherte=async()=>(await rufen('auflisten',{bereich:'diskussionen',gemerkt:true})).eintraege.map(f=>f.id)
+  assert.deepEqual(await zustand(),{gemerkt:false,abonniert:false})
+  assert.deepEqual(await gespeicherte(),[])
+  await scheitert('diskussion_verfolgen',{id},/mindestens ein Feld/)
+  const {gemerkt,abonniert,link}=await rufen('diskussion_verfolgen',{id,gemerkt:true,abonniert:true})
+  assert.deepEqual({gemerkt,abonniert},{gemerkt:true,abonniert:true})
+  assert.ok(link.endsWith('/'+id))
+  assert.deepEqual(await zustand(),{gemerkt:true,abonniert:true})
+  assert.deepEqual(await gespeicherte(),[id])
+  await rufen('diskussion_verfolgen',{id,gemerkt:false})
+  assert.deepEqual(await zustand(),{gemerkt:false,abonniert:true})
+  assert.deepEqual(await gespeicherte(),[])
+  // Eigene Diskussionen sind abonniert, bis die Person das beendet.
+  const eigene=await rufen('diskussion_starten',{titel:'Meine Frage'})
+  assert.equal((await rufen('lesen',{bereich:'diskussionen',id:eigene.id})).abonniert,true)
+  assert.equal((await rufen('diskussion_verfolgen',{id:eigene.id,abonniert:false})).abonniert,false)
+  await scheitert('auflisten',{bereich:'aufgaben',gemerkt:true},/filtern/)
 })
 
 test('Gleichzeitige Änderungen gehen nicht verloren',async t=>{

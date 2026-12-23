@@ -39,6 +39,20 @@ export function person(alles,name) {
   if (schlicht(name)==='ich') return alles.ich
   return finden(alles.daten,'mitglieder',name).name
 }
+// Mehrere Namen, getrennt durch Kommas, meinen ein Gruppengespräch. Die eigene Person zählt nie mit.
+// Gesperrte Mitglieder fehlen in der Mitgliederliste. Ihre Gespräche bleiben über den genauen Namen erreichbar.
+export function gegenueber(alles,wert) {
+  const mitglied=name=>alles.daten.konten.some(k=>schlicht(titel(k))===schlicht(name))
+  const frueher=eigeneNachrichten(alles).flatMap(n=>[n.von,n.an].flat())
+  const ehemalig=name=>mitglied(name)?undefined:frueher.find(n=>schlicht(n)===schlicht(name))
+  const einzeln=mitglied(wert) || ehemalig(wert)
+  const namen=[...new Set((einzeln?[wert]:wert.split(',')).map(name=>ehemalig(name)??person(alles,name.trim())))].filter(name=>name!==alles.ich).sort()
+  return namen.length>1?namen:namen[0]??alles.ich
+}
+// Wie im Browser gilt auch die eigene Beteiligung als Abonnement, bis die Person es beendet.
+export const gemerkt=({profil},f)=>!!profil.persoenlich?.gemerkt?.includes(f.id)
+export const abonniert=({profil,ich},f)=>!profil.persoenlich?.stumm?.includes(f.id) &&
+  !!(profil.persoenlich?.abos?.includes(f.id) || f.person===ich || f.beitraege.some(b=>b.person===ich))
 
 export function zeile(alles,ursprung,bereich,e) {
   const {daten,ich}=alles
@@ -47,7 +61,7 @@ export function zeile(alles,ursprung,bereich,e) {
   if (bereich==='aufgaben') return {code:code(e),...kopf,status:e.status,prioritaet:e.prioritaet,person:e.person||undefined,projekt,kommentare:e.kommentare.length||undefined}
   if (bereich==='projekte') return {...kopf,phase:phasen[e.phase],person:e.person||undefined,team:daten.teams.find(t=>t.id===e.team)?.name,
     offene_aufgaben:daten.aufgaben.filter(a=>a.projekt===e.id && !a.fertig).length}
-  if (bereich==='diskussionen') return {...kopf,zustand:zustand(e),ergebnis:beschluss(e)?.ergebnis,person:e.person,projekt,beitraege:e.beitraege.length,zeit:zeitpunkt(e.zeit)}
+  if (bereich==='diskussionen') return {...kopf,zustand:zustand(e),ergebnis:beschluss(e)?.ergebnis,person:e.person,projekt,beitraege:e.beitraege.length,zeit:zeitpunkt(e.zeit),gemerkt:gemerkt(alles,e)||undefined}
   if (bereich==='artikel') return {...kopf,person:e.fassungen.at(-1).person,zeit:zeitpunkt(e.fassungen.at(-1).zeit),fassungen:e.fassungen.length}
   if (bereich==='teams') return {id:e.id,name:e.name,mitglieder:e.mitglieder,meins:e.mitglieder.includes(ich)}
   if (bereich==='mitglieder') return {name:e.name,ort:e.ort||undefined,beitrag:e.beitrag||undefined,verwaltung:e.verwaltung||undefined,
@@ -56,15 +70,16 @@ export function zeile(alles,ursprung,bereich,e) {
 }
 
 // Beiträge erscheinen immer ganz. Die Fortsetzung beginnt beim nächsten Beitrag.
-export function abschnitt(liste,ab=1,platz=grenze) {
+// Eigene Beiträge tragen ihren Stand, damit die Person sie korrigieren kann.
+export function abschnitt(liste,ab=1,ich) {
   const teile=[]
-  let i=ab-1
+  let i=ab-1, platz=grenze
   for (;i<liste.length;i++) {
     platz-=liste[i].inhalt.length+120
     if (platz<0 && teile.length) break
     teile.push({nummer:i+1,person:liste[i].person,zeit:zeitpunkt(liste[i].zeit),inhalt:liste[i].inhalt,
       ...liste[i].antwortAuf && {antwort_auf:liste[i].antwortAuf},...liste[i].bearbeitet && {bearbeitet:true},
-      ...liste[i].zustimmung?.length && {zustimmung:liste[i].zustimmung}})
+      ...liste[i].zustimmung?.length && {zustimmung:liste[i].zustimmung},...ich && liste[i].person===ich && {stand:stand(liste[i])}})
   }
   return {gesamt:liste.length,eintraege:teile,...i<liste.length && {weiter_ab:i+1}}
 }
@@ -74,24 +89,24 @@ export function textteil(text='',ab=0) {
 }
 
 export function ausfuehrlich(alles,ursprung,bereich,e,{beitraege_ab,zeichen_ab=0,fassung}={}) {
-  const {daten}=alles
+  const {daten,ich}=alles
   const basis={...zeile(alles,ursprung,bereich,e),link:link(ursprung,bereich,e)}
   const ursprungsfrage=e.frage && daten.fragen.find(f=>f.id===e.frage)
   if (ursprungsfrage) basis.aus_entscheidung={id:ursprungsfrage.id,titel:ursprungsfrage.titel}
-  if (bereich==='aufgaben') return {...basis,erstellt_von:e.erstelltVon,stand:stand(e),...textteil(e.inhalt,zeichen_ab),kommentare:abschnitt(e.kommentare,beitraege_ab)}
+  if (bereich==='aufgaben') return {...basis,erstellt_von:e.erstelltVon,stand:stand(e),...textteil(e.inhalt,zeichen_ab),kommentare:abschnitt(e.kommentare,beitraege_ab,ich)}
   if (bereich==='projekte') return {...basis,symbol:e.symbol,stand:stand(e),...textteil(e.ziel,zeichen_ab),
     aufgaben:daten.aufgaben.filter(a=>a.projekt===e.id).map(a=>({code:code(a),titel:a.titel,status:a.status,person:a.person||undefined})),
     diskussionen:daten.fragen.filter(f=>f.projekt===e.id).map(f=>({id:f.id,titel:f.titel,zustand:zustand(f)}))}
-  if (bereich==='diskussionen') return {...basis,grund:textteil(e.grund,zeichen_ab),zustimmung:e.zustimmung?.length?e.zustimmung:undefined,beitraege:abschnitt(e.beitraege,beitraege_ab),
+  if (bereich==='diskussionen') return {...basis,gemerkt:gemerkt(alles,e),abonniert:abonniert(alles,e),grund:textteil(e.grund,zeichen_ab),zustimmung:e.zustimmung?.length?e.zustimmung:undefined,beitraege:abschnitt(e.beitraege,beitraege_ab,ich),
     verlauf:e.verlauf.map(s=>({person:s.person,zeit:zeitpunkt(s.zeit),schritt:s.ergebnis?'entschieden':s.abgeschlossen?'abgeschlossen':'wieder geöffnet',ergebnis:s.ergebnis,begruendung:s.grund})),
     folgen:{projekte:daten.projekte.filter(p=>p.frage===e.id).map(p=>p.titel),aufgaben:daten.aufgaben.filter(a=>a.frage===e.id).map(code)}}
   if (bereich==='artikel') {
     const nummer=fassung??e.fassungen.length, f=e.fassungen[nummer-1]
     if (!f) throw new Hinweis(`Fassung ${nummer} gibt es nicht. Anzahl der Fassungen: ${e.fassungen.length}.`)
     return {...basis,titel:f.titel,fassung:nummer,person:f.person,zeit:zeitpunkt(f.zeit),stand:nummer===e.fassungen.length?stand(e):undefined,...textteil(f.inhalt,zeichen_ab),
-      verlauf:e.fassungen.map((v,i)=>({fassung:i+1,person:v.person,zeit:zeitpunkt(v.zeit)})).slice(-20),kommentare:abschnitt(e.kommentare||[],beitraege_ab)}
+      verlauf:e.fassungen.map((v,i)=>({fassung:i+1,person:v.person,zeit:zeitpunkt(v.zeit)})).slice(-20),kommentare:abschnitt(e.kommentare||[],beitraege_ab,ich)}
   }
-  if (bereich==='feedback') return {...basis,...textteil(e.inhalt,zeichen_ab),kommentare:abschnitt(e.kommentare,beitraege_ab)}
+  if (bereich==='feedback') return {...basis,...textteil(e.inhalt,zeichen_ab),kommentare:abschnitt(e.kommentare,beitraege_ab,ich)}
   if (bereich==='teams') return {...basis,projekte:daten.projekte.filter(p=>p.team===e.id).map(p=>p.titel)}
   return {...basis,kontakt:e.kontakt,projekte:daten.projekte.filter(p=>p.person===e.name).map(p=>p.titel),
     offene_aufgaben:daten.aufgaben.filter(a=>a.person===e.name && !a.fertig).map(a=>({code:code(a),titel:a.titel}))}

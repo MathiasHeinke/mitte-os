@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { kontaktfelder } from '../api/kontakt.mjs'
 import { projektstatusGueltig } from '../api/projektstatus.mjs'
 import { Hinweis } from './sitzung.mjs'
-import { abgeschlossen, beschluss, code, finden, link, person, phasen, schlicht, stand, ungelesen } from './darstellung.mjs'
+import { abgeschlossen, abonniert, beschluss, code, dieselbe, eigeneNachrichten, finden, gegenueber, gemerkt, gespraeche, link, person, phasen, runde, schlicht, stand, ungelesen } from './darstellung.mjs'
 import { anhaengen, datei } from './dateien.mjs'
 import { zugaenge } from './lesen.mjs'
 
@@ -35,6 +35,10 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     const f=finden(alles.daten,'diskussionen',wert)
     if (!beschluss(f)) throw new Hinweis('Zu dieser Diskussion gibt es noch keine Entscheidung.')
     return f.id
+  }
+  const persoenlich=async(profil,befehl)=>{
+    try { return await (await v.holen('/api/persoenlich',{method:'PUT',profil,body:JSON.stringify(befehl),headers:{'Content-Type':'application/json'}})).json() }
+    finally { v.vergessen() }
   }
   const nurLinkdienst=async()=>{
     const {profil}=await v.lesen()
@@ -101,23 +105,31 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     if (abgeschlossen(f)) throw new Hinweis('Diese Diskussion ist abgeschlossen. Sie muss zuerst wieder geöffnet werden.')
     return f
   }
-  werkzeug('beitrag_schreiben',{title:'Beitrag schreiben',description:'Schreibt einen Beitrag in eine offene Diskussion. Löschen lässt er sich nicht, korrigieren nur im Browser.'+sehen,annotations:neu,inputSchema:z.object({id,inhalt:text,dateien})},async w=>{
+  werkzeug('beitrag_schreiben',{title:'Beitrag schreiben',description:'Schreibt einen Beitrag in eine offene Diskussion. Löschen lässt er sich nicht, korrigieren mit beitrag_korrigieren.'+sehen,annotations:neu,
+    inputSchema:z.object({id,inhalt:text,antwort_auf:z.number().int().positive().optional().describe('Nummer des Beitrags aus lesen, auf den diese Antwort sich bezieht. Ohne Angabe antwortet sie auf den Ausgangsbeitrag'),dateien})},async w=>{
     const {text:inhalt,bilder}=await anhaengen(w.inhalt,w.dateien), zeit=Date.now()
     gefuellt(inhalt)
     return speichern('diskussionen',alles=>{
       const f=offene(alles,w.id)
-      f.beitraege.push({person:alles.ich,inhalt,zeit,anzahl:0,zustimmung:[]})
+      if (w.antwort_auf) nummeriert(f.beitraege,w.antwort_auf)
+      f.beitraege.push({person:alles.ich,inhalt,zeit,anzahl:0,zustimmung:[],...w.antwort_auf && {antwortAuf:w.antwort_auf}})
       f.zeit=zeit
       return f
     },bilder)
   })
   werkzeug('zustimmung_setzen',{title:'Zustimmung setzen',description:'Stimmt einem Beitrag oder dem Ausgangsbeitrag einer offenen Diskussion zu oder nimmt die eigene Zustimmung zurück. Nur wenn die Person das selbst möchte.',annotations:{...neu,idempotentHint:true},
     inputSchema:z.object({id,beitrag:z.number().int().nonnegative().describe('Nummer des Beitrags aus lesen, 0 für den Ausgangsbeitrag'),zustimmen:z.boolean()})},w=>speichern('diskussionen',alles=>{
-    const f=offene(alles,w.id), b=w.beitrag?f.beitraege[w.beitrag-1]:f
-    if (!b) throw new Hinweis(`Beitrag ${w.beitrag} gibt es nicht. Anzahl der Beiträge: ${f.beitraege.length}.`)
+    const f=offene(alles,w.id), b=w.beitrag?nummeriert(f.beitraege,w.beitrag):f
     b.zustimmung=[...(b.zustimmung||[]).filter(n=>n!==alles.ich),...w.zustimmen?[alles.ich]:[]]
     return f
   }))
+  werkzeug('diskussion_verfolgen',{title:'Diskussion merken oder abonnieren',description:'Speichert eine Diskussion für später oder abonniert sie. Zu neuen Antworten in abonnierten Diskussionen kommen Hinweise. Eigene Diskussionen und solche mit eigenen Beiträgen sind schon abonniert. Beides sieht nur die angemeldete Person.',annotations:{...neu,idempotentHint:true},
+    inputSchema:z.object({id,gemerkt:z.boolean().optional().describe('Im Browser „Speichern“'),abonniert:z.boolean().optional().describe('Im Browser „Abonnieren“')})},async w=>{
+    felder(w,['gemerkt','abonniert'])
+    const alles=await v.lesen(true), {profil}=alles, f=finden(alles.daten,'diskussionen',w.id)
+    for (const [art,aktiv] of [['gemerkt',w.gemerkt],['abos',w.abonniert]]) if (aktiv!==undefined) profil.persoenlich=await persoenlich(profil,{art,id:f.id,aktiv})
+    return {id:f.id,gemerkt:gemerkt(alles,f),abonniert:abonniert(alles,f),link:link(v.ursprung,'diskussionen',f)}
+  })
   werkzeug('diskussion_umschalten',{title:'Diskussion abschließen oder wieder öffnen',description:'Schließt eine Diskussion ohne Entscheidung ab oder öffnet sie wieder. Das dürfen die fragende Person und die Verwaltung.',annotations:{...aendernd,idempotentHint:true},
     inputSchema:z.object({id,abgeschlossen:z.boolean()})},w=>speichern('diskussionen',alles=>{
     const f=finden(alles.daten,'diskussionen',w.id), {ich,profil}=alles
@@ -174,13 +186,28 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     },bilder)
   })
 
-  werkzeug('kommentieren',{title:'Kommentieren',description:'Kommentiert eine Aufgabe, einen Artikel oder Feedback. Für Diskussionen beitrag_schreiben nutzen. Videos sind nur bei Feedback möglich. Löschen lässt sich ein Kommentar nicht, korrigieren nur im Browser.'+sehen,annotations:neu,
+  werkzeug('kommentieren',{title:'Kommentieren',description:'Kommentiert eine Aufgabe, einen Artikel oder Feedback. Für Diskussionen beitrag_schreiben nutzen. Videos sind nur bei Feedback möglich. Löschen lässt sich ein Kommentar nicht, korrigieren mit beitrag_korrigieren.'+sehen,annotations:neu,
     inputSchema:z.object({bereich:z.enum(['aufgaben','artikel','feedback']),id,inhalt:text,dateien})},async w=>{
     const {text:inhalt,bilder}=await anhaengen(w.inhalt,w.dateien,w.bereich==='feedback'), zeit=Date.now()
     gefuellt(inhalt)
     return speichern(w.bereich,alles=>{
       const e=finden(alles.daten,w.bereich,w.id)
       ;(e.kommentare??=[]).push({person:alles.ich,inhalt,zeit})
+      return e
+    },bilder)
+  })
+
+  werkzeug('beitrag_korrigieren',{title:'Beitrag oder Kommentar korrigieren',description:'Ersetzt den ganzen Text eines eigenen Beitrags oder Kommentars. Vorher lesen und den stand des Beitrags mitgeben. Der Beitrag zeigt danach, dass er bearbeitet wurde. In Diskussionen geht das nur, solange sie offen sind. Ihr Ausgangsbeitrag bleibt unverändert.'+sehen,annotations:aendernd,
+    inputSchema:z.object({bereich:z.enum(['diskussionen','aufgaben','artikel','feedback']),id,beitrag:z.number().int().positive().describe('Nummer des Beitrags oder Kommentars aus lesen'),
+      stand:z.string().describe('stand dieses Beitrags aus lesen'),inhalt:text.describe('Der vollständige neue Text'),dateien})},async w=>{
+    const {text:inhalt,bilder}=await anhaengen(w.inhalt,w.dateien,w.bereich==='feedback'), diskussion=w.bereich==='diskussionen'
+    gefuellt(inhalt)
+    return speichern(w.bereich,alles=>{
+      const e=diskussion?offene(alles,w.id):finden(alles.daten,w.bereich,w.id), b=nummeriert(diskussion?e.beitraege:e.kommentare||[],w.beitrag)
+      if (b.person!==alles.ich) throw new Hinweis('Du kannst nur eigene Beiträge und Kommentare korrigieren.')
+      unveraendert(b,w,true)
+      if (inhalt===b.inhalt) throw new Hinweis('Der Beitrag hat bereits diesen Inhalt.')
+      Object.assign(b,{inhalt,bearbeitet:true})
       return e
     },bilder)
   })
@@ -227,20 +254,30 @@ export function schreibwerkzeuge(werkzeug,{v}) {
     return Object.assign(f,{erledigt:w.erledigt})
   }))
 
-  werkzeug('nachricht_senden',{title:'Nachricht senden',description:'Sendet eine private Nachricht an ein einzelnes Mitglied im Namen der angemeldeten Person. Sie lässt sich nicht zurückholen.',annotations:neu,
-    inputSchema:z.object({an:z.string().min(1).describe('Name des Mitglieds'),inhalt:text,dateien})},async w=>{
+  werkzeug('nachricht_senden',{title:'Nachricht senden',description:'Sendet eine private Nachricht an ein Mitglied oder eine Gruppe im Namen der angemeldeten Person. Sie lässt sich nicht zurückholen. Eine Gruppe besteht aus genau den genannten Personen. Andere Namen beginnen ein neues Gespräch.',annotations:neu,
+    inputSchema:z.object({an:z.string().min(1).describe('Name des Mitglieds, bei Gruppen alle anderen Namen, getrennt durch Kommas'),inhalt:text,dateien})},async w=>{
     const {text:inhalt,bilder}=await anhaengen(w.inhalt,w.dateien), eigene=randomUUID(), zeit=Date.now()
     gefuellt(inhalt)
-    const {ergebnis:an}=await v.schreiben(alles=>{
-      const an=person(alles,w.an)
+    const {ergebnis:an,...danach}=await v.schreiben(alles=>{
+      const an=gegenueber(alles,w.an), gesperrt=[an].flat().filter(name=>!alles.daten.konten.some(k=>k.name===name && k.status==='aktiv'))
       if (an===alles.ich) throw new Hinweis('Du kannst dir nicht selbst schreiben.')
+      if (gesperrt.length) throw new Hinweis('Nachrichten gehen nur an aktive Mitglieder. Nicht aktiv: '+gesperrt.join(', ')+'.')
       return {eintraege:[['nachrichten',{id:eigene,von:alles.ich,an,inhalt,zeit,gelesen:[]}]],ergebnis:an}
     },bilder)
-    return {gesendet:true,an,link:v.ursprung+'/os/nachrichten/mitglied-'+encodeURIComponent(an)}
+    return {gesendet:true,an,link:gespraeche(danach,v.ursprung).find(g=>dieselbe(g.mit,an)).link}
   })
-  werkzeug('nachrichten_gelesen',{title:'Nachrichten als gelesen markieren',description:'Markiert die Direktnachrichten eines Mitglieds als gelesen. Gruppengespräche werden erst im Browser als gelesen markiert.',annotations:{...neu,idempotentHint:true},inputSchema:z.object({von:z.string().min(1)})},async w=>{
+  werkzeug('nachrichten_gelesen',{title:'Nachrichten als gelesen markieren',description:'Markiert die Nachrichten aus einem Gespräch als gelesen. Nur auf Wunsch der Person.',annotations:{...neu,idempotentHint:true},
+    inputSchema:z.object({von:z.string().min(1).describe('Name des Mitglieds, bei Gruppen alle anderen Namen, getrennt durch Kommas')})},async w=>{
+    const alles=await v.lesen(true), mit=gegenueber(alles,w.von)
+    if (Array.isArray(mit)) {
+      const gruppe=eigeneNachrichten(alles).filter(n=>dieselbe(runde(n,alles.ich),mit)), offen=gespraeche(alles,v.ursprung).find(g=>dieselbe(g.mit,mit))?.ungelesen
+      if (!gruppe.length) throw new Hinweis('Mit genau diesen Mitgliedern gibt es kein Gruppengespräch. auflisten zeigt alle Gespräche.')
+      // MITTE OS zählt je Gruppe die eingegangenen Nachrichten. Die erste Nachricht kennzeichnet die Gruppe.
+      if (offen) await persoenlich(alles.profil,{art:'gruppe',start:gruppe[0].id,anzahl:gruppe.filter(n=>n.von!==alles.ich).length})
+      return {markiert:offen,weiterhin_ungelesen:0}
+    }
     const {ergebnis}=await v.schreiben(alles=>{
-      const von=person(alles,w.von), alle=ungelesen(alles).filter(n=>n.von===von), jetzt=alle.slice(0,100)
+      const alle=ungelesen(alles).filter(n=>n.von===mit), jetzt=alle.slice(0,100)
       for (const n of jetzt) n.gelesen=[alles.ich]
       return {eintraege:jetzt.map(n=>['nachrichten',n]),ergebnis:{markiert:jetzt.length,weiterhin_ungelesen:alle.length-jetzt.length}}
     })
@@ -312,6 +349,10 @@ function felder(w,namen) {
 }
 function gefuellt(inhalt) {
   if (!inhalt.trim()) throw new Hinweis('Der Text ist leer.')
+}
+function nummeriert(liste,nummer) {
+  if (!liste[nummer-1]) throw new Hinweis(`Beitrag ${nummer} gibt es nicht. Anzahl der Beiträge: ${liste.length}.`)
+  return liste[nummer-1]
 }
 // Niemand soll einen Text überschreiben, den die Person oder der Agent nicht gesehen hat.
 function unveraendert(e,w,immer=false) {

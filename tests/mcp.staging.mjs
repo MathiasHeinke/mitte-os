@@ -18,9 +18,10 @@ async function freierPort() {
   await new Promise(resolve=>server.close(resolve))
   return port
 }
-async function starten(t) {
+async function starten(t,weitere=[]) {
   const u=await pruefumgebung(t,await freierPort())
   await u.pool.query("INSERT INTO mitte.konto(mail,verwaltung) VALUES('kim@example.org',true),('kai@example.org',false)")
+  for (const [,mail] of weitere) await u.pool.query('INSERT INTO mitte.konto(mail) VALUES($1)',[mail])
   // Wie beim echten Anbieter gibt es den Schlüssel nur bis zur Einrichtung des zweiten Faktors.
   const pruefen=u.anbieter.anmelden, eingerichtet=new Set()
   u.anbieter.anmelden=async(k,pw)=>{
@@ -32,7 +33,7 @@ async function starten(t) {
     }}
   }
   const personen={}
-  for (const [name,mail] of [['Kim','kim@example.org'],['Kai','kai@example.org']]) {
+  for (const [name,mail] of [['Kim','kim@example.org'],['Kai','kai@example.org'],...weitere]) {
     const b=u.browser()
     await b('/einladung',{mail})
     await b('/einladung',{mail,code:u.post.at(-1).text.match(/\d{6}/)[0]})
@@ -96,6 +97,49 @@ test('Der veröffentlichte Dienst nimmt alle Änderungen des MCP-Servers an',asy
   await ausgang.warten()
   assert.ok(post.some(m=>m.mail==='kim@example.org'))
   assert.ok((await Kim.rufen('profil_ansehen')).hinweise.length)
+})
+
+test('Gruppen, Korrekturen und Abonnements gelten im veröffentlichten Dienst',async t=>{
+  const {Kim,Kai,Lea,pool}=await starten(t,[['Lea','lea@example.org']])
+  const erste=await Kai.rufen('nachricht_senden',{an:'Kim, Lea',inhalt:'Hallo ihr'})
+  await Kai.rufen('nachricht_senden',{an:'Lea, Kim',inhalt:'Noch etwas'})
+  const antwort=await Lea.rufen('nachricht_senden',{an:'Kai, Kim',inhalt:'Hallo zurück'})
+  assert.deepEqual([erste.an,antwort.an,antwort.link],[['Kim','Lea'],['Kai','Kim'],erste.link])
+  await Kai.rufen('nachricht_senden',{an:'Kim',inhalt:'Nur für dich'})
+  const ungelesen=async p=>(await p.rufen('ueberblick')).ungelesene_nachrichten
+  const gruppe={mit:['Kai','Lea'],ungelesen:3}, direkt={mit:'Kai',ungelesen:1}
+  assert.deepEqual((await ungelesen(Kim)).sort((a,b)=>b.ungelesen-a.ungelesen),[gruppe,direkt])
+  // Direktnachrichten und Gruppen zählen getrennt.
+  assert.deepEqual(await Kim.rufen('nachrichten_gelesen',{von:'Lea, Kai'}),{markiert:3,weiterhin_ungelesen:0})
+  assert.deepEqual(await ungelesen(Kim),[direkt])
+  assert.deepEqual(await ungelesen(Lea),[{mit:['Kai','Kim'],ungelesen:2}])
+  await Lea.rufen('nachricht_senden',{an:'Kai, Kim',inhalt:'Eins noch'})
+  assert.equal((await Kim.rufen('lesen',{bereich:'gespraeche',id:'Kai, Lea'})).ungelesen,1)
+  await Lea.scheitert('nachrichten_gelesen',{von:'Kai, Kim, Unbekannt'},/Unbekannt/)
+
+  const {id}=await Kai.rufen('diskussion_starten',{titel:'Was nun?'})
+  await Kim.rufen('beitrag_schreiben',{id,inhalt:'Weitr'})
+  await Kai.rufen('beitrag_schreiben',{id,inhalt:'Warum?',antwort_auf:1})
+  const beitraege=async p=>(await p.rufen('lesen',{bereich:'diskussionen',id})).beitraege.eintraege
+  const [von_kim,von_kai]=await beitraege(Kim)
+  assert.deepEqual([von_kai.antwort_auf,von_kai.stand],[1,undefined])
+  await Kai.scheitert('beitrag_korrigieren',{bereich:'diskussionen',id,beitrag:1,stand:von_kim.stand,inhalt:'Halt'},/nur eigene/)
+  await Kim.rufen('beitrag_korrigieren',{bereich:'diskussionen',id,beitrag:1,stand:von_kim.stand,inhalt:'Weiter'})
+  assert.deepEqual((await beitraege(Kai)).map(b=>[b.inhalt,b.bearbeitet]),[['Weiter',true],['Warum?',undefined]])
+
+  assert.equal((await Lea.rufen('lesen',{bereich:'diskussionen',id})).abonniert,false)
+  await Lea.rufen('diskussion_verfolgen',{id,gemerkt:true,abonniert:true})
+  assert.deepEqual((await Lea.rufen('auflisten',{bereich:'diskussionen',gemerkt:true})).eintraege.map(f=>f.id),[id])
+  assert.equal((await Kim.rufen('auflisten',{bereich:'diskussionen',gemerkt:true})).gesamt,0)
+  // Was Lea inzwischen im Browser ändert, sieht auch der Agent sofort.
+  await pool.query("UPDATE mitte.konto SET persoenlich=persoenlich-'gemerkt' WHERE mail='lea@example.org'")
+  assert.equal((await Lea.rufen('auflisten',{bereich:'diskussionen',gemerkt:true})).gesamt,0)
+
+  await Kim.rufen('zugang_aendern',{mail:'lea@example.org',aktion:'sperren'})
+  await Kai.scheitert('nachricht_senden',{an:'Kim, Lea',inhalt:'Noch da?'},/aktive Mitglieder.*Lea/)
+  // Bestehende Gespräche mit gesperrten Mitgliedern bleiben lesbar.
+  assert.equal((await Kai.rufen('lesen',{bereich:'gespraeche',id:'Kim, Lea'})).nachrichten.eintraege.length,4)
+  assert.deepEqual(await Kai.rufen('nachrichten_gelesen',{von:'Kim, Lea'}),{markiert:2,weiterhin_ungelesen:0})
 })
 
 test('Profil, Einladungen und Zugänge folgen den Regeln des Dienstes',async t=>{

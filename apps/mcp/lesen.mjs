@@ -1,14 +1,16 @@
 import { z } from 'zod'
 import { Hinweis } from './sitzung.mjs'
-import { abgeschlossen, abschnitt, ausfuehrlich, bereiche, beschluss, dieselbe, durchsuchen, eigeneNachrichten, finden, gespraeche, link, person, phasen, runde, schlicht, titel, zeile, zeitpunkt } from './darstellung.mjs'
+import { abgeschlossen, abschnitt, ausfuehrlich, bereiche, beschluss, dieselbe, durchsuchen, eigeneNachrichten, finden, gegenueber, gespraeche, link, person, phasen, runde, schlicht, zeile, zeitpunkt } from './darstellung.mjs'
 import { medium } from './dateien.mjs'
 
 const bereich=z.enum([...Object.keys(bereiche),'gespraeche'])
 const ab=z.number().int().nonnegative().optional().describe('Ab diesem Eintrag weiterlesen, siehe weiter_ab')
 const filter={
-  aufgaben:['person','status','projekt','prioritaet'],projekte:['person','status','team'],diskussionen:['person','status','projekt'],
+  aufgaben:['person','status','projekt','prioritaet'],projekte:['person','status','team'],diskussionen:['person','status','projekt','gemerkt'],
   artikel:[],teams:['person'],mitglieder:['team'],feedback:['person','status'],gespraeche:[]
 }
+// Was jemand sich merkt oder in Gruppen liest, erhöht die gemeinsame Version nicht. Hier zählt nur ein frischer Stand.
+const persoenlich=bereich=>['diskussionen','gespraeche'].includes(bereich)
 const zustaende={aufgaben:['offen','arbeit','fertig'],projekte:phasen,diskussionen:['offen','abgeschlossen','entschieden'],feedback:['offen','erledigt']}
 
 export function lesewerkzeuge(werkzeug,{v,quellen}) {
@@ -33,32 +35,30 @@ export function lesewerkzeuge(werkzeug,{v,quellen}) {
 
   werkzeug('auflisten',{title:'Auflisten',description:'Listet einen Bereich auf. Status je Bereich: aufgaben offen|arbeit|fertig, projekte '+phasen.join('|')+', diskussionen offen|abgeschlossen|entschieden, feedback offen|erledigt.',
     inputSchema:z.object({bereich,status:z.string().optional(),person:z.string().optional().describe('Name oder „ich“'),projekt:z.string().optional().describe('Titel oder id'),
-      team:z.string().optional().describe('Name oder id'),prioritaet:z.enum(['hoch','normal','niedrig']).optional(),ab,anzahl:z.number().int().min(1).max(100).default(30)})},
+      team:z.string().optional().describe('Name oder id'),prioritaet:z.enum(['hoch','normal','niedrig']).optional(),gemerkt:z.boolean().optional().describe('Nur diskussionen: true zeigt die selbst gespeicherten'),ab,anzahl:z.number().int().min(1).max(100).default(30)})},
   async({bereich,ab=0,anzahl,...wahl})=>{
     const fremd=Object.keys(wahl).filter(k=>wahl[k]!==undefined && !filter[bereich].includes(k))
     if (fremd.length) throw new Hinweis(`${bereich} lässt sich nicht nach ${fremd.join(', ')} filtern.`)
     if (wahl.status && !zustaende[bereich].includes(wahl.status)) throw new Hinweis(`Möglich als status: ${zustaende[bereich].join(', ')}.`)
-    const alles=await v.lesen(), {daten}=alles
+    const alles=await v.lesen(persoenlich(bereich)), {daten}=alles
     if (bereich==='gespraeche') return seite(gespraeche(alles,v.ursprung),ab,anzahl)
     const name=wahl.person && person(alles,wahl.person), projekt=wahl.projekt && finden(daten,'projekte',wahl.projekt), team=wahl.team && finden(daten,'teams',wahl.team)
     let liste=daten[bereiche[bereich]].map(e=>[e,zeile(alles,v.ursprung,bereich,e)]).filter(([e,z])=>
       (!name || (bereich==='teams'?e.mitglieder.includes(name):e.person===name)) && (!projekt || e.projekt===projekt.id) &&
-      (!team || (bereich==='mitglieder'?team.mitglieder.includes(e.name):e.team===team.id)) && (!wahl.prioritaet || e.prioritaet===wahl.prioritaet) &&
+      (!team || (bereich==='mitglieder'?team.mitglieder.includes(e.name):e.team===team.id)) && (!wahl.prioritaet || e.prioritaet===wahl.prioritaet) && (wahl.gemerkt===undefined || !!z.gemerkt===wahl.gemerkt) &&
       (!wahl.status || wahl.status===(z.zustand??z.phase??(bereich==='feedback'?(e.erledigt?'erledigt':'offen'):e.status))))
     const zeit=e=>e.zeit??e.fassungen?.at(-1).zeit??e.nummer??0
     if (['aufgaben','diskussionen','artikel','feedback'].includes(bereich)) liste=liste.sort((a,b)=>zeit(b[0])-zeit(a[0]))
     return seite(liste.map(([,z])=>z),ab,anzahl)
   })
 
-  werkzeug('lesen',{title:'Eintrag lesen',description:'Liest einen Eintrag vollständig, mit Beiträgen, Kommentaren und Verlauf. Als id gilt die id, der genaue Titel oder bei Aufgaben auch „MIT-12“, bei gespraeche der Name des Mitglieds. Bei Gruppen stehen dort alle anderen Namen, getrennt durch Kommas. Lesen markiert Nachrichten nicht als gelesen.',
+  werkzeug('lesen',{title:'Eintrag lesen',description:'Liest einen Eintrag vollständig, mit Beiträgen, Kommentaren und Verlauf. Als id gilt die id, der genaue Titel oder bei Aufgaben auch „MIT-12“, bei gespraeche der Name des Mitglieds. Bei Gruppen stehen dort alle anderen Namen, getrennt durch Kommas. Eigene Beiträge und Kommentare haben einen stand für beitrag_korrigieren. Lesen markiert Nachrichten nicht als gelesen.',
     inputSchema:z.object({bereich,id:z.string().min(1),beitraege_ab:z.number().int().positive().optional().describe('Ab diesem Beitrag, Kommentar oder dieser Nachricht'),
       zeichen_ab:z.number().int().nonnegative().optional().describe('Langen Text ab diesem Zeichen weiterlesen'),fassung:z.number().int().positive().optional().describe('Nur Artikel: ältere Fassung lesen')})},
   async({bereich,id,...auswahl})=>{
-    const alles=await v.lesen()
+    const alles=await v.lesen(persoenlich(bereich))
     if (bereich!=='gespraeche') return ausfuehrlich(alles,v.ursprung,bereich,finden(alles.daten,bereich,id),auswahl)
-    const einzeln=alles.daten.konten.some(k=>schlicht(titel(k))===schlicht(id))
-    const namen=(einzeln?[id]:id.split(',')).map(name=>person(alles,name)).filter(name=>name!==alles.ich).sort()
-    const mit=namen.length>1?namen:namen[0]??alles.ich, gespraech=gespraeche(alles,v.ursprung).find(g=>dieselbe(g.mit,mit))
+    const mit=gegenueber(alles,id), gespraech=gespraeche(alles,v.ursprung).find(g=>dieselbe(g.mit,mit))
     if (!gespraech && Array.isArray(mit)) throw new Hinweis('Mit genau diesen Mitgliedern gibt es kein Gruppengespräch. auflisten zeigt alle Gespräche.')
     const alle=eigeneNachrichten(alles).filter(n=>dieselbe(runde(n,alles.ich),mit)).sort((a,b)=>a.zeit-b.zeit)
     return {mit,ungelesen:gespraech?.ungelesen??0,link:gespraech?.link??v.ursprung+'/os/nachrichten/mitglied-'+encodeURIComponent(mit),
