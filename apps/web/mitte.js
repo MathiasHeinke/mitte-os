@@ -59,6 +59,14 @@ const abschnitt = (titel,rechts='') => `<div class="verteilt abschnitt"><h2>${ti
 
 const zumThema = thema => f=>!thema || (thema==='allgemein'?!f.projekt:f.projekt===thema)
 const themenpfad = thema => thema?'/'+encodeURIComponent(thema):''
+const stimmenzahl = a=>(a.anzahl||0)+(a.zustimmung?.length||0)
+function stimmenInListe(f) {
+  const zahl=stimmenzahl(f)
+  if (!zahl) return ''
+  const eigene=f.zustimmung?.includes(profil().name)
+  const label=`${zahl} ${zahl===1?'Zustimmung':'Zustimmungen'} zum Ausgangsbeitrag${eigene?' · Du hast zugestimmt':''}`
+  return `<span class="anzahl${eigene?' eigene-stimme':''}" role="img" aria-label="${label}" title="${label}">${icon('zustimmung',17)} ${zahl}</span>`
+}
 function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
   return `<div class="liste">${liste.map(f=>{
     const fertig=istAbgeschlossen(f)
@@ -68,7 +76,10 @@ function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
       ${fertig?`<span class="ergebnis">${icon('haken',19)}</span>`:bild(f.person)}
       <span class="beschreibung"><strong>${text(f.titel)}</strong>
         <small>${projektname(f.projekt)} ${punkt} ${abstand(zeit)}${beschluss(f)?' · Mit Entscheidung':''}</small></span>
-      <span class="anzahl" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',17)} ${anzahl}</span>
+      <span class="fragenzahlen">
+        ${stimmenInListe(f)}
+        <span class="anzahl" role="img" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',17)} ${anzahl}</span>
+      </span>
     </a>`
   }).join('')||`<p class="leer">${leer}</p>`}</div>`
 }
@@ -202,7 +213,7 @@ function gespraech() {
 
 // Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
 const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
-const zustimmungen = a=>icon('zustimmung',14)+((a.anzahl||0)+(a.zustimmung?.length||0))
+const zustimmungen = a=>icon('zustimmung',14)+stimmenzahl(a)
 // Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Liste.
 function zustimmungsknopf(a,geschlossen,nummer='') {
   return `<button data-aktion="zustimmen" data-wert="${nummer}" aria-label="Zustimmen" aria-pressed="${!!a.zustimmung?.includes(profil().name)}" ${geschlossen?'disabled':''}>${zustimmungen(a)}</button>`

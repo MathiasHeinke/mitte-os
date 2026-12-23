@@ -182,6 +182,22 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(ausfuehren('location.href'),vorher)
 })
 
+test('Diskussionslisten zählen nur Stimmen für den Ausgangsbeitrag und blenden die Null aus',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  oeffnen('projekt/agenten/fragen')
+  const zeile=()=>ausfuehren("fragenliste([findeFrage('modelle')])")
+  ausfuehren("findeFrage('modelle').beitraege=[{anzahl:4,zustimmung:['Kim Beispiel']}]")
+  assert.doesNotMatch(zeile(),/motiv-zustimmung/)
+  assert.match(zeile(),/aria-label="1 Antwort"/)
+  ausfuehren("findeFrage('modelle').zustimmung=['Kai']")
+  assert.match(zeile(),/aria-label="1 Zustimmung zum Ausgangsbeitrag"/)
+  assert.doesNotMatch(zeile(),/eigene-stimme|<button/)
+  ausfuehren("findeFrage('modelle').zustimmung.push('Kim Beispiel')")
+  assert.match(zeile(),/eigene-stimme.*2 Zustimmungen zum Ausgangsbeitrag/)
+  ausfuehren("findeFrage('modelle').zustimmung=[]")
+  assert.doesNotMatch(zeile(),/motiv-zustimmung/)
+})
+
 test('Ausgangsbeitrag und Antworten einer Diskussion haben denselben Knopf für die Zustimmung',()=>{
   const {oeffnen,ausfuehren,daten}=arbeitsbereich()
   const {id,beitraege}=daten.fragen.find(f=>!f.verlauf.length && f.beitraege.length)
