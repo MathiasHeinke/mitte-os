@@ -172,7 +172,7 @@ try {
   await a.getByRole('button',{name:'Mitte für Mac laden'}).click()
   const mac=a.getByRole('dialog',{name:'Mitte für Mac'})
   await mac.waitFor()
-  const macBasis='https://github.com/christianreber/mitte-os/releases/download/mac-v0.2.0/Mitte-0.2.0-'
+  const macBasis='https://github.com/christianreber/mitte-os/releases/download/mac-v0.2.0.1/Mitte-0.2.0.1-'
   for (const [chip,name] of [['arm64','Mac mit Apple-Chip'],['x64','Mac mit Intel-Prozessor']]) {
     const link=mac.getByRole('link',{name})
     assert.equal(await link.getAttribute('href'),macBasis+chip+'.dmg')
