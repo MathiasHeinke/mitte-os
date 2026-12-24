@@ -276,6 +276,7 @@ test('Sperre und Passwortwechsel beenden Sitzungen einschließlich laufender Anm
   assert.equal((await b('/api/stand')).status,401)
   await a('/verwaltung',{aktion:'aktivieren',id:2})
   assert.equal((await neu('/zweiter-faktor',{code:'123456'})).status,401)
+  assert.match(await (await neu('/passwort')).text(),/Alle Passkeys.*ungültig/)
   await neu('/passwort',{mail:dritte})
   const code=post.at(-1).text.match(/\d{6}/)[0]
   assert.match(post.at(-1).html,/Passwort zurücksetzen/)
@@ -287,6 +288,7 @@ test('Sperre und Passwortwechsel beenden Sitzungen einschließlich laufender Anm
   const eingabe=await (await neu('/passwort/abschliessen')).text()
   assert.match(eingabe,/autocomplete="username"[^>]+value="lea@example.org"/)
   assert.match(eingabe,/autocomplete="new-password"/)
+  assert.match(eingabe,/Code deiner Authenticator-App/)
   assert.doesNotMatch(eingabe,/one-time-code|name="name"/)
   assert.equal((await neu('/passwort/abschliessen',{mail:dritte,passwort:randomUUID()})).status,303)
   assert.equal((await c('/api/stand')).status,401)

@@ -151,7 +151,7 @@ try {
   await meldung(a,'Name gespeichert')
   assert.equal(await a.locator('#passkeyliste strong').innerText(),'<b>Laptop</b>')
   await foto(a,'passkey-konto')
-  assert.equal(await a.isChecked('#passkey-direkt'),false)
+  assert.equal(await a.locator('#passkey-direkt').count(),0)
 
   // Ein Vorschlag führt erst nach Auswahl ins angeforderte Ziel.
   await abmelden(a)
@@ -159,18 +159,6 @@ try {
   await a.waitForFunction(()=>!!window.vorschlagWaehlen)
   await a.evaluate(()=>window.vorschlagWaehlen())
   await a.waitForURL(u.ort+'/os/fragen')
-  await sicherheit(a)
-  await a.check('#passkey-direkt')
-  await abmelden(a)
-  await alt.nutzerpruefung(false)
-  await a.goto(u.ort+'/anmelden')
-  await a.locator('[role=alert]',{hasText:'kein Passkey verwendet'}).waitFor()
-  assert.equal(await a.locator('#current-password').isEnabled(),true)
-  await alt.nutzerpruefung(true)
-  await a.goto(u.ort+'/anmelden?weiter=%2Fos%2Faufgaben')
-  await a.waitForURL(u.ort+'/os/aufgaben')
-  await sicherheit(a)
-  await a.uncheck('#passkey-direkt')
 
   // Anmelden führt an das gewünschte Ziel, ohne Nutzerprüfung aber nicht hinein.
   await abmelden(a)

@@ -24,19 +24,7 @@ const passkeygeraet=(() => {
   }
   // Der Browser nennt Abbruch, Zeitüberschreitung und fehlende Passkeys absichtlich gleich.
   const abgebrochen=e=>e?.name==='NotAllowedError' || e?.name==='AbortError'
-  // Nur eine Wahl für diesen Browser merken, keine Kennung und keine Kontodaten.
-  const vorliebe='mitte-passkey-direkt'
-  function direkt() {
-    try { return localStorage.getItem(vorliebe)==='1' } catch { return false }
-  }
-  function direktMerken(an) {
-    try {
-      if (an) localStorage.setItem(vorliebe,'1')
-      else localStorage.removeItem(vorliebe)
-      return true
-    } catch { return false }
-  }
-  return {verfuegbar,einrichten,verwenden,abgebrochen,direkt,direktMerken}
+  return {verfuegbar,einrichten,verwenden,abgebrochen}
 })()
 
 ;(() => {
@@ -125,13 +113,9 @@ const passkeygeraet=(() => {
   anmeldung.elements.mail.addEventListener('focus',()=>starten(true))
   document.addEventListener('visibilitychange',()=>starten(true))
 
-  // Nach einem Fehler die erneute Wahl der Person überlassen.
-  if (!document.querySelector('#fehler') && passkeygeraet.direkt() && !document.hidden) {
-    void starten(false)
-  } else {
-    ;(async()=>{
-      try { auswahl=await PublicKeyCredential.isConditionalMediationAvailable?.() } catch {}
-      if (auswahl) await starten(true)
-    })()
-  }
+  // Der Browser bietet gespeicherte Passkeys zusammen mit dem Login an.
+  ;(async()=>{
+    try { auswahl=await PublicKeyCredential.isConditionalMediationAvailable?.() } catch {}
+    if (auswahl) await starten(true)
+  })()
 })()

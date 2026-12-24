@@ -108,7 +108,6 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
         <small>Melde dich mit Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Dein Passwort und der Code aus der App bleiben gültig. Du brauchst sie, wenn dein Gerät verloren geht.</small>
         ${profil().testbetrieb?'<small>Passkeys verwaltest du auf <a href="https://mitte.de/os/konto">mitte.de</a>.</small>':''}
         <div id="passkeyliste"></div>
-        <label id="passkey-vorliebe" hidden><input type="checkbox" id="passkey-direkt"> Beim Anmelden in diesem Browser direkt nach dem Passkey fragen</label>
         <form id="passkey-bestaetigung" method="post" action="/api/passkeys/bestaetigen" aria-labelledby="bestaetigungstitel" hidden>
           <strong id="bestaetigungstitel">Bestätige, dass du es bist</strong>
           <div class="zeile" id="mit-passkey" hidden><button type="button" class="sekundaer">Mit Passkey bestätigen</button></div>
@@ -206,14 +205,6 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     const pw=$('#bestaetigung-passwort'),code=$('#bestaetigung-code'),mitPasskey=$('#mit-passkey')
     const fest=!!profil().testbetrieb
     const unterstuetzt=typeof passkeygeraet!=='undefined' && passkeygeraet.verfuegbar
-    const direkt=$('#passkey-direkt')
-    direkt.checked=unterstuetzt && passkeygeraet.direkt()
-    direkt.onchange=()=>{
-      if (!passkeygeraet.direktMerken(direkt.checked)) {
-        direkt.checked=!direkt.checked
-        info.textContent='Der Browser konnte die Einstellung nicht speichern.'
-      }
-    }
     const headers={'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)}
     const tag=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium'})
     let passkeys=[],danach=null,beschaeftigt=false
@@ -240,7 +231,6 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
         if (!r.ok) throw new Error()
         passkeys=await r.json()
         liste.innerHTML=passkeys.map(zeile).join('')
-        $('#passkey-vorliebe').hidden=!unterstuetzt || (!passkeys.length && !direkt.checked)
         info.textContent=meldung||(!unterstuetzt?'Hier sind keine Passkeys verfügbar. Du kannst dich mit Passwort und App-Code anmelden.':
           passkeys.length?'':'Du hast noch keinen Passkey.')
       } catch {
@@ -290,7 +280,6 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     }
     const entfernen=nummer=>async()=>{
       await senden(nummer+'/entfernen')
-      if (passkeys.length===1 && direkt.checked && passkeygeraet.direktMerken(false)) direkt.checked=false
       await anzeigen('Passkey entfernt. Lösche ihn auch in der Passwortverwaltung deines Geräts.')
     }
     // Browser erlauben das Einrichten nur direkt nach einem Klick. Daher folgt hier ein eigener Schritt.

@@ -44,10 +44,12 @@ function anmelden(ziel,mail='',meldung='') {
 // Die gespeicherten Bestätigungen unterscheiden weiterhin Registrierung und Passwortwechsel.
 const zweckFuer=pfad=>pfad==='/einladung'?'registrieren':'passwort'
 
+const passwortHinweis='<p>Nach der Passwortänderung bist du auf allen Geräten abgemeldet. Alle Passkeys für MITTE werden ungültig. Du brauchst dann den Code deiner Authenticator-App.</p>'
+
 function anfordern(pfad,meldung='',link='',von='') {
   const hinweis=link?`<p><strong>${text(von)}</strong> lädt dich zu MITTE OS ein. Bestätige deine E-Mail-Adresse, um mitzumachen.</p>
     <p>Die einladende Person und die Verwaltung sehen, dass du beigetreten bist. Nur die Verwaltung sieht deine E-Mail-Adresse.</p>`:
-    '<p>Du brauchst eine freigegebene E-Mail-Adresse.</p>'
+    pfad==='/passwort'?passwortHinweis:'<p>Du brauchst eine freigegebene E-Mail-Adresse.</p>'
   return seite(pfad==='/einladung'?'Einladung annehmen':'Passwort zurücksetzen',
     fehler(meldung)+hinweis+formular(pfad,(link?verborgen('link',link):'')+mailfeld(),'Code anfordern')+anmeldung+
     (pfad==='/einladung' && !link?'<script defer src="/os/einladung.js"></script>':''))
@@ -70,7 +72,7 @@ function zugangsdaten(pfad,mail,felder={},meldung='') {
   const neu=pfad==='/einladung'
   const anzeigename=neu?`<label for="anzeigename">Anzeigename</label>
     <input id="anzeigename" name="name" autocomplete="nickname" data-1p-ignore value="${text(felder.name||'')}" minlength="2" data-grenze="48" required>`:''
-  return seite(neu?'Konto erstellen':'Neues Passwort wählen',fehler(meldung)+
+  return seite(neu?'Konto erstellen':'Neues Passwort wählen',fehler(meldung)+(neu?'':passwortHinweis)+
     formular(pfad+'/abschliessen',anzeigename+(neu?profilFelder(felder,text):'')+mailfeld(mail,true)+kennwort(true),neu?'Konto erstellen':'Passwort ändern',neu)+anmeldung)
 }
 

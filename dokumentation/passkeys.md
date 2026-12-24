@@ -10,8 +10,6 @@ Passkeys sind freiwillig. Mit einem Passkey meldest du dich per Fingerabdruck, G
 
 **Anmelden.** Geeignete Browser bieten den Passkey im Feld für die E-Mail-Adresse an. Alternativ wählst du **Mit Passkey anmelden**. E-Mail-Adresse, Passwort und App-Code sind dafür nicht nötig. Der Weg mit Passwort und Code bleibt jederzeit offen.
 
-**Direkt nach dem Passkey fragen.** Sobald du einen Passkey hast, kannst du in „Mein Konto“ die direkte Abfrage beim Anmelden einschalten. Das gilt für diesen Browser und diese Website. Der Browser speichert dafür nur die Einstellung. Nach Abbruch kannst du sofort das Passwort eingeben. Welcher Passwortmanager die Anfrage übernimmt, hängt vom Browser und den installierten Erweiterungen ab.
-
 **1Password.** Beim Bestätigen gehören die feste Anmeldeadresse und das aktuelle Passwort zu einem eigenen Formular. Der App-Code ist als Einmalcode markiert und vom Speichern in 1Password ausgenommen. Du kannst einen [Passkey zu einem vorhandenen Login hinzufügen](https://support.1password.com/save-use-passkeys/). Ob ein Passwort zum Speichern angeboten wird, hängt auch von den [Einstellungen der Erweiterung](https://support.1password.com/save-fill-passwords/) ab.
 
 **Entfernen.** Wähle beim Eintrag **Entfernen** und **Jetzt entfernen**. Auch hier bestätigst du, dass du es bist. Der Passkey gilt danach sofort nicht mehr. In der Passwortverwaltung deines Geräts bleibt er sichtbar. Lösche ihn dort selbst.
@@ -26,7 +24,7 @@ Eine Bestätigung gilt fünf Minuten und nur in dem Browser, in dem du sie gegeb
 | Ein Gerät ist verloren, die Authenticator-App hast du noch | Melde dich mit Passwort und App-Code an. Entferne den Passkey und beende unter **Angemeldete Geräte** die Sitzung des verlorenen Geräts. Das Entfernen allein beendet keine Sitzung. |
 | Zusätzlich fehlt dir das Passwort | Wähle **Passwort vergessen?** und bestätige den Code aus der E-Mail. Danach meldest du dich mit dem neuen Passwort und dem App-Code an. Alle Passkeys und Sitzungen sind dann gelöscht. |
 | Die Authenticator-App ist verloren, ein Passkey funktioniert noch | Du kannst dich mit dem Passkey anmelden. Die App kannst du nicht selbst zurücksetzen. Wende dich an die Verwaltung, solange du noch Zugang hast. Setze bis dahin dein Passwort nicht zurück, denn das löscht den Passkey. |
-| Das letzte Gerät mit Passkey und App ist verloren | Wende dich an die Verwaltung. Sie sperrt das Konto, prüft deine Identität und setzt erst dann den zweiten Faktor zurück. Die Sperre löscht alle Passkeys. Ein Code per E-Mail allein genügt nie. |
+| Das letzte Gerät mit Passkey und App ist verloren | Wende dich an die Verwaltung. Die Verwaltung kann das Konto sperren. Die Sperre löscht alle Passkeys. Für das Zurücksetzen der Authenticator-App gibt es in MITTE OS bisher keinen Ablauf. Ein Code per E-Mail allein genügt dafür nicht. |
 
 ## Entscheidung: Ein Passkey ersetzt Passwort und App-Code
 
@@ -47,9 +45,20 @@ Der Dienst nimmt einen Passkey nur an, wenn das Gerät die Person geprüft hat. 
 
 ## Wiederherstellung
 
-Die bisherige Wiederherstellung bleibt unverändert streng. Nach dem Code per E-Mail und dem neuen Passwort ist weiterhin der App-Code nötig. Mit einem E-Mail-Code lässt sich weder eine Sitzung öffnen noch ein Passkey einrichten.
+Nach dem Code per E-Mail und dem neuen Passwort ist weiterhin der App-Code nötig. Mit einem E-Mail-Code lässt sich weder eine Sitzung öffnen noch ein Passkey einrichten.
 
-Passwortwechsel und Kontosperre löschen alle Passkeys. Andernfalls könnte ein heimlich eingerichteter Passkey den Wechsel überstehen. Der Preis dafür ist gering: Nach einem Passwortwechsel richtest du deine Passkeys neu ein.
+Passwortwechsel und Kontosperre löschen alle Passkeys. Andernfalls könnte ein heimlich eingerichteter Passkey den Wechsel überstehen. Bei Verlust der Authenticator-App kann das den letzten Zugang entfernen. Deshalb erklären wir die Folgen beim Anfordern des Codes und vor der Passwortänderung.
+
+### Vorschlag für die Wiederherstellung des zweiten Faktors
+
+Dieser Ablauf ist noch nicht umgesetzt. Er orientiert sich an [OWASP zur Wiederherstellung und zum Wechsel von Anmeldefaktoren](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#resetting-mfa) und [NIST zur Kontowiederherstellung](https://pages.nist.gov/800-63-4/sp800-63b.html#recovery).
+
+1. Wer noch einen gültigen Passkey oder den alten zweiten Faktor hat, bestätigt die Identität erneut und richtet die neue App ein. Erst nach einem gültigen Code der neuen App wird der bisherige Faktor entfernt.
+2. Beim Einrichten bieten wir einmalig verwendbare Wiederherstellungscodes zum getrennten Aufbewahren an. Mit Passwort und einem gültigen Code darf man die neue App einrichten. Ein verbrauchter oder ersetzter Code gilt sofort als ungültig.
+3. Fehlen alle Nachweise, erhält die Verwaltung einen Hinweis mit Link zur geschützten Prüfung. Eine Direktnachricht enthält weder Codes noch einen Freigabeknopf. Die Verwaltung prüft die Identität über einen bereits zuvor bekannten unabhängigen Kontaktweg und bestätigt sich erneut. Ohne ausreichenden Nachweis bleibt der Zugang geschützt. Für Verwaltungskonten sollte eine zweite berechtigte Person mitprüfen.
+4. Eine Freigabe ist zeitlich begrenzt, einmalig und nur für die Neueinrichtung gültig. Das Mitglied erhält eine Nachricht an die bisherige Adresse. Nach erfolgreicher Wiederherstellung enden alte Sitzungen. Verlorene Anmeldemittel werden ungültig. Wir protokollieren Antrag, Prüfung und Abschluss ohne Codes oder vertrauliche Nachweise.
+
+Vor Freigabe mit Testkonten prüfen, dass abgelaufene und doppelt verwendete Codes, eine fremde Anfrage und die eigene Genehmigung abgelehnt werden. Bei Abbruch während eines normalen Gerätewechsels muss die bisherige Anmeldung weiter funktionieren.
 
 ## So prüft der Dienst
 
