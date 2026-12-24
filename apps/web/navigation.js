@@ -105,6 +105,8 @@ function navigationspfad() {
     return [zurueck,[id==='neu'?'Neues Ticket':ticket?.titel||'Ticket']]
   }
   if (seite==='mitglieder' && id==='einladen') return [['Mitglieder','mitglieder'],['Einladen']]
+  if (seite==='mitglieder' && id==='bewerbungen') return [['Mitglieder','mitglieder'],
+    ...(reiter?[['Bewerbungen','mitglieder/bewerbungen'],[bewerbungen.name(reiter)]]:[['Bewerbungen']])]
   if (seite==='mitglieder' && gemeinsam.mitglied(id)) return [['Mitglieder','mitglieder'],[gemeinsam.mitglied(id).name]]
   if (seite==='konto' && id==='sicherheit' && einstieg()==='mitglieder') return [['Mitglieder','mitglieder'],['Mein Konto']]
   const artikel = seite==='wissen' && dokumentation.titel(id)

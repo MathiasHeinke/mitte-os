@@ -150,3 +150,28 @@ ALTER TABLE mitte.eintrag ALTER COLUMN angelegt SET DEFAULT now();
 ALTER TABLE mitte.eintrag ADD COLUMN IF NOT EXISTS erledigt_am timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS ein_rueckblick ON mitte.hinweis(konto,art,zeit)
   WHERE art IN ('tagesrueckblick','wochenrueckblick');
+
+-- Bewerbungen liegen außerhalb des gemeinsamen Stands. Nur die Verwaltung erhält sie.
+CREATE TABLE IF NOT EXISTS mitte.bewerbung (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL, mail text NOT NULL, inhalt text NOT NULL, eingang date NOT NULL,
+  zustand text NOT NULL DEFAULT 'eingegangen'
+    CHECK (zustand IN ('eingegangen','pruefung','rueckfrage','zugesagt','abgesagt')),
+  konto integer REFERENCES mitte.konto, CHECK (konto IS NULL OR zustand='zugesagt')
+);
+CREATE TABLE IF NOT EXISTS mitte.bewerbungsverlauf (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  bewerbung integer NOT NULL REFERENCES mitte.bewerbung ON DELETE CASCADE,
+  konto integer NOT NULL REFERENCES mitte.konto, zeit timestamptz NOT NULL DEFAULT now(),
+  aktion text NOT NULL, notiz text NOT NULL DEFAULT ''
+);
+-- Pro Adresse ist höchstens eine Bewerbung offen. Nach der Entscheidung ist eine neue möglich.
+CREATE UNIQUE INDEX IF NOT EXISTS offene_bewerbung ON mitte.bewerbung(mail)
+  WHERE zustand IN ('eingegangen','pruefung','rueckfrage');
+CREATE INDEX IF NOT EXISTS bewerbung_konto ON mitte.bewerbung(konto);
+CREATE INDEX IF NOT EXISTS verlauf_bewerbung ON mitte.bewerbungsverlauf(bewerbung,id);
+CREATE INDEX IF NOT EXISTS verlauf_konto ON mitte.bewerbungsverlauf(konto);
+ALTER TABLE mitte.bewerbung ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.bewerbungsverlauf ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON mitte.bewerbung, mitte.bewerbungsverlauf FROM PUBLIC;
+REVOKE ALL ON SEQUENCE mitte.bewerbung_id_seq, mitte.bewerbungsverlauf_id_seq FROM PUBLIC;

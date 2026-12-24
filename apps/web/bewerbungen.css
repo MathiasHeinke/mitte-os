@@ -1,0 +1,8 @@
+.bewerbungsgruppe {margin:26px 0 4px;font-size:15px}
+.bewerbungsschritt {margin:0 0 30px}
+.bewerbungsschritt .aktionen {margin-top:14px}
+#bewerbungsmeldung:not(:empty) {margin-top:12px;font-weight:480}
+.bewerbungsverlauf {list-style:none;margin:8px 0 26px;padding:0}
+.bewerbungsverlauf li {padding:11px 0;border-bottom:1px solid var(--linie);overflow-wrap:anywhere}
+.bewerbungsverlauf small {display:block}
+.bewerbungsverlauf p {margin-top:6px;white-space:pre-line}
