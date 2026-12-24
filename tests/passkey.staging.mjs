@@ -288,3 +288,14 @@ test('Die Testversion meldet mit Passkeys an, verwaltet sie aber nicht',async t=
   assert.equal(o.userVerification,'required')
   assert.deepEqual(o.allowCredentials??[],[])
 })
+
+test('Ein später Passkey-Vorschlag verdrängt weder Passwort noch App-Code',async t=>{
+  const u=await starten(t),kim=await u.konto('Kim')
+  const b=u.browser()
+  assert.equal((await b('/anmelden',{mail:kim.mail,passwort,weiter:'/os/fragen'})).status,303)
+  await u.abfragen(b)
+  assert.equal((await b('/zweiter-faktor')).status,200)
+  assert.equal((await b('/zweiter-faktor',{passkey:'{}'})).status,401)
+  assert.equal((await b('/zweiter-faktor',{code})).headers.get('location'),'/os/fragen')
+  assert.equal((await b('/api/stand')).status,200)
+})

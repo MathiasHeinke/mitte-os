@@ -16,8 +16,8 @@ const text=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAl
 export const adresse=z.string().trim().toLowerCase().max(254).pipe(z.email())
 const name=z.string().trim().min(2).max(48).regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'-]+$/u)
 const passwort=z.string().min(12).max(256)
-const mailfeld=(mail='',fest=false)=>`<label for="username">E-Mail-Adresse</label>
-  <input id="username" name="mail" type="email" autocomplete="username" data-grenze="254" value="${text(mail)}" ${fest?'readonly':'required'}>`
+const mailfeld=(mail='',fest=false,login=false)=>`<label for="username">E-Mail-Adresse</label>
+  <input id="username" name="mail" type="email" autocomplete="username${login?' webauthn':''}" ${login?'autofocus ':''}data-grenze="254" value="${text(mail)}" ${fest?'readonly':'required'}>`
 const kennwort=neu=>{
   const art=neu?'new-password':'current-password'
   return `<label for="${art}">${neu?'Neues Passwort':'Passwort'}</label>
@@ -29,7 +29,7 @@ const codefeld=(titel,meldung)=>`<label for="einmalcode">${titel}</label>
   <input id="einmalcode" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" data-grenze="6"
     autocomplete="one-time-code" data-1p-ignore required autofocus${meldung?' aria-invalid="true" aria-describedby="fehler"':''}>
   ${fehler(meldung)}`
-const formular=(ziel,inhalt,taste,mitBild=false)=>`<form method="post" action="${ziel}"${mitBild?' enctype="multipart/form-data"':''}>${inhalt}<button type="submit" class="weiter">${taste}</button></form>`
+const formular=(ziel,inhalt,taste,mitBild=false)=>`<form method="post" action="${ziel}"${ziel==='/anmelden'?' id="anmeldung"':''}${mitBild?' enctype="multipart/form-data"':''}>${inhalt}<button type="submit" class="weiter">${taste}</button></form>`
 const verborgen=(name,wert)=>`<input type="hidden" name="${name}" value="${text(wert)}">`
 const weiter=weg=>/^\/os\/[a-zA-Z0-9%_/-]*(?:\?[\w=&%/-]*)?$/.test(weg)?weg:'/os/'
 const anmeldung='<p class="wechsel"><a href="/anmelden">Zur Anmeldung</a></p>'
@@ -37,7 +37,7 @@ const anmeldung='<p class="wechsel"><a href="/anmelden">Zur Anmeldung</a></p>'
 // Das Skript zeigt den Knopf nur in Browsern, die Passkeys unterstützen.
 const passkeyknopf='<button type="button" id="passkey-anmelden" class="knopf hell" hidden>Mit Passkey anmelden</button><script defer src="/os/passkey.js"></script>'
 function anmelden(ziel,mail='',meldung='') {
-  return seite('Anmelden',fehler(meldung)+formular('/anmelden',verborgen('weiter',weiter(ziel))+mailfeld(mail)+kennwort(false),'Weiter')+passkeyknopf+
+  return seite('Anmelden',fehler(meldung)+formular('/anmelden',verborgen('weiter',weiter(ziel))+mailfeld(mail,false,true)+kennwort(false),'Weiter')+passkeyknopf+
     '<p class="wechsel"><a href="/registrieren">Für das Kernteam bewerben</a> · <a href="/passwort">Passwort vergessen?</a></p>')
 }
 
@@ -194,7 +194,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     const p=v?.bis>Date.now()?await passkeys.anmeldungPruefen(antwort,v.challenge):null
     const token=p && await sitzungAnlegen(p,keks,browser,db=>passkeys.verwenden(db,p))
     if (token) return {ziel:weiter(felder.weiter),keks:token,vorstufe:''}
-    return {status:401,vorstufe:'',html:anmelden(felder.weiter,'',
+    return {status:401,passkeyErledigt:true,html:anmelden(felder.weiter,'',
       'Die Anmeldung mit Passkey hat nicht geklappt. Versuche es erneut oder melde dich mit Passwort und Code an.')}
   }
   async function sitzungAnlegen(k,keks,browser,nachweis=()=>true) {
@@ -347,11 +347,12 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
           k.aktiv?'Sperren':'Wieder freigeben'))).join(''))
   }
 
-  async function bearbeiten({url,profil,felder,keks,vorstufe,nachweis,ip,browser}) {
+  async function bearbeiten({url,profil,felder,keks,vorstufe,passkeyAbfrage,nachweis,ip,browser}) {
     const pfad=url.pathname
     if (pfad==='/abmelden' && felder) {
       await pool.query('DELETE FROM mitte.sitzung WHERE kennung=$1 AND (testbetrieb IS NULL OR testbetrieb=$2)',[hash(keks),testbetrieb])
       offen.delete(vorstufe)
+      offen.delete(passkeyAbfrage)
       return {ziel:'/',keks:'',vorstufe:'',nachweis:''}
     }
     if (pfad==='/verwaltung') return verwaltung(profil,felder)
@@ -369,9 +370,9 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
       }
     }
     if (pfad==='/zweiter-faktor') {
-      if (felder?.passkey!==undefined) return passkeyAbschliessen(vorstufe,felder,keks,browser)
+      if (felder?.passkey!==undefined) return passkeyAbschliessen(passkeyAbfrage,felder,keks,browser)
       const v=offen.get(vorstufe)
-      if (v?.challenge) return {ziel:'/anmelden'}
+      if (v?.challenge || (!v && offen.get(passkeyAbfrage)?.challenge)) return {ziel:'/anmelden'}
       const neustart=()=>{
         offen.delete(vorstufe)
         const grund=v?.versuche>=5?'Zu viele falsche Codes.':'Die Anmeldung ist abgelaufen.'
@@ -387,6 +388,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
         return {status:401,html:await appcode(v,'Der Code ist falsch oder abgelaufen. Gib den aktuellen Code aus der App ein.')}
       }
       offen.delete(vorstufe)
+      offen.delete(passkeyAbfrage)
       const token=await sitzungAnlegen(v.k,keks,browser)
       return token?{ziel:v.weiter,keks:token,vorstufe:''}:neustart()
     }

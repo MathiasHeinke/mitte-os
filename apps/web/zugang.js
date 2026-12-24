@@ -98,7 +98,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       </div>`:''}
       ${zuletzt}`)
   }
-  // Diese Felder haben keinen Namen und gelangen so nie in das Profilformular.
+  // Die Bestätigung ist ein eigenes Formular. Zugangsdaten gehören nie in die Profiländerung.
   function passkeybereich() {
     if (!profil().staging) return ''
     return `<section class="geraete" id="passkeybereich" aria-labelledby="passkeytitel">
@@ -108,16 +108,18 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
         <small>Melde dich mit Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Dein Passwort und der Code aus der App bleiben gültig. Du brauchst sie, wenn dein Gerät verloren geht.</small>
         ${profil().testbetrieb?'<small>Passkeys verwaltest du auf <a href="https://mitte.de/os/konto">mitte.de</a>.</small>':''}
         <div id="passkeyliste"></div>
-        <div id="passkey-bestaetigung" role="group" aria-labelledby="bestaetigungstitel" hidden>
+        <label id="passkey-vorliebe" hidden><input type="checkbox" id="passkey-direkt"> Beim Anmelden in diesem Browser direkt nach dem Passkey fragen</label>
+        <form id="passkey-bestaetigung" method="post" action="/api/passkeys/bestaetigen" aria-labelledby="bestaetigungstitel" hidden>
           <strong id="bestaetigungstitel">Bestätige, dass du es bist</strong>
           <div class="zeile" id="mit-passkey" hidden><button type="button" class="sekundaer">Mit Passkey bestätigen</button></div>
-          <label>Passwort<input id="bestaetigung-passwort" type="password" autocomplete="current-password" maxlength="256"></label>
-          <label>Code aus der App<input id="bestaetigung-code" data-1p-ignore inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+          <label>E-Mail-Adresse<input id="bestaetigung-mail" name="username" type="email" autocomplete="username" value="${text(profil().mail)}" readonly></label>
+          <label>Passwort<input id="bestaetigung-passwort" name="password" type="password" autocomplete="current-password" data-grenze="256" required></label>
+          <label>Code aus der App<input id="bestaetigung-code" name="code" data-1p-ignore inputmode="numeric" autocomplete="one-time-code" data-grenze="6" pattern="[0-9]{6}" required></label>
           <div class="zeile">
-            <button type="button" class="primaer" id="bestaetigen">Bestätigen</button>
+            <button type="submit" class="primaer" id="bestaetigen">Bestätigen</button>
             <button type="button" class="weiter" id="bestaetigung-abbrechen">Abbrechen</button>
           </div>
-        </div>
+        </form>
         <div id="passkeyinfo" role="status"></div>
       </section>`
   }
@@ -125,7 +127,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
   function sicherheit() {
     const person=team[stand.angemeldet]
     const zugang=profil().staging?'Zwei-Faktor-Anmeldung aktiv':'Lokales Testkonto ohne Zwei-Faktor-Anmeldung'
-    return kontoinhalt('Mein Konto', `
+    const profilformular=kontoinhalt('Mein Konto', `
       <div class="profilzeile">
         <label class="profilfoto" for="profilbild">${bild(person.name)}<img class="person" alt="Vorschau" hidden></label>
         <div class="profilname"><strong>${text(person.name)}</strong><span class="leise">${text(profil().mail)}</span></div>
@@ -151,16 +153,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       <div class="kontozugang verteilt">
         <span class="zeile leise">${icon('schloss',16)}${zugang}</span>
         ${taste('abmelden','Abmelden')}
-      </div>
-      ${passkeybereich()}
-      <section class="geraete" aria-labelledby="geraetetitel">
-        <div class="verteilt"><h2 id="geraetetitel">Angemeldete Geräte</h2>
-          <button type="button" class="weiter" id="geraete-laden">Aktualisieren</button>
-        </div>
-        <small>Jeder Browser hat eine eigene Sitzung${profil().testbetrieb?' auf Staging':''}. Die letzte Aktivität ist eine ungefähre Angabe.</small>
-        <div id="sitzungen"></div>
-        <div id="geraeteinfo" role="status"></div>
-      </section>`,async felder=>{
+      </div>`,async felder=>{
       const form=$('#konto-formular')
       const speichern=form.querySelector('[type=submit]')
       if (speichern.disabled) return
@@ -193,6 +186,17 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       zeichnen()
       hinweis('Profil gespeichert.')
     })
+    return profilformular+`<div class="kontosicherheit">
+      ${passkeybereich()}
+      <section class="geraete" aria-labelledby="geraetetitel">
+        <div class="verteilt"><h2 id="geraetetitel">Angemeldete Geräte</h2>
+          <button type="button" class="weiter" id="geraete-laden">Aktualisieren</button>
+        </div>
+        <small>Jeder Browser hat eine eigene Sitzung${profil().testbetrieb?' auf Staging':''}. Die letzte Aktivität ist eine ungefähre Angabe.</small>
+        <div id="sitzungen"></div>
+        <div id="geraeteinfo" role="status"></div>
+      </section>
+    </div>`
   }
 
   function passkeysVerbinden() {
@@ -202,6 +206,14 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     const pw=$('#bestaetigung-passwort'),code=$('#bestaetigung-code'),mitPasskey=$('#mit-passkey')
     const fest=!!profil().testbetrieb
     const unterstuetzt=typeof passkeygeraet!=='undefined' && passkeygeraet.verfuegbar
+    const direkt=$('#passkey-direkt')
+    direkt.checked=unterstuetzt && passkeygeraet.direkt()
+    direkt.onchange=()=>{
+      if (!passkeygeraet.direktMerken(direkt.checked)) {
+        direkt.checked=!direkt.checked
+        info.textContent='Der Browser konnte die Einstellung nicht speichern.'
+      }
+    }
     const headers={'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)}
     const tag=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium'})
     let passkeys=[],danach=null,beschaeftigt=false
@@ -228,6 +240,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
         if (!r.ok) throw new Error()
         passkeys=await r.json()
         liste.innerHTML=passkeys.map(zeile).join('')
+        $('#passkey-vorliebe').hidden=!unterstuetzt || (!passkeys.length && !direkt.checked)
         info.textContent=meldung||(!unterstuetzt?'Hier sind keine Passkeys verfügbar. Du kannst dich mit Passwort und App-Code anmelden.':
           passkeys.length?'':'Du hast noch keinen Passkey.')
       } catch {
@@ -243,7 +256,9 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     }
     function schliessen() {
       frage.hidden=true
+      frage.reset()
       pw.value=code.value=''
+      eingabenPruefen(frage)
       danach=null
     }
     // Fehlt die frische Bestätigung, folgt die Nachfrage und danach derselbe Schritt noch einmal.
@@ -275,6 +290,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     }
     const entfernen=nummer=>async()=>{
       await senden(nummer+'/entfernen')
+      if (passkeys.length===1 && direkt.checked && passkeygeraet.direktMerken(false)) direkt.checked=false
       await anzeigen('Passkey entfernt. Lösche ihn auch in der Passwortverwaltung deines Geräts.')
     }
     // Browser erlauben das Einrichten nur direkt nach einem Klick. Daher folgt hier ein eigener Schritt.
@@ -294,19 +310,20 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       neu.hidden=!unterstuetzt
       neu.onclick=()=>ausfuehren(hinzufuegen)
     }
-    $('#bestaetigen').onclick=mitPasswort
+    frage.onsubmit=e=>{
+      e.preventDefault()
+      void mitPasswort()
+    }
     $('#bestaetigung-abbrechen').onclick=()=>{
       schliessen()
       info.textContent=''
     }
     mitPasskey.querySelector('button').onclick=()=>bestaetigen(async()=>
       ({passkey:await passkeygeraet.verwenden(await senden('pruefung'))}))
-    // Die Eingabetaste darf nicht das umgebende Profilformular abschicken.
-    bereich.addEventListener('keydown',e=>{
+    liste.addEventListener('keydown',e=>{
       if (e.key!=='Enter' || e.target.tagName!=='INPUT') return
       e.preventDefault()
-      if (frage.contains(e.target)) void mitPasswort()
-      else e.target.closest('[data-nummer]').querySelector('[data-tat=umbenennen]').click()
+      e.target.closest('[data-nummer]').querySelector('[data-tat=umbenennen]').click()
     })
     liste.onclick=e=>{
       const knopf=e.target.closest('[data-tat]')

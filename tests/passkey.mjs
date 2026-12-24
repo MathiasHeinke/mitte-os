@@ -20,6 +20,22 @@ async function geraet(viewport={width:1280,height:880}) {
   p.setDefaultTimeout(5000)
   p.on('pageerror',e=>fehler.push(e.message))
   await p.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>{throw new Error('Verstoß gegen '+e.violatedDirective)}))
+  // Das virtuelle Gerät würde auch Vorschläge automatisch bestätigen. Im Test wählen
+  // wir wie im Browser zwischen einem Vorschlag und dem ausdrücklichen Knopfdruck.
+  await p.addInitScript(()=>{
+    if (!navigator.credentials) return
+    const holen=navigator.credentials.get.bind(navigator.credentials)
+    navigator.credentials.get=optionen=>{
+      if (optionen.mediation!=='conditional') return holen(optionen)
+      return new Promise((ok,fehler)=>{
+        window.vorschlagWaehlen=()=>ok(holen(optionen))
+        optionen.signal.addEventListener('abort',()=>{
+          delete window.vorschlagWaehlen
+          fehler(optionen.signal.reason)
+        },{once:true})
+      })
+    }
+  })
   const cdp=await kontext.newCDPSession(p)
   await cdp.send('WebAuthn.enable')
   const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',
@@ -91,6 +107,8 @@ try {
   const alt=await geraet(),a=alt.p
   await a.goto(u.ort+'/anmelden')
   assert.equal(await a.locator('#passkey-anmelden').isVisible(),true)
+  assert.equal(await a.locator('#username').getAttribute('autocomplete'),'username webauthn')
+  await a.waitForFunction(()=>!!window.vorschlagWaehlen)
   await foto(a,'passkey-anmelden')
 
   // Ohne Passkey bleibt die Anmeldeseite bedienbar.
@@ -104,6 +122,13 @@ try {
   await meldung(a,'Du hast noch keinen Passkey')
   await a.click('#passkey-neu')
   assert.equal(await a.locator('#mit-passkey').isVisible(),false)
+  const bestaetigung=a.locator('form#passkey-bestaetigung[method=post]')
+  assert.equal(await bestaetigung.locator('[autocomplete=username]').inputValue(),mail)
+  assert.equal(await bestaetigung.locator('[name=password][autocomplete=current-password]').count(),1)
+  assert.equal(await bestaetigung.locator('[data-1p-ignore][autocomplete=one-time-code]').count(),1)
+  assert.equal(await a.locator('#konto-formular input[type=password]').count(),0)
+  await bestaetigung.waitFor()
+  await foto(a,'bestaetigung')
   await a.fill('#bestaetigung-passwort',passwort)
   await a.fill('#bestaetigung-code','000000')
   await a.click('#bestaetigen')
@@ -126,6 +151,26 @@ try {
   await meldung(a,'Name gespeichert')
   assert.equal(await a.locator('#passkeyliste strong').innerText(),'<b>Laptop</b>')
   await foto(a,'passkey-konto')
+  assert.equal(await a.isChecked('#passkey-direkt'),false)
+
+  // Ein Vorschlag führt erst nach Auswahl ins angeforderte Ziel.
+  await abmelden(a)
+  await a.goto(u.ort+'/anmelden?weiter=%2Fos%2Ffragen')
+  await a.waitForFunction(()=>!!window.vorschlagWaehlen)
+  await a.evaluate(()=>window.vorschlagWaehlen())
+  await a.waitForURL(u.ort+'/os/fragen')
+  await sicherheit(a)
+  await a.check('#passkey-direkt')
+  await abmelden(a)
+  await alt.nutzerpruefung(false)
+  await a.goto(u.ort+'/anmelden')
+  await a.locator('[role=alert]',{hasText:'kein Passkey verwendet'}).waitFor()
+  assert.equal(await a.locator('#current-password').isEnabled(),true)
+  await alt.nutzerpruefung(true)
+  await a.goto(u.ort+'/anmelden?weiter=%2Fos%2Faufgaben')
+  await a.waitForURL(u.ort+'/os/aufgaben')
+  await sicherheit(a)
+  await a.uncheck('#passkey-direkt')
 
   // Anmelden führt an das gewünschte Ziel, ohne Nutzerprüfung aber nicht hinein.
   await abmelden(a)

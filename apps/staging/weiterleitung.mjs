@@ -22,7 +22,7 @@ export default {
       headers.set('User-Agent', anfrage.headers.get('User-Agent'))
     }
     const cookies=(anfrage.headers.get('Cookie')||'').split(/;\s*/)
-      .filter(k=>/^__Host-mitte-test-(sitzung|anmeldung|bestaetigung)=[a-f0-9]{64}$/.test(k))
+      .filter(k=>/^__Host-mitte-test-(sitzung|anmeldung|passkey|bestaetigung)=[a-f0-9]{64}$/.test(k))
     if (cookies.length && !statisch) headers.set('Cookie',cookies.join('; '))
     try {
       const r=await fetch(ziel+url.pathname+url.search,{method,headers,body,redirect:'manual',cache:'no-store'})

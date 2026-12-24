@@ -125,7 +125,8 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       if (pfad==='/api/passkeys/anmelden') {
         pruefe(method==='PUT')
         const {optionen,vorstufe}=await konto.passkeyBeginnen(req.socket.remoteAddress)
-        res.setHeader('Set-Cookie',cookie('anmeldung',vorstufe,300))
+        // Passkey-Vorschläge dürfen einen bereits angeforderten App-Code nicht verdrängen.
+        res.setHeader('Set-Cookie',cookie('passkey',vorstufe,300))
         return json(optionen)
       }
       const profil=await konto.sitzung(keks)
@@ -241,13 +242,14 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       if (mitBild && !lesenAnfrage) pruefe(wert('bestaetigung'),401)
       const felder=lesenAnfrage?null:Object.fromEntries(mitBild?await profilFormular(req):new URLSearchParams(await lesen(req,8192)))
       if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)
-      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress,browser:headers['user-agent']})
+      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,passkeyAbfrage:wert('passkey'),nachweis:wert('bestaetigung'),ip:req.socket.remoteAddress,browser:headers['user-agent']})
       if (typeof ergebnis==='string') return html(ergebnis)
       const cookies=[]
       for (const [feld,name,dauer] of [['keks','sitzung',sitzungsdauer],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
         const token=ergebnis[feld]
         if (token!==undefined) cookies.push(cookie(name,token,dauer))
       }
+      if (wert('passkey') && (ergebnis.keks!==undefined || ergebnis.passkeyErledigt)) cookies.push(cookie('passkey','',0))
       if (cookies.length) res.setHeader('Set-Cookie',cookies)
       if (ergebnis.html) return html(ergebnis.html,ergebnis.status)
       return weiter(ergebnis.ziel)

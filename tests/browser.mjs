@@ -107,7 +107,7 @@ try {
       await p.goto(ort+'/#anfang')
       await p.locator('header form[action="/abmelden"] button').click()
       await p.locator('header a[href="/anmelden"]').click()
-      await p.fill('[autocomplete=username]',mail)
+      await p.fill('[autocomplete="username webauthn"]',mail)
       await p.fill('[autocomplete=current-password]',pw)
       await klick()
       await p.waitForURL(ort+'/zweiter-faktor')

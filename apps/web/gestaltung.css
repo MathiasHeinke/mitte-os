@@ -130,10 +130,10 @@ summary {cursor:pointer}
 label {display:block;font-weight:460;font-size:12px;margin:14px 0}
 input:not([type=checkbox]),textarea {display:block;background:var(--feld);padding:10px;border-radius:8px;min-width:0;width:100%;font-size:1rem;font-weight:450}
 textarea {resize:vertical}
-:where(#konto-formular,#entscheidung-editor,#projekt-editor) :is(input:not([type=checkbox],.objekttitel),textarea) {
+:where(#konto-formular,#passkeybereich,#entscheidung-editor,#projekt-editor) :is(input:not([type=checkbox],.objekttitel),textarea) {
   background:var(--eingabe);border:1px solid var(--kontur);border-radius:12px;padding:10px 12px
 }
-:where(#konto-formular,#entscheidung-editor,#projekt-editor) :is(input:not([type=checkbox],.objekttitel),textarea):focus {
+:where(#konto-formular,#passkeybereich,#entscheidung-editor,#projekt-editor) :is(input:not([type=checkbox],.objekttitel),textarea):focus {
   outline:none;border-color:var(--fokus)
 }
 label :is(input:not([type=checkbox]),textarea) {margin-top:6px}
@@ -494,7 +494,7 @@ body[data-seite=info] #seite {max-width:calc(700px + 2 * var(--rand))}
   .mission a {width:100%;justify-content:center;min-height:40px}
 }
 
-#konto-formular {max-width:640px;margin:auto}
+#konto-formular,.kontosicherheit {max-width:640px;margin:auto}
 .vorschauwahl {margin:20px 0}
 .vorschauwahl label {display:flex;align-items:flex-start;gap:9px;cursor:pointer;margin:0;font-size:1rem}
 .vorschauwahl input {width:16px;height:16px;flex-shrink:0;accent-color:var(--schrift);margin:2px 0 0}
@@ -529,6 +529,8 @@ body[data-seite=info] #seite {max-width:calc(700px + 2 * var(--rand))}
 .geraet {padding:12px 0;border-bottom:1px solid var(--linie)}
 .geraet .zeile {gap:10px;flex-wrap:wrap}
 :is(#geraeteinfo,#passkeyinfo):not(:empty) {margin-top:12px}
+#passkey-vorliebe {display:flex;align-items:center;gap:8px;font-size:13px}
+#passkey-vorliebe input {flex-shrink:0;margin:0}
 #passkey-bestaetigung {margin-top:12px;padding:14px;border:1px solid var(--linie);border-radius:12px}
 #passkey-bestaetigung label {display:block;margin-top:12px}
 #passkey-bestaetigung .zeile {gap:10px;flex-wrap:wrap;margin-top:14px}

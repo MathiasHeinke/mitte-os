@@ -8,7 +8,11 @@ Passkeys sind freiwillig. Mit einem Passkey meldest du dich per Fingerabdruck, G
 
 **Einrichten.** Öffne [Mein Konto](https://mitte.de/os/konto/sicherheit) und wähle **Passkey hinzufügen**. Bestätige zuerst, dass du es bist: mit Passwort und App-Code oder mit einem vorhandenen Passkey. Wähle danach **Passkey jetzt einrichten**. Der neue Eintrag trägt den Namen deines Browsers und Systems. Du kannst ihn umbenennen. Möglich sind bis zu zehn Passkeys.
 
-**Anmelden.** Wähle auf der Anmeldeseite **Mit Passkey anmelden**. E-Mail-Adresse, Passwort und App-Code sind dafür nicht nötig. Der Weg mit Passwort und Code bleibt jederzeit offen.
+**Anmelden.** Geeignete Browser bieten den Passkey im Feld für die E-Mail-Adresse an. Alternativ wählst du **Mit Passkey anmelden**. E-Mail-Adresse, Passwort und App-Code sind dafür nicht nötig. Der Weg mit Passwort und Code bleibt jederzeit offen.
+
+**Direkt nach dem Passkey fragen.** Sobald du einen Passkey hast, kannst du in „Mein Konto“ die direkte Abfrage beim Anmelden einschalten. Das gilt für diesen Browser und diese Website. Der Browser speichert dafür nur die Einstellung. Nach Abbruch kannst du sofort das Passwort eingeben. Welcher Passwortmanager die Anfrage übernimmt, hängt vom Browser und den installierten Erweiterungen ab.
+
+**1Password.** Beim Bestätigen gehören die feste Anmeldeadresse und das aktuelle Passwort zu einem eigenen Formular. Der App-Code ist als Einmalcode markiert und vom Speichern in 1Password ausgenommen. Du kannst einen [Passkey zu einem vorhandenen Login hinzufügen](https://support.1password.com/save-use-passkeys/). Ob ein Passwort zum Speichern angeboten wird, hängt auch von den [Einstellungen der Erweiterung](https://support.1password.com/save-fill-passwords/) ab.
 
 **Entfernen.** Wähle beim Eintrag **Entfernen** und **Jetzt entfernen**. Auch hier bestätigst du, dass du es bist. Der Passkey gilt danach sofort nicht mehr. In der Passwortverwaltung deines Geräts bleibt er sichtbar. Lösche ihn dort selbst.
 
@@ -61,6 +65,8 @@ Die Prüfung steht in [passkeys.mjs](../apps/staging/passkeys.mjs) und verwendet
 Die Tabelle `mitte.passkey` enthält den öffentlichen Schlüssel mit Kennung und Zähler, den Namen, die Zeitpunkte und technische Angaben zum Gerät. Biometrische Daten und private Schlüssel verlassen das Gerät nicht. Programme, die sich mit Passwort und App-Code anmelden, funktionieren unverändert.
 
 ## Veröffentlichen
+
+Vor dem Update die Weiterleitungen für beide Domains aktualisieren. Sie müssen zusätzlich den jeweiligen Cookie für die Passkey-Abfrage weiterreichen. So verdrängt eine Hintergrundabfrage den laufenden zweiten Faktor einer Passwortanmeldung nicht.
 
 1. **Tabelle anlegen.** Vor dem ersten Start die Ergänzung zu `mitte.passkey` aus [schema.sql](../apps/staging/schema.sql) einspielen, danach die Rechte und die Richtlinie aus [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql). Ohne die Tabelle startet der Dienst nicht.
 2. **Beide Dienste aktualisieren.** Die Testversion nimmt Passkeys zur Anmeldung an. Einrichten, Umbenennen und Entfernen geht nur auf mitte.de.

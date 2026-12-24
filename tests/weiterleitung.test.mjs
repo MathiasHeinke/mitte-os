@@ -64,3 +64,17 @@ test('Die Weiterleitung hält Anmeldungen auf Staging und fällt bei Fehlern nie
   headers.set('Location','//mitte.de/anmelden')
   assert.equal((await aufruf(testseite+'/os/')).status,503)
 })
+
+test('Für den zweiten Faktor gelangen nur die beiden Test-Cookies an den Dienst',async t=>{
+  const code='__Host-mitte-test-anmeldung='+'a'.repeat(64)
+  const passkey='__Host-mitte-test-passkey='+'b'.repeat(64)
+  const fremd='__Host-mitte-passkey='+'c'.repeat(64)
+  t.mock.method(globalThis,'fetch',async (ziel,optionen)=>{
+    assert.equal(optionen.headers.get('Cookie'),code+'; '+passkey)
+    return new Response(null,{status:204})
+  })
+  const r=await aufruf(testseite+'/zweiter-faktor',{method:'POST',headers:{
+    Origin:testseite,Cookie:[code,passkey,fremd].join('; ')
+  }})
+  assert.equal(r.status,204)
+})
