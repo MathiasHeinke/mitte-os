@@ -44,10 +44,14 @@ async function geraet(viewport={width:1280,height:880}) {
   const gespeichert=async()=>(await cdp.send('WebAuthn.getCredentials',{authenticatorId})).credentials.length
   return {p,nutzerpruefung,gespeichert,schliessen:()=>kontext.close()}
 }
-// Die offene Seite könnte den Cookie sonst mit einer späten Antwort erneut setzen.
+// Auch eine verspätete Verlängerung darf die Sitzung nach dem Abmelden nicht wiederherstellen.
 async function abmelden(p) {
   await p.goto('about:blank')
-  await p.context().clearCookies()
+  const abmeldung=await p.request.post(u.ort+'/abmelden',{
+    headers:{Origin:u.ort},form:{},maxRedirects:0
+  })
+  assert.equal(abmeldung.status(),303)
+  assert.equal(abmeldung.headers().location,'/')
 }
 async function mitPasswort(p,adresse=mail) {
   await p.goto(u.ort+'/anmelden')
@@ -173,8 +177,14 @@ try {
   await a.evaluate(()=>window.vorschlagWaehlen())
   await a.waitForURL(u.ort+'/os/fragen')
 
-  // Anmelden führt an das gewünschte Ziel, ohne Nutzerprüfung aber nicht hinein.
+  // Eine schon laufende Verlängerung könnte den alten Cookie nach der Abmeldung erneut setzen.
+  const bisher=(await a.context().cookies(u.ort)).filter(k=>k.name.endsWith('sitzung'))
+  assert.equal(bisher.length,1)
   await abmelden(a)
+  await a.context().addCookies(bisher)
+  assert.deepEqual(await (await a.request.get(u.ort+'/api/sitzung')).json(),{id:0})
+
+  // Anmelden führt an das gewünschte Ziel, ohne Nutzerprüfung aber nicht hinein.
   await mitPasskey(a,'/os/aufgaben')
   await a.waitForURL(u.ort+'/os/aufgaben')
   await abmelden(a)
