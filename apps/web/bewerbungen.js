@@ -11,7 +11,7 @@ const bewerbungen = (() => {
   const schluessel=(nummer='')=>profil().id+'/'+nummer
   const stand=b=>zustaende[b.zustand]+(b.beigetreten?' · Beigetreten':b.eingeladen?' · Eingeladen':'')
   const tag=wert=>datum(wert+'T12:00:00')
-  const heute=()=>new Date().toLocaleDateString('sv-SE')
+  const heute=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Berlin'})
   const senden=(aktion,titel,stil='sekundaer')=>`<button type="submit" name="aktion" value="${aktion}" class="${stil}">${titel}</button>`
   const name=nummer=>nummer==='neu'?'Neue Bewerbung':geladen.get(schluessel(nummer))?.name||'Bewerbung'
 

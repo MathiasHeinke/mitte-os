@@ -2,7 +2,7 @@
 
 [Zur Architektur](../README.md) · [Beta betreiben](staging.md)
 
-Diese Übersicht beschreibt, was der veröffentlichte Dienst heute zulässt. Maßgeblich sind die [Regeln auf dem Server](../apps/staging/regeln.mjs). Der [lokale Dienst](../apps/api/README.md) setzt sie noch nicht durch.
+Diese Übersicht beschreibt die Rechte in dieser Fassung. Maßgeblich sind die [Regeln auf dem Server](../apps/staging/regeln.mjs). Der [lokale Dienst](../apps/api/README.md) setzt sie noch nicht durch.
 
 ## Rollen
 
@@ -19,6 +19,8 @@ MITTE OS kennt zwei Rollen:
 | --- | --- | --- |
 | Mitglieder einladen | Ja. Eigene offene Einladungen auch erneut | Ja. Offene Einladungen anderer auch erneut |
 | Konten sperren und wieder freigeben | Nein | Ja, außer dem eigenen |
+| [Bewerbungen](../apps/staging/bewerbungen.mjs) einsehen, bearbeiten und löschen | Nein | Ja |
+| [Passkeys](passkeys.md) einrichten, umbenennen und entfernen | Nur eigene | Nur eigene |
 | Team ändern | Nur im eigenen Team | Ja |
 | Projekt mit Team bearbeiten | Nur im Team | Ja |
 | Projekt ohne Team bearbeiten | Nur, wer es erstellt hat | Ja |
@@ -29,7 +31,7 @@ MITTE OS kennt zwei Rollen:
 
 Vorstellungen lassen sich nicht abschließen. Eine festgehaltene Entscheidung lässt sich nur ändern, indem die Verwaltung sie wieder öffnet und neu festhält. Der bisherige Stand bleibt im Verlauf.
 
-Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs), alles andere prüfen die [Regeln](../apps/staging/regeln.mjs).
+Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs). Für Bewerbungen und Passkeys gelten die oben verlinkten Regeln. Auf dem gemeinsamen Testdienst sind Bewerbungen gesperrt. Dort kann man sich mit bestehenden Passkeys anmelden. Die übrigen Rechte für gemeinsame Inhalte stehen in den [Regeln](../apps/staging/regeln.mjs).
 
 ## Verantwortung übertragen und zurückgeben
 

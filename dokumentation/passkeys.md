@@ -2,7 +2,7 @@
 
 [Zur Architektur](../README.md) · [Betrieb der Beta](staging.md)
 
-Mit einem Passkey meldest du dich per Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Dein Passwort und die Authenticator-App bleiben bestehen. Sie sind dein Rückweg, wenn ein Gerät verloren geht.
+Passkeys sind freiwillig. Mit einem Passkey meldest du dich per Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Dein Passwort und die Authenticator-App bleiben bestehen. Sie sind dein Rückweg, wenn ein Gerät verloren geht.
 
 ## Für Mitglieder
 

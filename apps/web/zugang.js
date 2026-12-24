@@ -102,7 +102,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
   function passkeybereich() {
     if (!profil().staging) return ''
     return `<section class="geraete" id="passkeybereich" aria-labelledby="passkeytitel">
-        <div class="verteilt"><h2 id="passkeytitel">Passkeys</h2>
+        <div class="verteilt"><h2 id="passkeytitel">Passkeys (optional)</h2>
           ${profil().testbetrieb?'':'<button type="button" class="sekundaer" id="passkey-neu" hidden>Passkey hinzufügen</button>'}
         </div>
         <small>Melde dich mit Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Dein Passwort und der Code aus der App bleiben gültig. Du brauchst sie, wenn dein Gerät verloren geht.</small>
@@ -112,7 +112,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
           <strong id="bestaetigungstitel">Bestätige, dass du es bist</strong>
           <div class="zeile" id="mit-passkey" hidden><button type="button" class="sekundaer">Mit Passkey bestätigen</button></div>
           <label>Passwort<input id="bestaetigung-passwort" type="password" autocomplete="current-password" maxlength="256"></label>
-          <label>Code aus der App<input id="bestaetigung-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+          <label>Code aus der App<input id="bestaetigung-code" data-1p-ignore inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
           <div class="zeile">
             <button type="button" class="primaer" id="bestaetigen">Bestätigen</button>
             <button type="button" class="weiter" id="bestaetigung-abbrechen">Abbrechen</button>
@@ -201,6 +201,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     const liste=$('#passkeyliste'),info=$('#passkeyinfo'),neu=$('#passkey-neu'),frage=$('#passkey-bestaetigung')
     const pw=$('#bestaetigung-passwort'),code=$('#bestaetigung-code'),mitPasskey=$('#mit-passkey')
     const fest=!!profil().testbetrieb
+    const unterstuetzt=typeof passkeygeraet!=='undefined' && passkeygeraet.verfuegbar
     const headers={'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)}
     const tag=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium'})
     let passkeys=[],danach=null,beschaeftigt=false
@@ -227,7 +228,8 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
         if (!r.ok) throw new Error()
         passkeys=await r.json()
         liste.innerHTML=passkeys.map(zeile).join('')
-        info.textContent=meldung||(passkeys.length?'':'Du hast noch keinen Passkey.')
+        info.textContent=meldung||(!unterstuetzt?'Hier sind keine Passkeys verfügbar. Du kannst dich mit Passwort und App-Code anmelden.':
+          passkeys.length?'':'Du hast noch keinen Passkey.')
       } catch {
         info.textContent='Deine Passkeys konnten nicht geladen werden. Bitte lade die Seite neu.'
       }
@@ -235,7 +237,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     function nachfragen(arbeit) {
       danach=arbeit
       frage.hidden=false
-      mitPasskey.hidden=!passkeygeraet.verfuegbar || !passkeys.length
+      mitPasskey.hidden=!unterstuetzt || !passkeys.length
       info.textContent=''
       ;(mitPasskey.hidden?pw:mitPasskey.querySelector('button')).focus()
     }
@@ -252,7 +254,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       let folge
       try { folge=await arbeit() } catch (e) {
         if (e.status===403 && wiederholen) folge=()=>nachfragen(wiederholen)
-        else info.textContent=passkeygeraet.abgebrochen(e)?'Abgebrochen. Es wurde nichts geändert.':
+        else info.textContent=unterstuetzt && passkeygeraet.abgebrochen(e)?'Abgebrochen. Es wurde nichts geändert.':
           e.name==='InvalidStateError'?'Auf diesem Gerät ist bereits ein Passkey für dein Konto gespeichert.':
           e.status===403?'Das hat nicht gepasst. Prüfe dein Passwort und den aktuellen Code.':
           e.status===409?'Du kannst höchstens zehn Passkeys einrichten. Entferne zuerst einen anderen.':
@@ -289,7 +291,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     },null)
     const mitPasswort=()=>bestaetigen(()=>({passwort:pw.value,code:code.value.replace(/\s/g,'')}))
     if (neu) {
-      neu.hidden=!passkeygeraet.verfuegbar
+      neu.hidden=!unterstuetzt
       neu.onclick=()=>ausfuehren(hinzufuegen)
     }
     $('#bestaetigen').onclick=mitPasswort

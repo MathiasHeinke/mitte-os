@@ -33,9 +33,9 @@ async function abmelden(p) {
   await p.goto('about:blank')
   await p.context().clearCookies()
 }
-async function mitPasswort(p) {
+async function mitPasswort(p,adresse=mail) {
   await p.goto(u.ort+'/anmelden')
-  await p.fill('[name=mail]',mail)
+  await p.fill('[name=mail]',adresse)
   await p.fill('[name=passwort]',passwort)
   await p.click('form button.weiter[type=submit]')
   await p.fill('input[name=code]','123456')
@@ -74,6 +74,20 @@ async function ohneUeberlauf(p) {
 }
 
 try {
+  // Ein Browser ohne Passkey-Unterstützung muss das Konto uneingeschränkt öffnen können.
+  const ohne=await geraet(),uidOhne=randomUUID()
+  u.konten.set(uidOhne,passwort)
+  u.faktoren.add(uidOhne)
+  await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES($1,'Max',$2)",['max@example.org',uidOhne])
+  await ohne.p.addInitScript(()=>Object.defineProperty(window,'PublicKeyCredential',{value:undefined,configurable:true}))
+  await ohne.p.goto(u.ort+'/anmelden')
+  assert.equal(await ohne.p.locator('#passkey-anmelden').isVisible(),false)
+  await mitPasswort(ohne.p,'max@example.org')
+  await ohne.p.goto(u.ort+'/os/konto/sicherheit')
+  await meldung(ohne.p,'Hier sind keine Passkeys verfügbar')
+  assert.equal(await ohne.p.locator('#passkey-neu').isVisible(),false)
+  await ohne.schliessen()
+
   const alt=await geraet(),a=alt.p
   await a.goto(u.ort+'/anmelden')
   assert.equal(await a.locator('#passkey-anmelden').isVisible(),true)
@@ -161,9 +175,13 @@ try {
   assert.equal(await n.locator('#passkeyliste .geraet').count(),0)
   await neu.schliessen()
 
-  // Verlust des letzten Geräts: neues Passwort per E-Mail, dann der Code aus der App.
+  // Auch nach Entfernen des letzten Passkeys bleibt die reguläre Anmeldung möglich.
   const verloren=await geraet()
   await mitPasswort(verloren.p)
+  await sicherheit(verloren.p)
+  await meldung(verloren.p,'Du hast noch keinen Passkey')
+
+  // Verlust des letzten Geräts: neues Passwort per E-Mail, dann der Code aus der App.
   await einrichten(verloren.p)
   const ersatz=await geraet({width:390,height:844}),e=ersatz.p
   await e.goto(u.ort+'/passwort')
