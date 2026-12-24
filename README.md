@@ -18,7 +18,7 @@ Auf **Start** siehst du Hinweise für dich, deine Aufgaben, aktuelle Diskussione
 - **Start → Posteingang** erscheint über den aktuellen Diskussionen, solange es ungelesene Hinweise gibt. Du kannst einzelne Hinweise öffnen oder alle auf einmal als gelesen markieren. Persönliche Gespräche bleiben unter **Nachrichten**.
 - **Neu in MITTE OS** erscheint bei einer neuen Version und verschwindet nach dem Öffnen. Den **Changelog** mit Links zu den Änderungen auf GitHub findest du jederzeit unter **Über MITTE OS** und über die Suche mit ⌘K oder Strg+K. Bei Versionen mit Video lädt der YouTube-Player direkt im erweiterten Datenschutzmodus. Die Wiedergabe startest du direkt im Player. Name und Bild vor jeder veröffentlichten Änderung führen zum GitHub-Profil der Person, die den Code beigetragen hat. Wenn kein passendes Profilfoto in MITTE OS vorliegt, siehst du den Anfangsbuchstaben. Das MITTE-Zeichen steht für Vorschaupunkte ohne zugeordneten Commit.
 
-Codex und Claude Code verbindest du über den [MCP-Server](apps/mcp/) mit deinem Konto.
+Codex und Claude Code verbindest du über den [MCP-Server](apps/mcp/) mit deinem Konto. Der Agent liest standardmäßig nur. Schreibzugriff schaltest du ausdrücklich ein.
 
 MITTE OS bleibt ein interner Arbeitsbereich. Diskussionen sind nur für Mitglieder sichtbar. KI-Zusammenfassungen sind für später vorgesehen.
 

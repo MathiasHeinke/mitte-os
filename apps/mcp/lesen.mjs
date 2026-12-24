@@ -13,7 +13,7 @@ const filter={
 const persoenlich=bereich=>['diskussionen','gespraeche'].includes(bereich)
 const zustaende={aufgaben:['offen','arbeit','fertig'],projekte:phasen,diskussionen:['offen','abgeschlossen','entschieden'],feedback:['offen','erledigt']}
 
-export function lesewerkzeuge(werkzeug,{v,quellen}) {
+export function lesewerkzeuge(werkzeug,{v,quellen,nurLesen}) {
   werkzeug('ueberblick',{title:'Überblick',description:'Zeigt, was gerade ansteht: eigene offene Aufgaben, ungelesene Nachrichten, laufende Diskussionen, letzte Entscheidungen und Hinweise. Guter Einstieg.',
     inputSchema:z.object({})},async()=>{
     const alles=await v.lesen(true), {daten,profil,ich}=alles
@@ -65,10 +65,10 @@ export function lesewerkzeuge(werkzeug,{v,quellen}) {
       nachrichten:abschnitt(alle.map(n=>({...n,person:n.von})),auswahl.beitraege_ab??Math.max(1,alle.length-19))}
   })
 
-  werkzeug('medium_lesen',{title:'Bild oder Video ansehen',description:'Zeigt ein Bild aus einem Beitrag (bild:<id>). Mit ziel wird das Original als neue Datei gespeichert. Bei Videos (video:<id>) ist ziel nötig.',
-    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false},
-    inputSchema:z.object({id:z.string().transform(w=>w.replace(/^(bild|video):/,'')).pipe(z.string().regex(/^[a-f0-9]{16}$/)),ziel:z.string().optional().describe('Vollständiger Pfad einer neuen Datei')})},
-  ({id,ziel})=>medium(v,id,ziel))
+  werkzeug('medium_lesen',{title:'Medium ansehen',description:nurLesen?'Zeigt ein Bild aus einem Beitrag. Speichern ist deaktiviert.':'Zeigt ein Bild aus einem Beitrag (bild:<id>). Mit ziel wird das Original als neue Datei gespeichert. Bei Videos (video:<id>) ist ziel nötig.',
+    annotations:{readOnlyHint:nurLesen,destructiveHint:false,idempotentHint:nurLesen},
+    inputSchema:z.object({id:z.string().transform(w=>w.replace(/^(bild|video):/,'')).pipe(z.string().regex(/^[a-f0-9]{16}$/)),...!nurLesen && {ziel:z.string().optional().describe('Vollständiger Pfad einer neuen Datei')}}).strict()},
+  ({id,ziel})=>medium(v,id,nurLesen?undefined:ziel))
 
   werkzeug('profil_ansehen',{title:'Eigenes Konto',description:'Zeigt das eigene Profil mit Kontaktangaben, die Einstellung für E-Mail-Vorschauen und die letzten Hinweise.',inputSchema:z.object({})},async()=>{
     const {daten,profil,ich}=await v.lesen(true), k=daten.konten.find(k=>k.name===ich)||{}

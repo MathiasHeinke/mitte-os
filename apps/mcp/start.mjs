@@ -21,7 +21,7 @@ try {
     throw new Hinweis('Möglich sind: anmelden, abmelden, status. Ohne Angabe startet der MCP-Server.')
   } else {
     // stdout gehört dem Protokoll. Meldungen gehen nach stderr.
-    const dienst=serveStdio(mcpDienst({ursprung,ablage,nurLesen:process.env.MITTE_NUR_LESEN==='1'}))
+    const dienst=serveStdio(mcpDienst({ursprung,ablage,nurLesen:process.env.MITTE_SCHREIBEN!=='1' || process.env.MITTE_NUR_LESEN==='1'}))
     for (const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>void dienst.close())
   }
 } catch (fehler) {

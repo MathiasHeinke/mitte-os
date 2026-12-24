@@ -45,7 +45,7 @@ async function starten(t,weitere=[]) {
     antworten=[mail,passwort,'000000','123 456']
     await anmelden(u.ort,sitzung,async()=>antworten.shift(),m=>meldungen.push(m))
     assert.equal(meldungen.length,1)
-    personen[name]={...await mcp(t,u.ort,konfiguration),sitzung}
+    personen[name]={...await mcp(t,u.ort,konfiguration,{MITTE_SCHREIBEN:'1'}),sitzung}
   }
   u.post.length=0
   return {...u,...personen}
@@ -68,12 +68,23 @@ test('Der veröffentlichte Dienst nimmt alle Änderungen des MCP-Servers an',asy
 
   const frage=await Kai.rufen('diskussion_starten',{titel:'Was nun?',projekt:'Eigenes'})
   await Kim.rufen('beitrag_schreiben',{id:frage.id,inhalt:'Weiter'})
-  await Kai.rufen('zustimmung_setzen',{id:frage.id,beitrag:1,zustimmen:true})
-  await Kai.rufen('zustimmung_setzen',{id:frage.id,beitrag:1,zustimmen:false})
-  for (const p of [Kim,Kai]) await p.rufen('zustimmung_setzen',{id:frage.id,beitrag:0,zustimmen:true})
-  await Kai.rufen('zustimmung_setzen',{id:frage.id,beitrag:0,zustimmen:false})
+  await Kai.rufen('stimme_setzen',{id:frage.id,beitrag:1,stimme:'dafuer'})
+  await Kai.rufen('stimme_setzen',{id:frage.id,beitrag:1,stimme:'zuruecknehmen'})
+  for (const p of [Kim,Kai]) await p.rufen('stimme_setzen',{id:frage.id,beitrag:0,stimme:'dafuer'})
+  await Kai.rufen('stimme_setzen',{id:frage.id,beitrag:0,stimme:'zuruecknehmen'})
   assert.deepEqual((await Kai.rufen('lesen',{bereich:'diskussionen',id:frage.id})).zustimmung,['Kim'])
+  const antwort=async()=> (await Kai.rufen('lesen',{bereich:'diskussionen',id:frage.id})).beitraege.eintraege[0]
+  for (const [stimme,punkte] of [['dagegen',-1],['dagegen',-1],['dafuer',1],['dagegen',-1],['zuruecknehmen',0]]) {
+    await Kai.rufen('stimme_setzen',{id:frage.id,beitrag:1,stimme})
+    assert.equal((await antwort()).punkte,punkte)
+    assert.equal((await Kai.rufen('lesen',{bereich:'mitglieder',id:'Kim'})).karma,punkte)
+  }
+  await Kim.rufen('stimme_setzen',{id:frage.id,beitrag:0,stimme:'dagegen'})
+  const frageMitStimme=await Kim.rufen('lesen',{bereich:'diskussionen',id:frage.id})
+  assert.equal(frageMitStimme.punkte,-1)
+  assert.equal(frageMitStimme.eigene_stimme,'dagegen')
   await Kai.rufen('diskussion_umschalten',{id:frage.id,abgeschlossen:true})
+  await Kim.scheitert('stimme_setzen',{id:frage.id,beitrag:0,stimme:'dafuer'},/abgeschlossen/)
   await Kim.rufen('diskussion_umschalten',{id:frage.id,abgeschlossen:false})
   await Kai.scheitert('entscheidung_festhalten',{id:frage.id,ergebnis:'Ja',begruendung:'x'},/Verwaltung/)
   await Kim.rufen('entscheidung_festhalten',{id:frage.id,ergebnis:'Weiter',begruendung:'Passt'})

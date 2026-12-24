@@ -1,6 +1,6 @@
 # MITTE OS in Codex und Claude Code
 
-Mit diesem MCP-Server kann dein KI-Agent in MITTE OS mitarbeiten: Aufgaben lesen und anlegen, Diskussionen zusammenfassen, Artikel überarbeiten. MCP ist ein offener Standard, über den Programme wie Codex und Claude Code zusätzliche Werkzeuge nutzen. Der Agent arbeitet mit deinem Konto und hat dieselben Rechte wie du. Entscheidungen treffen weiterhin Menschen.
+Mit diesem MCP-Server kann dein KI-Agent in MITTE OS mitarbeiten: Aufgaben lesen und anlegen, Diskussionen zusammenfassen, Artikel überarbeiten. MCP ist ein offener Standard, über den Programme wie Codex und Claude Code zusätzliche Werkzeuge nutzen. Standardmäßig darf der Agent nur lesen. Für Änderungen musst du ihm den Schreibzugriff ausdrücklich erlauben. Er arbeitet dann mit den Rechten deines Kontos. Entscheidungen treffen weiterhin Menschen.
 
 ## Einrichten
 
@@ -9,7 +9,7 @@ Du brauchst Git, Node.js ab Version 24 und ein Konto bei MITTE OS. Dich registri
 **1. Projekt laden.** Öffne ein Terminal und führe diese Befehle nacheinander aus:
 
 ```bash
-git clone https://github.com/christianreber/mitte-os.git
+git clone --recurse-submodules https://github.com/christianreber/mitte-os.git
 cd mitte-os
 npm ci
 ```
@@ -47,7 +47,7 @@ Die Anmeldung gilt 31 Tage und verlängert sich, wenn dein Agent auf MITTE OS zu
 | --- | --- |
 | Lesen und suchen | `ueberblick`, `suchen`, `auflisten`, `lesen`, `medium_lesen` |
 | Aufgaben und Projekte | `aufgabe_erstellen`, `aufgabe_bearbeiten`, `projekt_erstellen`, `projekt_bearbeiten` |
-| Diskussionen | `diskussion_starten`, `beitrag_schreiben`, `zustimmung_setzen`, `diskussion_verfolgen`, `diskussion_umschalten` |
+| Diskussionen | `diskussion_starten`, `beitrag_schreiben`, `stimme_setzen`, `diskussion_verfolgen`, `diskussion_umschalten` |
 | Entscheidungen (nur Verwaltung) | `entscheidung_festhalten`, `entscheidung_aufheben` |
 | Dokumentation | `artikel_erstellen`, `artikel_bearbeiten` |
 | Kommentare und Feedback | `kommentieren`, `beitrag_korrigieren`, `feedback_erstellen`, `feedback_abschliessen` |
@@ -59,7 +59,7 @@ Die Anmeldung gilt 31 Tage und verlängert sich, wenn dein Agent auf MITTE OS zu
 
 Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt das passende Werkzeug.
 
-- **Zustimmung.** Du kannst einzelnen Beiträgen und dem Ausgangsbeitrag einer Diskussion zustimmen.
+- **Stimmen.** Der Agent sieht Punkte, deine Stimme und das Karma in der Mitgliederliste. Nur auf deinen ausdrücklichen Wunsch setzt er eine Stimme für oder gegen einen Beitrag oder nimmt sie zurück. `stimme_setzen` erwartet `dafuer`, `dagegen` oder `zuruecknehmen`. Die Nummer 0 steht für den Ausgangsbeitrag.
 - **Kontaktangaben.** Im Profil kannst du Instagram, X, LinkedIn, Crunchbase, GitHub, Telefon, E-Mail und zwei Websites eintragen, ändern und entfernen. Alle Mitglieder sehen diese Angaben.
 - **Antworten.** Dein Agent kann auf einen bestimmten Beitrag einer Diskussion antworten. Nenne ihm dafür die Person oder den Inhalt des Beitrags.
 - **Korrekturen.** Eigene Beiträge und Kommentare kannst du korrigieren. Danach steht dort, dass sie bearbeitet wurden. In Diskussionen geht das nur, solange sie offen sind. Der Ausgangsbeitrag einer Diskussion lässt sich nicht ändern.
@@ -75,19 +75,23 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 - **Gelesene Inhalte verlassen MITTE OS.** Sie gehen an den Anbieter des KI-Modells, das dein Agent verwendet. Das gilt auch für private Nachrichten und Kontaktangaben.
 - **Schütze deine Sitzung.** Sie liegt unter `~/.config/mitte-os/` und ist nur für dein Benutzerkonto auf diesem Gerät lesbar. Wer die Datei besitzt, kann in deinem Namen handeln, bis die Sitzung abläuft oder du sie beendest. Hast du das Gerät verloren, beende sie unter [Mein Konto](https://mitte.de/os/konto/sicherheit). Dort heißt sie „Unbekanntes Gerät“.
 
-### Nur lesen
+### Schreiben ausdrücklich erlauben
 
-Mit `MITTE_NUR_LESEN=1` stehen dem Agenten keine Werkzeuge zur Verfügung, die etwas in MITTE OS ändern. Für Claude Code:
+Ohne Freigabe kann der Agent Inhalte lesen, aber weder Einträge ändern noch Medien als Datei speichern. Die Einstellung begrenzt die angebotenen Werkzeuge. Die Sitzung selbst behält die Rechte deines Kontos. Prüfe vor dem Aktivieren, welche Daten du mit deinem Agenten teilen möchtest.
+
+Für Claude Code kannst du Schreibzugriff so einschalten.
 
 ```bash
-claude mcp add --scope user --env MITTE_NUR_LESEN=1 --transport stdio mitte -- node "/pfad/zu/mitte-os/apps/mcp/start.mjs"
+claude mcp add --scope user --env MITTE_SCHREIBEN=1 --transport stdio mitte -- node "/pfad/zu/mitte-os/apps/mcp/start.mjs"
 ```
 
 Ist `mitte` dort schon eingerichtet, entferne den Eintrag vorher mit `claude mcp remove --scope user mitte`. Für Codex ergänzt du den Eintrag in `config.toml` um diese Zeile:
 
 ```toml
-env = { MITTE_NUR_LESEN = "1" }
+env = { MITTE_SCHREIBEN = "1" }
 ```
+
+Entferne `MITTE_SCHREIBEN` und starte den Agenten neu, um den Schreibzugriff wieder auszuschalten. Eine vorhandene Einstellung `MITTE_NUR_LESEN=1` hat immer Vorrang.
 
 ## Wenn etwas nicht funktioniert
 

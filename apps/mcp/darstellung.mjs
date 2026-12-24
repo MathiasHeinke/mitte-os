@@ -54,6 +54,26 @@ export const gemerkt=({profil},f)=>!!profil.persoenlich?.gemerkt?.includes(f.id)
 export const abonniert=({profil,ich},f)=>!profil.persoenlich?.stumm?.includes(f.id) &&
   !!(profil.persoenlich?.abos?.includes(f.id) || f.person===ich || f.beitraege.some(b=>b.person===ich))
 
+function bewertung(e,ich) {
+  const {zustimmung=[],ablehnung=[],anzahl=0}=e
+  return {punkte:anzahl+zustimmung.length-ablehnung.length,
+    eigene_stimme:zustimmung.includes(ich)?'dafuer':ablehnung.includes(ich)?'dagegen':'keine'}
+}
+
+// Pro gelesener Fassung nur einmal summieren, auch wenn alle Profile angefragt werden.
+const karte=new WeakMap()
+function karma(fragen,name) {
+  if (!karte.has(fragen)) {
+    const werte=new Map()
+    for (const f of fragen) for (const e of [f,...f.beitraege]) {
+      const fremde=liste=>liste?.filter(person=>person!==e.person).length||0
+      werte.set(e.person,(werte.get(e.person)||0)+(e.anzahl||0)+fremde(e.zustimmung)-fremde(e.ablehnung))
+    }
+    karte.set(fragen,werte)
+  }
+  return karte.get(fragen).get(name)||0
+}
+
 export function zeile(alles,ursprung,bereich,e) {
   const {daten,ich}=alles
   const projekt=daten.projekte.find(p=>p.id===e.projekt)?.titel
@@ -61,10 +81,10 @@ export function zeile(alles,ursprung,bereich,e) {
   if (bereich==='aufgaben') return {code:code(e),...kopf,status:e.status,prioritaet:e.prioritaet,person:e.person||undefined,projekt,kommentare:e.kommentare.length||undefined}
   if (bereich==='projekte') return {...kopf,phase:phasen[e.phase],person:e.person||undefined,team:daten.teams.find(t=>t.id===e.team)?.name,
     offene_aufgaben:daten.aufgaben.filter(a=>a.projekt===e.id && !a.fertig).length}
-  if (bereich==='diskussionen') return {...kopf,zustand:zustand(e),ergebnis:beschluss(e)?.ergebnis,person:e.person,projekt,beitraege:e.beitraege.length,zeit:zeitpunkt(e.zeit),gemerkt:gemerkt(alles,e)||undefined}
+  if (bereich==='diskussionen') return {...kopf,...bewertung(e,ich),zustand:zustand(e),ergebnis:beschluss(e)?.ergebnis,person:e.person,projekt,beitraege:e.beitraege.length,zeit:zeitpunkt(e.zeit),gemerkt:gemerkt(alles,e)||undefined}
   if (bereich==='artikel') return {...kopf,person:e.fassungen.at(-1).person,zeit:zeitpunkt(e.fassungen.at(-1).zeit),fassungen:e.fassungen.length}
   if (bereich==='teams') return {id:e.id,name:e.name,mitglieder:e.mitglieder,meins:e.mitglieder.includes(ich)}
-  if (bereich==='mitglieder') return {name:e.name,ort:e.ort||undefined,beitrag:e.beitrag||undefined,verwaltung:e.verwaltung||undefined,
+  if (bereich==='mitglieder') return {name:e.name,karma:karma(daten.fragen,e.name),ort:e.ort||undefined,beitrag:e.beitrag||undefined,verwaltung:e.verwaltung||undefined,
     status:e.status==='aktiv'?undefined:e.status,teams:daten.teams.filter(t=>t.mitglieder.includes(e.name)).map(t=>t.name)}
   return {...kopf,art:e.art,erledigt:e.erledigt,person:e.person,zeit:zeitpunkt(e.zeit),kommentare:e.kommentare.length||undefined}
 }
@@ -79,7 +99,7 @@ export function abschnitt(liste,ab=1,ich) {
     if (platz<0 && teile.length) break
     teile.push({nummer:i+1,person:liste[i].person,zeit:zeitpunkt(liste[i].zeit),inhalt:liste[i].inhalt,
       ...liste[i].antwortAuf && {antwort_auf:liste[i].antwortAuf},...liste[i].bearbeitet && {bearbeitet:true},
-      ...liste[i].zustimmung?.length && {zustimmung:liste[i].zustimmung},...ich && liste[i].person===ich && {stand:stand(liste[i])}})
+      ...liste[i].zustimmung && bewertung(liste[i],ich),...liste[i].zustimmung?.length && {zustimmung:liste[i].zustimmung},...ich && liste[i].person===ich && {stand:stand(liste[i])}})
   }
   return {gesamt:liste.length,eintraege:teile,...i<liste.length && {weiter_ab:i+1}}
 }

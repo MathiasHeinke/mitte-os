@@ -117,10 +117,18 @@ export function schreibwerkzeuge(werkzeug,{v}) {
       return f
     },bilder)
   })
-  werkzeug('zustimmung_setzen',{title:'Zustimmung setzen',description:'Stimmt einem Beitrag oder dem Ausgangsbeitrag einer offenen Diskussion zu oder nimmt die eigene Zustimmung zurück. Nur wenn die Person das selbst möchte.',annotations:{...neu,idempotentHint:true},
-    inputSchema:z.object({id,beitrag:z.number().int().nonnegative().describe('Nummer des Beitrags aus lesen, 0 für den Ausgangsbeitrag'),zustimmen:z.boolean()})},w=>speichern('diskussionen',alles=>{
+  werkzeug('stimme_setzen',{title:'Stimme setzen',description:'Stimmt auf ausdrücklichen Wunsch für oder gegen einen Beitrag oder nimmt die eigene Stimme zurück.',annotations:{...neu,idempotentHint:true},
+    inputSchema:z.object({id,beitrag:z.number().int().nonnegative().describe('Nummer der Antwort oder 0 für den Ausgangsbeitrag'),stimme:z.enum(['dafuer','dagegen','zuruecknehmen'])})},w=>speichern('diskussionen',alles=>{
     const f=offene(alles,w.id), b=w.beitrag?nummeriert(f.beitraege,w.beitrag):f
-    b.zustimmung=[...(b.zustimmung||[]).filter(n=>n!==alles.ich),...w.zustimmen?[alles.ich]:[]]
+    for (const [feld,wahl] of [['zustimmung','dafuer'],['ablehnung','dagegen']]) {
+      if (w.stimme===wahl) {
+        b[feld]??=[]
+        if (!b[feld].includes(alles.ich)) b[feld].push(alles.ich)
+      } else if (b[feld]?.includes(alles.ich)) {
+        // Das leere Feld unterscheidet eine Rücknahme von einem älteren Client.
+        b[feld]=b[feld].filter(n=>n!==alles.ich)
+      }
+    }
     return f
   }))
   werkzeug('diskussion_verfolgen',{title:'Diskussion merken oder abonnieren',description:'Speichert eine Diskussion für später oder abonniert sie. Zu neuen Antworten in abonnierten Diskussionen kommen Hinweise. Eigene Diskussionen und solche mit eigenen Beiträgen sind schon abonniert. Beides sieht nur die angemeldete Person.',annotations:{...neu,idempotentHint:true},

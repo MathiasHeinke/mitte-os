@@ -52,7 +52,7 @@ test('Die Sitzung geht nur an sichere Adressen und bleibt für andere unlesbar',
 })
 
 test('Der MCP-Server erkennt An- und Abmeldung ohne Neustart',async t=>{
-  const u=await starten(t), {rufen,scheitert,client}=await mcp(t,u.ort,u.konfiguration)
+  const u=await starten(t), {rufen,scheitert,client}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'})
   assert.match(client.getInstructions(),/Menschen entscheiden/)
   await scheitert('ueberblick',{},/start\.mjs" anmelden http:\/\/127/)
   await assert.rejects(anmelden(u.ort,u.sitzung,async()=>'falsch@example.invalid'))
@@ -66,7 +66,7 @@ test('Der MCP-Server erkennt An- und Abmeldung ohne Neustart',async t=>{
 })
 
 test('Die Nutzung verlängert die Sitzung höchstens einmal pro halbe Stunde',async t=>{
-  const u=await starten(t), {rufen}=await mcp(t,u.ort,u.konfiguration), minute=60000
+  const u=await starten(t), {rufen}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'}), minute=60000
   await u.anmelden()
   const {keks,bis}=u.sitzung.lesen()
   assert.ok(Math.abs(bis-Date.now()-laufzeit)<minute)
@@ -101,11 +101,15 @@ test('Scheitert das Verlängern, wird der Auftrag trotzdem erledigt',async t=>{
 })
 
 test('Nur lesen bietet keine schreibenden Werkzeuge an',async t=>{
-  const konfiguration=await ordner(t), {client}=await mcp(t,'http://127.0.0.1:9',konfiguration,{MITTE_NUR_LESEN:'1'})
-  const {tools}=await client.listTools(), {tools:alle}=await (await mcp(t,'http://127.0.0.1:9',konfiguration)).client.listTools()
+  const konfiguration=await ordner(t), {client}=await mcp(t,'http://127.0.0.1:9',konfiguration)
+  const {tools}=await client.listTools(), {tools:alle}=await (await mcp(t,'http://127.0.0.1:9',konfiguration,{MITTE_SCHREIBEN:'1'})).client.listTools()
   assert.ok(tools.length>8 && alle.length>tools.length+20)
-  // Nur das Speichern eines Bildes auf dem eigenen Gerät ist erlaubt.
-  assert.deepEqual(tools.filter(w=>!w.annotations.readOnlyHint).map(w=>w.name),['medium_lesen'])
+  assert.ok(tools.every(w=>w.annotations.readOnlyHint))
+  assert.ok(!tools.find(w=>w.name==='medium_lesen').inputSchema.properties.ziel)
+  for (const env of [{MITTE_SCHREIBEN:'ja'},{MITTE_SCHREIBEN:'1',MITTE_NUR_LESEN:'1'}]) {
+    const sicher=await mcp(t,'http://127.0.0.1:9',konfiguration,env)
+    assert.deepEqual((await sicher.client.listTools()).tools.map(w=>w.name),tools.map(w=>w.name))
+  }
   for (const w of alle) {
     assert.match(w.name,/^[a-z_]{1,64}$/)
     assert.ok(w.title && w.description,w.name)
@@ -116,7 +120,7 @@ test('Nur lesen bietet keine schreibenden Werkzeuge an',async t=>{
 test('Alle Bereiche lassen sich finden, filtern und lesen',async t=>{
   const u=await starten(t)
   await u.anmelden()
-  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration)
+  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'})
   for (const bereich of ['aufgaben','projekte','diskussionen','artikel','teams','mitglieder']) {
     const {gesamt,eintraege}=await rufen('auflisten',{bereich,anzahl:2})
     assert.ok(gesamt>0,bereich)
@@ -137,7 +141,7 @@ test('Alle Bereiche lassen sich finden, filtern und lesen',async t=>{
 test('Ein ganzer Arbeitsablauf bleibt gespeichert',async t=>{
   const u=await starten(t)
   await u.anmelden()
-  const {rufen,roh,scheitert}=await mcp(t,u.ort,u.konfiguration)
+  const {rufen,roh,scheitert}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'})
   const team=await rufen('team_erstellen',{name:'Prüfteam',mitglieder:['ich','Sara König']})
   await scheitert('team_erstellen',{name:'prüfteam',mitglieder:['ich']},/schon/)
   await scheitert('projekt_erstellen',{titel:'Ohne Team',ziel:'x',phase:'In Arbeit'},/Team/)
@@ -160,10 +164,10 @@ test('Ein ganzer Arbeitsablauf bleibt gespeichert',async t=>{
 
   const frage=await rufen('diskussion_starten',{titel:'Prüfen wir genug?',hintergrund:'Weil',projekt:projekt.id})
   await rufen('beitrag_schreiben',{id:frage.id,inhalt:'Ja'})
-  await rufen('zustimmung_setzen',{id:frage.id,beitrag:1,zustimmen:true})
-  await rufen('zustimmung_setzen',{id:frage.id,beitrag:0,zustimmen:true})
+  await rufen('stimme_setzen',{id:frage.id,beitrag:1,stimme:'dafuer'})
+  await rufen('stimme_setzen',{id:frage.id,beitrag:0,stimme:'dafuer'})
   assert.deepEqual((await rufen('lesen',{bereich:'diskussionen',id:frage.id})).zustimmung,['Kim Beispiel'])
-  await rufen('zustimmung_setzen',{id:frage.id,beitrag:0,zustimmen:false})
+  await rufen('stimme_setzen',{id:frage.id,beitrag:0,stimme:'zuruecknehmen'})
   assert.equal((await rufen('lesen',{bereich:'diskussionen',id:frage.id})).zustimmung,undefined)
   await scheitert('projekt_erstellen',{titel:'Zu früh',ziel:'x',aus_entscheidung:frage.id},/keine Entscheidung/)
   await rufen('entscheidung_festhalten',{id:frage.id,ergebnis:'Ja',begruendung:'Alle sind dafür'})
@@ -199,7 +203,7 @@ test('Ein ganzer Arbeitsablauf bleibt gespeichert',async t=>{
 test('Gruppengespräche bleiben von Direktnachrichten getrennt',async t=>{
   const u=await starten(t)
   await u.anmelden()
-  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration), {daten,version}=await u.stand()
+  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'}), {daten,version}=await u.stand()
   const andere=daten.konten.filter(k=>k.status==='aktiv' && k.name!==u.konto.name).slice(0,2).map(k=>k.name)
   daten.nachrichten.push({id:randomUUID(),an:andere,von:u.konto.name,zeit:Date.now(),inhalt:'Nur in der Runde',gelesen:[]})
   assert.equal((await u.schreiben(daten,version)).status,200)
@@ -226,7 +230,7 @@ test('Gruppengespräche bleiben von Direktnachrichten getrennt',async t=>{
 test('Eigene Beiträge lassen sich gezielt schreiben und korrigieren',async t=>{
   const u=await starten(t)
   await u.anmelden()
-  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration)
+  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'})
   const {id}=await rufen('diskussion_starten',{titel:'Welcher Weg?'})
   await rufen('beitrag_schreiben',{id,inhalt:'Erster'})
   await rufen('beitrag_schreiben',{id,inhalt:'Zweiter',antwort_auf:1})
@@ -267,7 +271,7 @@ test('Eigene Beiträge lassen sich gezielt schreiben und korrigieren',async t=>{
 test('Diskussionen lassen sich merken und abonnieren',async t=>{
   const u=await starten(t)
   await u.anmelden()
-  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration), {daten}=await u.stand()
+  const {rufen,scheitert}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'}), {daten}=await u.stand()
   const {id}=daten.fragen.find(f=>f.person!==u.konto.name && f.beitraege.every(b=>b.person!==u.konto.name))
   const zustand=async()=>{
     const {gemerkt,abonniert}=await rufen('lesen',{bereich:'diskussionen',id})
@@ -295,7 +299,7 @@ test('Diskussionen lassen sich merken und abonnieren',async t=>{
 test('Gleichzeitige Änderungen gehen nicht verloren',async t=>{
   const u=await starten(t)
   await u.anmelden()
-  const {rufen}=await mcp(t,u.ort,u.konfiguration)
+  const {rufen}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'})
   await rufen('ueberblick')
   // Jemand anderes speichert, nachdem der Agent gelesen hat.
   const {daten,version}=await u.stand()
@@ -311,7 +315,7 @@ test('Gleichzeitige Änderungen gehen nicht verloren',async t=>{
 test('Nur echte Bilder werden hochgeladen',async t=>{
   const u=await starten(t)
   await u.anmelden()
-  const {scheitert}=await mcp(t,u.ort,u.konfiguration), geheim=join(u.konfiguration,'schluessel.png')
+  const {scheitert}=await mcp(t,u.ort,u.konfiguration,{MITTE_SCHREIBEN:'1'}), geheim=join(u.konfiguration,'schluessel.png')
   await writeFile(geheim,'kein Bild, sondern ein Schlüssel')
   const vorher=(await u.stand()).version
   await scheitert('aufgabe_erstellen',{titel:'x',dateien:[geheim]},/kein passendes Format/)
