@@ -1,0 +1,65 @@
+# An MITTE OS mitarbeiten
+
+Beginne mit einem konkreten Anwendungsfall. Was ist heute schwierig, was soll nach der Änderung gelingen und woran erkennt jemand beim Testen den Unterschied? Verlinke die Aufgabe aus MITTE OS, wenn es eine gibt. Beschreibe das Ziel auch für Menschen ohne Zugang zum internen Arbeitsbereich.
+
+## Lokal prüfen
+
+Nutze einen kurzen Arbeitszweig mit einem beschreibenden Namen, etwa `diskussionen-lesestand`. Beschränke einen Pull Request auf eine nachvollziehbare Änderung. Für die Webversion brauchst du Node.js ab Version 24 und Git.
+
+```sh
+git submodule update --init quellen/mitte.de
+npm ci --ignore-scripts
+export MITTE_WEBSITE="$PWD/quellen/mitte.de/website"
+npm test
+```
+
+Mit `npm start` öffnest du den [lokalen Prototyp](dokumentation/lokaler-test.md). Die vereinfachte Anmeldung und die lokale Speicherung eignen sich zum Ausprobieren der Oberfläche. Für Berechtigungen, E-Mails und Anmeldung nutze die folgenden Tests mit PostgreSQL und Chrome.
+
+Führe den Block im selben Terminal aus. Die Datenbank läuft kurzzeitig in einem eigenen Ordner und ist nur lokal erreichbar. Die Tests legen eigene Konten an und fangen E-Mails ab.
+
+```sh
+(
+  set -eu
+  export PATH="$(pg_config --bindir):$PATH"
+  MITTE_TEST_SOCKET="$(mktemp -d /tmp/mitte-test.XXXXXXXX)"
+  export MITTE_TEST_SOCKET MITTE_TEST_PORT=55892
+  export PGDATA="$MITTE_TEST_SOCKET/datenbank"
+  initdb -A trust --encoding=UTF8 --locale=C
+  pg_ctl -l "$MITTE_TEST_SOCKET/ablauf.log" -o "-h '' -k $MITTE_TEST_SOCKET -p $MITTE_TEST_PORT" start
+  trap 'pg_ctl -m fast stop && rm -rf "$MITTE_TEST_SOCKET"' EXIT
+  npm run test:staging
+  npm run test:browser
+)
+```
+
+Für den Mac prüft die [automatische Qualitätssicherung](.github/workflows/pruefen.yml) die aktuelle App und bereits veröffentlichte Fassungen mit dem neuen Webdienst auf Apple Silicon und Intel. Auf einem Mac mit PostgreSQL kannst du dasselbe lokal ausführen.
+
+```sh
+(
+  set -e
+  cd apps/desktop
+  npm ci --ignore-scripts
+  ./node_modules/.bin/install-electron
+  npm run test:kompatibilitaet
+)
+```
+
+## Änderungen prüfen
+
+| Bereich | Was sollte ein zweites Mitglied nachvollziehen können? |
+| --- | --- |
+| Oberfläche | Schmale und breite Ansicht, Tastaturnavigation, verständliche Schaltflächen, leere Listen und lange Texte |
+| Eingaben | Entwürfe überstehen Datenabgleich und Netzfehler. Eine wiederholte Aktion erzeugt keinen zweiten Eintrag. |
+| Rechte und Versand | Ein Mitglied ohne Berechtigung erhält auch über die Schnittstelle keine Daten. Der Test zeigt Empfänger, Inhalt und Auslöser einer E-Mail. |
+| Gemeinsame Daten | Alte und neue Versionen lesen und ändern dieselben Einträge, ohne unbekannte Felder zu verlieren. Gleichzeitige Änderungen bleiben erhalten oder führen zu einem verständlichen Konflikt. |
+| Desktop | Eine geöffnete App erkennt Änderungen an der Oberfläche. Entwürfe, laufende Übertragungen und die Sitzung bleiben geschützt. |
+
+Beschreibe im Pull Request die zutreffenden Fälle mit kurzen Testschritten und Ergebnis. Ein Vorher-Nachher-Bild mit Beispieldaten hilft bei visuellen Änderungen. Melde Sicherheitsprobleme vertraulich an die Projektverwaltung. Persönliche Daten, Schlüssel und echte Bewerbungen bleiben außerhalb von GitHub.
+
+## Staging und Veröffentlichung
+
+1. Reiche den Pull Request für `staging` ein. Die automatischen Tests laufen lokal auf den Prüfmaschinen. Das Team prüft die Änderung vor der Übernahme.
+2. Nach erfolgreicher Prüfung des Zweigs `staging` startet die Veröffentlichung auf [staging.mitte.de](https://staging.mitte.de/). Vergleiche die [Versionskennung](https://staging.mitte.de/gesundheit/version) mit dem geprüften Commit. Prüfe die [Betriebsbereitschaft](https://staging.mitte.de/gesundheit) und die betroffenen Ansichten.
+3. **Staging und mitte.de teilen Konten, Dateien und Inhalte.** Schon das Öffnen einer Diskussion kann den Lesestand ändern. Der Testdienst verschickt keine Mails. Ein dort erstellter Beitrag kann später im echten E-Mail-Rückblick erscheinen. Nutze für Testeinträge und Löschversuche die lokale Datenbank.
+4. Übernimm nach Freigabe den geprüften Stand in `main`. Prüfe gemäß [Betriebsanleitung](dokumentation/staging.md) die tatsächlich ausgelieferte Version und den betroffenen Weg auf [mitte.de](https://mitte.de/). Plane bei Datenänderungen vorab, wie die bisherige Fassung weiterlaufen kann und welche Sicherung nötig ist.
+5. Danke den Beteiligten im Pull Request und nenne Nachbesserungen, Teststand und Veröffentlichung. Verlinke Commit und vorhandenen Changelog-Eintrag. Aktualisiere die zugehörige Aufgabe und entferne nur vollständig übernommene Arbeitszweige. Dauerhaft bleiben `main` und `staging`.

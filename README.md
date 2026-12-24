@@ -98,6 +98,8 @@ Für jede Einfachauswahl im Arbeitsbereich gilt derselbe Standard wie für „Te
 
 ## Mitmachen
 
+In der [Anleitung für Beiträge](CONTRIBUTING.md) findest du die lokalen Tests, die Prüfung der Desktop-App und den Ablauf von der ersten Änderung bis zur Veröffentlichung. Für Assistenzsysteme gelten ergänzend die [Hinweise im Repository](AGENTS.md).
+
 Die dauerhaften Zweige sind `main` und `staging`. Benenne kurzlebige Arbeitszweige nach der Änderung, ohne Werkzeugpräfix. Übernimm geprüfte Änderungen zeitnah aus `staging` in `main` und entferne vollständig übernommene Arbeitszweige. Offene Beiträge bleiben bis zur Prüfung getrennt.
 
 [GitHub Actions](.github/workflows/pruefen.yml) prüft Pull Requests und beide Zweige mit einer eigenen Datenbank und Chrome. Nur ein erfolgreicher Lauf auf `staging` darf die Testversion veröffentlichen. Die [Betriebsanleitung](dokumentation/staging.md) erklärt die Versionskontrolle und den getrennten Schritt für den Livebetrieb.
