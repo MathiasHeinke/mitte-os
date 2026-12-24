@@ -388,11 +388,20 @@ test('Gruppennachrichten, Bilder und E-Mails sind auf die gewählte Runde beschr
     assert.equal(stand.profil.hinweise.length,person===b?0:1)
     assert.equal((await person('/api/bilder/'+bild.id)).status,200)
   }
+  const kurz='/api/stand?posteingang=1'
+  const eingang=await (await c(kurz)).json()
+  assert.deepEqual(Object.keys(eingang).sort(),['konto','post','privat','version'])
+  assert.deepEqual(eingang.post,[{id:m.id,ziel:'nachrichten/gruppe-'+m.id}])
+  assert.deepEqual((await (await a(kurz)).json()).post,[])
+  assert.deepEqual((await (await b(kurz)).json()).post,[])
+  const seit=kurz+'&seit='+eingang.version+'&privat='+eingang.privat
+  assert.equal((await c(seit)).status,204)
   const p={art:'gruppe',start:m.id,anzahl:1}
   assert.equal((await a('/api/persoenlich',p,1)).status,404)
   assert.equal((await schreiben(d,konto,'nachrichten',{...m,an:['Lea','Kim']},1)).status,403)
   const bestaetigt=await Promise.all([c('/api/persoenlich',p,3),d('/api/persoenlich',p,konto)])
   assert.deepEqual(bestaetigt.map(r=>r.status),[200,200])
+  assert.deepEqual((await (await c(seit)).json()).post,[])
   assert.equal((await lesen(c)).profil.persoenlich.gruppen[m.id],1)
   assert.equal((await lesen(d)).profil.persoenlich.gruppen[m.id],1)
   assert.equal((await lesen(b)).profil.persoenlich.gruppen,undefined)

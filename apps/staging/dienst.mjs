@@ -173,7 +173,9 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
             const seit=url.searchParams.get('seit')
             const privat=url.searchParams.get('privat')
             const geaendert=privat!==null && profil.privat!==privat
-            const stand=await laden(pool,profil,geaendert?null:seit,versand)
+            const nurPost=url.searchParams.get('posteingang')==='1'
+            const stand=await laden(pool,profil,geaendert?null:seit,versand,nurPost)
+            if (nurPost) return stand?json(stand):antwort(204)
             if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
             if (stand && testbetrieb) stand.profil.testbetrieb=true
             return stand?json(stand):antwort(204)

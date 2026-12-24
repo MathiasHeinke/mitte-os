@@ -1,4 +1,5 @@
 import { anpassen, persoenlicherBefehl, sofortmail } from '../api/persoenlich.mjs'
+import nachrichtenregeln from '../web/lesestand.js'
 import { randomUUID } from 'node:crypto'
 import { profilPasst } from '../api/profil.mjs'
 import { kontaktErgaenzen } from '../api/kontakt.mjs'
@@ -70,13 +71,27 @@ async function datenLesen(db,profil) {
   return {daten,fassungen,eigeneProjekte}
 }
 
-export async function laden(pool,profil,seit,versand) {
+// Kein kompletter Arbeitsbereich für ein ausgeblendetes Desktop-Fenster.
+async function posteingangLesen(db,profil,version) {
+  const {rows:konten}=await db.query(`SELECT id,name FROM mitte.konto
+    WHERE aktiv AND uid IS NOT NULL ORDER BY id`)
+  const konto=konten.find(k=>k.id===profil.id)
+  pruefe(konto,401)
+  const {rows:[{persoenlich}]}=await db.query('SELECT persoenlich FROM mitte.konto WHERE id=$1',[profil.id])
+  const {rows}=await db.query(`SELECT inhalt->>'id' AS id, inhalt->>'von' AS von,
+    inhalt->'an' AS an, inhalt->'gelesen' AS gelesen FROM mitte.eintrag
+    WHERE bereich='nachrichten' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
+  return nachrichtenregeln.posteingang({...konto,persoenlich},rows,konten.map(k=>k.name),version)
+}
+
+export async function laden(pool,profil,seit,versand,nurPost=false) {
   // Die Sitzungsprüfung liest die Versionsnummer bereits mit.
   if (seit!==null && String(profil.version)===seit) return null
   return transaktion(pool,async db=>{
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
     const {version}=(await db.query('SELECT version FROM mitte.stand')).rows[0]
     if (String(version)===seit) return null
+    if (nurPost) return posteingangLesen(db,profil,version)
     const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil)
     // Direktnachrichten erscheinen in den fünf letzten Meldungen im Konto.
     // Sie verdrängen keinen Eintrag aus dem Posteingang auf der Startseite.

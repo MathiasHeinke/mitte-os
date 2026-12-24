@@ -1,13 +1,14 @@
 const {build, Platform, Arch} = require('electron-builder')
 const {execFileSync, spawnSync} = require('node:child_process')
 const {createHash} = require('node:crypto')
-const {createReadStream, statSync, writeFileSync, renameSync, unlinkSync} = require('node:fs')
+const {mkdirSync, createReadStream, statSync, writeFileSync, renameSync, unlinkSync} = require('node:fs')
 const {join, resolve} = require('node:path')
 const {gestaltung} = require('./installation.cjs')
-const {productName, version} = require('./package.json')
+const {productName, version, mitteVersion} = require('./package.json')
 const {kanal, paketname, verzeichnis} = require('./aktualisierung.cjs')
 
 function einstellungen(architektur, ausgabe) {
+  const helfer = join(ausgabe, 'Werkzeug', 'Mitte-Symbol')
   return {
     targets: Platform.MAC.createTarget(['dir'], Arch[architektur]),
     publish: 'never',
@@ -15,7 +16,14 @@ function einstellungen(architektur, ausgabe) {
       appId: 'de.mitte.os',
       productName,
       directories: {output: ausgabe},
-      files: ['hauptprozess.cjs', 'adressen.cjs', 'aktualisierung.cjs', 'arbeitsbereich.cjs', 'arbeitsbereich.css',
+      beforePack() {
+        mkdirSync(join(ausgabe, 'Werkzeug'), {recursive: true})
+        const ziel = architektur === 'arm64' ? 'arm64' : 'x86_64'
+        execFileSync('xcrun', ['swiftc', '-O', '-target', ziel + '-apple-macos13.0',
+          resolve('../macos/AppSymbol.swift'), '-o', helfer])
+      },
+      extraFiles: [{from: helfer, to: 'MacOS/Mitte-Symbol'}],
+      files: ['hauptprozess.cjs', 'symbol.cjs', 'adressen.cjs', 'aktualisierung.cjs', 'arbeitsbereich.cjs', 'arbeitsbereich.css',
         'bruecke.cjs', 'menue.cjs', 'nachrichten.cjs', 'fenstergroesse.cjs', 'fenster.*', 'medien/**'],
       forceCodeSigning: true,
       protocols: [{name: productName, schemes: ['mitte']}],
@@ -52,7 +60,7 @@ function beglaubigen(datei, ziel, profil) {
 async function paket(architektur, profil) {
   const name = kanal(architektur)
   const ausgabe = resolve('ausgabe', architektur)
-  const basis = paketname(version, architektur)
+  const basis = paketname(mitteVersion, architektur)
   await build(einstellungen(architektur, ausgabe))
   const ordner = join(ausgabe, architektur === 'arm64' ? 'mac-arm64' : 'mac')
   const programm = join(ordner, productName + '.app')
@@ -67,7 +75,7 @@ async function paket(architektur, profil) {
   }
   const hash = createHash('sha256')
   for await (const teil of createReadStream(zip)) hash.update(teil)
-  const daten = verzeichnis(version, architektur, hash.digest('hex'), statSync(zip).size)
+  const daten = verzeichnis(version, architektur, hash.digest('hex'), statSync(zip).size, mitteVersion)
   writeFileSync(join(ausgabe, name), JSON.stringify(daten, null, 2) + '\n')
   const zwischenstand = basis + '-Entwurf-' + process.pid + '.dmg'
   const dmg = join(ausgabe, zwischenstand)

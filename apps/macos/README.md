@@ -4,7 +4,11 @@ Die [Desktop-App](../desktop/) öffnet den bestehenden Arbeitsbereich unter [mit
 
 ## Bedienung
 
-Ziehe „Mitte“ aus dem geöffneten Installationspaket in „Programme“. Starte die App von dort. Beim ersten Öffnen siehst du unter der [MITTE-Wortmarke](../desktop/medien/Wortmarke.svg) und dem Leitsatz des Projekts fünf Dock-Symbole. Die Kontur der Wortmarke und der Farbverlauf stammen von [mitte.de](../../quellen/mitte.de/website/punkte.js). Ein Klick zeigt deine Wahl sofort im Dock. „Auswahl übernehmen“ speichert sie und öffnet den Arbeitsbereich. Wenn du das Symbol später änderst, stellt „Abbrechen“ oder die Escape-Taste das gespeicherte Symbol wieder her. „Aussicht“ ist vorausgewählt und bleibt das feste Symbol im Finder. Die Auswahl und die Einstellung für Mitteilungen werden im jeweiligen macOS-Benutzerkonto gespeichert.
+Ziehe „Mitte“ aus dem geöffneten Installationspaket in „Programme“. Starte die App von dort. Beim ersten Öffnen siehst du unter der [MITTE-Wortmarke](../desktop/medien/Wortmarke.svg) und dem Leitsatz des Projekts fünf Dock-Symbole. Die Kontur der Wortmarke und der Farbverlauf stammen von [mitte.de](../../quellen/mitte.de/website/punkte.js). Ein Klick zeigt deine Wahl sofort im Dock. „Auswahl übernehmen“ speichert sie und öffnet den Arbeitsbereich. Wenn du das Symbol später änderst, stellt „Abbrechen“ oder die Escape-Taste das gespeicherte Symbol wieder her. „Aussicht“ stellt das Standardsymbol wieder her. Deine Auswahl und die Einstellung für Mitteilungen liegen in deinem macOS-Benutzerkonto.
+
+Nach der Bestätigung setzt Mitte über [AppKit](https://developer.apple.com/documentation/appkit/nsworkspace/seticon(_:forfile:options:)) auch das Finder-Symbol der installierten App. Dadurch bleibt die Wahl im angehefteten Dock nach dem Beenden sichtbar. Nach einem Update übernimmt Mitte die gespeicherte Wahl beim ersten Start. Dafür muss die App beschreibbar sein. Bei einer gemeinsam genutzten Installation ist das Finder-Symbol für alle Benutzer dieses Macs sichtbar.
+
+Das [Hilfsprogramm](AppSymbol.swift) setzt das Symbol am App-Ordner. Die signierten Dateien unter `Contents` bleiben unverändert. Die zusätzliche Finder-Information kann bei der strikten Paketprüfung mit `codesign --strict` beanstandet werden. Die Auslieferungspakete werden mit Standardsymbol strikt geprüft. Der Wechseltest prüft außerdem die normale Signatur mit eigenem Symbol und die strikte Prüfung nach dem Zurücksetzen.
 
 | Aktion | Tastatur |
 | --- | --- |
@@ -24,11 +28,13 @@ Das Dock zeigt die Anzahl ungelesener Nachrichten. Neue Direkt- und Gruppennachr
 
 Die Mitteilung nennt nur die Anzahl neuer Nachrichten. Ein Klick öffnet das zugehörige Gespräch oder bei mehreren Gesprächen die Nachrichtenübersicht. Zum Empfang muss die App laufen. Unter „Systemeinstellungen → Mitteilungen → Mitte“ kannst du die Anzeige erlauben. Im Menü „Mitte“ lassen sich Mitteilungen abschalten.
 
-Im sichtbaren Fenster verwendet die App den vorhandenen Abgleich der Weboberfläche. Ein ausgeblendetes Fenster prüft nach drei Sekunden und danach alle zehn Sekunden den Lesestand, ohne die Sitzung zu verlängern. Beim Abmelden werden der Zähler und die für Mitteilungen gemerkten Nachrichtenkennungen gelöscht.
+Weboberfläche und Server ermitteln ungelesene Nachrichten mit [denselben Regeln](../web/lesestand.js). Im sichtbaren Fenster verwendet die App den vorhandenen Abgleich der Weboberfläche. Im Hintergrund liefert `/api/stand?posteingang=1` nur die Kontokennung, Kennungen und Ziele ungelesener Nachrichten sowie Versionsstände. Die bisherige Anfrage ohne diesen Parameter funktioniert für installierte ältere Versionen weiter. Ein ausgeblendetes Fenster prüft nach drei Sekunden und danach alle zehn Sekunden den Lesestand, ohne die Sitzung zu verlängern. Beim Abmelden werden der Zähler und die für Mitteilungen gemerkten Nachrichtenkennungen gelöscht.
 
 Direktlinks wie `mitte://os/aufgaben` öffnen die passende Seite in der installierten App. Bei abgelaufener Sitzung gilt der vorhandene Anmeldeablauf. Gewöhnliche HTTPS-Links von außerhalb öffnen sich weiterhin im Browser.
 
 ## Updates
+
+Die Veröffentlichung v0.2.0.1 verwendet für [macOS](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) die dreiteilige Versionsnummer `0.2.1`. Diese Nummer vergleicht der Updater. Der öffentliche Name steht unter `mitteVersion` und erscheint in „Über Mitte“, im Web, bei GitHub und in den Dateinamen.
 
 Für den Wechsel von einer lokalen „MITTE OS“-Vorabversion auf „Mitte“ v0.2 (0.2.0) die bisherige App beenden und die neue Fassung aus dem DMG installieren. Die Vorabversionen 0.2.1 und 0.2.2 haben höhere Versionsnummern und erhalten diesen Wechsel deshalb nicht als automatisches Update. Mitte verwendet das vorhandene Profil weiter, sofern noch kein neues eingerichtet wurde.
 
@@ -50,12 +56,12 @@ npm ci --ignore-scripts
 npm run test:kompatibilitaet
 ```
 
-Der [Kompatibilitätstest](../desktop/tests/kompatibilitaet.sh) startet eine lokale Datenbank und den nächsten Stand von Web und Server. Für jeden Versionsstand mit der Git-Markierung `mac-vX.Y.Z` führt er die damaligen App-Quellen mit der zugehörigen Electron-Version gegen diesen lokalen Dienst aus. Alle Testkonten und Sitzungen sind isoliert. Die Prüfung umfasst Anmeldung mit zweitem Faktor, erneutes Öffnen, Symbolwahl, Direktlinks, Verlauf, Nachrichtenzähler, Mitteilungen, Abmeldung, Netzverlust und Neustart. Der Test fängt die Mitteilung vor der Anzeige durch macOS ab und simuliert den Klick. Die [automatische Prüfung](../../.github/workflows/pruefen.yml) läuft vor der Veröffentlichung auf Staging auf je einem Mac mit Apple-Chip und einem Intel-Mac.
+Der [Kompatibilitätstest](../desktop/tests/kompatibilitaet.sh) startet eine lokale Datenbank und den nächsten Stand von Web und Server. Für jeden Versionsstand mit der Git-Markierung `mac-vX.Y.Z` oder `mac-vX.Y.Z.N` führt er die damaligen App-Quellen mit der zugehörigen Electron-Version gegen diesen lokalen Dienst aus. Alle Testkonten und Sitzungen sind isoliert. Die Prüfung umfasst Anmeldung mit zweitem Faktor, erneutes Öffnen, Symbolwahl, Direktlinks, Verlauf, Nachrichtenzähler, Mitteilungen, Abmeldung, Netzverlust und Neustart. Der Test fängt die Mitteilung vor der Anzeige durch macOS ab und simuliert den Klick. Die [automatische Prüfung](../../.github/workflows/pruefen.yml) läuft vor der Veröffentlichung auf Staging auf je einem Mac mit Apple-Chip und einem Intel-Mac.
 
 - `npm test` prüft Adressregeln, Nachrichten und Update-Zustände.
 - `npm run test:app` prüft ohne PostgreSQL die Oberfläche mit einer lokalen Datenbank im Arbeitsspeicher.
 - `npm run test:paket -- arm64` und `npm run test:paket -- x64` öffnen die fertigen Pakete schreibgeschützt. Die Prüfung umfasst die Signaturen, die Update-Prüfsumme, die Prozessorarchitektur, beide Symbole, die Verknüpfung zum Programme-Ordner, den Hintergrund und die Positionen im Finder.
-- `npm run test:wechsel` erstellt zwei signierte Test-Apps mit eigener Kennung und prüft das Herunterladen, den Klick und den tatsächlichen Wechsel von der aktuellen Paketversion auf eine simulierte nächste Korrekturversion über einen lokalen Dienst. Dafür wird eine gültige Developer ID Application benötigt.
+- `npm run test:wechsel` erstellt zwei signierte Test-Apps mit eigener Kennung und prüft das Herunterladen, den Klick und den tatsächlichen Wechsel von der letzten öffentlichen Paketversion auf die neue Fassung mit individuellem Finder-Symbol über einen lokalen Dienst. Dafür wird eine gültige Developer ID Application benötigt.
 - `npm start` öffnet standardmäßig den echten Dienst. Für die lokale Entwicklung kann `MITTE_TEST_ORT` eine Adresse wie `http://127.0.0.1:4321` vorgeben. Installationspakete ignorieren diese Einstellung.
 
 ## Pakete und Veröffentlichung
@@ -66,9 +72,9 @@ Für die Verteilung außerhalb des App Store werden beide Fassungen [von Apple g
 
 ### Freigabe und Aktualisierungen
 
-1. Die Desktop-Version in `apps/desktop/package.json` und der zugehörigen Sperrdatei gemeinsam erhöhen. Alle Tests ausführen und die geprüften App-Quellen mit `mac-vX.Y.Z` markieren.
+1. Die technische Version in `apps/desktop/package.json` und der zugehörigen Sperrdatei gemeinsam erhöhen. Den öffentlichen Namen unter `mitteVersion` eintragen. Im Wechseltest die bisherige technische Version als Ausgangsversion verwenden. Alle Tests ausführen und die geprüften App-Quellen mit `mac-v` gefolgt vom öffentlichen Namen markieren.
 2. Beide Pakete für die Verteilung mit derselben Signaturidentität wie die installierte Version erstellen. Die Installation und den Wechsel auf beiden Prozessorfamilien prüfen.
-3. DMG und ZIP für beide Architekturen unter der jeweiligen GitHub-Veröffentlichung `mac-vX.Y.Z` bereitstellen. Die Dateinamen aus dem Paketbau beibehalten.
+3. DMG und ZIP für beide Architekturen unter der jeweiligen GitHub-Veröffentlichung bereitstellen. Die Dateinamen aus dem Paketbau beibehalten.
 4. Erst wenn die Downloads erreichbar sind, die Dateien `mitte-mac-arm64.json` und `mitte-mac-x64.json` unter der festen GitHub-Veröffentlichung `mac-aktuell` austauschen. Das [Dateiformat von Squirrel.Mac](https://github.com/Squirrel/Squirrel.Mac#update-file-json-format) verweist auf die versionsgebundenen ZIP-Dateien. Die App verwendet nur neuere Versionen. Eine Korrektur erhält deshalb eine höhere Versionsnummer.
 
 Die Veröffentlichung ist vom lokalen Paketbau getrennt. Vor der Freigabe im Web beide Downloads ohne Anmeldung abrufen und ihre Prüfsummen mit den geprüften Paketen vergleichen.

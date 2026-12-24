@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 const {EventEmitter} = require('node:events')
 const {aktualisierung, kanal, verzeichnis} = require('../aktualisierung.cjs')
 const {ursprung, intern, direktlink, extern, arbeitsbereich} = require('../adressen.cjs')
-const {posteingang, neueNachrichten} = require('../nachrichten.cjs')
+const {posteingang} = require('../../web/lesestand.js')
+const {neueNachrichten} = require('../nachrichten.cjs')
 const {zentriert} = require('../fenstergroesse.cjs')
 const ort = 'https://mitte.de'
 
@@ -95,6 +96,12 @@ test('Beide Prozessortypen erhalten getrennte Update-Dateien mit Prüfsumme und 
     assert.equal(updateTo.size, 1000)
     assert.ok(updateTo.url.endsWith('/mac-v0.2.1/Mitte-0.2.1-' + architektur + '.zip'))
   }
+  const korrektur = verzeichnis('0.2.1', 'arm64', 'a'.repeat(64), 1000, '0.2.0.1')
+  assert.equal(korrektur.currentRelease, '0.2.1')
+  const {updateTo} = korrektur.releases[0]
+  assert.equal(updateTo.name, '0.2.0.1')
+  assert.ok(updateTo.url.endsWith('/mac-v0.2.0.1/Mitte-0.2.0.1-arm64.zip'))
+  assert.throws(() => verzeichnis('0.2.1', 'arm64', 'a'.repeat(64), 1000, '../'))
   assert.throws(() => kanal('ia32'))
   assert.throws(() => verzeichnis('../', 'arm64'))
 })
@@ -111,7 +118,7 @@ test('Der Zähler trennt eigene, fremde, gelesene und ungelesene Nachrichten und
     {id: 'c', von: 'Kai', an: ['Mila', 'Lea']},
     {id: 'd', von: 'Lea', an: ['Leo', 'Mila']}
   ]}
-  const {post} = posteingang({profil, daten})
+  const {post} = posteingang(profil, daten.nachrichten, ['Mila', 'Kai', 'Lea', 'Leo'], 1)
   assert.deepEqual(post.map(m => m.ziel), [
     'nachrichten/mitglied-Kai', 'nachrichten/gruppe-a', 'nachrichten/gruppe-d'
   ])

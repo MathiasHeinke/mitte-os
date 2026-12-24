@@ -7,6 +7,8 @@ const {aktualisierung} = require('./aktualisierung.cjs')
 const {hintergrund, neueNachrichten} = require('./nachrichten.cjs')
 const {zentriert} = require('./fenstergroesse.cjs')
 const {menue} = require('./menue.cjs')
+const {finderSymbol} = require('./symbol.cjs')
+const {mitteVersion} = require('./package.json')
 
 const ort = ursprung(app.isPackaged, process.env.MITTE_TEST_ORT)
 const rahmen = 'mitte-app://lokal/fenster.html'
@@ -39,6 +41,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else app.whenReady().then(start)
 
 function start() {
+  if (process.platform === 'darwin') app.setAboutPanelOptions({applicationVersion: mitteVersion, version: ''})
   // Eigene lokale Herkunft ohne allgemeinen Zugriff auf das Dateisystem.
   protocol.handle('mitte-app', async anfrage => {
     const {host, pathname} = new URL(anfrage.url)
@@ -190,9 +193,19 @@ function start() {
     fenstergroesse(false)
     darstellen()
   }
+  let gespeichert = Promise.resolve()
+  function dauerhaft(gewaehlt) {
+    if (!app.isPackaged || process.platform !== 'darwin' || !symbol) return
+    const nummer = symbol
+    gespeichert = gespeichert.then(() => finderSymbol(process.execPath, nummer, gewaehlt)).catch(() => {
+      if (!schliessen) melden('Für das dauerhafte Symbol braucht Mitte Schreibzugriff auf die App.')
+    })
+  }
   dock()
+  dauerhaft(false)
   function waehlen(nummer) {
     if (!waehlt || !gueltig(nummer) || !sichern(nummer, hinweise)) return
+    dauerhaft(true)
     auswahlSchliessen()
     if (['', 'about:blank'].includes(web.getURL())) laden(ziel)
   }
@@ -233,12 +246,12 @@ function start() {
     hinweis.show()
   }
   fenster.on('focus', () => { if (!anzahl) zurueckziehen() })
-  const zaehler = hintergrund(sitzung, ort, zaehlen)
+  const eintrag = m => typeof m?.id === 'string' && m.id.length <= 128 &&
+    typeof m.ziel === 'string' && /^nachrichten\/(?:gruppe-|mitglied-)(?:[\w.!~*'()-]|%[\da-fA-F]{2}){1,1000}$/.test(m.ziel)
+  const zaehler = hintergrund(sitzung, ort, zaehlen, eintrag)
   const ausWeb = e => !web.isDestroyed() && e.sender === web && e.senderFrame === web.mainFrame &&
     intern(e.senderFrame?.url, ort)
   const vertraut = e => ausWeb(e) && arbeitsbereich(e.senderFrame?.url, ort)
-  const eintrag = m => typeof m?.id === 'string' && m.id.length <= 128 &&
-    typeof m.ziel === 'string' && /^nachrichten\/(?:gruppe-|mitglied-)(?:[\w.!~*'()-]|%[\da-fA-F]{2}){1,1000}$/.test(m.ziel)
   ipcMain.on('nachrichten', (e, wert, stand) => {
     if (!vertraut(e) || !Number.isSafeInteger(wert) || wert < 0) return
     const passt = stand?.konto && Array.isArray(stand.post) && stand.post.every(eintrag) &&
@@ -386,7 +399,7 @@ function start() {
   web.on('destroyed', async () => {
     zaehler.stoppen()
     if (meldung && !meldung.webContents.isDestroyed()) meldung.webContents.close()
-    await sitzung.cookies.flushStore().catch(() => {})
+    await Promise.all([gespeichert, sitzung.cookies.flushStore().catch(() => {})])
     beendet = true
     if (schliessen === 'update' && updates.bereit) updates.installieren()
     else app.quit()

@@ -10,10 +10,10 @@ const {once} = require('node:events')
 const assert = require('node:assert/strict')
 const {einstellungen} = require('../paket.cjs')
 const {verzeichnis} = require('../aktualisierung.cjs')
-const {version: ausgangsversion} = require('../package.json')
-// Der Test verwendet nur lokal eine höhere Versionsnummer und veröffentlicht sie nie.
-const [haupt, neben, korrektur] = ausgangsversion.split('.')
-const zielversion = [haupt, neben, Number(korrektur) + 1].join('.')
+const {version: zielversion, mitteVersion} = require('../package.json')
+const {finderSymbol} = require('../symbol.cjs')
+// Mit eigener Programmkennung die letzte öffentliche Version aktualisieren.
+const ausgangsversion = '0.2.0'
 
 async function wechsel() {
   const ordner = realpathSync(mkdtempSync(join(tmpdir(), 'mitte-wechsel-')))
@@ -51,10 +51,22 @@ async function wechsel() {
     execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', neu, zip])
     const hash = createHash('sha256')
     for await (const teil of createReadStream(zip)) hash.update(teil)
-    daten = verzeichnis(zielversion, process.arch, hash.digest('hex'), statSync(zip).size)
+    daten = verzeichnis(zielversion, process.arch, hash.digest('hex'), statSync(zip).size, mitteVersion)
     daten.releases[0].updateTo.url = ort + '/wechsel.zip'
     const alt = await versionErstellen(ausgangsversion)
-    const lauf = spawn(join(alt, 'Contents', 'MacOS', name), [], {stdio: 'inherit'})
+    const programm = join(alt, 'Contents', 'MacOS', name)
+    const symbol = join(alt, 'Icon\r')
+    const ressourcen = () => readFileSync(join(symbol, '..namedfork', 'rsrc'))
+    await finderSymbol(programm, '2', true)
+    const vorher = ressourcen()
+    await finderSymbol(programm, '3', true)
+    assert.notDeepEqual(ressourcen(), vorher)
+    await finderSymbol(programm, '6', true)
+    assert.equal(existsSync(symbol), false)
+    execFileSync('codesign', ['--verify', '--deep', '--strict', alt])
+    await finderSymbol(programm, '2', true)
+    execFileSync('codesign', ['--verify', '--deep', alt])
+    const lauf = spawn(programm, [], {stdio: 'inherit'})
     lauf.unref()
     for (let i = 0; i < 200; i++) {
       await warten(500)
@@ -62,6 +74,10 @@ async function wechsel() {
       if (stand.includes('Fehler')) throw new Error(stand)
       if (!stand.includes('Start ' + zielversion)) continue
       assert.equal(stand, 'Start ' + ausgangsversion + '\nGeladen\nKlick\nNeustart\nStart ' + zielversion + '\n')
+      await finderSymbol(programm, '2')
+      assert.ok(ressourcen().length > 0)
+      execFileSync('codesign', ['--verify', '--deep', alt])
+      await finderSymbol(programm, '6', true)
       execFileSync('codesign', ['--verify', '--deep', '--strict', alt])
       console.log(stand)
       await warten(1000)

@@ -8,14 +8,15 @@ function kanal(architektur) {
 
 function paketname(version, architektur) {
   kanal(architektur)
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Ungültige Versionsnummer')
+  if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(version)) throw new Error('Ungültige Versionsnummer')
   return productName + '-' + version + '-' + architektur
 }
 
-function verzeichnis(version, architektur, sha256, size) {
-  const datei = paketname(version, architektur) + '.zip'
-  const url = basis + '/mac-v' + version + '/' + datei
-  const updateTo = {version, name: version, url, sha256, size, pub_date: new Date().toISOString()}
+// Der native Updater vergleicht die dreiteilige macOS-Version. Der Name ist die öffentliche Version.
+function verzeichnis(version, architektur, sha256, size, name = version) {
+  const datei = paketname(name, architektur) + '.zip'
+  const url = basis + '/mac-v' + name + '/' + datei
+  const updateTo = {version, name, url, sha256, size, pub_date: new Date().toISOString()}
   return {currentRelease: version, releases: [{version, updateTo}]}
 }
 

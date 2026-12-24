@@ -1,3 +1,4 @@
+import nachrichtenregeln from '../web/lesestand.js'
 import { beteiligt, empfaenger, lokaleNachrichten } from './nachrichten.mjs'
 import { anpassen, persoenlicherBefehl } from './persoenlich.mjs'
 import { projektstatusGueltig } from './projektstatus.mjs'
@@ -303,6 +304,10 @@ export function lokalerDienst(datei,website=nachbarseite) {
           .map(({id,art,ziel,zeit})=>({id,art,betreff:betreff[art],ziel,zeit}))
         const daten=JSON.parse(aktuell.inhalt)
         if (daten) daten.nachrichten=daten.nachrichten.filter(m=>beteiligt(m,profil.name))
+        if (url.searchParams.get('posteingang')==='1') {
+          const namen=(daten?.konten??konten.mitglieder()).filter(k=>k.status==='aktiv').map(k=>k.name)
+          return json(nachrichtenregeln.posteingang(profil,daten?.nachrichten??[],namen,aktuell.version))
+        }
         return json({profil,version:aktuell.version,daten,mitglieder:aktuell.inhalt?undefined:konten.mitglieder()})
       }
       const bild=/^\/api\/bilder\/([a-f0-9]{16})$/.exec(pfad)

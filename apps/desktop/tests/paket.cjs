@@ -5,7 +5,7 @@ const {tmpdir} = require('node:os')
 const {readFileSync, readlinkSync, mkdtempSync, rmdirSync, createReadStream, statSync} = require('node:fs')
 const {createHash} = require('node:crypto')
 const {kanal} = require('../aktualisierung.cjs')
-const {version} = require('../package.json')
+const {version, mitteVersion} = require('../package.json')
 
 function befehl(programm, ...argumente) {
   return execFileSync(programm, argumente, {encoding: 'utf8', stdio: 'pipe'}).trim()
@@ -15,11 +15,12 @@ async function pruefen(architektur) {
   const ordner = resolve('ausgabe', architektur)
   const info = JSON.parse(readFileSync(join(ordner, kanal(architektur)), 'utf8'))
   assert.equal(info.currentRelease, version)
-  const name = 'Mitte-' + version + '-' + architektur
+  const name = 'Mitte-' + mitteVersion + '-' + architektur
   const zip = join(ordner, name + '.zip')
   const dmg = join(ordner, name + '.dmg')
   const eintrag = info.releases.find(e => e.version === version).updateTo
-  assert.ok(eintrag.url.endsWith('/' + name + '.zip'))
+  assert.equal(eintrag.name, mitteVersion)
+  assert.ok(eintrag.url.endsWith('/mac-v' + mitteVersion + '/' + name + '.zip'))
   assert.equal(eintrag.size, statSync(zip).size)
   const hash = createHash('sha256')
   for await (const teil of createReadStream(zip)) hash.update(teil)
@@ -41,6 +42,9 @@ async function pruefen(architektur) {
     assert.equal(feld('CFBundleIdentifier'), 'de.mitte.os')
     assert.equal(feld('CFBundleURLTypes.0.CFBundleURLSchemes.0'), 'mitte')
     assert.equal(befehl('lipo', '-archs', join(app, 'Contents/MacOS/Mitte')), architektur === 'arm64' ? 'arm64' : 'x86_64')
+    const helfer = join(app, 'Contents/MacOS/Mitte-Symbol')
+    assert.equal(befehl('lipo', '-archs', helfer), architektur === 'arm64' ? 'arm64' : 'x86_64')
+    befehl('codesign', '--verify', '--strict', helfer)
     assert.equal(readlinkSync(join(ort, 'Applications')), '/Applications')
     assert.ok(readFileSync(join(ort, '.VolumeIcon.icns')).equals(readFileSync(join(ordner, 'Installation/Laufwerk.icns'))))
     const hintergrund = befehl('sips', '-g', 'pixelWidth', '-g', 'pixelHeight', join(ort, '.background.tiff'))

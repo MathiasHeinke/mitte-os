@@ -3,19 +3,7 @@ const {ipcRenderer, contextBridge} = require('electron')
 // Keine Schnittstelle für die Webseite. Der feste Lesezugriff gibt nur Kennungen
 // und Gesprächsziele zurück, keine Texte, Fotos oder Kontaktdaten aus dem Profil.
 function lesestand() {
-  const konto = profil()
-  const post = []
-  let offen
-  for (const g of gemeinsam.gespraeche()) {
-    const ziel = g.ziel
-    if (ziel === weg()) {
-      const letzte = g.verlauf.at(-1)
-      offen = {ziel, id: letzte?.von === konto.name ? undefined : letzte?.id}
-    } else {
-      for (const m of g.neu) post.push({id: m.id, ziel})
-    }
-  }
-  return {konto: konto.id, post, offen}
+  return gemeinsam.lesestand()
 }
 
 if (process.isMainFrame && location.pathname.startsWith('/os/')) {

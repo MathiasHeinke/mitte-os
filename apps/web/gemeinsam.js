@@ -3,7 +3,7 @@ const gemeinsam = (() => {
   const teamentwuerfe = new Map()
   const nachrichtentwuerfe = new Map()
   const schluessel = ziel => JSON.stringify([profil().name,ziel])
-  const direkt = name => 'nachrichten/mitglied-' + encodeURIComponent(name)
+  const {direkt} = nachrichtenregeln
   const darfBearbeiten = team => profil().verwaltung || team.mitglieder.includes(profil().name)
   const projektliste = team => daten.projekte.filter(p => p.team === team.id)
 
@@ -290,38 +290,14 @@ const gemeinsam = (() => {
       abschnitt('Projekte') + `<div class="liste">${projekte || '<p class="leer">Noch keine Projekte zugeordnet.</p>'}</div>`
   }
 
-  // Ein Gespräch gehört genau diesem Personenkreis, unabhängig von Absender und Reihenfolge.
-  const namenliste = new Intl.ListFormat('de')
   function gespraeche() {
-    const ich = profil().name
-    const raeume = new Map()
-    for (const name of teamnamen()) {
-      if (name !== ich) raeume.set(JSON.stringify([name]),{name, an:[name], ziel:direkt(name), verlauf:[], neu:[]})
-    }
-    for (const m of daten.nachrichten) {
-      const gruppe = Array.isArray(m.an)
-      const alle = gruppe ? [m.von,...m.an] : [m.von,m.an]
-      if (!alle.includes(ich)) continue
-      const an = alle.filter(n=>n!==ich).sort()
-      const key = JSON.stringify(an)
-      if (gruppe && !raeume.has(key)) {
-        const name = an.length<=3 ? namenliste.format(an) : an.slice(0,2).join(', ')+' und '+(an.length-2)+' weitere'
-        raeume.set(key,{name,an,ziel:'nachrichten/gruppe-'+m.id,start:m.id,verlauf:[],neu:[],eingang:0})
-      }
-      const g = raeume.get(key)
-      if (!g) continue
-      // Beim gleichzeitigen Start derselben Runde bleibt auch der zuvor geöffnete Link gültig.
-      if (gruppe && weg()==='nachrichten/gruppe-'+m.id) g.ziel=weg()
-      g.verlauf.push(m)
-      if (m.von===ich) continue
-      if (gruppe) g.eingang++
-      const neu = gruppe ? g.eingang>(persoenlich().gruppen?.[g.start]||0) : !m.gelesen.includes(ich)
-      if (neu) g.neu.push(m)
-    }
-    return [...raeume.values()]
+    return nachrichtenregeln.gespraeche(profil(), daten.nachrichten, teamnamen(), weg())
+  }
+  function lesestand() {
+    return nachrichtenregeln.lesestand(profil(), gespraeche(), document.hidden ? undefined : weg())
   }
   function ungelesen() {
-    return gespraeche().reduce((summe,g) => summe + (g.ziel === weg() && !document.hidden ? 0 : g.neu.length), 0)
+    return lesestand().post.length
   }
 
   function postfach(liste) {
@@ -555,5 +531,5 @@ const gemeinsam = (() => {
     }
     return true
   }
-  return {initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,nachher,direkt,gespraeche,mitglied}
+  return {initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied}
 })()

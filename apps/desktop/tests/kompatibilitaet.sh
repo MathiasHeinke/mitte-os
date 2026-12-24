@@ -17,7 +17,7 @@ npm run test:app
 
 # Jeweils die damalige App und deren Electron-Version mit dem neuen Web und Dienst.
 while IFS= read -r marke; do
-  [[ "$marke" =~ ^mac-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+  [[ "$marke" =~ ^mac-v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || continue
   echo "Prüfe $marke"
   ziel="$ordner/$marke"
   mkdir "$ziel"
