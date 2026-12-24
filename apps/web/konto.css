@@ -62,6 +62,10 @@ header .aktionen form {margin:0}
   background:#19191b;color:white;border-radius:100px;font-weight:570;box-shadow:0 2px 6px #0001
 }
 .zugang .weiter:hover {background:#353431}
+.zugang .hell {background:transparent;color:#19191b;border:1px solid #d5d0c7;margin:0 0 18px;box-shadow:none}
+.zugang .hell:hover {background:#fffefa}
+.zugang .hell:disabled {opacity:.6;cursor:default}
+.zugang [hidden] {display:none}
 .zugang .wechsel {font-size:14px;text-align:center}
 .zugang .wechsel a,.zugang .wechsel button {color:#19191b;font-weight:600}
 .zugang .wechsel button {padding:0}

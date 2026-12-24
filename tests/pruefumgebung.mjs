@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { dienst } from '../apps/staging/dienst.mjs'
 
-export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false) {
+export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1') {
   const host=process.env.MITTE_TEST_SOCKET
   if (!host?.startsWith('/')) throw new Error('MITTE_TEST_SOCKET muss auf einen lokalen PostgreSQL-Socket zeigen.')
   const name='mitte_test_'+randomUUID().replaceAll('-','')
@@ -24,7 +24,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
   const schema=await readFile(new URL('../apps/staging/schema.sql',import.meta.url),'utf8')
   await pool.query(schema)
   await pool.query(schema)
-  const post=[],konten=new Map(),dateien=new Map()
+  const post=[],konten=new Map(),dateien=new Map(),faktoren=new Set()
   const speicher={
     async schreiben(b){dateien.set(b.pfad,b.puffer)},
     async lesen(pfad){return dateien.get(pfad)},
@@ -43,15 +43,18 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
     async passwort(uid,pw){konten.set(uid,pw)},
     async anmelden(k,pw) {
       if (konten.get(k.uid)!==pw) throw Object.assign(new Error(),{status:401})
-      return {uri:'otpauth://totp/Test?secret=TESTWERT',bestaetigen:async code=>code==='123456'}
+      // Für Konten in `faktoren` gilt die App wie bei Supabase als eingerichtet.
+      return {uri:faktoren.has(k.uid)?undefined:'otpauth://totp/Test?secret=TESTWERT',bestaetigen:async code=>code==='123456'}
     }
   }
-  const ursprung='http://127.0.0.1:'+port
-  server=dienst({pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb})
+  const ursprung='http://'+rechner+':'+port
+  // Wie im Betrieb unterscheidet sich die Adresse im Browser von der des Dienstes.
+  const passkeys=port?undefined:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}
+  server=dienst({pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>server.close(resolve)))
-  const ort='http://127.0.0.1:'+server.address().port
+  const ort='http://'+rechner+':'+server.address().port
   function browser() {
     const cookies=new Map()
     return async (weg,felder,profil,origin=ursprung)=>{
@@ -80,5 +83,5 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
       return r
     }
   }
-  return {pool,ort,versand,post,speicher,dateien,browser,ursprung,anbieter,name,ausgang:server.postausgang,konten}
+  return {pool,ort,versand,post,speicher,dateien,browser,ursprung,anbieter,name,faktoren,ausgang:server.postausgang,konten}
 }

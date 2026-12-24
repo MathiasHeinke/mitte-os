@@ -98,6 +98,30 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       </div>`:''}
       ${zuletzt}`)
   }
+  // Diese Felder haben keinen Namen und gelangen so nie in das Profilformular.
+  function passkeybereich() {
+    if (!profil().staging) return ''
+    return `<section class="geraete" id="passkeybereich" aria-labelledby="passkeytitel">
+        <div class="verteilt"><h2 id="passkeytitel">Passkeys</h2>
+          ${profil().testbetrieb?'':'<button type="button" class="sekundaer" id="passkey-neu" hidden>Passkey hinzufügen</button>'}
+        </div>
+        <small>Melde dich mit Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Dein Passwort und der Code aus der App bleiben gültig. Du brauchst sie, wenn dein Gerät verloren geht.</small>
+        ${profil().testbetrieb?'<small>Passkeys verwaltest du auf <a href="https://mitte.de/os/konto">mitte.de</a>.</small>':''}
+        <div id="passkeyliste"></div>
+        <div id="passkey-bestaetigung" role="group" aria-labelledby="bestaetigungstitel" hidden>
+          <strong id="bestaetigungstitel">Bestätige, dass du es bist</strong>
+          <div class="zeile" id="mit-passkey" hidden><button type="button" class="sekundaer">Mit Passkey bestätigen</button></div>
+          <label>Passwort<input id="bestaetigung-passwort" type="password" autocomplete="current-password" maxlength="256"></label>
+          <label>Code aus der App<input id="bestaetigung-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+          <div class="zeile">
+            <button type="button" class="primaer" id="bestaetigen">Bestätigen</button>
+            <button type="button" class="weiter" id="bestaetigung-abbrechen">Abbrechen</button>
+          </div>
+        </div>
+        <div id="passkeyinfo" role="status"></div>
+      </section>`
+  }
+
   function sicherheit() {
     const person=team[stand.angemeldet]
     const zugang=profil().staging?'Zwei-Faktor-Anmeldung aktiv':'Lokales Testkonto ohne Zwei-Faktor-Anmeldung'
@@ -128,6 +152,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
         <span class="zeile leise">${icon('schloss',16)}${zugang}</span>
         ${taste('abmelden','Abmelden')}
       </div>
+      ${passkeybereich()}
       <section class="geraete" aria-labelledby="geraetetitel">
         <div class="verteilt"><h2 id="geraetetitel">Angemeldete Geräte</h2>
           <button type="button" class="weiter" id="geraete-laden">Aktualisieren</button>
@@ -168,6 +193,156 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
       zeichnen()
       hinweis('Profil gespeichert.')
     })
+  }
+
+  function passkeysVerbinden() {
+    const bereich=$('#passkeybereich')
+    if (!bereich) return
+    const liste=$('#passkeyliste'),info=$('#passkeyinfo'),neu=$('#passkey-neu'),frage=$('#passkey-bestaetigung')
+    const pw=$('#bestaetigung-passwort'),code=$('#bestaetigung-code'),mitPasskey=$('#mit-passkey')
+    const fest=!!profil().testbetrieb
+    const headers={'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)}
+    const tag=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium'})
+    let passkeys=[],danach=null,beschaeftigt=false
+    async function senden(weg,inhalt={}) {
+      const r=await fetch('/api/passkeys/'+weg,{method:'PUT',headers,body:JSON.stringify(inhalt)})
+      if (r.status===401) zurStartseite()
+      if (!r.ok) throw Object.assign(new Error(),{status:r.status,text:await r.text()})
+      return r.status===204?null:r.json()
+    }
+    const zeile=p=>`<div class="geraet verteilt" data-nummer="${text(p.nummer)}">
+      <div class="passkeyname"><strong>${text(p.name)}</strong>
+        <small>Eingerichtet am ${tag.format(new Date(p.erstellt))} · ${p.benutzt?'zuletzt verwendet am '+tag.format(new Date(p.benutzt)):'noch nicht verwendet'}${p.synchron?' · kann auf mehreren Geräten gespeichert sein':''}</small>
+      </div>
+      ${fest?'':`<div class="zeile">
+        <button type="button" class="weiter" data-tat="abbrechen" hidden>Abbrechen</button>
+        <button type="button" class="weiter" data-tat="umbenennen" aria-label="${text(p.name)} umbenennen">Umbenennen</button>
+        <button type="button" class="sekundaer" data-tat="entfernen" aria-label="${text(p.name)} entfernen">Entfernen</button>
+      </div>`}
+    </div>`
+    async function anzeigen(meldung='') {
+      try {
+        const r=await fetch('/api/passkeys',{headers})
+        if (r.status===401) return zurStartseite()
+        if (!r.ok) throw new Error()
+        passkeys=await r.json()
+        liste.innerHTML=passkeys.map(zeile).join('')
+        info.textContent=meldung||(passkeys.length?'':'Du hast noch keinen Passkey.')
+      } catch {
+        info.textContent='Deine Passkeys konnten nicht geladen werden. Bitte lade die Seite neu.'
+      }
+    }
+    function nachfragen(arbeit) {
+      danach=arbeit
+      frage.hidden=false
+      mitPasskey.hidden=!passkeygeraet.verfuegbar || !passkeys.length
+      info.textContent=''
+      ;(mitPasskey.hidden?pw:mitPasskey.querySelector('button')).focus()
+    }
+    function schliessen() {
+      frage.hidden=true
+      pw.value=code.value=''
+      danach=null
+    }
+    // Fehlt die frische Bestätigung, folgt die Nachfrage und danach derselbe Schritt noch einmal.
+    async function ausfuehren(arbeit,wiederholen=arbeit) {
+      if (beschaeftigt) return
+      beschaeftigt=true
+      for (const knopf of bereich.querySelectorAll('button')) knopf.disabled=true
+      let folge
+      try { folge=await arbeit() } catch (e) {
+        if (e.status===403 && wiederholen) folge=()=>nachfragen(wiederholen)
+        else info.textContent=passkeygeraet.abgebrochen(e)?'Abgebrochen. Es wurde nichts geändert.':
+          e.name==='InvalidStateError'?'Auf diesem Gerät ist bereits ein Passkey für dein Konto gespeichert.':
+          e.status===403?'Das hat nicht gepasst. Prüfe dein Passwort und den aktuellen Code.':
+          e.status===409?'Du kannst höchstens zehn Passkeys einrichten. Entferne zuerst einen anderen.':
+          e.status===404?'Dieser Passkey ist nicht mehr vorhanden. Bitte lade die Seite neu.':
+          e.status===429?e.text:'Das hat nicht geklappt. Bitte versuche es erneut.'
+      } finally {
+        beschaeftigt=false
+        for (const knopf of bereich.querySelectorAll('button')) knopf.disabled=false
+      }
+      folge?.()
+    }
+    async function hinzufuegen() {
+      const optionen=await senden('vorbereiten')
+      info.textContent='Folge den Anweisungen deines Geräts.'
+      await senden('einrichten',await passkeygeraet.einrichten(optionen))
+      neu.textContent='Passkey hinzufügen'
+      await anzeigen('Passkey eingerichtet. Du kannst dich ab jetzt damit anmelden.')
+    }
+    const entfernen=nummer=>async()=>{
+      await senden(nummer+'/entfernen')
+      await anzeigen('Passkey entfernt. Lösche ihn auch in der Passwortverwaltung deines Geräts.')
+    }
+    // Browser erlauben das Einrichten nur direkt nach einem Klick. Daher folgt hier ein eigener Schritt.
+    function bereit() {
+      neu.textContent='Passkey jetzt einrichten'
+      neu.focus()
+      info.textContent='Bestätigt. Du kannst den Passkey jetzt einrichten.'
+    }
+    const bestaetigen=nachweis=>ausfuehren(async()=>{
+      await senden('bestaetigen',await nachweis())
+      const arbeit=danach
+      schliessen()
+      return arbeit===hinzufuegen?bereit:()=>ausfuehren(arbeit)
+    },null)
+    const mitPasswort=()=>bestaetigen(()=>({passwort:pw.value,code:code.value.replace(/\s/g,'')}))
+    if (neu) {
+      neu.hidden=!passkeygeraet.verfuegbar
+      neu.onclick=()=>ausfuehren(hinzufuegen)
+    }
+    $('#bestaetigen').onclick=mitPasswort
+    $('#bestaetigung-abbrechen').onclick=()=>{
+      schliessen()
+      info.textContent=''
+    }
+    mitPasskey.querySelector('button').onclick=()=>bestaetigen(async()=>
+      ({passkey:await passkeygeraet.verwenden(await senden('pruefung'))}))
+    // Die Eingabetaste darf nicht das umgebende Profilformular abschicken.
+    bereich.addEventListener('keydown',e=>{
+      if (e.key!=='Enter' || e.target.tagName!=='INPUT') return
+      e.preventDefault()
+      if (frage.contains(e.target)) void mitPasswort()
+      else e.target.closest('[data-nummer]').querySelector('[data-tat=umbenennen]').click()
+    })
+    liste.onclick=e=>{
+      const knopf=e.target.closest('[data-tat]')
+      if (!knopf) return
+      const eintrag=knopf.closest('[data-nummer]'),nummer=eintrag.dataset.nummer
+      const [abbruch,umbenennen,weg]=eintrag.querySelectorAll('[data-tat]')
+      const name=eintrag.querySelector('strong'),feld=eintrag.querySelector('input')
+      if (knopf===abbruch) return void anzeigen()
+      if (knopf===weg) {
+        if (abbruch.hidden) {
+          abbruch.hidden=false
+          umbenennen.hidden=true
+          weg.textContent='Jetzt entfernen'
+          return
+        }
+        return void ausfuehren(entfernen(nummer))
+      }
+      if (!feld) {
+        const eingabe=document.createElement('input')
+        eingabe.value=name.textContent
+        eingabe.maxLength=60
+        eingabe.autocomplete='off'
+        eingabe.setAttribute('aria-label','Name des Passkeys')
+        name.replaceWith(eingabe)
+        abbruch.hidden=false
+        weg.hidden=true
+        umbenennen.textContent='Speichern'
+        umbenennen.setAttribute('aria-label','Namen speichern')
+        eingabe.select()
+        return
+      }
+      if (!feld.value.trim()) return feld.focus()
+      void ausfuehren(async()=>{
+        await senden(nummer+'/benennen',{name:feld.value})
+        await anzeigen('Name gespeichert.')
+      },null)
+    }
+    void anzeigen()
   }
 
   function geraeteVerbinden() {
@@ -248,6 +423,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     }
     const foto=$('#konto-formular #profilbild')
     if (!foto) return
+    passkeysVerbinden()
     geraeteVerbinden()
     const form=foto.form
     const ort=form.elements.ort

@@ -11,7 +11,7 @@ MITTE OS und Staging teilen sich einen Datenbestand. Ein Fehler auf einer der be
 
 Der Export enthält personenbezogene Angaben, Bewerbungen und Direktnachrichten. Zugang nur für die für Wiederherstellung zuständige Verwaltung. Keine Ablage im Repository, in öffentlichen Dateien oder im Chat.
 
-**Grenze der Sicherung.** Passwörter, zweite Faktoren und Sitzungen aus Supabase Auth, Einmalcodes, Betriebsprotokolle, E-Mail-Postfächer und die öffentliche Aufrufstatistik gehören nicht zum Export. Die Kontodaten enthalten die Zuordnung zum bisherigen Anmeldedienst. Geht auch dieser verloren, müssen Mitglieder nach Identitätsprüfung einen neuen Zugang und einen neuen zweiten Faktor erhalten. Konfiguration und Zugangsdaten gesondert im freigegebenen Passwortmanager verwalten. Der Quellcode liegt in den beiden Git-Repositories.
+**Grenze der Sicherung.** Passwörter, zweite Faktoren und Sitzungen aus Supabase Auth, [Passkeys](passkeys.md), Einmalcodes, Betriebsprotokolle, E-Mail-Postfächer und die öffentliche Aufrufstatistik gehören nicht zum Export. Die Kontodaten enthalten die Zuordnung zum bisherigen Anmeldedienst. Geht auch dieser verloren, müssen Mitglieder nach Identitätsprüfung einen neuen Zugang und einen neuen zweiten Faktor erhalten. Konfiguration und Zugangsdaten gesondert im freigegebenen Passwortmanager verwalten. Der Quellcode liegt in den beiden Git-Repositories.
 
 ## Ablauf und Kontrolle
 

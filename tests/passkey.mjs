@@ -1,0 +1,196 @@
+import { pruefumgebung } from './pruefumgebung.mjs'
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+
+const ende=[],fehler=[]
+// WebAuthn verlangt einen Namen statt einer IP-Adresse.
+const u=await pruefumgebung({after:fn=>ende.push(fn)},4351,false,false,'localhost')
+const browser=await chromium.launch({channel:'chrome',headless:true})
+let passwort=randomUUID()
+const uid=randomUUID(),mail='kim@example.org'
+u.konten.set(uid,passwort)
+u.faktoren.add(uid)
+await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES($1,'Kim',$2)",[mail,uid])
+
+// Jedes Gerät hat eigene Cookies und einen eigenen virtuellen Authenticator.
+async function geraet(viewport={width:1280,height:880}) {
+  const kontext=await browser.newContext({viewport})
+  const p=await kontext.newPage()
+  p.setDefaultTimeout(5000)
+  p.on('pageerror',e=>fehler.push(e.message))
+  await p.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>{throw new Error('Verstoß gegen '+e.violatedDirective)}))
+  const cdp=await kontext.newCDPSession(p)
+  await cdp.send('WebAuthn.enable')
+  const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',
+    hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})
+  const nutzerpruefung=isUserVerified=>cdp.send('WebAuthn.setUserVerified',{authenticatorId,isUserVerified})
+  const gespeichert=async()=>(await cdp.send('WebAuthn.getCredentials',{authenticatorId})).credentials.length
+  return {p,nutzerpruefung,gespeichert,schliessen:()=>kontext.close()}
+}
+// Die offene Seite könnte den Cookie sonst mit einer späten Antwort erneut setzen.
+async function abmelden(p) {
+  await p.goto('about:blank')
+  await p.context().clearCookies()
+}
+async function mitPasswort(p) {
+  await p.goto(u.ort+'/anmelden')
+  await p.fill('[name=mail]',mail)
+  await p.fill('[name=passwort]',passwort)
+  await p.click('form button.weiter[type=submit]')
+  await p.fill('input[name=code]','123456')
+  await p.click('form button.weiter[type=submit]')
+  await p.waitForURL(u.ort+'/os/')
+}
+async function mitPasskey(p,weiter='/os/') {
+  await p.goto(u.ort+'/anmelden'+(weiter==='/os/'?'':'?weiter='+encodeURIComponent(weiter)))
+  await p.click('#passkey-anmelden')
+}
+async function sicherheit(p) {
+  await p.goto(u.ort+'/os/konto/sicherheit')
+  await p.waitForSelector('#seite:not([aria-busy])')
+  await p.locator('#passkey-neu').waitFor()
+}
+const meldung=(p,wert)=>p.locator('#passkeyinfo',{hasText:wert}).waitFor()
+async function bestaetigen(p,taste=false) {
+  await p.fill('#bestaetigung-passwort',passwort)
+  await p.fill('#bestaetigung-code','123456')
+  if (taste) await p.press('#bestaetigung-code','Enter')
+  else await p.click('#bestaetigen')
+}
+async function einrichten(p,taste) {
+  await sicherheit(p)
+  await p.click('#passkey-neu')
+  await bestaetigen(p,taste)
+  await meldung(p,'Du kannst den Passkey jetzt einrichten')
+  await p.click('#passkey-neu')
+  await meldung(p,'Passkey eingerichtet')
+}
+async function foto(p,name) {
+  if (process.env.MITTE_VORSCHAU) await p.screenshot({path:process.env.MITTE_VORSCHAU+'/'+name+'.png',fullPage:true})
+}
+async function ohneUeberlauf(p) {
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+}
+
+try {
+  const alt=await geraet(),a=alt.p
+  await a.goto(u.ort+'/anmelden')
+  assert.equal(await a.locator('#passkey-anmelden').isVisible(),true)
+  await foto(a,'passkey-anmelden')
+
+  // Ohne Passkey bleibt die Anmeldeseite bedienbar.
+  await a.click('#passkey-anmelden')
+  await a.locator('[role=alert]',{hasText:'kein Passkey verwendet'}).waitFor()
+  assert.equal(await a.locator('#passkey-anmelden').isEnabled(),true)
+
+  // Einrichten: erst nach Bestätigung, ein falscher Code genügt nicht.
+  await mitPasswort(a)
+  await sicherheit(a)
+  await meldung(a,'Du hast noch keinen Passkey')
+  await a.click('#passkey-neu')
+  assert.equal(await a.locator('#mit-passkey').isVisible(),false)
+  await a.fill('#bestaetigung-passwort',passwort)
+  await a.fill('#bestaetigung-code','000000')
+  await a.click('#bestaetigen')
+  await meldung(a,'Das hat nicht gepasst')
+  assert.equal(await alt.gespeichert(),0)
+  await a.click('#bestaetigung-abbrechen')
+  assert.equal(await a.locator('#passkey-bestaetigung').isVisible(),false)
+  assert.equal(await a.inputValue('#bestaetigung-passwort'),'')
+  await einrichten(a,true)
+  assert.equal(await a.locator('#passkeyliste .geraet').count(),1)
+  assert.equal(await alt.gespeichert(),1)
+  // Dasselbe Gerät speichert keinen zweiten Passkey.
+  await a.click('#passkey-neu')
+  await meldung(a,'bereits ein Passkey')
+
+  // Umbenennen, auch mit der Eingabetaste. Der Name bleibt reiner Text.
+  await a.click('#passkeyliste [data-tat=umbenennen]')
+  await a.fill('#passkeyliste input','<b>Laptop</b>')
+  await a.press('#passkeyliste input','Enter')
+  await meldung(a,'Name gespeichert')
+  assert.equal(await a.locator('#passkeyliste strong').innerText(),'<b>Laptop</b>')
+  await foto(a,'passkey-konto')
+
+  // Anmelden führt an das gewünschte Ziel, ohne Nutzerprüfung aber nicht hinein.
+  await abmelden(a)
+  await mitPasskey(a,'/os/aufgaben')
+  await a.waitForURL(u.ort+'/os/aufgaben')
+  await abmelden(a)
+  await alt.nutzerpruefung(false)
+  await mitPasskey(a)
+  await a.locator('[role=alert]',{hasText:'kein Passkey verwendet'}).waitFor()
+  await alt.nutzerpruefung(true)
+  await a.click('#passkey-anmelden')
+  await a.waitForURL(u.ort+'/os/')
+
+  // Gerätewechsel: Das neue Handy erhält einen eigenen Passkey und entfernt den alten.
+  const neu=await geraet({width:360,height:740}),n=neu.p
+  await mitPasswort(n)
+  await einrichten(n)
+  assert.equal(await n.locator('#passkeyliste .geraet').count(),2)
+  await ohneUeberlauf(n)
+  await sicherheit(n)
+  const alter=n.locator('#passkeyliste .geraet',{hasText:'Laptop'})
+  await alter.locator('[data-tat=entfernen]').click()
+  await foto(n,'passkey-handy')
+  await ohneUeberlauf(n)
+  await alter.locator('[data-tat=abbrechen]').click()
+  await alter.locator('[data-tat=entfernen]').click()
+  await alter.locator('[data-tat=entfernen]').click()
+  await meldung(n,'Passkey entfernt')
+  assert.equal(await n.locator('#passkeyliste .geraet').count(),1)
+  await abmelden(a)
+  await mitPasskey(a)
+  await a.locator('[role=alert]',{hasText:'hat nicht geklappt'}).waitFor()
+  await alt.schliessen()
+
+  // Nach neuer Anmeldung bestätigt der Passkey das Entfernen.
+  await abmelden(n)
+  await mitPasskey(n)
+  await n.waitForURL(u.ort+'/os/')
+  await sicherheit(n)
+  await n.locator('#passkeyliste [data-tat=entfernen]').click()
+  await n.locator('#passkeyliste [data-tat=entfernen]').click()
+  await n.locator('#mit-passkey button').waitFor()
+  await foto(n,'passkey-bestaetigen')
+  await ohneUeberlauf(n)
+  await n.click('#mit-passkey button')
+  await meldung(n,'Passkey entfernt')
+  assert.equal(await n.locator('#passkeyliste .geraet').count(),0)
+  await neu.schliessen()
+
+  // Verlust des letzten Geräts: neues Passwort per E-Mail, dann der Code aus der App.
+  const verloren=await geraet()
+  await mitPasswort(verloren.p)
+  await einrichten(verloren.p)
+  const ersatz=await geraet({width:390,height:844}),e=ersatz.p
+  await e.goto(u.ort+'/passwort')
+  await e.fill('[name=mail]',mail)
+  await e.click('form button.weiter[type=submit]')
+  await e.fill('[name=code]',u.post.at(-1).text.match(/\d{6}/)[0])
+  await e.click('form button.weiter[type=submit]')
+  await e.waitForURL(u.ort+'/passwort/abschliessen')
+  passwort=randomUUID()
+  await e.fill('[name=passwort]',passwort)
+  await e.click('form button.weiter[type=submit]')
+  await e.waitForURL(url=>!url.pathname.startsWith('/passwort'))
+  await abmelden(verloren.p)
+  await mitPasskey(verloren.p)
+  await verloren.p.locator('[role=alert]',{hasText:'hat nicht geklappt'}).waitFor()
+  await mitPasswort(e)
+  await sicherheit(e)
+  await meldung(e,'Du hast noch keinen Passkey')
+  await einrichten(e)
+  await abmelden(e)
+  await mitPasskey(e)
+  await e.waitForURL(u.ort+'/os/')
+
+  assert.deepEqual(fehler,[])
+  console.log('Passkeys funktionieren im Browser: Einrichten, Anmelden, Entfernen, Gerätewechsel und Geräteverlust.')
+} finally {
+  if (fehler.length) console.log(fehler)
+  await browser.close()
+  for (const fn of ende.reverse()) await fn()
+}

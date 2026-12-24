@@ -113,6 +113,13 @@ CREATE TABLE IF NOT EXISTS mitte.protokoll (
   zeit timestamptz NOT NULL DEFAULT now(), konto integer REFERENCES mitte.konto,
   aktion text NOT NULL, ziel text NOT NULL
 );
+-- Nur öffentliche Schlüssel. Der geheime Teil verlässt das Gerät des Mitglieds nie.
+CREATE TABLE IF NOT EXISTS mitte.passkey (
+  kennung text PRIMARY KEY, nummer uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  konto integer NOT NULL REFERENCES mitte.konto, schluessel bytea NOT NULL, zaehler bigint NOT NULL,
+  wege text[] NOT NULL DEFAULT '{}', synchron boolean NOT NULL, name text NOT NULL,
+  erstellt timestamptz NOT NULL DEFAULT now(), benutzt timestamptz
+);
 REVOKE ALL ON ALL TABLES IN SCHEMA mitte FROM PUBLIC;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA mitte FROM PUBLIC;
 ALTER TABLE mitte.stand ENABLE ROW LEVEL SECURITY;
@@ -123,11 +130,13 @@ ALTER TABLE mitte.eintrag ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mitte.bild ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mitte.hinweis ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mitte.protokoll ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.passkey ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS bild_eintrag ON mitte.bild(bereich,eintrag);
 CREATE INDEX IF NOT EXISTS eintrag_autor ON mitte.eintrag(autor);
 CREATE INDEX IF NOT EXISTS eintrag_empfang ON mitte.eintrag(empfang);
 CREATE INDEX IF NOT EXISTS protokoll_konto ON mitte.protokoll(konto);
 CREATE INDEX IF NOT EXISTS sitzung_konto ON mitte.sitzung(konto);
+CREATE INDEX IF NOT EXISTS passkey_konto ON mitte.passkey(konto);
 ALTER TABLE mitte.protokoll ADD COLUMN IF NOT EXISTS id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY;
 
 -- Persönliche Einstellungen werden ausschließlich an das eigene Konto ausgeliefert.

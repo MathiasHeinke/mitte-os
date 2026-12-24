@@ -6,6 +6,7 @@ import QRCode from 'qrcode'
 import { z } from 'zod'
 import { sitzungPruefen, transaktion } from './daten.mjs'
 import { absender, linkAnnehmen, linkcodePruefen, linkcodeSenden } from './einladungslink.mjs'
+import { passkeyVerwaltung } from './passkeys.mjs'
 import { pruefe } from './regeln.mjs'
 import { geraet, sitzungsdauer } from '../api/sitzung.mjs'
 
@@ -33,8 +34,10 @@ const verborgen=(name,wert)=>`<input type="hidden" name="${name}" value="${text(
 const weiter=weg=>/^\/os\/[a-zA-Z0-9%_/-]*(?:\?[\w=&%/-]*)?$/.test(weg)?weg:'/os/'
 const anmeldung='<p class="wechsel"><a href="/anmelden">Zur Anmeldung</a></p>'
 
+// Das Skript zeigt den Knopf nur in Browsern, die Passkeys unterstützen.
+const passkeyknopf='<button type="button" id="passkey-anmelden" class="knopf hell" hidden>Mit Passkey anmelden</button><script defer src="/os/passkey.js"></script>'
 function anmelden(ziel,mail='',meldung='') {
-  return seite('Anmelden',fehler(meldung)+formular('/anmelden',verborgen('weiter',weiter(ziel))+mailfeld(mail)+kennwort(false),'Weiter')+
+  return seite('Anmelden',fehler(meldung)+formular('/anmelden',verborgen('weiter',weiter(ziel))+mailfeld(mail)+kennwort(false),'Weiter')+passkeyknopf+
     '<p class="wechsel"><a href="/registrieren">Für das Kernteam bewerben</a> · <a href="/passwort">Passwort vergessen?</a></p>')
 }
 
@@ -88,7 +91,7 @@ export function seite(titel,inhalt) {
     <main><h1>${titel}</h1>${inhalt}<small>MITTE OS · Interne Testphase</small></main></body></html>`
 }
 
-export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false) {
+export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false,webauthn={ursprung,domain:new URL(ursprung).hostname}) {
   const offen=new Map()
   const versuche=new Map()
   function begrenzen(schluessel,maximum) {
@@ -98,6 +101,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     pruefe(versuche.size<10000 && ++v.n<=maximum,429)
     versuche.set(schluessel,v)
   }
+  const passkeys=passkeyVerwaltung(pool,anbieter,webauthn,begrenzen)
   async function sitzung(wert) {
     if (!wert) return null
     const {rows}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,s.kennung,
@@ -174,6 +178,36 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     offen.set(nr,{k,faktor,weiter:weiter(ziel),bis:Date.now()+300000,versuche:0})
     return {ziel:'/zweiter-faktor',vorstufe:nr}
   }
+  async function passkeyBeginnen(ip) {
+    begrenzen('passkey'+ip,90)
+    const optionen=await passkeys.anmeldeabfrage()
+    const nr=kennung()
+    offen.set(nr,{challenge:optionen.challenge,bis:Date.now()+300000})
+    return {optionen,vorstufe:nr}
+  }
+  async function passkeyAbschliessen(vorstufe,felder,keks,browser) {
+    // Jede Abfrage gilt nur für einen Versuch, auch wenn dieser scheitert.
+    const v=offen.get(vorstufe)
+    offen.delete(vorstufe)
+    let antwort
+    try { antwort=JSON.parse(felder.passkey) } catch {}
+    const p=v?.bis>Date.now()?await passkeys.anmeldungPruefen(antwort,v.challenge):null
+    const token=p && await sitzungAnlegen(p,keks,browser,db=>passkeys.verwenden(db,p))
+    if (token) return {ziel:weiter(felder.weiter),keks:token,vorstufe:''}
+    return {status:401,vorstufe:'',html:anmelden(felder.weiter,'',
+      'Die Anmeldung mit Passkey hat nicht geklappt. Versuche es erneut oder melde dich mit Passwort und Code an.')}
+  }
+  async function sitzungAnlegen(k,keks,browser,nachweis=()=>true) {
+    const token=kennung()
+    return transaktion(pool,async db=>{
+      const r=await db.query('SELECT 1 FROM mitte.konto WHERE id=$1 AND aktiv AND generation=$2 FOR UPDATE',[k.id,k.generation])
+      if (!r.rowCount || !await nachweis(db)) return null
+      await db.query('DELETE FROM mitte.sitzung WHERE bis<=now() OR (kennung=$1 AND (testbetrieb IS NULL OR testbetrieb=$2))',[hash(keks),testbetrieb])
+      await db.query(`INSERT INTO mitte.sitzung(kennung,konto,bis,geraet,aktiv_am,testbetrieb)
+        VALUES($1,$2,now()+$3 * interval '1 second',$4,now(),$5)`,[hash(token),k.id,sitzungsdauer,geraet(browser),testbetrieb])
+      return token
+    })
+  }
   async function abschliessen(pfad,felder,nachweis) {
     const neu=pfad==='/einladung'
     const zweck=zweckFuer(pfad)+'-geprueft'
@@ -249,6 +283,8 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     pruefe((await db.query('UPDATE mitte.konto SET aktiv=$2,generation=generation+1 WHERE id=$1 RETURNING id',[id,aktiv])).rowCount)
     await db.query('DELETE FROM mitte.sitzung WHERE konto=$1',[id])
     await db.query('DELETE FROM mitte.einmal WHERE konto=$1',[id])
+    // Nach Sperre oder Passwortwechsel gelten nur noch Passwort und zweiter Faktor.
+    await db.query('DELETE FROM mitte.passkey WHERE konto=$1',[id])
     if (!aktiv) await db.query('DELETE FROM mitte.einladungslink WHERE konto=$1',[id])
     if (!aktiv) await db.query("UPDATE mitte.hinweis SET status='gesperrt' WHERE konto=$1 AND status='offen'",[id])
   }
@@ -333,7 +369,9 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
       }
     }
     if (pfad==='/zweiter-faktor') {
+      if (felder?.passkey!==undefined) return passkeyAbschliessen(vorstufe,felder,keks,browser)
       const v=offen.get(vorstufe)
+      if (v?.challenge) return {ziel:'/anmelden'}
       const neustart=()=>{
         offen.delete(vorstufe)
         const grund=v?.versuche>=5?'Zu viele falsche Codes.':'Die Anmeldung ist abgelaufen.'
@@ -349,16 +387,8 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
         return {status:401,html:await appcode(v,'Der Code ist falsch oder abgelaufen. Gib den aktuellen Code aus der App ein.')}
       }
       offen.delete(vorstufe)
-      const token=kennung()
-      const aktiv=await transaktion(pool,async db=>{
-        const r=await db.query('SELECT 1 FROM mitte.konto WHERE id=$1 AND aktiv AND generation=$2 FOR UPDATE',[v.k.id,v.k.generation])
-        if (!r.rowCount) return false
-        await db.query('DELETE FROM mitte.sitzung WHERE bis<=now() OR (kennung=$1 AND (testbetrieb IS NULL OR testbetrieb=$2))',[hash(keks),testbetrieb])
-        await db.query(`INSERT INTO mitte.sitzung(kennung,konto,bis,geraet,aktiv_am,testbetrieb)
-          VALUES($1,$2,now()+$3 * interval '1 second',$4,now(),$5)`,[hash(token),v.k.id,sitzungsdauer,geraet(browser),testbetrieb])
-        return true
-      })
-      return aktiv?{ziel:v.weiter,keks:token,vorstufe:''}:neustart()
+      const token=await sitzungAnlegen(v.k,keks,browser)
+      return token?{ziel:v.weiter,keks:token,vorstufe:''}:neustart()
     }
     if (pfad==='/einladung/abschliessen' || pfad==='/passwort/abschliessen') {
       return abschliessen(pfad.split('/abschliessen')[0],felder,nachweis)
@@ -412,5 +442,5 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     }
     pruefe(false,404)
   }
-  return {sitzung,sitzungen,beenden,verlaengern,bearbeiten,einladen}
+  return {sitzung,sitzungen,beenden,verlaengern,bearbeiten,einladen,passkeyBeginnen,passkeys}
 }
