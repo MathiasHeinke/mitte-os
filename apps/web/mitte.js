@@ -639,6 +639,7 @@ document.addEventListener('click',e=>{
     case 'post-lesen': void persoenlichSpeichern({art:'post',nummern:neuePost().map(h=>h.id)}); break
     case 'info': navigieren('info'); break
     case 'mac-laden': macLaden(); break
+    case 'mcp-kopieren': void mcpAdresseKopieren(ziel.querySelector('span')); break
     case 'suche': befehlspalette.umschalten(); break
     case 'menue': menue(); break
     case 'ticket-status': ticketUmschalten(); break

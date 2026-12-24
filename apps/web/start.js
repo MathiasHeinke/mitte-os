@@ -109,17 +109,31 @@ function beitragsbild(kennung) {
     aria-label="${text(name)} auf GitHub">${motiv}<span>${text(name)}</span></a>`
 }
 
+async function mcpAdresseKopieren(adresse) {
+  try {
+    await navigator.clipboard.writeText(adresse.textContent)
+    hinweis('MCP-Adresse kopiert.')
+  } catch {
+    window.getSelection()?.selectAllChildren(adresse)
+    hinweis('Bitte kopiere die markierte MCP-Adresse.')
+  }
+}
+
 function neuigkeiten() {
   const basis='https://github.com/christianreber/mitte-os/'
   const vorher='d18e3aeb54b4926d1ae8f5a869383a6bf3e55b7b'
   const stand=document.documentElement?.dataset.stand
-  const link=(pfad,label,titel)=>`<a href="${basis}${pfad}" target="_blank" rel="noopener noreferrer" aria-label="${titel}">${label}${icon('pfeil',12)}</a>`
+  const link=(pfad,label,titel)=>`<a class="quellverweis" href="${basis}${pfad}" target="_blank" rel="noopener noreferrer" aria-label="${titel}">${label}${icon('pfeil',12)}</a>`
   const vergleich=/^[a-f0-9]{40}$/.test(stand) && stand!==vorher
     ?link('compare/'+vorher+'...'+stand,'Commits auf GitHub','Alle Änderungen seit v0.1 auf GitHub'):''
   function punkte(eintraege) {
     return eintraege.map(([inhalt,commit,kennung])=>{
-      const kurz=commit?.slice(0,7)
-      return `<li>${beitragsbild(kennung)}<span>${inhalt}${commit?' '+link('commit/'+commit,kurz,'Commit '+kurz+' auf GitHub'):''}</span></li>`
+      const commits=Array.isArray(commit)?commit:[commit]
+      const verweise=commits.filter(Boolean).map(id=>{
+        const kurz=id.slice(0,7)
+        return link('commit/'+id,kurz,'Commit '+kurz+' auf GitHub')
+      })
+      return `<li>${beitragsbild(kennung)}<span>${[inhalt,...verweise].join(' ')}</span></li>`
     }).join('')
   }
   function version(nummer,eintraege,verweis='') {
@@ -142,16 +156,16 @@ function neuigkeiten() {
   return kopf('Changelog')+'<div class="versionsliste">'+ausblick+
     version(aktuelleVersion,liste(aktuelleVersion),vergleich)+
     version('0.1',[
-      ['Andere Geräte lassen sich unter „Mein Konto“ abmelden.','5791b8617f434d62cda3cb1c879a878b25b8cf67','christianreber'],
-      ['Bei jeder Nutzung verlängert sich die Anmeldung auf 31 Tage.','7d570f8ed611bec8f8ed037f64b7fc9091358c60','christianreber'],
-      ['Die Diskussionsliste zeigt Likes für den ersten Beitrag.','86676ff0f897bc6088a426fa9e88c9db61ddb5fd','christianreber'],
-      ['Auch den ersten Beitrag einer Diskussion kannst du liken.','2a9cc62b774e645e94daa8edfd67c31c0c1c1b74','shayansal'],
-      ['Jedes Mitglied hat eine Profilseite mit freiwilligen Kontaktangaben.','c2095e1b794bc3258a93cd9c34d1c1a8e2c14bb3','shayansal'],
-      ['Mit @ kannst du Mitglieder und Seiten verlinken.','8f7daa4aa7af017a47fecec3a54df14fca89f119','shayansal'],
-      ['Benachrichtigungen per E-Mail enthalten eine Vorschau und einen Link zum Beitrag.','f583cd8843c9f9fbdc60b1627d064e1e8478663c','christianreber'],
+      ['Andere Geräte unter „Mein Konto“ abmelden.','5791b8617f434d62cda3cb1c879a878b25b8cf67','christianreber'],
+      ['Nach jeder Nutzung bleibst du 31 Tage angemeldet.','7d570f8ed611bec8f8ed037f64b7fc9091358c60','christianreber'],
+      ['Likes sind in der Diskussionsliste sichtbar.','86676ff0f897bc6088a426fa9e88c9db61ddb5fd','christianreber'],
+      ['Auch den ersten Beitrag einer Diskussion liken.','2a9cc62b774e645e94daa8edfd67c31c0c1c1b74','shayansal'],
+      ['Mitgliederprofile mit freiwilligen Kontaktangaben.','c2095e1b794bc3258a93cd9c34d1c1a8e2c14bb3','shayansal'],
+      ['Mit @ Mitglieder und Seiten verlinken.','8f7daa4aa7af017a47fecec3a54df14fca89f119','shayansal'],
+      ['E-Mail-Benachrichtigungen mit Vorschau und Link zum Beitrag.','f583cd8843c9f9fbdc60b1627d064e1e8478663c','christianreber'],
       ['Alle Mitglieder können per Link oder E-Mail einladen.','71a346ee4c888ea24f92e82512f208c784cc4bb7','christianreber'],
-      ['Artikel in der Dokumentation lassen sich kommentieren.','7b4b06b7da2c63a97f2f97331c7e9303822668b7','christianreber'],
-      ['Du kannst Fehler und Wünsche mit Bildern oder Videos melden.','3b68d009f0ee9dc41b78a520051f7c830c677b28','christianreber'],
+      ['Artikel in der Dokumentation kommentieren.','7b4b06b7da2c63a97f2f97331c7e9303822668b7','christianreber'],
+      ['Fehler und Wünsche mit Bildern oder Videos melden.','3b68d009f0ee9dc41b78a520051f7c830c677b28','christianreber'],
       ['Projekte, Aufgaben und Diskussionen sind an einem Ort.','b02724910dc451467ad4681886905004dc51e5dc','christianreber']
     ])+'</div>'
 }

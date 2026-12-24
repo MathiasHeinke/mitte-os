@@ -31,7 +31,9 @@ body:is([data-seite=start],[data-seite=neuigkeiten]) #seite {
 .versionsliste li {display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:start;line-height:22px}
 .versionsliste a {display:inline-flex;align-items:center;gap:3px;color:var(--blau);font-weight:430;font-size:12px}
 .versionsliste a:hover {text-decoration:underline}
-.versionsliste li>span a {font:12px ui-monospace,monospace;white-space:nowrap;margin-left:4px}
+.versionsliste li>span a,.versionsliste [data-aktion=mcp-kopieren] {font:inherit;color:var(--blau);gap:4px}
+.versionsliste [data-aktion=mcp-kopieren]:hover {text-decoration:underline}
+.versionsliste li>span .quellverweis {font:12px ui-monospace,monospace;white-space:nowrap;margin-left:4px}
 .versionsliste .mitwirkend {gap:7px;min-width:0;color:var(--leise);width:fit-content}
 .versionsliste .mitwirkend:hover {color:var(--schrift)}
 .mitwirkend .person {height:22px;width:22px;font-size:11px;font-weight:550}

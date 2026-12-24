@@ -305,9 +305,9 @@ try {
   const film=versionen.last()
   const vorschau=versionen.first()
   assert.match(await vorschau.locator('h2').innerText(),/v0\.3\s+In Entwicklung/)
-  assert.equal(await vorschau.getByText('KI-Apps per Link verbinden').getAttribute('href'),'/os/verbindungen')
+  assert.equal(await vorschau.getByText('Zugriff verwalten').getAttribute('href'),'/os/verbindungen')
   assert.equal(await vorschau.getByText('Morgenüberblick').getAttribute('href'),'/os/konto/benachrichtigungen')
-  assert.equal(await vorschau.locator('li').count(),11)
+  assert.equal(await vorschau.locator('li').count(),10)
   assert.equal(await vorschau.locator('li:not(:has(.mitwirkend .person))').count(),0)
   assert.equal(await vorschau.locator('iframe').count(),0)
   for (const nummer of [2,7,8,9,10]) {
@@ -342,6 +342,21 @@ try {
   assert.equal(await verweise.getByText('8f7daa4').getAttribute('href'),'https://github.com/christianreber/mitte-os/commit/8f7daa4aa7af017a47fecec3a54df14fca89f119')
   assert.equal(await film.locator('.filmstart').count(),0)
   await foto(b,'changelog')
+  const kopieren=vorschau.getByRole('button',{name:'https://mitte.de/mcp kopieren'})
+  // Die echte Zwischenablage im Browser-Test unberührt lassen.
+  await b.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    writeText:async wert=>{ window.kopierteAdresse=wert }
+  }}))
+  await kopieren.click()
+  assert.equal(await b.evaluate(()=>window.kopierteAdresse),'https://mitte.de/mcp')
+  await b.evaluate(()=>{ navigator.clipboard.writeText=async()=>{ throw new Error('Zugriff verweigert') } })
+  await kopieren.press('Enter')
+  assert.equal(await b.evaluate(()=>window.getSelection().toString()),'https://mitte.de/mcp')
+  await b.evaluate(()=>{
+    delete navigator.clipboard
+    delete window.kopierteAdresse
+    window.getSelection().removeAllRanges()
+  })
   if (process.env.MITTE_VORSCHAU) await film.screenshot({path:process.env.MITTE_VORSCHAU+'/beitraege.png'})
   const player=film.locator('iframe')
   // Der automatische Abgleich darf eine laufende Wiedergabe nicht unterbrechen.
