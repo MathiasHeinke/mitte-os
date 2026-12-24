@@ -21,7 +21,19 @@ try {
   u.konten.set(uid,pw)
   u.faktoren.add(uid)
   const p=await seite(375),a=await seite(1100)
-  await p.goto(ort+'/api/bewerben')
+  // Der Hinweis unter dem Bewerbungslink braucht auf Handy und Desktop ebenso viel Platz wie der Text darüber.
+  for (const width of [1100,375]) {
+    await p.setViewportSize({width,height:850})
+    await p.goto(ort+'/registrieren')
+    const knopf=p.getByRole('link',{name:/Jetzt bewerben/})
+    const [oben,unten]=await knopf.evaluate(el=>{
+      const r=el.getBoundingClientRect()
+      return [r.top-el.previousElementSibling.getBoundingClientRect().bottom,el.nextElementSibling.getBoundingClientRect().top-r.bottom]
+    })
+    assert(oben>=16 && Math.abs(oben-unten)<1)
+  }
+  await p.getByRole('link',{name:/Jetzt bewerben/}).press('Enter')
+  await p.waitForURL(ort+'/api/bewerben')
   const mail='test@example.org'
   await p.fill('#mail',mail)
   await p.click('#bewerben .weiter')
