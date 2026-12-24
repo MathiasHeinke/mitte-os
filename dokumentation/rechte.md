@@ -40,3 +40,14 @@ Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs), alles a
 **Aufgaben.** Alle Mitglieder können Aufgaben übernehmen, weitergeben und wieder abgeben.
 
 **Gesperrte Konten.** Wird ein Konto gesperrt, bleibt der Name in Projekten, Aufgaben und Teams stehen. Das Team kann ein Projekt an eine andere Person übertragen. Hat das Projekt kein Team und ist das Konto der Person gesperrt, die es erstellt hat, kann nur die Verwaltung es bearbeiten.
+
+## Vorschläge zur Diskussion
+
+Die folgenden Änderungen sind noch offen. Bis zu einer Entscheidung gelten die Regeln oben.
+
+| Beispiel | Heutige Regel | Vorschlag |
+| --- | --- | --- |
+| Anna übernimmt die Leitung eines Projekts, ohne im zugehörigen Team zu sein. | Sie kann die Verantwortung nur mit Hilfe des Teams oder der Verwaltung abgeben. | Anna darf sich selbst als Verantwortliche entfernen. Weitere Bearbeitungsrechte bleiben beim Team. |
+| Ben wird als verantwortlich eingetragen, obwohl er die Aufgabe noch nicht zugesagt hat. | Die Zuweisung gilt sofort. | Ben kann eine Projektleitung ausdrücklich annehmen oder ablehnen. Bis zur Annahme bleibt die bisherige Verantwortung bestehen. |
+
+In der [Diskussion zur Entscheidungsfindung](https://mitte.de/os/frage/36e387a5-b5d0-4e7c-bc52-e05c2464c1b3) können wir klären, wie ein Team bei einer Rückgabe informiert wird und wer bei Uneinigkeit entscheidet.
