@@ -1,8 +1,19 @@
 .bewerbungsgruppe {margin:26px 0 4px;font-size:15px}
-.bewerbungsschritt {margin:0 0 30px}
-.bewerbungsschritt .aktionen {margin-top:14px}
-#bewerbungsmeldung:not(:empty) {margin-top:12px;font-weight:480}
+.bewerbungsschritt {margin:0 0 30px;overflow-wrap:anywhere}
+.bewerbungsschritt .aktionen {margin-top:14px;flex-wrap:wrap}
+.bewerbungspost {margin-top:20px;padding-top:16px;border-top:1px solid var(--linie);display:grid;gap:6px}
+.bewerbungspost a {justify-self:start}
+.bewerbungspost p {margin:0}
+#bewerbungsmeldung:not(:empty) {margin-top:12px;font-weight:480;color:#9e291c}
 .bewerbungsverlauf {list-style:none;margin:8px 0 26px;padding:0}
 .bewerbungsverlauf li {padding:11px 0;border-bottom:1px solid var(--linie);overflow-wrap:anywhere}
 .bewerbungsverlauf small {display:block}
 .bewerbungsverlauf p {margin-top:6px;white-space:pre-line}
+@media (max-width:560px) {
+  .bewerbungsschritt .aktionen {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .bewerbungsschritt .aktionen button {min-height:44px;height:auto;white-space:normal;line-height:1.35}
+  .bewerbungsschritt .aktionen button:only-child,
+  .bewerbungsschritt .aktionen button:first-child:nth-last-child(3),
+  .bewerbungsschritt .aktionen button[value="oeffnen"],
+  .bewerbungsschritt .aktionen button[value="einladung"] {grid-column:1/-1}
+}

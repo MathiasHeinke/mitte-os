@@ -3,7 +3,7 @@ const bewerbungen = (() => {
   const basis='mitglieder/bewerbungen'
   const geladen=new Map(), entwuerfe=new Map()
   const zustaende={eingegangen:'Eingegangen',pruefung:'In Prüfung',rueckfrage:'Rückfrage offen',zugesagt:'Zugesagt',abgesagt:'Abgesagt'}
-  const verlaufstexte={eingang:'Bewerbung eingetragen',pruefung:'Prüfung begonnen',rueckfrage:'Rückfrage gestellt',antwort:'Antwort eingetragen',
+  const verlaufstexte={eingang:'Bewerbung eingetragen',pruefung:'Prüfung begonnen',rueckfrage:'Rückfrage vermerkt',antwort:'Antwort eingetragen',
     zusage:'Zugesagt',absage:'Abgesagt',oeffnen:'Entscheidung wieder geöffnet',einladung:'Einladung verschickt'}
   let laeuft=false, anfrage=0
 
@@ -52,21 +52,28 @@ const bewerbungen = (() => {
   }
 
   function schritte(b) {
-    const notiz=titel=>`<label>${titel}<textarea name="notiz" rows="4" data-grenze="5000">${text(entwuerfe.get(schluessel(b.id))?.notiz||'')}</textarea></label>`
-    const schreiben=`<p class="leise">Rückfragen und Absagen schreibst du in deinem Mailprogramm. Hier hältst du sie fest.
-      <a class="quelle" href="mailto:${encodeURIComponent(b.mail).replace('%40','@')}">E-Mail schreiben</a></p>`
-    const entscheiden=senden('absage','Absagen')+senden('zusage','Zusagen')
     const oeffnen=senden('oeffnen','Entscheidung wieder öffnen')
-    if (b.zustand==='eingegangen') return `<div class="aktionen">${senden('pruefung','Prüfung beginnen','primaer')}</div>`
-    if (b.zustand==='pruefung') return `${schreiben}${notiz('Rückfrage oder Begründung')}
-      <div class="aktionen">${senden('rueckfrage','Rückfrage festhalten')}${entscheiden}</div>`
-    if (b.zustand==='rueckfrage') return `${schreiben}${notiz('Antwort oder Begründung')}
-      <div class="aktionen">${senden('antwort','Antwort festhalten')}${entscheiden}</div>`
-    if (b.zustand==='abgesagt') return `${schreiben}<div class="aktionen">${oeffnen}</div>`
+    const schreiben=`<aside class="bewerbungspost"><a class="quelle" href="mailto:${encodeURIComponent(b.mail).replace('%40','@')}">Im Mailprogramm schreiben</a>
+      <p class="leise">Sende Rückfragen und Absagen selbst an ${text(b.mail)}. Antworten erhältst du in deinem Postfach. Übertrage sie bei Bedarf hierher.</p></aside>`
+    if (b.zustand==='eingegangen') return `<p>Damit setzt du die Bewerbung intern auf „In Prüfung“. Es wird keine E-Mail verschickt.</p>
+      <div class="aktionen">${senden('pruefung','Prüfung beginnen','primaer')}</div>`
+    if (b.zustand==='pruefung' || b.zustand==='rueckfrage') {
+      const antwort=b.zustand==='rueckfrage'
+      return `<p><strong>Nur für die Verwaltung.</strong> Diese Schritte lösen keine E-Mail aus. Nach einer Zusage kannst du die Einladung separat versenden.</p>
+        <label>${antwort?'Antwort':'Rückfrage'} oder interne Begründung<textarea name="notiz" aria-describedby="bewerbungsmeldung" rows="3" data-grenze="5000">${text(entwuerfe.get(schluessel(b.id))?.notiz||'')}</textarea></label>
+        <div class="aktionen">${antwort?senden('antwort','Antwort vermerken'):senden('rueckfrage','Rückfrage vermerken')}
+          ${senden('absage','Absage vermerken')}${senden('zusage','Zusage vermerken')}</div>${schreiben}`
+    }
+    if (b.zustand==='abgesagt') return `<p>Die Absage ist intern vermerkt. Es wurde keine E-Mail verschickt.</p>
+      <div class="aktionen">${oeffnen}</div>${schreiben}`
     if (b.beigetreten) return '<p>Die Person ist beigetreten.</p>'
-    return `<p>${b.eingeladen?'Die Einladung ist verschickt. Du kannst sie erneut senden.'
-        :'Die Einladung geht erst hinaus, wenn du sie sendest. Danach steht die Entscheidung fest.'}
-        <a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a></p>
+    return `<p>${b.eingeladen?'Die Einladung wurde verschickt. Du kannst sie erneut senden.':'Erst mit dem Versand gibst du die Registrierung frei. Danach steht die Entscheidung fest.'}</p>
+      <aside class="bewerbungspost">
+        <strong>Einladung per E-Mail an ${text(b.mail)}</strong>
+        <p>Die MITTE-Mail enthält den Registrierungslink. Deine Notizen bleiben intern.</p>
+        <p class="leise">Antworten gehen an christian@mitte.de und erscheinen hier nicht automatisch.</p>
+        <a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a>
+      </aside>
       <div class="aktionen">${b.eingeladen?'':oeffnen}${senden('einladung',b.eingeladen?'Einladung erneut senden':'Einladung senden',b.eingeladen?'sekundaer':'primaer')}</div>`
   }
 
@@ -169,8 +176,12 @@ const bewerbungen = (() => {
   function nachher() {
     if (!verfuegbar()) return
     const form=$('#konto-formular'), key=schluessel(reiter)
-    if (form) form.oninput=()=>entwuerfe.set(key,Object.fromEntries(new FormData(form)))
+    if (form) form.oninput=()=>{
+      $('#bewerbungsmeldung').textContent=''
+      entwuerfe.set(key,Object.fromEntries(new FormData(form)))
+    }
     if (reiter!=='neu') void laden(reiter)
   }
-  return {seite,nachher,name,verfuegbar}
+  const hatEntwurf=()=>laeuft || entwuerfe.size>0
+  return {hatEntwurf,seite,nachher,name,verfuegbar}
 })()
