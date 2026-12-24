@@ -60,6 +60,7 @@ async function pruefen() {
     await seite.click('#bestaetigen')
     await seite.getByText('Passkey jetzt einrichten', {exact: true}).click()
     await seite.locator('#passkeyinfo', {hasText: 'Passkey eingerichtet'}).waitFor()
+    if (!await seite.locator('#profilknopf').isVisible()) await seite.click('header [data-aktion=menue]')
     await seite.click('#profilknopf')
     await seite.click('[data-aktion=konto-abmelden]')
     await knopf.waitFor()
@@ -78,7 +79,7 @@ async function pruefen() {
     await knopf.press('Enter')
     await seite.waitForURL(u.ort + '/os/aufgaben')
     assert.deepEqual(await programm.evaluate(() => globalThis.auswahl), Array(2).fill(['kim@example.org', 'Abbrechen']))
-    await seite.locator('#navigation').waitFor()
+    await seite.getByRole('heading', {name: 'Aufgaben', exact: true, level: 1}).waitFor()
     assert.equal((await u.pool.query('SELECT 1 FROM mitte.passkey WHERE benutzt IS NOT NULL')).rowCount, 1)
     console.log('macOS-Anbieter aktiviert. Abbruch, Passwort, Einrichtung und Anmeldung mit virtuellem Passkey geprüft.')
   } finally {
