@@ -19,7 +19,9 @@ function einstellungen(architektur, ausgabe) {
       beforePack() {
         mkdirSync(join(ausgabe, 'Werkzeug'), {recursive: true})
         const ziel = architektur === 'arm64' ? 'arm64' : 'x86_64'
-        execFileSync('xcrun', ['swiftc', '-O', '-target', ziel + '-apple-macos13.0',
+        // Auch auf Intel muss der Helfer vor dem Signieren des Hauptprogramms bereits
+        // eine vorläufige Signatur tragen. Der Paketbau ersetzt sie durch die Developer ID.
+        execFileSync('xcrun', ['swiftc', '-O', '-target', ziel + '-apple-macos13.0', '-Xlinker', '-adhoc_codesign',
           resolve('../macos/AppSymbol.swift'), '-o', helfer])
       },
       extraFiles: [{from: helfer, to: 'MacOS/Mitte-Symbol'}],
