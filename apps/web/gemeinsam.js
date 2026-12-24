@@ -80,8 +80,10 @@ const gemeinsam = (() => {
   const teamlinks = name => daten.teams.filter(t => t.mitglieder.includes(name))
     .map(t => `<a href="/os/teams/${text(t.id)}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
 
+  const karmaAnzeige = zahl => `<span class="karma" title="Punkte aus Stimmen anderer Mitglieder für Diskussionen und Antworten">${icon('hoch',15)}${punktzahl(zahl)}</span>`
+
   function mitgliedsprofil(konto) {
-    const angaben = [['Rolle', konto.verwaltung ? 'Admin' : 'Mitglied'], ['Ort', text(konto.ort || '')],
+    const angaben = [['Rolle', konto.verwaltung ? 'Admin' : 'Mitglied'], ['Karma', karmaAnzeige(karma(konto.name))], ['Ort', text(konto.ort || '')],
       ['Teams', teamlinks(konto.name)], ['Unterstützung', konto.beitrag ? beitraege.mitLinks(konto.beitrag) : '']].filter(([,wert]) => wert)
     const liste = eintraege => `<dl class="profilangaben">${eintraege.map(([titel,wert]) => `<div><dt>${titel}</dt><dd>${wert}</dd></div>`).join('')}</dl>`
     const vorstellung=fragen.filter(f=>f.vorstellung && f.person===konto.name).sort((a,b)=>b.zeit-a.zeit)[0]
@@ -95,13 +97,14 @@ const gemeinsam = (() => {
   }
 
   function personenliste(namen, zuordnung) {
-    const spalten = ['Rolle', 'Ort']
+    const spalten = ['Rolle', 'Karma', 'Ort']
+    const stand = karmastand()
     if (zuordnung) spalten.push('Teams', 'Unterstützung (optional)')
     const mitPost = namen.some(name => (zuordnung || name !== profil().name) && mitgliedskonto(name))
     const zeilen = namen.map(name => {
       const ich = name === profil().name
       const konto = mitgliedskonto(name)
-      const felder = [konto?.verwaltung ? 'Admin' : 'Mitglied', text(konto?.ort || '–')]
+      const felder = [konto?.verwaltung ? 'Admin' : 'Mitglied', karmaAnzeige(stand.get(name) || 0), text(konto?.ort || '–')]
       if (zuordnung) {
         felder.push(teamlinks(name) || '<span class="leise">Kein Team</span>', konto?.beitrag ? beitraege.mitLinks(konto.beitrag) : '–')
       }

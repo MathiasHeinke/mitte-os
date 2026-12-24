@@ -47,6 +47,35 @@ ALTER TABLE mitte.eintrag
 ALTER TABLE mitte.eintrag ADD COLUMN IF NOT EXISTS weitere integer[];
 -- v0.1 kann den bisherigen Inhalt weiter bearbeiten, ohne neue Merkmale zu überschreiben.
 ALTER TABLE mitte.eintrag ADD COLUMN IF NOT EXISTS zusatz jsonb;
+-- v0.2 ersetzt sowohl inhalt als auch zusatz. Die Gegenstimmen stehen separat,
+-- mit 0 für die Frage und der stabilen Antwortnummer für jeden Kommentar.
+ALTER TABLE mitte.eintrag ADD COLUMN IF NOT EXISTS gegenstimmen jsonb;
+
+-- Ein Like aus v0.2 ersetzt die Gegenstimme derselben Person dauerhaft.
+-- Auch nach dem Zurücknehmen des Likes darf sie nicht wieder erscheinen.
+CREATE OR REPLACE FUNCTION mitte.alte_zustimmung() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+DECLARE
+  nr text;
+  dagegen jsonb;
+  beitrag jsonb;
+BEGIN
+  FOR nr, dagegen IN SELECT * FROM jsonb_each(NEW.gegenstimmen) LOOP
+    beitrag := CASE WHEN nr='0' THEN NEW.inhalt ELSE NEW.inhalt->'beitraege'->(nr::int-1) END;
+    IF beitrag->'zustimmung' IS NOT NULL THEN
+      dagegen := dagegen - ARRAY(SELECT jsonb_array_elements_text(beitrag->'zustimmung'));
+      NEW.gegenstimmen := CASE WHEN dagegen='[]'::jsonb THEN NEW.gegenstimmen - nr
+        ELSE jsonb_set(NEW.gegenstimmen,ARRAY[nr],dagegen) END;
+    END IF;
+  END LOOP;
+  NEW.gegenstimmen := NULLIF(NEW.gegenstimmen,'{}'::jsonb);
+  RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE TRIGGER alte_zustimmung BEFORE UPDATE OF inhalt ON mitte.eintrag
+  FOR EACH ROW WHEN (NEW.bereich='fragen' AND NEW.gegenstimmen IS NOT NULL
+    AND OLD.gegenstimmen IS NOT DISTINCT FROM NEW.gegenstimmen)
+  EXECUTE FUNCTION mitte.alte_zustimmung();
 CREATE UNIQUE INDEX IF NOT EXISTS ein_profil_pro_konto ON mitte.eintrag(autor) WHERE bereich='profil';
 ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS eingeladen_am timestamptz;
 ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS eingeladen_von integer REFERENCES mitte.konto(id);

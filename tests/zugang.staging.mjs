@@ -600,6 +600,40 @@ test('Nur die Verwaltung darf Entscheidungen festhalten. Der bisherige Verlauf b
   assert.equal((await lesen(c)).profil.hinweise.length,2)
 })
 
+test('Gegenstimmen überstehen Antworten aus v0.2 und werden pro Person durch ein altes Like ersetzt',async t=>{
+  const {pool,a,b,c}=await starten(t)
+  const id=randomUUID()
+  const frage=async()=>(await lesen(a)).daten.fragen.find(f=>f.id===id)
+  const alt=async()=>(await pool.query("SELECT inhalt FROM mitte.eintrag WHERE bereich='fragen' AND id=$1",[id])).rows[0].inhalt
+  // v0.2 schreibt nur die bisherigen Spalten.
+  const bisher=inhalt=>pool.query(`UPDATE mitte.eintrag SET inhalt=$2,zusatz=NULL,fassung=fassung+1
+    WHERE bereich='fragen' AND id=$1`,[id,inhalt])
+  const f={id,titel:'Testfrage',zeit:1,projekt:'',grund:'',person:'Kai',entwurf:'',beitraege:[],verlauf:[]}
+  assert.equal((await schreiben(b,2,'fragen',f)).status,200)
+  const beitrag={person:'Kim',inhalt:'Antwort',zeit:2,anzahl:0,zustimmung:[]}
+  const mit={...f,zeit:2,beitraege:[beitrag]}
+  assert.equal((await schreiben(a,1,'fragen',mit,1)).status,200)
+  const stimmen=ablehnung=>({...mit,ablehnung,beitraege:[{...beitrag,ablehnung}]})
+  assert.equal((await schreiben(c,3,'fragen',stimmen(['Lea']),2)).status,200)
+  assert.equal((await schreiben(a,1,'fragen',stimmen(['Lea','Kim']),3)).status,200)
+  assert.deepEqual(await alt(),mit)
+  const vonAlt={...mit,zeit:3,beitraege:[beitrag,{...beitrag,zeit:3,inhalt:'Noch eine Antwort'}]}
+  await bisher(vonAlt)
+  assert.deepEqual((await frage()).ablehnung,['Lea','Kim'])
+  assert.deepEqual((await frage()).beitraege[0].ablehnung,['Lea','Kim'])
+  await bisher({...vonAlt,zustimmung:['Lea'],beitraege:[{...beitrag,zustimmung:['Kim']},vonAlt.beitraege[1]]})
+  await bisher(vonAlt)
+  const neu=await frage()
+  assert.deepEqual(neu.ablehnung,['Kim'])
+  assert.deepEqual(neu.beitraege[0].ablehnung,['Lea'])
+  assert.equal((await schreiben(a,1,'fragen',{...neu,ablehnung:[]},7)).status,200)
+  const ohne={...vonAlt,beitraege:[{...beitrag,ablehnung:[]},vonAlt.beitraege[1]]}
+  assert.equal((await schreiben(c,3,'fragen',ohne,8)).status,200)
+  assert.deepEqual(await alt(),vonAlt)
+  assert.deepEqual(await frage(),vonAlt)
+  assert.equal((await schreiben(b,2,'fragen',{...ohne,verlauf:[{zeit:4,person:'Kai',abgeschlossen:true}]},9)).status,200)
+})
+
 test('Auch der Ausgangsbeitrag einer Diskussion erhält Zustimmung. Jede Person ändert nur ihre eigene',async t=>{
   const {pool,a,b,c}=await starten(t)
   const f={id:randomUUID(),titel:'Welche Aufgabe?',zeit:Date.now(),projekt:'',grund:'',person:'Kai',entwurf:'',beitraege:[],verlauf:[]}

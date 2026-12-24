@@ -182,35 +182,76 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(ausfuehren('location.href'),vorher)
 })
 
-test('Diskussionslisten zählen nur Stimmen für den Ausgangsbeitrag und blenden die Null aus',()=>{
+test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags neben der Antwortzahl',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')
   const zeile=()=>ausfuehren("fragenliste([findeFrage('modelle')])")
+  const gewaehlt=()=>zeile().match(/aria-pressed="\w+"/g).join()
   ausfuehren("findeFrage('modelle').beitraege=[{anzahl:4,zustimmung:['Kim Beispiel']}]")
-  assert.doesNotMatch(zeile(),/motiv-zustimmung/)
-  assert.match(zeile(),/aria-label="1 Antwort"/)
+  assert.match(zeile(),/^<div class="liste"><div class="fragenzeile"><a data-leseziel="frage-modelle"/)
+  // Knöpfe stehen neben dem Link und nie darin.
+  assert.match(zeile(),/<\/a>\s*<div class="fragenleiste"><span class="stimmen pille" role="group" aria-label="Bewertung des Ausgangsbeitrags">/)
+  assert.doesNotMatch(zeile().slice(0,zeile().indexOf('</a>')),/<button/)
+  assert.match(zeile(),/data-aktion="zustimmen" data-wert="" data-frage="modelle".*aria-label="0 Punkte">0<.*data-aktion="dagegen" data-wert="" data-frage="modelle".*<a class="pille" href="\/os\/frage\/modelle[^"]*" aria-label="1 Antwort">/s)
   ausfuehren("findeFrage('modelle').zustimmung=['Kai']")
-  assert.match(zeile(),/aria-label="1 Zustimmung zum Ausgangsbeitrag"/)
-  assert.doesNotMatch(zeile(),/eigene-stimme|<button/)
+  assert.match(zeile(),/aria-label="1 Punkt">1</)
+  assert.equal(gewaehlt(),'aria-pressed="false",aria-pressed="false"')
   ausfuehren("findeFrage('modelle').zustimmung.push('Kim Beispiel')")
-  assert.match(zeile(),/eigene-stimme.*2 Zustimmungen zum Ausgangsbeitrag/)
-  ausfuehren("findeFrage('modelle').zustimmung=[]")
-  assert.doesNotMatch(zeile(),/motiv-zustimmung/)
+  assert.match(zeile(),/aria-label="2 Punkte">2</)
+  assert.equal(gewaehlt(),'aria-pressed="true",aria-pressed="false"')
+  // Stimmen dagegen ziehen Punkte ab.
+  ausfuehren("findeFrage('modelle').ablehnung=['Lea','Mira']")
+  assert.match(zeile(),/aria-label="0 Punkte">0</)
+  ausfuehren("Object.assign(findeFrage('modelle'),{zustimmung:[],ablehnung:['Lea','Kim Beispiel']})")
+  assert.match(zeile(),/aria-label="−2 Punkte">−2</)
+  assert.equal(gewaehlt(),'aria-pressed="false",aria-pressed="true"')
+  ausfuehren("findeFrage('modelle').verlauf.push({zeit:1,person:'Kai',abgeschlossen:true})")
+  assert.equal(zeile().match(/ disabled>/g).length,2)
 })
 
-test('Ausgangsbeitrag und Antworten einer Diskussion haben denselben Knopf für die Zustimmung',()=>{
+test('Kompakte Diskussionszeilen zeigen den Titel und die letzte Aktivität ohne Textauszug',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  oeffnen('fragen')
+  const zeile=()=>ausfuehren("fragenliste([findeFrage('modelle')])")
+  ausfuehren("Object.assign(findeFrage('modelle'),{grund:'Der **Anfang** <b>',beitraege:[]})")
+  assert.doesNotMatch(zeile(),/Der Anfang|class="vorschau"/)
+  ausfuehren("findeFrage('modelle').beitraege=[{person:'Kai',inhalt:'Alt',zeit:1,anzahl:0,zustimmung:[]},{person:'Lea',inhalt:'Neu '+'x'.repeat(400),zeit:2,anzahl:0,zustimmung:[]}]")
+  assert.match(zeile(),/class="fragentitel".*class="frageninfo".*Antwort von Lea/s)
+  assert.doesNotMatch(zeile(),/Neu x|class="vorschau"/)
+})
+
+test('Karma zählt die Punkte auf eigenen Beiträgen ohne die eigene Stimme',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`fragen.length=0
+    fragen.push({id:'a',person:'Kai',zustimmung:['Kai','Lea'],ablehnung:['Mira'],beitraege:[
+      {person:'Lea',anzahl:3,zustimmung:['Kai'],ablehnung:[]},
+      {person:'Kai',anzahl:0,zustimmung:[],ablehnung:['Lea','Mira']},
+      {person:'Mira',anzahl:0,zustimmung:['Mira']}]})`)
+  assert.equal(ausfuehren("karma('Kai')"),-2)
+  assert.equal(ausfuehren("karma('Lea')"),4)
+  assert.equal(ausfuehren("karma('Mira')"),0)
+  assert.equal(ausfuehren("karma('Unbekannt')"),0)
+})
+
+test('Ausgangsbeitrag und Antworten einer Diskussion haben dieselben Knöpfe für Stimmen dafür und dagegen',()=>{
   const {oeffnen,ausfuehren,daten}=arbeitsbereich()
   const {id,beitraege}=daten.fragen.find(f=>!f.verlauf.length && f.beitraege.length)
   const knoepfe=()=>{
     oeffnen('frage/'+id)
-    return ausfuehren('gespraech()').match(/<button data-aktion="zustimmen".*?<\/button>/g)
+    return ausfuehren('gespraech()').match(/<span class="stimmen".*?<\/button>\s*<\/span>/gs)
   }
   // Die Beispiele haben wie ältere Diskussionen noch keine Zustimmung zum Ausgangsbeitrag.
   const vorher=knoepfe()
   assert.equal(vorher.length,1+beitraege.length)
-  assert.match(vorher[0],/data-wert="" aria-label="Zustimmen" aria-pressed="false" >.*0<\/button>$/)
+  const gewaehlt=k=>k.match(/aria-pressed="\w+"/g).join()
+  assert.match(vorher[0],/data-aktion="zustimmen" data-wert="" aria-label="Dafür stimmen".*aria-label="0 Punkte">0<.*data-aktion="dagegen" data-wert="" aria-label="Dagegen stimmen"/s)
+  assert.equal(gewaehlt(vorher[0]),'aria-pressed="false",aria-pressed="false"')
   ausfuehren(`fragen.find(f=>f.id==='${id}').zustimmung=['Kim Beispiel','Kai']`)
-  assert.match(knoepfe()[0],/aria-pressed="true" >.*2<\/button>$/)
+  assert.match(knoepfe()[0],/aria-label="2 Punkte">2</)
+  assert.equal(gewaehlt(knoepfe()[0]),'aria-pressed="true",aria-pressed="false"')
+  ausfuehren(`Object.assign(fragen.find(f=>f.id==='${id}'),{zustimmung:[],ablehnung:['Kim Beispiel']})`)
+  assert.match(knoepfe()[0],/aria-label="−1 Punkt">−1</)
+  assert.equal(gewaehlt(knoepfe()[0]),'aria-pressed="false",aria-pressed="true"')
   ausfuehren(`fragen.find(f=>f.id==='${id}').verlauf.push({zeit:1,person:'Kai',abgeschlossen:true})`)
-  assert.ok(knoepfe().every(k=>/ disabled>/.test(k)))
+  assert.ok(knoepfe().every(k=>k.match(/ disabled>/g).length===2))
 })

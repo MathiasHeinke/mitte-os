@@ -245,28 +245,34 @@ async function stimmenAbgleichen(paket,versuche) {
   const aktuell=stand.daten.fragen.find(f=>f.id===wert.id)
   const lokal=findeFrage(wert.id)
   const basis=JSON.parse(grundstand.get(key))
-  const ohneStimmen=f=>JSON.stringify(f,(k,v)=>k==='zustimmung'?undefined:v)
+  const stimmfelder=['zustimmung','ablehnung']
+  const ohneStimmen=f=>JSON.stringify(f,(k,v)=>stimmfelder.includes(k)?undefined:v)
   const vorher=ohneStimmen(basis)
   const nurStimmen=ohneStimmen(lokal)===vorher
   // Inhaltliche Konflikte bleiben sichtbar. Eine neue Antwort darf sich mit fremden Stimmen kreuzen.
   if (!nurStimmen && (versuche>=3 || ohneStimmen(aktuell)!==vorher)) return false
   const neu=nurStimmen?structuredClone(aktuell):lokal
   if (nurStimmen && (istAbgeschlossen(aktuell) || versuche>=3)) {
-    hinweis(istAbgeschlossen(aktuell)?'Die Diskussion wurde inzwischen abgeschlossen.':'Die Zustimmung konnte nicht gespeichert werden. Bitte versuche es erneut.')
+    hinweis(istAbgeschlossen(aktuell)?'Die Diskussion wurde inzwischen abgeschlossen.':'Die Stimme konnte nicht gespeichert werden. Bitte versuche es erneut.')
   } else {
     const ich=profil().name
-    const dabei=e=>e.zustimmung?.includes(ich)??false
     function abgleichen(alt,eigen,server,ziel) {
-      const liste=server.zustimmung??[]
-      if (dabei(alt)===dabei(eigen) || dabei(server)===dabei(eigen)) {
-        if (server.zustimmung) ziel.zustimmung=liste
-      } else ziel.zustimmung=dabei(eigen)?[...liste,ich]:liste.filter(n=>n!==ich)
+      // Beide Listen bilden genau eine Wahl. Bei einem Wechsel auch die
+      // Gegenrichtung aus einem anderen Fenster desselben Kontos entfernen.
+      const wahl=eigeneStimme(eigen)
+      const geaendert=wahl!==eigeneStimme(alt) && wahl!==eigeneStimme(server)
+      for (const feld of stimmfelder) {
+        const liste=server[feld]
+        if (geaendert && eigen[feld]?.includes(ich)) ziel[feld]=[...(liste??[]),ich]
+        else if (liste) ziel[feld]=geaendert?liste.filter(n=>n!==ich):liste
+        else delete ziel[feld]
+      }
     }
     abgleichen(basis,lokal,aktuell,neu)
     basis.beitraege.forEach((b,i)=>abgleichen(b,lokal.beitraege[i],aktuell.beitraege[i],neu.beitraege[i]))
   }
   // Eine vor der ersten Stimme geschlossene Frage hat noch keine Liste.
-  if (!neu.zustimmung) delete lokal.zustimmung
+  for (const feld of stimmfelder) if (!neu[feld]) delete lokal[feld]
   Object.assign(lokal,neu)
   grundstand.set(key,JSON.stringify(aktuell))
   fassungen[key]=stand.fassungen[key]

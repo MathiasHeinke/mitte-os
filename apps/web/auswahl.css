@@ -1,23 +1,25 @@
 /* Gleiche Maße für Filter, Empfänger und Eigenschaften. */
+select,.stimmen {
+  background:color-mix(in srgb,var(--eingabe) 75%,var(--links));
+  border:1px solid #342a161f;
+  border-radius:9px;
+  box-shadow:0 1px 2px #342a1607;
+  transition:background .12s,border-color .12s;
+}
 select {
   field-sizing:content;
   min-width:0;
   max-width:100%;
   min-height:30px;
   padding:4px 8px;
-  background:color-mix(in srgb,var(--eingabe) 75%,var(--links));
-  border:1px solid #342a161f;
-  border-radius:9px;
-  box-shadow:0 1px 2px #342a1607;
   color:var(--schrift);
   font-size:13px;
   font-weight:455;
   line-height:20px;
   text-overflow:ellipsis;
-  transition:background .12s,border-color .12s;
 }
 select:disabled {opacity:.65;cursor:default}
-select:enabled:hover {background:var(--eingabe);border-color:#342a163b}
+select:enabled:hover,.stimmen:has(button:enabled:hover) {background:var(--eingabe);border-color:#342a163b}
 /* Die Tastatur hebt den vorhandenen Rand hervor, ohne einen zweiten Rahmen zu zeichnen. */
 select:focus-visible {outline:none;border-color:var(--leise);background:var(--eingabe)}
 @media (forced-colors:active) {

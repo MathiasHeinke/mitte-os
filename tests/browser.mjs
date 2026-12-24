@@ -356,7 +356,7 @@ try {
   await eintragen(a,'aufgabe/neu','aufgaben-editor',{titel:'Testaufgabe',inhalt:'@Kai **Bitte testen**'})
   await eintragen(a,'frage/neu','fragen-editor',{titel:'Wie geht es weiter?',grund:'Beispiel'})
   // Beide Browser stimmen auf demselben Stand ab. Ein Entwurf muss den Abgleich überleben.
-  const stimmenknopf='.autor [data-aktion=zustimmen]'
+  const stimmenknopf='.ausgang [data-aktion=zustimmen]'
   await a.waitForSelector(stimmenknopf)
   await b.route('**/api/stand?seit=*',r=>r.fulfill({status:204}))
   await b.goto(a.url())
@@ -384,7 +384,7 @@ try {
   assert.equal(await b.inputValue('#beitrag textarea'),'Mein Entwurf')
   await b.reload()
   await b.waitForSelector(stimmenknopf)
-  assert.equal(await b.innerText(stimmenknopf),'2')
+  assert.equal(await b.innerText('.ausgang .punkte'),'2')
   // Auch das Zurücknehmen darf eine inzwischen geschriebene Antwort nicht verlieren.
   await a.reload()
   await a.fill('#beitrag textarea','Eine Antwort')
@@ -393,7 +393,7 @@ try {
   assert.equal(await stimmen(b,stimmenknopf),409)
   await b.reload()
   await b.getByText('Eine Antwort',{exact:true}).waitFor()
-  assert.equal(await b.innerText(stimmenknopf),'1')
+  assert.equal(await b.innerText('.ausgang .punkte'),'1')
   assert.equal(await b.getAttribute(stimmenknopf,'aria-pressed'),'false')
   await a.reload()
   assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
@@ -402,34 +402,80 @@ try {
   await b.unroute('**/api/stand?seit=*')
   await b.reload()
   await b.waitForSelector(stimmenknopf+':disabled')
-  assert.equal(await b.innerText(stimmenknopf),'1')
+  assert.equal(await b.innerText('.ausgang .punkte'),'1')
   await weg(b,'abgeschlossen')
   const zeile=b.locator('a.reihe').filter({hasText:'Wie geht es weiter?'})
-  const stimmenzahl=zeile.getByRole('img',{name:'1 Zustimmung zum Ausgangsbeitrag'})
+  const stimmenzahl=b.locator('.fragenzeile').filter({hasText:'Wie geht es weiter?'}).locator('.punkte')
   assert.equal(await stimmenzahl.innerText(),'1')
-  assert.equal(await zeile.getByRole('img',{name:'1 Antwort'}).innerText(),'1')
+  assert.equal(await b.locator('.fragenzeile').filter({hasText:'Wie geht es weiter?'}).locator('button:disabled').count(),2)
+  assert.equal((await zeile.locator('xpath=..').getByRole('link',{name:'1 Antwort'}).innerText()).trim(),'1')
   assert.equal(await stimmen(a,'[data-aktion=frage-status]'),200)
   await weg(b,'fragen')
   const groesse=b.viewportSize()
+  assert.ok(await zeile.evaluate(el=>{
+    const leiste=el.nextElementSibling.getBoundingClientRect()
+    const zeile=el.getBoundingClientRect()
+    return zeile.right<=leiste.left && leiste.top>=zeile.top && leiste.bottom<=zeile.bottom && zeile.height<80
+  }))
   await b.setViewportSize({width:320,height:740})
   assert.equal(await stimmenzahl.innerText(),'1')
   assert.ok(await zeile.evaluate(el=>{
     const main=el.closest('main')
     const titel=el.querySelector('.beschreibung').getBoundingClientRect()
-    const zaehler=el.querySelector('.fragenzahlen').getBoundingClientRect()
-    return main.scrollWidth<=main.clientWidth && titel.right<=zaehler.left && zaehler.right<=innerWidth
+    const knoepfe=[...el.nextElementSibling.querySelectorAll('button')]
+    return main.scrollWidth<=main.clientWidth && titel.right<=innerWidth &&
+      knoepfe.length===2 && knoepfe.every(k=>k.offsetWidth>=44 && k.offsetHeight>=44)
   }))
   // Während die Liste offen ist, nimmt die andere Person ihre Stimme zurück und stimmt erneut zu.
   assert.equal(await stimmen(a,stimmenknopf),200)
-  await stimmenzahl.waitFor({state:'detached'})
-  assert.equal(await zeile.getByRole('img',{name:'1 Antwort'}).innerText(),'1')
+  await stimmenzahl.filter({hasText:/^0$/}).waitFor()
+  assert.equal((await zeile.locator('xpath=..').getByRole('link',{name:'1 Antwort'}).innerText()).trim(),'1')
   assert.equal(await stimmen(a,stimmenknopf),200)
-  await stimmenzahl.waitFor()
-  await stimmenzahl.click()
+  await stimmenzahl.filter({hasText:/^1$/}).waitFor()
+  // Auch in der Liste stimmt die zweite Person ab. Die Diskussion zeigt denselben Stand.
+  const inListe=aktion=>'.fragenzeile:has-text("Wie geht es weiter?") [data-aktion='+aktion+']'
+  assert.equal(await stimmen(b,inListe('dagegen')),200)
+  assert.equal(await stimmenzahl.innerText(),'0')
+  assert.equal(await stimmen(b,inListe('dagegen')),200)
+  assert.equal(await stimmenzahl.innerText(),'1')
+  assert.ok(await zeile.evaluate(el=>{
+    const leiste=el.nextElementSibling.getBoundingClientRect(), main=el.closest('main')
+    return main.scrollWidth<=main.clientWidth && leiste.left>=0 && leiste.right<=innerWidth && leiste.top>=el.getBoundingClientRect().bottom-1
+  }))
+  await zeile.click()
   await b.waitForSelector(stimmenknopf)
-  assert.equal(await b.innerText(stimmenknopf),'1')
+  assert.equal(await b.innerText('.ausgang .punkte'),'1')
+  // Die zweite Person stimmt dagegen, wechselt die Richtung und nimmt ihre Stimme zurück.
+  const dagegen='.ausgang [data-aktion=dagegen]'
+  for (const [knopf,zahl,gedrueckt] of [[dagegen,'0',dagegen],[stimmenknopf,'2',stimmenknopf],[stimmenknopf,'1','']]) {
+    assert.equal(await stimmen(b,knopf),200)
+    assert.equal(await b.innerText('.ausgang .punkte'),zahl)
+    assert.equal(await b.locator('.ausgang [aria-pressed=true]').count(),gedrueckt?1:0)
+    if (gedrueckt) assert.ok(await b.locator(gedrueckt).evaluate(el=>el.ariaPressed==='true' && el===document.activeElement))
+  }
   await b.setViewportSize(groesse)
-  console.log('Parallele Zustimmungen, Entwurf, Antwort und Abschluss ok')
+  // In zwei Fenstern eines Kontos darf die spätere Auswahl beide Richtungen ersetzen.
+  const fenster=await browser.newPage({storageState:await b.context().storageState()})
+  fenster.setDefaultTimeout(4500)
+  await fenster.route('**/api/stand?seit=*',r=>r.fulfill({status:204}))
+  for (const bereich of ['.ausgang','.beitragszeile']) {
+    const hoch=bereich+' [data-aktion=zustimmen]',runter=bereich+' [data-aktion=dagegen]'
+    const [erste,zweite]=bereich==='.ausgang'?[hoch,runter]:[runter,hoch]
+    await fenster.goto(b.url())
+    await fenster.waitForSelector(erste)
+    await fenster.fill('#beitrag textarea','Ein Entwurf')
+    assert.equal(await stimmen(b,erste),200)
+    const gespeichert=fenster.waitForResponse(r=>speichert(r) && r.status()===200)
+    assert.equal(await stimmen(fenster,zweite),409)
+    await gespeichert
+    assert.equal(await fenster.inputValue('#beitrag textarea'),'Ein Entwurf')
+    await b.reload()
+    await b.waitForSelector(zweite+'[aria-pressed=true]')
+    assert.equal(await b.locator(bereich+' .stimmen [aria-pressed=true]').count(),1)
+    assert.equal(await stimmen(b,zweite),200)
+  }
+  await fenster.close()
+  console.log('Parallele Stimmen dafür und dagegen, Entwurf, Antwort und Abschluss ok')
   await weg(a,'wissen/neu')
   const artikeltext=a.locator('#artikel-editor [name=inhalt]')
   await artikeltext.fill(('Absatz. '.repeat(24)+'Beitrag\n').repeat(500)+'Testtext')
@@ -673,7 +719,7 @@ try {
   assert.equal(await a.getAttribute('.profilfoto img:visible','src'),neuesFoto)
   await weg(b,'mitglieder')
   const liste=b.getByRole('table',{name:'Mitglieder'})
-  assert.deepEqual(await liste.getByRole('columnheader').allTextContents(),['Name','Rolle','Ort','Teams','Unterstützung (optional)',''])
+  assert.deepEqual(await liste.getByRole('columnheader').allTextContents(),['Name','Rolle','Karma','Ort','Teams','Unterstützung (optional)',''])
   const kim=b.locator('.personenreihe').filter({hasText:'Münster'})
   assert.equal(await kim.locator('img').getAttribute('src'),neuesFoto)
   await kim.getByRole('cell',{name:'Admin',exact:true}).waitFor()
@@ -709,7 +755,7 @@ try {
   await kim.getByRole('link',{name:'Kim',exact:true}).click()
   await b.getByRole('link',{name:'github.com/kim'}).waitFor()
   assert.equal(await b.getByRole('link',{name:'030 1234567'}).getAttribute('href'),'tel:0301234567')
-  assert.deepEqual(await b.locator('.profilangaben dt').allTextContents(),['Rolle','Ort','Teams','Unterstützung','GitHub','Telefon'])
+  assert.deepEqual(await b.locator('.profilangaben dt').allTextContents(),['Rolle','Karma','Ort','Teams','Unterstützung','GitHub','Telefon'])
   assert.equal(await b.getByRole('link',{name:'Mein Profil bearbeiten'}).count(),0)
   await weg(b,'mitglieder')
   await kim.getByRole('link',{name:'Testteam'}).click()

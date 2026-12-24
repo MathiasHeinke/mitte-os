@@ -26,20 +26,32 @@ const sichtbar='(empfang IS NULL OR autor=$1 OR empfang=$1 OR $1=ANY(weitere))'
 function aufteilen(e) {
   const {hilfe,vorstellung,...inhalt}=e
   const zusatz={}
+  const gegenstimmen={}
+  if (e.beitraege) {
+    // Auch eine leere Liste wäre für die ältere Version ein unbekanntes Feld.
+    if (e.ablehnung?.length) gegenstimmen[0]=e.ablehnung
+    delete inhalt.ablehnung
+  }
   if (hilfe) zusatz.hilfe=hilfe
   if (vorstellung) zusatz.vorstellung=true
   const feld=e.beitraege?'beitraege':'kommentare'
-  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf)) {
-    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,...k},i)=>{
+  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf || k.ablehnung)) {
+    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,ablehnung,...k},i)=>{
       if (bearbeitet) (zusatz.bearbeitet??=[]).push(i)
       if (antwortAuf) (zusatz.antworten??=[]).push([i,antwortAuf])
+      if (ablehnung?.length) gegenstimmen[i+1]=ablehnung
       return k
     })
   }
-  return {inhalt,zusatz:Object.keys(zusatz).length?zusatz:null}
+  return {inhalt,zusatz:Object.keys(zusatz).length?zusatz:null,
+    gegenstimmen:Object.keys(gegenstimmen).length?gegenstimmen:null}
 }
 
-function ergaenzen(inhalt,zusatz) {
+function ergaenzen(inhalt,zusatz,gegenstimmen) {
+  if (gegenstimmen) for (const [nr,namen] of Object.entries(gegenstimmen)) {
+    const beitrag=nr==='0'?inhalt:inhalt.beitraege[Number(nr)-1]
+    beitrag.ablehnung=namen
+  }
   if (!zusatz) return inhalt
   if (zusatz.hilfe) inhalt.hilfe=zusatz.hilfe
   if (zusatz.vorstellung) inhalt.vorstellung=true
@@ -60,10 +72,10 @@ async function datenLesen(db,profil) {
   const fassungen={}
   const eigeneProjekte=[]
   for (const bereich of bereiche) daten[bereich]=[]
-  const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,fassung,autor=$1 AS eigen FROM mitte.eintrag WHERE bereich<>'profil' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
-  for (const {bereich,inhalt,zusatz,fassung,eigen} of rows) {
+  const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,gegenstimmen,fassung,autor=$1 AS eigen FROM mitte.eintrag WHERE bereich<>'profil' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
+  for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen} of rows) {
     if (bereich==='projekte' && eigen) eigeneProjekte.push(inhalt.id)
-    daten[bereich].push(ergaenzen(inhalt,zusatz))
+    daten[bereich].push(ergaenzen(inhalt,zusatz,gegenstimmen))
     fassungen[bereich+'/'+inhalt.id]=fassung
   }
   daten.aufgaben.reverse()
@@ -177,15 +189,15 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
     await db.query('INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,$2,$3)',
       [profil.id,e.verlauf.at(-1).ergebnis?'Entscheidung':'Fragenstatus',e.id])
   }
-  const {inhalt,zusatz}=aufteilen(e)
+  const {inhalt,zusatz,gegenstimmen}=aufteilen(e)
   if (alt) {
     liste[i]=e
     // Nur der Statuswechsel zählt für den Rückblick. Bei alten Aufgaben bleibt ein
     // unbekannter Zeitpunkt auch dann leer, wenn jemand später kommentiert.
     const abschluss=bereich==='aufgaben' && e.fertig!==alt.fertig?e.fertig:null
-    await db.query(`UPDATE mitte.eintrag SET inhalt=$3,zusatz=$5,fassung=fassung+1,
+    await db.query(`UPDATE mitte.eintrag SET inhalt=$3,zusatz=$5,gegenstimmen=$6,fassung=fassung+1,
       erledigt_am=CASE $4::boolean WHEN true THEN now() WHEN false THEN NULL ELSE erledigt_am END
-      WHERE bereich=$1 AND id=$2`,[bereich,e.id,inhalt,abschluss,zusatz])
+      WHERE bereich=$1 AND id=$2`,[bereich,e.id,inhalt,abschluss,zusatz,gegenstimmen])
   } else {
     liste.push(e)
     const adressen=bereich==='nachrichten'?[].concat(e.an).map(n=>jetzt.konten.find(k=>k.name===n).konto):[]

@@ -60,15 +60,17 @@ Bei einer Neuanmeldung sind Ort und Profilbild Pflicht. Ein kurzer Text zur Mita
 
 Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nach einem Passwortwechsel ist eine erneute Anmeldung erforderlich. Ein falscher App-Code lässt sich direkt korrigieren. Nach fünf Fehlversuchen oder fünf Minuten ist eine neue Anmeldung nötig.
 
-## Zustimmung in Diskussionen
+## Stimmen und Karma in Diskussionen
 
-Mitglieder können dem Ausgangsbeitrag einer Diskussion genauso zustimmen wie den Antworten, auch dem eigenen. Der Server lässt nur Änderungen an der eigenen Zustimmung zu. In abgeschlossenen Diskussionen bleibt der Stand unverändert.
+In der Liste gehören die Pfeile zur ursprünglichen Frage. Die Zahl der ungelesenen Antworten steht neben dem Titel. In der Diskussion hat jede Antwort ihre eigenen Pfeile. Ein zweiter Klick auf denselben Pfeil nimmt die Stimme zurück, der andere Pfeil wechselt die Richtung. Der Server erlaubt nur Änderungen der eigenen Stimme. Bei abgeschlossenen Diskussionen bleibt der Stand unverändert.
 
-Die Namen stehen im vorhandenen Eintrag der Diskussion im Feld `zustimmung`, wie bei den Antworten. So gelten dieselbe Prüfung und derselbe Schutz bei gleichzeitigen Änderungen. Eine eigene Tabelle würde parallele Zustimmungen ohne Konflikt speichern, bräuchte aber einen zweiten Weg zum Lesen, Schreiben und Sichern. Den Ausgangsbeitrag als erste Antwort zu speichern, würde die Nummern aller Antworten und damit die Verweise aus E-Mails verschieben.
+Der Punktestand ergibt sich aus den Stimmen dafür abzüglich der Stimmen dagegen. Die Summe der Punkte auf den eigenen Fragen und Antworten ergibt das Karma im Profil und in der Mitgliederliste. Eigene Stimmen zählen dafür nicht. Die Abstimmung ist nicht anonym. Der Browser erhält die Namen in den Listen `zustimmung` und `ablehnung` und berechnet das Karma daraus.
 
-Der Server ergänzt das Feld erst mit der ersten Zustimmung. Lässt eine ältere Oberfläche das Feld weg, bleibt der gespeicherte Stand erhalten.
+**Vor dem ersten Start mit Gegenstimmen** das [Schema](../apps/staging/schema.sql) in der gemeinsamen Datenbank aktualisieren. Der bisherige Dienst ersetzt beim Speichern sowohl `inhalt` als auch `zusatz`. Deshalb liegen die Gegenstimmen separat in `mitte.eintrag.gegenstimmen`. Die Nummer 0 bezeichnet die Frage, die Nummern ab 1 die Antworten. Die Sicherung erfasst diese Spalte mit dem jeweiligen Eintrag.
 
-Bei gleichzeitigen Stimmen lädt der Browser die Diskussion erneut. Er übernimmt nur die eigene Änderung und versucht bis zu dreimal, sie zu speichern. Inzwischen abgeschlossene Diskussionen bleiben geschlossen.
+Ein älterer Dienst sieht nur Zustimmungen. Bei einem neuen Like entfernt die Datenbank die Gegenstimme dieser Person zum selben Beitrag. Antworten, Bearbeitungen und das spätere Entfernen des Likes lassen die übrigen Stimmen unverändert. Auch beim Zurückwechseln auf die frühere Anwendung die zusätzliche Spalte und die Funktion `alte_zustimmung` beibehalten.
+
+Ändern zwei Fenster gleichzeitig Stimmen, lädt der Browser die Diskussion erneut. Er übernimmt die eigene Auswahl als einen Wert (dafür, dagegen oder neutral) und behält die Stimmen anderer Mitglieder bei. Nach höchstens drei weiteren Versuchen meldet er einen Konflikt. Inzwischen abgeschlossene Diskussionen bleiben geschlossen.
 
 ## Kontaktangaben im Profil
 

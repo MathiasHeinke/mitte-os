@@ -61,14 +61,21 @@ const abschnitt = (titel,rechts='') => `<div class="verteilt abschnitt"><h2>${ti
 
 const zumThema = thema => f=>thema==='vorstellungen'?!!f.vorstellung:!f.vorstellung && (!thema || (thema==='allgemein'?!f.projekt:f.projekt===thema))
 const themenpfad = thema => thema?'/'+encodeURIComponent(thema):''
-const stimmenzahl = a=>(a.anzahl||0)+(a.zustimmung?.length||0)
-function stimmenInListe(f) {
-  const zahl=stimmenzahl(f)
-  if (!zahl) return ''
-  const eigene=f.zustimmung?.includes(profil().name)
-  const label=`${zahl} ${zahl===1?'Zustimmung':'Zustimmungen'} zum Ausgangsbeitrag${eigene?' · Du hast zugestimmt':''}`
-  return `<span class="anzahl${eigene?' eigene-stimme':''}" role="img" aria-label="${label}" title="${label}">${icon('zustimmung',17)} ${zahl}</span>`
+// Stimmen dafür zählen einen Punkt, Stimmen dagegen ziehen einen ab.
+const stimmenzahl = a=>(a.anzahl||0)+(a.zustimmung?.length||0)-(a.ablehnung?.length||0)
+const eigeneStimme = a=>a.zustimmung?.includes(profil().name)?1:a.ablehnung?.includes(profil().name)?-1:0
+const punktzahl = zahl=>zahl<0?'−'+-zahl:String(zahl)
+const punkte = zahl=>`${punktzahl(zahl)} ${Math.abs(zahl)===1?'Punkt':'Punkte'}`
+// Karma ist die Summe der Punkte auf eigenen Beiträgen. Die eigene Stimme zählt nicht mit.
+function karmastand() {
+  const stand=new Map()
+  for (const f of fragen) for (const e of [f,...f.beitraege]) {
+    const fremde=liste=>liste?.filter(n=>n!==e.person).length||0
+    stand.set(e.person,(stand.get(e.person)||0)+(e.anzahl||0)+fremde(e.zustimmung)-fremde(e.ablehnung))
+  }
+  return stand
 }
+const karma = name=>karmastand().get(name)||0
 function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
   return `<div class="liste">${liste.map(f=>{
     const fertig=istAbgeschlossen(f)
@@ -82,16 +89,18 @@ function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
       letzte?'Antwort von '+text(wer):'Von '+text(wer)+(f.vorstellung?'':' '+punkt+' Noch keine Antwort')
     const ziel=ausListe('frage/'+f.id+themenpfad(thema))
     const sprung=ungelesen<0?'':(ziel.includes('?')?'&amp;':'?')+'kommentar='+(ungelesen+1)
-    return `<a data-leseziel="frage-${text(f.id)}" class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
+    return `<div class="fragenzeile"><a data-leseziel="frage-${text(f.id)}" class="reihe${ungelesen<0?'':' ungelesen'}" href="/os/${ziel}${sprung}">
       ${fertig?`<span class="ergebnis">${icon('haken',19)}</span>`:bild(f.vorstellung?f.person:wer)}
-      <span class="beschreibung"><strong>${text(f.titel)}</strong>
-        <small class="frageninfo"><span${!f.vorstellung && !f.projekt?' class="allgemein"':''}>${f.vorstellung?'Vorstellungen':projektname(f.projekt)} ${punkt} </span>${aktivitaet} <span class="wann">${punkt} ${abstand(zeit)}</span></small></span>
-      <span class="fragenzahlen">
-        ${neu?`<span class="neue-antworten" aria-hidden="true">${neu} neu</span><span class="nur-vorlesen">${neu} ${neu===1?'neue Antwort':'neue Antworten'}</span>`:''}
-        ${stimmenInListe(f)}
-        <span class="anzahl" role="img" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',17)} ${anzahl}</span>
+      <span class="beschreibung">
+        <span class="fragentitel"><strong>${text(f.titel)}</strong>
+          ${neu?`<span class="neue-antworten" aria-hidden="true">${neu} neu</span><span class="nur-vorlesen">${neu} ${neu===1?'neue Antwort':'neue Antworten'}</span>`:''}
+        </span>
+        <small class="frageninfo"><span${!f.vorstellung && !f.projekt?' class="allgemein"':''}>${f.vorstellung?'Vorstellungen':projektname(f.projekt)} ${punkt} </span>${aktivitaet} <span class="wann">${punkt} ${abstand(zeit)}</span></small>
       </span>
-    </a>`
+    </a>
+    <div class="fragenleiste">${stimmknoepfe(f,fertig,'',f.id)}
+      <a class="pille" href="/os/${ziel}${sprung}" aria-label="${anzahl} ${anzahl===1?'Antwort':'Antworten'}">${icon('chat',16)} ${anzahl}</a>
+    </div></div>`
   }).join('')||`<p class="leer">${leer}</p>`}</div>`
 }
 function themenfilter(titel) {
@@ -213,32 +222,46 @@ function gespraech() {
   const naechste=fertig && offene().find(zumThema(reiter))
   const status=fertig&&!b?frageVerlauf(f.verlauf.at(-1)):''
   const autor=mitgliedskonto(f.person)
+  const aktion=(art,titel,motiv,stil='sekundaer')=>`<button type="button" class="${stil}" data-aktion="${art}" title="${titel}" aria-label="${titel}">
+    ${icon(motiv,16)}<span>${titel}</span></button>`
   const name=autor?.konto?`<a href="/os/mitglieder/${autor.konto}">${text(f.person)}</a>`:text(f.person)
   return `${kopf(text(f.titel))}
-    <div class="autor">${bild(f.person)}${name} ${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}
-      <div class="reaktionen">${zustimmungsknopf(f,fertig)}</div></div>
-    ${frageMerken(f)}
+    <div class="autor fragenkopf">
+      <span class="urheber">${bild(f.person)}<span>${name} ${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span></span>
+      ${frageMerken(f)}
+    </div>
     ${f.grund?beitraege.lesen(f.grund):''}
+    <div class="fragenaktionen">
+      <div class="ausgang">${stimmknoepfe(f,fertig)}</div>
+      ${f.vorstellung || b?'':`<div class="optionen">
+        ${!profil().staging || profil().verwaltung || f.person===profil().name?
+          (fertig?aktion('frage-status','Wieder öffnen','verlauf'):aktion('frage-status','Abschließen','haken','primaer')):''}
+        ${profil().verwaltung?aktion('beschluss','Entscheidung festhalten','beschluss'):''}
+        ${aktion('aufgabe','Aufgabe','plus')}
+      </div>`}
+    </div>
     ${b?`<a class="beschluss verweis" href="/os/${ausListe('entscheidung/'+f.id)}">
       <strong>${icon('entscheidung',16)} Entscheidung ansehen ${icon('rechts',15)}</strong>${text(b.ergebnis)}</a>`:status}
     ${alt.length?`<details><summary>Verlauf</summary>${alt.map(frageVerlauf).join('')}</details>`:''}
-    ${f.vorstellung?'':`<div class="optionen">
-      ${!b && (!profil().staging || profil().verwaltung || f.person===profil().name)?knopf('frage-status',fertig?'Wieder öffnen':icon('haken',16)+' Abschließen','',fertig?'sekundaer':'primaer'):''}
-      ${profil().verwaltung&&!b?knopf('beschluss','Entscheidung festhalten') : ''}
-      ${!b?knopf('aufgabe',icon('plus',15)+' Aufgabe','','sekundaer'):''}
-      ${naechste?`<a class="weiter"  href="/os/frage/${naechste.id}${themenpfad(reiter)}">Nächste offene Frage ${icon('pfeil',16)}</a>`:''}
-    </div>
-    ${umsetzung(f)}`}
+    ${naechste && !f.vorstellung?`<a class="weiter" href="/os/frage/${naechste.id}${themenpfad(reiter)}">Nächste offene Frage ${icon('pfeil',16)}</a>`:''}
+    ${f.vorstellung?'':umsetzung(f)}
 
     ${diskussionsverlauf(f.beitraege,true,fertig)}`
 }
 
 // Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
 const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
-const zustimmungen = a=>icon('zustimmung',14)+stimmenzahl(a)
-// Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Liste.
-function zustimmungsknopf(a,geschlossen,nummer='') {
-  return `<button data-aktion="zustimmen" data-wert="${nummer}" aria-label="Zustimmen" aria-pressed="${!!a.zustimmung?.includes(profil().name)}" ${geschlossen?'disabled':''}>${zustimmungen(a)}</button>`
+// Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Listen.
+// In der Liste gilt die Bewertung immer der Frage, auch nach einer neuen Antwort.
+function stimmknoepfe(a,geschlossen,nummer='',inListe='') {
+  const eigene=eigeneStimme(a), zahl=stimmenzahl(a)
+  const bezug=inListe?` data-frage="${text(inListe)}"`:''
+  const taste=(aktion,name,motiv,gewaehlt)=>`<button data-aktion="${aktion}" data-wert="${nummer}"${bezug} aria-label="${name}" title="${geschlossen?'Diskussion abgeschlossen':gewaehlt?'Stimme zurücknehmen':name}" aria-pressed="${gewaehlt}" ${geschlossen?'disabled':''}>${icon(motiv,16)}</button>`
+  return `<span class="stimmen${inListe?' pille':''}" role="group" aria-label="Bewertung${inListe?' des Ausgangsbeitrags':''}">
+    ${taste('zustimmen','Dafür stimmen','hoch',eigene>0)}
+    <span class="punkte" aria-label="${punkte(zahl)}">${punktzahl(zahl)}</span>
+    ${taste('dagegen','Dagegen stimmen','runter',eigene<0)}
+  </span>`
 }
 // Ein Zitat verweist auf den aktuellen Beitrag. Auch mehrfache Antworten
 // speichern keine zweite Kopie des Textes oder der Bilder.
@@ -282,10 +305,11 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     const {stift,inhalt}=beitraege.korrektur(a,i,geschlossen)
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
     const reaktionen=diskussion?`
-      ${zustimmungsknopf(a,geschlossen,i)}
-      ${geschlossen?'':knopf('antwort','Antworten',i,'antwort')}
+      ${stimmknoepfe(a,geschlossen,i)}
+      ${geschlossen?'':knopf('antwort',icon('chat',15)+' Antworten',i,'antwort')}
     `:''
-    const aktionen=reaktionen || stift?`<div class="reaktionen">${reaktionen}${stift}</div>`:''
+    // Stimmen und Antworten stehen unter dem Beitrag, der Stift bleibt in der Kopfzeile.
+    const aktionen=stift?`<div class="reaktionen">${stift}</div>`:''
     const angaben=folge?'':`<strong>${text(a.person)}</strong>${zeit}`
     const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
     return `${linie}<article data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
@@ -295,6 +319,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
         ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
         ${inhalt}
+        ${reaktionen?`<div class="reaktionen unten">${reaktionen}</div>`:''}
       </div>
     </article>`
   }).join('')
@@ -644,13 +669,19 @@ document.addEventListener('click',e=>{
       zeichnen()
       break
     }
-    case 'zustimmen': {
-      const a=wert?frage.beitraege[wert]:frage, ich=profil().name
-      const bisher=a.zustimmung||[]
-      a.zustimmung=bisher.includes(ich)?bisher.filter(n=>n!==ich):[...bisher,ich]
+    case 'zustimmen':
+    case 'dagegen': {
+      const inListe=ziel.dataset.frage
+      const a=inListe?findeFrage(inListe):wert?frage.beitraege[wert]:frage, ich=profil().name
+      const [feld,gegenteil]=aktion==='zustimmen'?['zustimmung','ablehnung']:['ablehnung','zustimmung']
+      const bisher=a[feld]||[]
+      a[feld]=bisher.includes(ich)?bisher.filter(n=>n!==ich):[...bisher,ich]
+      // Ein Wechsel der Richtung nimmt die bisherige Stimme zurück.
+      if (a[gegenteil]?.includes(ich)) a[gegenteil]=a[gegenteil].filter(n=>n!==ich)
       sichern()
-      ziel.ariaPressed=String(a.zustimmung.includes(ich))
-      ziel.innerHTML=zustimmungen(a)
+      const gruppe=ziel.closest('.stimmen'), rahmen=gruppe.parentElement
+      gruppe.outerHTML=stimmknoepfe(a,false,wert,inListe)
+      rahmen.querySelector(`[data-aktion="${aktion}"]`).focus({preventScroll:true})
       break
     }
     case 'antwort-zurueck': history.back(); break

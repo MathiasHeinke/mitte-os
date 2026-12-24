@@ -85,6 +85,10 @@
     <path d="M12 5.5V19"/>
     <path d="M18 11C18 11 13.5811 5.00001 12 5C10.4188 4.99999 6 11 6 11"/>
   </symbol>
+  <symbol id="runter" viewBox="0 0 24 24"> <!-- ArrowDown02 -->
+    <path d="M12 18.5V5"/>
+    <path d="M18 13C18 13 13.5811 19 12 19C10.4188 19 6 13 6 13"/>
+  </symbol>
   <symbol id="pfeil" viewBox="0 0 24 24"> <!-- ArrowRight02 -->
     <path d="M18.5 12L4.99997 12"/>
     <path d="M13 18C13 18 19 13.5811 19 12C19 10.4188 13 6 13 6"/>
@@ -239,5 +243,15 @@
   <!-- Eigenes Zeichen für den App-Download -->
   <symbol id="herunterladen" viewBox="0 0 24 24">
     <path d="M12 3v12m-5-5 5 5 5-5M3 15v2.5Q3 21 6.5 21h11q3.5 0 3.5-3.5V15"/>
+  </symbol>
+  <!-- Eigene Symbole für persönliche Einstellungen einer Diskussion. -->
+  <symbol id="lesezeichen" viewBox="0 0 24 24">
+    <path d="M5 8c0-4 .8-5 5-5h4c4.2 0 5 1 5 5v11.6c0 1.4-.8 1.9-2 1.1l-4.1-3a1.5 1.5 0 0 0-1.8 0l-4.1 3c-1.2.8-2 .3-2-1.1Z"/>
+  </symbol>
+  <symbol id="glocke" viewBox="0 0 24 24">
+    <path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 3.5 2 4.1 2 5.7 0 1.7-2.7 2.3-8.5 2.3s-8.5-.6-8.5-2.3c0-1.6 2-2.2 2-5.7ZM12 2v1.5M9.5 20.5a3 3 0 0 0 5 0"/>
+  </symbol>
+  <symbol id="beschluss" viewBox="0 0 24 24">
+    <path d="m8 7 6-5 7 8-6 5-7-8ZM9 6l7 8m-3-11 7 8m-9 0-8.5 7.5a1.6 1.6 0 0 0 2.2 2.3l8.4-7.5M12 21h10m-9 0v-1a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1"/>
   </symbol>
 </svg>

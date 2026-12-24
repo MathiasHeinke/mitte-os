@@ -132,7 +132,8 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('pagehide',gelesenMelden)
 
 function frageMerken(f) {
-  const taste=(art,gesetzt,titel,aktiv)=>`<button type="button" class="weiter" data-privat="${art}" aria-pressed="${gesetzt}">${gesetzt?icon('haken',15):''}${gesetzt?aktiv:titel}</button>`
+  const taste=(art,gesetzt,titel,aktiv)=>`<button type="button" class="weiter" data-privat="${art}" aria-pressed="${gesetzt}" aria-label="${titel}" title="${gesetzt?aktiv:titel}">
+    ${icon(art==='gemerkt'?'lesezeichen':'glocke',16)}<span>${gesetzt?aktiv:titel}</span></button>`
   return `<div class="merkaktionen">${taste('gemerkt',gemerkt(f),'Speichern','Gespeichert')}
     ${taste('abos',abonniert(f),'Abonnieren','Abonniert')}</div>`
 }
@@ -197,7 +198,8 @@ document.addEventListener('click',async e=>{
   knopf.disabled=true
   if (await persoenlichSpeichern({art,id:frage.id,aktiv}) && knopf.isConnected) {
     knopf.setAttribute('aria-pressed',String(aktiv))
-    knopf.innerHTML=aktiv?icon('haken',15)+(art==='abos'?'Abonniert':'Gespeichert'):(art==='abos'?'Abonnieren':'Speichern')
+    knopf.title=aktiv?(art==='abos'?'Abonniert':'Gespeichert'):knopf.getAttribute('aria-label')
+    knopf.querySelector('span').textContent=knopf.title
     if (aktiv) hinweis(art==='abos'?'Neue Antworten erscheinen im Posteingang.':'Unter Diskussionen → Gespeichert abgelegt.')
   }
   knopf.disabled=false

@@ -41,13 +41,23 @@ test('Der Changelog verwendet für alle drei Beiträge von shayansal das zugeord
   assert.doesNotMatch(eintrag(),/<img/)
 })
 
+test('Die Vorschau von v0.3 meldet keine neue Veröffentlichung und nennt die Mitwirkenden',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const vorschau=ausfuehren('neuigkeiten()').split('</section>')[0]
+  assert.equal(ausfuehren('aktuelleVersion'),'0.2')
+  assert.match(vorschau,/v0\.3 .*In Entwicklung/)
+  assert.match(vorschau,/Peer Richelsen[\s\S]*pull\/10"/)
+  assert.match(vorschau,/Christian Reber[\s\S]*Mac-App/)
+  assert.doesNotMatch(vorschau,/iframe/)
+})
+
 test('Die ersten neun Änderungen von v0.2 zeigen jeweils Profilfoto, Namen und den gemeinsamen Commit',()=>{
   const {ausfuehren}=arbeitsbereich()
   ausfuehren(`daten.konten.push({
     name:'Christian Reber',status:'aktiv',konto:23,foto:'1234567890abcdef',
     kontakt:{github:'https://github.com/christianreber'}
   })`)
-  const vorschau=ausfuehren('neuigkeiten()').split('</section>')[0]
+  const vorschau=ausfuehren('neuigkeiten()').split('</section>').find(teil=>teil.includes('<h2>v0.2'))
   const beitraege=vorschau.split('<li>').slice(1).filter(zeile=>zeile.includes('/commit/e99b409'))
   assert.equal(beitraege.length,9)
   for (const zeile of beitraege) {

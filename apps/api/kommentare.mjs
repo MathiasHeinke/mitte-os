@@ -1,4 +1,5 @@
 import { isDeepStrictEqual as gleich } from 'node:util'
+import { mitStimmenVon } from './zustimmung.mjs'
 
 // Wie bei Direktlinks zählt die erste Antwort als 1. Beiträge werden nur angehängt.
 export function antwortbezugGueltig(beitrag,index) {
@@ -7,7 +8,7 @@ export function antwortbezugGueltig(beitrag,index) {
 }
 
 // Autor und Zeitpunkt bleiben bei jeder Korrektur unverändert.
-// Die Zustimmung wird unabhängig davon geprüft.
+// Die Stimmen werden unabhängig davon geprüft.
 export function kommentarGueltig(alt,neu,ich) {
   if (gleich(alt,neu)) return true
   return alt.person===ich && typeof neu?.inhalt==='string' && !!neu.inhalt.trim() &&
@@ -31,7 +32,7 @@ export function lokaleKommentareGueltig(alt,neu,ich) {
       if (vorher.length>nachher.length || (zu && !gleich(vorher,nachher))) return false
       for (const [i,k] of vorher.entries()) {
         const n=nachher[i]
-        if (!kommentarGueltig(k,diskussion?{...n,zustimmung:k.zustimmung}:n,ich)) return false
+        if (!kommentarGueltig(k,diskussion?mitStimmenVon(n,k):n,ich)) return false
       }
       if (nachher.slice(vorher.length).some(k=>k?.person!==ich)) return false
     }

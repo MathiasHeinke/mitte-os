@@ -1,6 +1,6 @@
 import { nachricht, neueNachrichtGueltig } from '../api/nachrichten.mjs'
 import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
-import { zustimmungGueltig } from '../api/zustimmung.mjs'
+import { stimmenErgaenzen, stimmenGueltig, mitStimmenVon } from '../api/zustimmung.mjs'
 import { antwortbezugGueltig, kommentarGueltig } from '../api/kommentare.mjs'
 import { z } from 'zod'
 import { isDeepStrictEqual as gleich } from 'node:util'
@@ -16,7 +16,7 @@ const inhalt=z.string().max(100000)
 const zeit=z.number().int().positive().max(8640000000000000)
 const textfassung=z.strictObject({person,inhalt:inhalt.min(1),zeit})
 const kommentar=textfassung.extend({bearbeitet:z.literal(true).optional()})
-const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person),antwortAuf:z.number().int().positive().optional()})
+const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person),ablehnung:z.array(person).optional(),antwortAuf:z.number().int().positive().optional()})
 const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschlossen:z.boolean().optional(),
   ergebnis:z.string().trim().min(1).max(500).optional(),grund:inhalt.optional()})
 const projektsymbol=z.enum(['projekte','maske','code','produkt','forschung','vergleich','daten','wolke',
@@ -33,7 +33,7 @@ const formate={
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
     fertig:z.boolean(),hilfe:hilfe.optional(),frage:bezug,kommentare:z.array(kommentar)}),
   fragen:z.strictObject({id,titel,grund:inhalt,vorstellung:z.literal(true).optional(),projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
-    verlauf:z.array(schritt),beitraege:z.array(beitrag),zustimmung:z.array(person).optional()}),
+    verlauf:z.array(schritt),beitraege:z.array(beitrag),zustimmung:z.array(person).optional(),ablehnung:z.array(person).optional()}),
   feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
     erledigt:z.boolean(),kommentare:z.array(kommentar)}),
   nachrichten:nachricht.extend({id})
@@ -62,13 +62,14 @@ function fragePruefen(f,alt,profil) {
   const ich=profil.name
   if (f.vorstellung) pruefe(!f.projekt && f.grund.trim())
   if (!alt) {
-    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length && !f.zustimmung?.length,403)
+    pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length && !f.zustimmung?.length && !f.ablehnung?.length,403)
     return
   }
   for (const k of ['titel','grund','projekt','person','vorstellung']) pruefe(alt[k]===f[k],403)
-  // Ältere Diskussionen und Oberflächen kennen die Zustimmung zum Ausgangsbeitrag noch nicht.
-  const zustimmung=alt.zustimmung??[]
-  if (alt.zustimmung) f.zustimmung??=zustimmung
+  // Ältere Diskussionen und Oberflächen kennen die Stimmen dagegen und die Zustimmung zum Ausgangsbeitrag noch nicht.
+  stimmenErgaenzen(f,alt,ich)
+  f.beitraege.forEach((b,i)=>stimmenErgaenzen(b,alt.beitraege[i],ich))
+  const stimmen=e=>[e.zustimmung??[],e.ablehnung??[]]
   const historie=alt.verlauf
   const vorher=historie.at(-1)
   const fertig=!!(vorher?.ergebnis || vorher?.abgeschlossen)
@@ -76,7 +77,7 @@ function fragePruefen(f,alt,profil) {
     pruefe(!f.vorstellung,403)
     const b=f.verlauf.at(-1)
     pruefe(f.verlauf.length===historie.length+1 && gleich(f.verlauf.slice(0,-1),historie) &&
-      gleich(alt.beitraege,f.beitraege) && gleich(zustimmung,f.zustimmung??[]),403)
+      gleich(alt.beitraege,f.beitraege) && gleich(stimmen(alt),stimmen(f)),403)
     if (b.ergebnis) pruefe(!vorher?.ergebnis && profil.verwaltung && b.grund?.trim() && b.abgeschlossen===undefined,403)
     else {
       pruefe(!b.grund && b.person===ich,403)
@@ -86,14 +87,14 @@ function fragePruefen(f,alt,profil) {
     return
   }
   pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length &&
-    zustimmungGueltig(f.zustimmung??[],zustimmung,ich),403)
+    stimmenGueltig(f,alt,ich),403)
   // Eine Stimme allein verändert nicht den Zeitpunkt des letzten Beitrags.
   if (f.beitraege.length===alt.beitraege.length) pruefe(f.zeit===alt.zeit,403)
   for (const [i,b] of f.beitraege.entries()) {
     const v=alt.beitraege[i]
     pruefe(antwortbezugGueltig(b,i))
-    if (!v) pruefe(b.person===ich && !b.zustimmung.length && b.inhalt.trim(),403)
-    else pruefe(kommentarGueltig(v,{...b,zustimmung:v.zustimmung},ich) && zustimmungGueltig(b.zustimmung,v.zustimmung,ich),403)
+    if (!v) pruefe(b.person===ich && !b.zustimmung.length && !b.ablehnung?.length && b.inhalt.trim(),403)
+    else pruefe(kommentarGueltig(v,mitStimmenVon(b,v),ich) && stimmenGueltig(b,v,ich),403)
   }
 }
 

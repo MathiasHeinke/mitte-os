@@ -89,6 +89,7 @@ const versionsfilme=new Map([
 // Die Zuordnung folgt dem ursprünglichen Beitrag auf GitHub, auch bei späterer Übernahme.
 const mitwirkende={
   christianreber:{name:'Christian Reber'},
+  peerrich:{name:'Peer Richelsen'},
   shayansal:{name:'Schayan Salehi',profilname:'Shayan Salehi'}
 }
 
@@ -129,9 +130,17 @@ function neuigkeiten() {
     })
     return `<section><h2>${titel}${verweis}${youtube}</h2>${player}<ul role="list">${punkte.join('')}</ul></section>`
   }
+  // Die Vorschau kündigt keine neue veröffentlichte Version an.
+  const ausblick=`<section class="ausblick">
+    <h2>v0.3 <span>In Entwicklung</span></h2>
+    <ul role="list">
+      <li>${beitragsbild('peerrich')}<span>Wir testen Stimmen dafür und dagegen bei Diskussionen und Antworten. Im Profil zeigt Karma, wie andere deine Beiträge bewerten. ${link('pull/10','PR #10','Peers Vorschlag auf GitHub')}</span></li>
+      <li>${beitragsbild('christianreber')}<span>Die Mac-App zeigt ungelesene Nachrichten im Dock, meldet neue Nachrichten und lädt Updates automatisch. ${link('commit/3b52dd03867028d8b21ba801282d51941759bdf5','3b52dd0','Mac-App auf GitHub')}</span></li>
+    </ul>
+  </section>`
   // Die ersten neun Änderungen von v0.2 wurden zusammen auf GitHub veröffentlicht.
   const ersteFassung02=['e99b409ec1841648fa650ca8c19eccc351c84578','christianreber']
-  return kopf('Changelog')+'<div class="versionsliste">'+
+  return kopf('Changelog')+'<div class="versionsliste">'+ausblick+
     version(aktuelleVersion,[
       ['Auf der Startseite erscheinen deine Aufgaben und ungelesene Hinweise.',...ersteFassung02],
       ['Die Diskussionsliste zeigt, wer zuletzt geantwortet hat. Ein Klick öffnet die erste ungelesene Antwort.',...ersteFassung02],
