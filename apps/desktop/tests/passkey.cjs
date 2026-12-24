@@ -36,16 +36,21 @@ async function pruefen() {
     await cdp.send('WebAuthn.enable')
     await cdp.send('WebAuthn.addVirtualAuthenticator', {options: {protocol: 'ctap2', transport: 'internal',
       hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true}})
-    // Das virtuelle Gerät würde schon beim automatischen Vorschlag bestätigen.
+    // Auch wenn Electron Vorschläge anbietet, darf erst der Klick die Systemauswahl starten.
     await seite.addInitScript(() => {
-      const verwenden = navigator.credentials.get.bind(navigator.credentials)
-      navigator.credentials.get = optionen => optionen.mediation !== 'conditional' ? verwenden(optionen) :
-        new Promise((_, abbrechen) => optionen.signal.addEventListener('abort', () => abbrechen(optionen.signal.reason), {once: true}))
+      PublicKeyCredential.isConditionalMediationAvailable = async () => true
+    })
+    let anfragen = 0
+    seite.on('request', anfrage => {
+      if (anfrage.url() === u.ort + '/api/passkeys/anmelden') anfragen++
     })
     await seite.reload()
     const knopf = seite.locator('#passkey-anmelden')
+    await seite.focus('[name=mail]')
+    assert.equal(anfragen, 0, 'Kein automatischer Passkey-Vorschlag in der Mac-App')
     await knopf.click()
     await seite.getByText('Es wurde kein Passkey verwendet.', {exact: false}).waitFor()
+    assert.equal(anfragen, 1)
     assert.ok(await knopf.isEnabled())
     await seite.fill('[name=mail]', 'kim@example.org')
     await seite.fill('[name=passwort]', passwort)
