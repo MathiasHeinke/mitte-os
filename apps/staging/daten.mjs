@@ -61,6 +61,8 @@ function ergaenzen(inhalt,zusatz,gegenstimmen) {
   return inhalt
 }
 
+const mitNachrichten=profil=>!profil.freigabe || profil.rechte.includes('mitte.nachrichten')
+
 async function datenLesen(db,profil) {
   const {rows:konten}=await db.query(`SELECT k.id AS konto,k.name,k.ort,k.verwaltung,'aktiv' AS status,
     p.inhalt->>'foto' AS foto,p.inhalt->>'beitrag' AS beitrag,NULLIF(p.inhalt->'kontakt','{}') AS kontakt FROM mitte.konto k
@@ -72,7 +74,8 @@ async function datenLesen(db,profil) {
   const fassungen={}
   const eigeneProjekte=[]
   for (const bereich of bereiche) daten[bereich]=[]
-  const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,gegenstimmen,fassung,autor=$1 AS eigen FROM mitte.eintrag WHERE bereich<>'profil' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
+  const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,gegenstimmen,fassung,autor=$1 AS eigen FROM mitte.eintrag WHERE bereich<>'profil'
+    AND ($2 OR bereich<>'nachrichten') AND ${sichtbar} ORDER BY erstellt`,[profil.id,mitNachrichten(profil)])
   for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen} of rows) {
     if (bereich==='projekte' && eigen) eigeneProjekte.push(inhalt.id)
     daten[bereich].push(ergaenzen(inhalt,zusatz,gegenstimmen))
@@ -111,8 +114,8 @@ export async function laden(pool,profil,seit,versand,nurPost=false) {
       (SELECT id,art,ziel,zeit FROM mitte.hinweis WHERE konto=$1
         AND art NOT IN ('direkt','tagesrueckblick','wochenrueckblick') ORDER BY id DESC LIMIT 100)
       UNION ALL
-      (SELECT id,art,ziel,zeit FROM mitte.hinweis WHERE konto=$1 AND art='direkt' ORDER BY id DESC LIMIT 5)
-      ORDER BY id DESC`,[profil.id])
+      (SELECT id,art,ziel,zeit FROM mitte.hinweis WHERE konto=$1 AND $2 AND art='direkt' ORDER BY id DESC LIMIT 5)
+      ORDER BY id DESC`,[profil.id,mitNachrichten(profil)])
     const hinweise=rows.map(({id,art,ziel,zeit})=>({id,art,ziel,zeit:zeit.getTime(),betreff:betreff[art]}))
     const {id,name,mail,verwaltung}=profil
     const {rows:[konto]}=await db.query('SELECT mailvorschau,persoenlich FROM mitte.konto WHERE id=$1',[id])
@@ -163,11 +166,11 @@ async function bildPruefen(bild,aenderungen) {
   return {id,format,puffer,pfad:randomUUID(),bereich:treffer[0].bereich,eintrag:treffer[0].wert.id}
 }
 
-export async function bildLesen(pool,profil,id,speicher) {
+export async function bildLesen(pool,profil,id,speicher,privat=true) {
   const {rows}=await pool.query(`SELECT b.format,b.pfad FROM mitte.bild b JOIN mitte.eintrag e
-    ON e.bereich=b.bereich AND e.id=b.eintrag WHERE ${sichtbar} AND b.id=$2
+    ON e.bereich=b.bereich AND e.id=b.eintrag WHERE ${sichtbar} AND b.id=$2 AND ($3 OR e.bereich<>'nachrichten')
       AND (e.bereich<>'profil' OR (b.id=e.inhalt->>'foto' AND
-        EXISTS (SELECT 1 FROM mitte.konto k WHERE k.id=e.autor AND k.aktiv)))`,[profil.id,id])
+        EXISTS (SELECT 1 FROM mitte.konto k WHERE k.id=e.autor AND k.aktiv)))`,[profil.id,id,privat])
   pruefe(rows.length,404)
   return {format:rows[0].format,inhalt:await speicher.lesen(rows[0].pfad)}
 }
@@ -223,6 +226,11 @@ export async function sitzungPruefen(db,profil) {
     WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND s.kennung=$3 AND s.bis>clock_timestamp()
       AND k.verwaltung=$4 FOR SHARE OF s`,[profil.id,profil.generation,profil.kennung,profil.verwaltung])
   pruefe(gueltig.rowCount,401)
+  if (profil.freigabe) {
+    const r=await db.query(`SELECT 1 FROM mitte.mcp_verbindung WHERE id=$1 AND sitzung=$2 AND gueltig>clock_timestamp()
+      AND bis>clock_timestamp() AND rechte @> $3::text[] FOR SHARE`,[profil.freigabe,profil.kennung,profil.rechte])
+    pruefe(r.rowCount,403)
+  }
 }
 
 export function persoenlichSpeichern(pool,profil,wert) {

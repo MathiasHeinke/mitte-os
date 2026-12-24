@@ -83,6 +83,17 @@ Bei einer Neuanmeldung sind Ort und Profilbild Pflicht. Ein kurzer Text zur Mita
 
 Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nach einem Passwortwechsel ist eine erneute Anmeldung erforderlich. Ein falscher App-Code lässt sich direkt korrigieren. Nach fünf Fehlversuchen oder fünf Minuten ist eine neue Anmeldung nötig.
 
+## KI-Apps über MCP verbinden
+
+Die [Anleitung für Mitglieder](../apps/mcp/README.md) beschreibt beide Wege. Die Webanbindung teilt die bestehende Anwendung, Anmeldung und Datenbank. Die KI-App erhält nach der Freigabe im Browser einen eigenen befristeten Zugang über OAuth. Beide Domains verlangen getrennte Freigaben.
+
+1. Vor dem ersten Start das gemeinsame Schema einmal ergänzen. In einer Transaktion nur den Abschnitt ab `-- MCP-Verbindungen` aus [schema.sql](../apps/staging/schema.sql) und anschließend den Block ab `GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.mcp_programm` aus [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql) anwenden. Die bestehende Rolle bleibt erhalten. Der Start prüft alle drei Tabellen.
+2. Auf Staging den Dienst und die [Weiterleitung](../apps/staging/weiterleitung.mjs) gemeinsam aktualisieren. Im Livebetrieb gehört die Weiterleitung zur Website (`website/worker.mjs` im Repository mitte.de). Nur die Maschinenrouten für `/mcp`, Registrierung, Token und Metadaten übernehmen die Autorisierung der App. Sie erhalten keine Sitzungscookies. Die Freigabe verwendet die eigene Browsersitzung.
+3. Ohne Anmeldung muss `/mcp` mit Status 401 auf `/.well-known/oauth-protected-resource/mcp` verweisen. Ressource und Aussteller müssen zur aufgerufenen Domain passen. Erst lokal mit erfundenen Daten testen. Auf Staging mit dem eigenen Konto ausschließlich Lesen freigeben, `ueberblick` abrufen, unter **Verbundene Apps** trennen und den Entzug prüfen.
+4. Für einen Rückbau zuerst die Weiterleitungen und den Dienst auf den vorherigen Stand bringen. Datenbanktabellen bis zur Abstimmung beider Dienste behalten.
+
+Die App registriert ihre Rücksprungadressen selbst. Die Oberfläche zeigt das tatsächliche Ziel. Die Freigabeanfrage liegt zehn Minuten im Arbeitsspeicher der einzelnen Instanz. Bei einem Neustart beginnt die Verbindung erneut. Vor einer Verteilung auf mehrere Instanzen diese Anfragen gemeinsam speichern. Für den einmaligen Code gelten 90 Sekunden und der Nachweis PKCE mit S256. Der Zugriff läuft nach einer Stunde ab. Bei Erneuerung ersetzt ein neuer Schlüssel den alten. Erneute Verwendung entzieht die Freigabe. Die Bindung an die Sitzung und die Grenze von 31 Tagen bleiben bestehen. Die Sicherung enthält keine KI-Verbindungen. Nach einer Wiederherstellung müssen die Mitglieder ihre Apps neu verbinden.
+
 ## Stimmen und Karma in Diskussionen
 
 In der Liste gehören die Pfeile zur ursprünglichen Frage. Die Zahl der ungelesenen Antworten steht neben dem Titel. In der Diskussion hat jede Antwort ihre eigenen Pfeile. Ein zweiter Klick auf denselben Pfeil nimmt die Stimme zurück, der andere Pfeil wechselt die Richtung. Der Server erlaubt nur Änderungen der eigenen Stimme. Bei abgeschlossenen Diskussionen bleibt der Stand unverändert.
@@ -174,11 +185,15 @@ Der [Postausgang](../apps/staging/postausgang.mjs) wird nach dem Speichern sofor
 
 ### Tages- und Wochenrückblick
 
-Beide Rückblicke sind für bestehende und neue Konten standardmäßig aktiv. Eine gespeicherte Abmeldung gilt weiterhin für den jeweiligen Rückblick. Bei aktiver SES-Produktivfreigabe prüft der [Produktivdienst](../apps/staging/rueckblick.mjs) beim Start und alle 30 Minuten ab 8 Uhr Berliner Zeit, ob es Neuigkeiten gibt. Der Tagesbrief bündelt die Diskussionen, Entscheidungen, erledigten Aufgaben und neuen Projekte des Vortags. Der Wochenbrief fasst montags die Vorwoche zusammen und ergänzt neue Hilfegesuche und Mitglieder. Wer beide abonniert, erhält im Wochenbrief nur die zusätzlichen Rubriken.
+Beide Rückblicke sind für bestehende und neue Konten standardmäßig aktiv. Eine gespeicherte Abmeldung gilt weiterhin für den jeweiligen Rückblick. Bei aktiver SES-Produktivfreigabe prüft der [Produktivdienst](../apps/staging/rueckblick.mjs) beim Start und zur vollen und halben Stunde ab 8 Uhr Berliner Zeit, ob es Neuigkeiten gibt. Der Tagesbrief bündelt die Diskussionen, Entscheidungen, erledigten Aufgaben und neuen Projekte des Vortags. Der Wochenbrief fasst montags die Vorwoche zusammen und ergänzt neue Hilfegesuche und Mitglieder. Wer beide abonniert, erhält im Wochenbrief nur die zusätzlichen Rubriken.
 
 Pro Rubrik erscheinen bis zu fünf Links. Direkt- und Gruppennachrichten sowie Kommentartexte bleiben außen vor. Der Index `ein_rueckblick` verhindert doppelte Aufträge je Konto, Zeitraum und Art. Vor jedem Versandversuch prüft der Dienst die aktuelle Einstellung erneut. Die [Mail](../apps/api/rueckblickmail.mjs) verlinkt die Einstellungen zum Abbestellen.
 
 Im [kostenlosen Render-Tarif](https://render.com/docs/free#spinning-down-on-idle) kann der Dienst nach 15 Minuten ohne eingehenden Verkehr einschlafen. Dann pausieren die Prüfungen. Beim nächsten Start prüft der Dienst den laufenden Versandtag. Bleibt er etwa den ganzen Montag inaktiv, entfällt der Wochenbrief dieser Woche.
+
+Der optionale Morgenüberblick (`mail.morgen`) erweitert `mail.tag`. Beim Einschalten wird der Tagesrückblick aktiv, beim Abbestellen des Tagesrückblicks endet auch die Erweiterung. Pro Konto und Tag entsteht maximal ein Tagesbrief. Eine [tägliche Erreichbarkeitsprüfung](../.github/workflows/morgenueberblick.yml) ist im Hauptrepository für 7:54 Uhr [Berliner Zeit](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule) vorgesehen. Damit kann der Dienst vor 8 Uhr starten. Die Prüfung erhält keine Mitgliederdaten. Wenn sich der Start verzögert, plant der Dienst die Zustellung beim nächsten Start am selben Tag ein. Das MCP-Werkzeug `morgenueberblick` nutzt dieselben Daten des Vortags und löst keinen Versand aus. Der Wochenbrief lässt die Mitgliederliste bei aktivem Morgenüberblick weg.
+
+Für neue Funktionen im [Changelog](../apps/web/neuerungen.js) eine Gruppe mit `version`, `kurz` und `eintraege` anlegen. `tag` erst bei Veröffentlichung im Format `JJJJ-MM-TT` nach Berliner Zeit setzen. So erscheinen Vorschauen ohne Datum ausschließlich im Changelog.
 
 ### Verweise mit @
 

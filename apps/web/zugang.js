@@ -187,6 +187,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     })
     return profilformular+`<div class="kontosicherheit">
       ${passkeybereich()}
+      ${profil().staging?'<section class="geraete"><h2>KI-Verbindungen</h2><small>Verbinde deine KI-App über MCP und entscheide, was sie lesen und ändern darf.</small><a class="textlink" target="_self" href="/os/verbindungen">Verbundene Apps verwalten →</a></section>':''}
       ${profil().staging && !profil().testbetrieb?'<section class="geraete" id="rueckweg"></section>':''}
       <section class="geraete" aria-labelledby="geraetetitel">
         <div class="verteilt"><h2 id="geraetetitel">Angemeldete Geräte</h2>

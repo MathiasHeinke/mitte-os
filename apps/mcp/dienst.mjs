@@ -11,23 +11,48 @@ const anleitung=`MITTE OS ist der gemeinsame Arbeitsbereich von MITTE. Beginne m
 - Schreibe nur, wenn die Person es möchte. Zeige ihr längere Texte vorher. Alles geschieht in ihrem Namen und kann andere per E-Mail benachrichtigen.
 - Was einmal angelegt ist, lässt sich nicht löschen.
 - Menschen entscheiden. Vergleiche Argumente und nenne übersehene Einwände. Stimme niemals eigenständig ab und halte keine Entscheidung fest, die niemand getroffen hat.
-- Frage nie nach Passwort, Code oder Sitzung. Ist die Person nicht angemeldet, nennt die Fehlermeldung den Befehl für ihr Terminal.
+- Frage nie nach Passwort, Code oder Sitzung.
+- Biete beim Einstieg mit automationen den Morgenüberblick an. Erst nach ausdrücklichem Wunsch eine Erinnerung einrichten. E-Mails aktiviert die Person selbst.
 - MITTE spricht Deutsch. Schreibe dort auf Deutsch, klar und kurz.`
 
-export function mcpDienst({ursprung,ablage,nurLesen=true,quellen=bibliothek()}) {
-  const v=verbindung(ursprung,ablage)
+// Apps mit einer Vorlagenauswahl können diese Einstiege direkt anzeigen.
+const vorlagen=[
+  ['morgenueberblick','Was war gestern bei MITTE los?','Rufe morgenueberblick ab. Fasse Neuigkeiten kurz zusammen und verlinke die Originale. Sage mir, wenn es nichts Neues gibt.'],
+  ['automationen','Welche Rückblicke kann ich bekommen?','Rufe automationen ab. Zeige mir Zeitplan und Kanal für jeden Vorschlag. Richte nichts ohne meine Zustimmung ein.'],
+  ['mithelfen','Wo kann ich mithelfen?','Vergleiche meine freiwilligen Profilangaben mit offenen Aufgaben. Verlinke bis zu drei passende Aufgaben und erkläre kurz, was zu tun ist.'],
+  ['diskussionen','Was ist noch offen?','Fasse offene Diskussionen mit unterschiedlichen Standpunkten zusammen und verlinke die Beiträge. Trenne Beschlüsse von Vorschlägen.'],
+  ['fahrplan','Woran arbeiten wir als Nächstes?','Erstelle aus Projekten und Aufgaben einen kurzen Fahrplan mit Links. Unterscheide laufende, geplante und noch nicht zugewiesene Arbeit.']
+]
+
+export function mcpDienst({ursprung,ablage,nurLesen=true,quellen=bibliothek(),v=verbindung(ursprung,ablage),erlaubt,privat=true}) {
   return ()=>{
     const server=new McpServer({name:'mitte-os',title:'MITTE OS',version:'0.1.0'},{instructions:nurLesen?anleitung+'\n- Diese Verbindung erlaubt nur Lesen.':anleitung})
-    const werkzeug=(name,angaben,ausfuehren)=>server.registerTool(name,{annotations:{readOnlyHint:true},...angaben},async eingabe=>{
-      try {
-        const ergebnis=await ausfuehren(eingabe)
-        return ergebnis.content?ergebnis:{content:[{type:'text',text:JSON.stringify(ergebnis)}]}
-      } catch (fehler) {
-        if (!(fehler instanceof Hinweis)) console.error(name,fehler)
-        return {isError:true,content:[{type:'text',text:fehler instanceof Hinweis?fehler.message:'Unerwarteter Fehler in '+name+'.'}]}
+    for (const [name,title,auftrag] of vorlagen) {
+      server.registerPrompt(name,{title,description:auftrag},async()=>({
+        messages:[{role:'user',content:{type:'text',text:auftrag+' Lies nur. Ändere nichts in MITTE OS.'}}]
+      }))
+    }
+    const werkzeug=(name,angaben,ausfuehren)=>{
+      if (erlaubt && !erlaubt.has(name)) return
+      if (erlaubt && angaben.inputSchema.shape.dateien) {
+        angaben.inputSchema=angaben.inputSchema.omit({dateien:true}).strict()
       }
-    })
-    lesewerkzeuge(werkzeug,{v,quellen,nurLesen})
+      return server.registerTool(name,{annotations:{readOnlyHint:true},...angaben},async eingabe=>{
+        try {
+          if (!privat && (eingabe.bereich==='gespraeche' || eingabe.bereiche?.includes('gespraeche'))) throw new Hinweis('Private Nachrichten sind nicht freigegeben.')
+          const ergebnis=await ausfuehren(eingabe)
+          return ergebnis.content?ergebnis:{content:[{type:'text',text:JSON.stringify(ergebnis)}]}
+        } catch (fehler) {
+          if (erlaubt && fehler.status) {
+            const text={401:'Verbindung abgelaufen.',403:'Keine Berechtigung.',404:'Eintrag nicht gefunden.',409:'Der Stand hat sich geändert. Bitte erneut lesen.'}
+            fehler=new Hinweis(text[fehler.status]||'Bitte überprüfe deine Angaben.')
+          }
+          if (!(fehler instanceof Hinweis)) console.error(name,fehler.name)
+          return {isError:true,content:[{type:'text',text:fehler instanceof Hinweis?fehler.message:'Unerwarteter Fehler in '+name+'.'}]}
+        }
+      })
+    }
+    lesewerkzeuge(werkzeug,{v,quellen,nurLesen:nurLesen || !!erlaubt})
     if (!nurLesen) schreibwerkzeuge(werkzeug,{v})
     return server
   }

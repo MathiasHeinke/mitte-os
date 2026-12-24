@@ -3,16 +3,29 @@ const quelle='https://staging.mitte.de'
 const ziel='https://mitte-os-test-4ghk.onrender.com'
 const privat={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}
 
+// Der MCP und die OAuth-Schnittstellen nutzen eigene Zugangsbelege, nie Browser-Cookies.
+const mcpWege = new Set(['/mcp', '/oauth/register', '/oauth/token', '/oauth/revoke',
+  '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server'])
+function ruecksprung(url, method, ort) {
+  if (method !== 'POST' || url.pathname !== '/oauth/freigabe') return false
+  const ziel = new URL(ort)
+  return ziel.searchParams.get('iss') === url.origin && !ziel.username && !ziel.password &&
+    (ziel.protocol === 'https:' || (ziel.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(ziel.hostname)))
+}
+
 export default {
   async fetch(anfrage) {
     const url=new URL(anfrage.url)
     const {method,body}=anfrage
     const schreiben=method==='POST'||method==='PUT'
-    if (url.origin!==quelle || (schreiben?anfrage.headers.get('Origin')!==quelle:!['GET','HEAD'].includes(method))) {
+    const mcp=mcpWege.has(url.pathname)
+    const herkunft=anfrage.headers.get('Origin')
+    if (url.origin!==quelle || (mcp?herkunft!==null && herkunft!==quelle:schreiben && herkunft!==quelle) ||
+        (!schreiben && !['GET','HEAD'].includes(method))) {
       return new Response('Zugriff verweigert.',{status:403,headers:privat})
     }
     const headers=new Headers()
-    for (const name of ['Content-Type','Range','X-Mitte-Profil']) {
+    for (const name of mcp?['Accept','Content-Type','Authorization','MCP-Protocol-Version','Mcp-Method','Mcp-Name']:['Content-Type','Range','X-Mitte-Profil']) {
       if (anfrage.headers.has(name)) headers.set(name,anfrage.headers.get(name))
     }
     if (schreiben) headers.set('Origin',ziel)
@@ -23,11 +36,11 @@ export default {
     }
     const cookies=(anfrage.headers.get('Cookie')||'').split(/;\s*/)
       .filter(k=>/^__Host-mitte-test-(sitzung|anmeldung|passkey|bestaetigung)=[a-f0-9]{64}$/.test(k))
-    if (cookies.length && !statisch) headers.set('Cookie',cookies.join('; '))
+    if (cookies.length && !statisch && !mcp) headers.set('Cookie',cookies.join('; '))
     try {
       const r=await fetch(ziel+url.pathname+url.search,{method,headers,body,redirect:'manual',cache:'no-store'})
       const ort=r.headers.get('Location')
-      if (ort && (!ort.startsWith('/') || new URL(ort,ziel).origin!==ziel)) throw new Error()
+      if (ort && !ruecksprung(url,method,ort) && (!ort.startsWith('/') || new URL(ort,ziel).origin!==ziel)) throw new Error()
       const antwort=new Response(r.body,r)
       antwort.headers.delete('X-Render-Origin-Server')
       antwort.headers.delete('Rndr-Id')

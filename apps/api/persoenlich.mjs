@@ -3,7 +3,7 @@ import { z } from 'zod'
 // Jeder Befehl ändert nur eine Einstellung. Parallele Tabs schicken nie das ganze Profil zurück.
 const id=z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const aktiv=z.boolean()
-const schalter=z.enum(['direkt','erwaehnung','zuweisung','antwort','aufgabe','feedback','entscheidung','tag','woche'])
+const schalter=z.enum(['direkt','erwaehnung','zuweisung','antwort','aufgabe','feedback','entscheidung','tag','woche','morgen'])
 export const persoenlicherBefehl=z.discriminatedUnion('art',[
   z.strictObject({art:z.literal('gruppe'),start:z.uuid(),anzahl:z.number().int().positive()}),
   z.strictObject({art:z.literal('gelesen'),id,anzahl:z.number().int().nonnegative()}),
@@ -44,8 +44,11 @@ export function anpassen(bisher,befehl,frage) {
     // Nur die letzten 100 Meldungen werden angezeigt.
     p.post=[...new Set([...(p.post||[]),...befehl.nummern])]
       .sort((a,b)=>b.length-a.length || b.localeCompare(a)).slice(0,100)
-  } else if (art==='mail') p.mail={...p.mail,[befehl.schalter]:aktiv}
-  else if (art==='neuigkeiten') p.neuigkeiten=befehl.version
+  } else if (art==='mail') {
+    p.mail={...p.mail,[befehl.schalter]:aktiv}
+    if (befehl.schalter==='morgen' && aktiv) p.mail.tag=true
+    if (befehl.schalter==='tag' && !aktiv) p.mail.morgen=false
+  } else if (art==='neuigkeiten') p.neuigkeiten=befehl.version
   else if (art==='einstieg') p.einstieg=aktiv
   p.stand=(p.stand||0)+1
   return p

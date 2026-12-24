@@ -19,7 +19,7 @@ export const stand=e=>createHash('sha256').update(JSON.stringify([titel(e),e.inh
 export const schlicht=text=>String(text??'').normalize('NFC').trim().toLocaleLowerCase('de')
 
 export function link(ursprung,bereich,e) {
-  if (bereich==='mitglieder') return ursprung+'/os/mitglieder'
+  if (bereich==='mitglieder') return ursprung+'/os/mitglieder'+(e.konto?'/'+encodeURIComponent(e.konto):'')
   const pfad=bereich==='diskussionen'?(beschluss(e)?'entscheidung':'frage'):pfade[bereich]
   return ursprung+'/os/'+pfad+'/'+encodeURIComponent(e.id)
 }

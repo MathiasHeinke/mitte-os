@@ -14,6 +14,24 @@ const persoenlich=bereich=>['diskussionen','gespraeche'].includes(bereich)
 const zustaende={aufgaben:['offen','arbeit','fertig'],projekte:phasen,diskussionen:['offen','abgeschlossen','entschieden'],feedback:['offen','erledigt']}
 
 export function lesewerkzeuge(werkzeug,{v,quellen,nurLesen}) {
+  werkzeug('automationen',{title:'Automationen entdecken',description:'Zeigt Vorschläge für den Einstieg und die E-Mail-Einstellungen. Richtet nichts ein.',inputSchema:z.object({})},async()=>({
+    einstellungen:v.ursprung+'/os/konto/benachrichtigungen',
+    hinweis:'MITTE verschickt Rückblicke per E-Mail. Für Nachrichten im Chat ist die Zeitplanung der KI-App nötig. Vorher nachfragen, um doppelte Nachrichten zu vermeiden.',
+    vorschlaege:[
+      {wann:'Täglich 08:00 Europe/Berlin',auftrag:'Rufe morgenueberblick ab. Zeige mir nur bei Neuigkeiten eine kurze Nachricht mit Links zu neuen Mitgliedern, Vorstellungen, Funktionen und Diskussionen.'},
+      {wann:'Montags 08:00 Europe/Berlin',auftrag:'Liste offene Aufgaben auf und schlage drei Aufgaben vor, bei denen ich mithelfen kann. Ändere nichts.'}
+    ]
+  }))
+  werkzeug('morgenueberblick',{title:'Morgenüberblick',description:'Neuigkeiten des gestrigen Kalendertags in Berlin mit Links. Enthält keine privaten Nachrichten. Bei leeren Abschnitten keine Benachrichtigung schicken.',inputSchema:z.object({})},async()=>{
+    const antwort=await v.holen('/api/morgen').catch(fehler=>{
+      if (fehler.status===404) throw new Hinweis('Dieser Dienst bietet noch keinen Morgenüberblick an. Frage stattdessen nach dem Überblick.')
+      throw fehler
+    })
+    const rueckblick=await antwort.json()
+    return {...rueckblick,abschnitte:rueckblick.abschnitte.map(({rubrik,links})=>({rubrik,
+      links:links.map(({ziel,titel})=>({titel,link:v.ursprung+'/os/'+ziel}))}))}
+  })
+
   werkzeug('ueberblick',{title:'Überblick',description:'Zeigt, was gerade ansteht: eigene offene Aufgaben, ungelesene Nachrichten, laufende Diskussionen, letzte Entscheidungen und Hinweise. Guter Einstieg.',
     inputSchema:z.object({})},async()=>{
     const alles=await v.lesen(true), {daten,profil,ich}=alles

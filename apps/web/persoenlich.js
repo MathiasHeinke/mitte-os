@@ -165,7 +165,7 @@ function hinweisliste(liste,quelle,mitTitel=true) {
 function mailauswahl() {
   const {mail={}}=persoenlich()
   function option(name,titel) {
-    const aktiv=mail && typeof mail==='object' && !Array.isArray(mail) && (!Object.hasOwn(mail,name) || mail[name]===true)
+    const aktiv=mail && typeof mail==='object' && !Array.isArray(mail) && ((name!=='morgen' && !Object.hasOwn(mail,name)) || mail[name]===true)
     return `<label><input type="checkbox" data-mail="${name}" ${aktiv?'checked':''}>${titel}</label>`
   }
   return `<section class="mailwahl"><h2>Sofort per E-Mail</h2>
@@ -175,20 +175,25 @@ function mailauswahl() {
     ${option('entscheidung','Neue Entscheidungen')}${profil().verwaltung?option('feedback','Neues Feedback'):''}
     <h2>Rückblicke</h2>
     ${option('tag','Täglich · Diskussionen und Projektaktivität vom Vortag')}
+    ${profil().staging?option('morgen','Um 8 Uhr auch neue Mitglieder, Vorstellungen und Funktionen zeigen')+'<small>Erweitert den täglichen Rückblick und schaltet ihn bei Bedarf ein. Keine zusätzliche Tagesmail. Die Zeit gilt für Berlin.</small>':''}
     ${option('woche','Montags · Wochenrückblick mit Hilfegesuchen und neuen Mitgliedern')}
-    <small>Wir schreiben dir nur, wenn es Neuigkeiten gibt. Wenn du beide Rückblicke erhältst, enthält der Wochenbrief nur neue Hilfegesuche und Mitglieder.</small>
+    <small>Wir schreiben dir nur, wenn es Neuigkeiten gibt. Wenn du beide Rückblicke erhältst, ergänzt der Wochenbrief nur Hilfegesuche und gegebenenfalls neue Mitglieder.</small>
     <small role="status" id="mailstatus"></small></section>`
 }
 document.addEventListener('change',async e=>{
   const feld=e.target
   if (!feld.dataset?.mail) return
   const info=$('#mailstatus')
-  feld.disabled=true
+  const felder=['tag','morgen'].includes(feld.dataset.mail)?document.querySelectorAll('[data-mail=tag],[data-mail=morgen]'):[feld]
+  for (const f of felder) f.disabled=true
   info.textContent='Wird gespeichert …'
   const ok=await persoenlichSpeichern({art:'mail',schalter:feld.dataset.mail,aktiv:feld.checked})
   if (!ok) feld.checked=!feld.checked
   info.textContent=ok?'Gespeichert':'Speichern fehlgeschlagen.'
-  feld.disabled=false
+  for (const f of felder) {
+    if (ok) f.checked=persoenlich().mail?.[f.dataset.mail]??(f.dataset.mail!=='morgen')
+    f.disabled=false
+  }
 })
 document.addEventListener('click',async e=>{
   const knopf=e.target.closest('[data-privat]')

@@ -1,3 +1,6 @@
+import { mcpZugang, maschinenwege } from './mcp-zugang.mjs'
+import { mcpAnfrage } from './mcp.mjs'
+import { morgenueberblick } from './rueckblick.mjs'
 import { einladung } from '../api/einladung.mjs'
 import { sicherheitskopf, mailvorschau, videoseite } from '../api/sicherheitskopf.mjs'
 import { profilAenderung, profilFormular } from '../api/profil.mjs'
@@ -31,6 +34,7 @@ const unterseiten=new Set(['/bibliothek','/datenschutz','/impressum','/statistik
 const meldungen={
   400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
   403:'Der Zugriff wurde verweigert.',404:'Die Seite wurde nicht gefunden.',
+  405:'Diese Anfrage wird hier nicht unterstützt.',
   409:'Der Name oder die Adresse ist schon vergeben. Bitte prüfe deine Angaben.',
   413:'Der Inhalt ist zu groß.',415:'Dieses Bildformat wird nicht unterstützt.',422:'Diese Adresse ist für den Versandtest nicht freigegeben.',
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
@@ -41,6 +45,7 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
   // Im Testbetrieb weder neue Versandaufträge erzeugen noch den gemeinsamen Postausgang abarbeiten.
   if (testbetrieb) versand={erlaubt:()=>false}
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
+  const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
   const abgleichen=abgleichErstellen()
   const post=bewerbungspost(pool,versand,links,postschluessel,konto.begrenzen)
   const bewerbung=bewerbungen(pool,konto.einladen,post)
@@ -67,7 +72,10 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
       const pfad=url.pathname
       const {method,headers}=req
       const lesenAnfrage=method==='GET' || method==='HEAD'
-      pruefe(url.origin===ursprung && (lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung)),403)
+      pruefe(url.origin===ursprung,403)
+      const maschine=maschinenwege.has(pfad)
+      if (maschine) pruefe(headers.origin===undefined || headers.origin===ursprung,403)
+      else pruefe(lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung),403)
       if (pfad==='/gesundheit/sicherung' && lesenAnfrage) {
         pruefe(!testbetrieb,404)
         const {rowCount}=await pool.query("SELECT 1 FROM mitte.sicherung WHERE tag=(now() AT TIME ZONE 'Europe/Berlin')::date")
@@ -87,6 +95,12 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
       }
       const wert=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(praefix+name+'='))?.split('=')[1]||''
       const keks=wert('sitzung'),vorstufe=wert('anmeldung')
+      if (maschine || pfad.startsWith('/oauth/') || pfad.startsWith('/os/verbinden/') || pfad==='/os/verbindungen') {
+        pruefe(anbieter,403)
+        const profil=maschine?null:await konto.sitzung(keks)
+        return await mcpRoute({req,res,url,profil,lesen,weiter,html,mcp:async(profil,ursprung)=>
+          mcpAnfrage(req,res,await lesen(req,1024*1024),{profil,ursprung,pool,versand,senden,speicher})})
+      }
       if (lesenAnfrage && pfad==='/robots.txt') return antwort(200,'User-agent: *\nDisallow: /\n')
       if (lesenAnfrage && (pfad==='/konto.css' || pfad==='/konto.js' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
         const datei=await statischeDatei(url,res)
@@ -159,6 +173,7 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/morgen' && lesenAnfrage) return json(await morgenueberblick(pool))
         if (pfad==='/api/sitzungen' && lesenAnfrage) return json(await konto.sitzungen(profil))
         const beenden=abmeldepfad.exec(pfad)
         if (beenden && method==='PUT') {

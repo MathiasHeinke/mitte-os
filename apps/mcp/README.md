@@ -1,8 +1,30 @@
-# MITTE OS in Codex und Claude Code
+# MITTE OS mit einer KI-App verbinden
 
 Mit diesem MCP-Server kann dein KI-Agent in MITTE OS mitarbeiten: Aufgaben lesen und anlegen, Diskussionen zusammenfassen, Artikel überarbeiten. MCP ist ein offener Standard, über den Programme wie Codex und Claude Code zusätzliche Werkzeuge nutzen. Standardmäßig darf der Agent nur lesen. Für Änderungen musst du ihm den Schreibzugriff ausdrücklich erlauben. Er arbeitet dann mit den Rechten deines Kontos. Entscheidungen treffen weiterhin Menschen.
 
-## Einrichten
+## Per Link verbinden
+
+Die Adresse findest du unter **Mein Konto → KI-Verbindungen → [Verbundene Apps verwalten](https://mitte.de/os/verbindungen)**.
+
+1. Füge in deiner KI-App einen eigenen MCP-Server hinzu. Verwende für MITTE OS die Adresse `https://mitte.de/mcp`. Wähle, falls gefragt, „Streamable HTTP“ für die Übertragung und „OAuth“ für die Freigabe im Browser. Die App muss sich selbst registrieren können. Es gibt keinen persönlichen Schlüssel zum Einfügen.
+2. Melde dich auf MITTE an. Prüfe, ob die angezeigte Rücksprungadresse zu deiner KI-App gehört. Gib dein Passwort oder deinen Anmeldecode nie im Chat ein.
+3. Über **Verbinden** erlaubst du der App, gemeinsame Inhalte und Mitgliederprofile einschließlich freiwillig hinterlegter Kontaktangaben zu lesen. Wähle **Private Nachrichten einbeziehen** nur, wenn auch deine Direkt- und Gruppengespräche an den Anbieter gehen dürfen. Mit **In meinem Namen schreiben** kann die App gemeinsame Einträge und Stimmen ändern. Privat schreiben kann sie nur mit beiden Freigaben.
+4. Zum Testen kannst du fragen „Welche Aufgaben habe ich offen? Bitte verlinke die Einträge.“ Eine App lässt sich unter **Verbundene Apps verwalten** einzeln trennen. Die Freigabe endet spätestens nach 31 Tagen oder bei Abmeldung der zugehörigen Browsersitzung.
+
+Über den Webzugang bleiben Einladungen, Kontoverwaltung, eigene Profileinstellungen, das Festhalten und Aufheben von Entscheidungen sowie der Zugriff auf lokale Dateien gesperrt. Die unten beschriebene lokale Verbindung verwendet die Rechte deiner Sitzung und hat einen größeren Funktionsumfang.
+
+## Automationen entdecken
+
+Beim Verbinden kannst du freiwillig den **Morgenüberblick** per E-Mail wählen. Er aktiviert und erweitert deine bisherige Tagesmail. Du erhältst nur bei Neuigkeiten ab 8 Uhr Berliner Zeit einen Rückblick auf gestern. Links führen zu neuen Mitgliedern, Vorstellungen, veröffentlichten Funktionen, Diskussionen, Antworten, Entscheidungen, erledigten Aufgaben und Projekten. Private Nachrichten bleiben außen vor. Unter **Mein Konto → Benachrichtigungen** kannst du den Zusatz oder den ganzen Tagesrückblick wieder ausschalten. Diese persönliche Einstellung bleibt unabhängig von der App erhalten.
+
+Frage im Chat „Welche Automationen schlägst du für MITTE vor?“ Das Werkzeug `automationen` liefert zwei Vorschläge. Apps mit Vorlagenauswahl bieten auch Einstiege für Mithelfen, Diskussionen und den Fahrplan an.
+
+- **Täglich um 8 Uhr** „Rufe `morgenueberblick` ab und zeige mir nur bei Neuigkeiten eine kurze Nachricht mit Links.“
+- **Montags um 8 Uhr** „Schlage mir drei offene Aufgaben vor, bei denen ich mithelfen kann. Ändere nichts.“
+
+Für einen festen Termin im Chat muss die KI-App geplante Aufträge mit MCP-Zugriff unterstützen. MITTE richtet in der App keinen Zeitplan ein. Zur einmaligen Vorschau genügt „Was war gestern bei MITTE los?“ Der Morgenüberblick setzt den Webdienst mit PostgreSQL voraus. Der vereinfachte lokale Prototyp hat keinen Tagesrückblick.
+
+## Lokal mit Codex oder Claude Code einrichten
 
 Du brauchst Git, Node.js ab Version 24 und ein Konto bei MITTE OS. Dich registrieren, den zweiten Faktor einrichten und dein Passwort zurücksetzen kannst du nur im Browser.
 
@@ -41,10 +63,11 @@ default_tools_approval_mode = "writes"
 
 Die Anmeldung gilt 31 Tage und verlängert sich, wenn dein Agent auf MITTE OS zugreift. Nach 31 Tagen ohne Zugriff wiederholst du Schritt 2. Den Agenten musst du dafür nicht neu starten. Mit `status` statt `anmelden` siehst du, wie lange die Sitzung noch gilt. Mit `abmelden` beendest du sie.
 
-## Was der Agent kann
+## Was der lokale Agent kann
 
 | Bereich | Werkzeuge |
 | --- | --- |
+| Automationen und Rückblick | `automationen`, `morgenueberblick` |
 | Lesen und suchen | `ueberblick`, `suchen`, `auflisten`, `lesen`, `medium_lesen` |
 | Aufgaben und Projekte | `aufgabe_erstellen`, `aufgabe_bearbeiten`, `projekt_erstellen`, `projekt_bearbeiten` |
 | Diskussionen | `diskussion_starten`, `beitrag_schreiben`, `stimme_setzen`, `diskussion_verfolgen`, `diskussion_umschalten` |
@@ -127,6 +150,7 @@ Einladungen senden, Zugänge verwalten und E-Mail-Vorschauen einstellen kannst d
 
 ## Aufbau
 
+- [mcp-zugang.mjs](../staging/mcp-zugang.mjs) verwaltet die Freigabe und [mcp.mjs](../staging/mcp.mjs) begrenzt die Werkzeuge im Webdienst.
 - [start.mjs](start.mjs) startet den MCP-Server und führt die Befehle `anmelden`, `abmelden` und `status` aus.
 - [dienst.mjs](dienst.mjs) stellt die Werkzeuge aus [lesen.mjs](lesen.mjs) und [schreiben.mjs](schreiben.mjs) bereit.
 - [verbindung.mjs](verbindung.mjs) nutzt dieselben Schnittstellen wie die Webanwendung. MITTE OS prüft deshalb jede Änderung nach denselben Regeln.
@@ -135,14 +159,7 @@ Einladungen senden, Zugänge verwalten und E-Mail-Vorschauen einstellen kannst d
 
 `npm test` prüft den MCP-Server mit dem lokalen Dienst. `npm run test:staging` prüft ihn mit den Regeln des veröffentlichten Dienstes. Die [Betriebsanleitung](../../dokumentation/staging.md#qualitätssicherung) nennt die Voraussetzungen.
 
-## Entscheidung und offene Einwände
-
-**Entscheidung.** Der MCP-Server läuft auf dem eigenen Gerät. Er verwendet die vorhandene Anmeldung und erfordert keine Änderungen am veröffentlichten Dienst.
-
-**Alternativen.** Ein MCP-Server im Internet würde die Installation ersparen. Dafür müssten wir den Dienst erweitern und Programme über OAuth freigeben. Persönliche Zugangsschlüssel würden die Anmeldung vereinfachen. Dafür bräuchte es eine Verwaltung, in der Mitglieder sie erstellen und sperren.
-
-**Offene Einwände.**
+## Offene Fragen
 
 - Was der Agent schreibt, erscheint unter dem Namen des Mitglieds. Sollten wir solche Beiträge kennzeichnen?
-- Die Anmeldung im Terminal ist für manche ungewohnt. Sollten wir später OAuth anbieten?
 - Für Zugänge gibt es keine eigene Schnittstelle. Der MCP-Server liest deshalb die Seite der Verwaltung aus. Ändert sich ihr Aufbau, muss er angepasst werden. Bis dahin verweist er auf den Browser.

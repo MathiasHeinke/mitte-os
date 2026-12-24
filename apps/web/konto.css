@@ -109,3 +109,12 @@ header .aktionen form {margin:0}
 #bewerben .quelle {font-size:14px;text-decoration:underline;padding:8px 0}
 #bewerben [role=status]:not(:empty) {padding:10px 12px;border-left:2px solid #c8c0b4;color:#383634}
 #bewerben [role=status].fehler {border-color:#ae3925;color:#952f1d}
+.zugang main:has(.mcp) {width:min(490px,100% - 40px);margin-top:clamp(16px,4vh,58px)}
+.mcp h2 {margin:24px 0 8px;font-size:18px;font-weight:585;letter-spacing:-.03em}
+.mcp strong,.mcp a {color:#19191b;font-weight:570}
+.zugang .mcp small,.mcp .mcp-fuss {display:block;border:0;padding:0;margin:4px 0;color:#66615a;font:420 13px/1.5 Geist,system-ui,sans-serif}
+.zugang .mcp-ziel {background:#fffefa;border:1px solid #dedbd4;border-radius:14px;padding:14px 16px;margin:16px 0;overflow-wrap:anywhere}
+.zugang .mcp-ziel button {color:#a73524;padding:8px 0 2px;font-size:14px}
+.zugang .mcp-wahl {display:flex;align-items:start;gap:12px;padding:14px 0 10px;margin:6px 0;border-top:1px solid #e6e2d9;cursor:pointer;font-size:15px}
+.zugang .mcp input[type=checkbox] {width:18px;height:18px;flex-shrink:0;margin:2px 0;box-shadow:none;accent-color:#19191b;cursor:pointer}
+.zugang .mcp .hell {margin-top:10px}

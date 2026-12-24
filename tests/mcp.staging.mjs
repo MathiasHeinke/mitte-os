@@ -53,6 +53,8 @@ async function starten(t,weitere=[]) {
 
 test('Der veröffentlichte Dienst nimmt alle Änderungen des MCP-Servers an',async t=>{
   const {Kim,Kai,post,ausgang}=await starten(t)
+  assert.equal((await Kim.rufen('morgenueberblick')).zeitzone,'Europe/Berlin')
+  assert.equal((await Kai.rufen('automationen')).vorschlaege.length,2)
   const team=await Kai.rufen('team_erstellen',{name:'Technik',mitglieder:['ich']})
   await Kai.rufen('team_bearbeiten',{id:team.id,name:'Technikteam',aufnehmen:['Kim']})
   const projekt=await Kai.rufen('projekt_erstellen',{titel:'Eigenes',ziel:'Ohne Team'})

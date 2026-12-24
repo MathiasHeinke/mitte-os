@@ -78,3 +78,27 @@ test('Für den zweiten Faktor gelangen nur die beiden Test-Cookies an den Dienst
   }})
   assert.equal(r.status,204)
 })
+test('Nur MCP-Routen erhalten ihre eigene Autorisierung, die Browser-Sitzung bleibt getrennt',async t=>{
+  const daten={Authorization:'Bearer Beispiel',Cookie:'__Host-mitte-test-sitzung='+'d'.repeat(64),Accept:'application/json, text/event-stream'}
+  const weiter=t.mock.method(globalThis,'fetch',async(url,{headers})=>{
+    if (url.endsWith('/oauth/freigabe')) {
+      assert.equal(headers.get('Authorization'),null)
+      assert.ok(headers.has('Cookie'))
+      return new Response(null,{status:303,headers:{Location:'https://ki.example.org/antwort?iss='+encodeURIComponent(testseite)}})
+    }
+    assert.ok(!headers.has('Cookie'))
+    assert.equal(headers.get('Authorization'),daten.Authorization)
+    assert.equal(headers.get('Accept'),daten.Accept)
+    return Response.json({})
+  })
+  for (const pfad of ['/mcp','/oauth/token','/oauth/register','/oauth/revoke']) {
+    assert.equal((await aufruf(testseite+pfad,{method:'POST',headers:daten})).status,200)
+    assert.equal((await aufruf(testseite+pfad,{method:'POST',headers:{...daten,Origin:'https://fremd.example.org'}})).status,403)
+  }
+  for (const pfad of ['/.well-known/oauth-authorization-server','/.well-known/oauth-protected-resource/mcp']) {
+    assert.equal((await aufruf(testseite+pfad,{headers:daten})).status,200)
+  }
+  assert.equal((await aufruf(testseite+'/oauth/freigabe',{method:'POST',headers:daten})).status,403)
+  assert.equal((await aufruf(testseite+'/oauth/freigabe',{method:'POST',headers:{...daten,Origin:testseite}})).status,303)
+  assert.equal(weiter.mock.callCount(),7)
+})

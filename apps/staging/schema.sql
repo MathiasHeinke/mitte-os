@@ -206,3 +206,28 @@ CREATE TABLE IF NOT EXISTS mitte.antwortweg (
 );
 ALTER TABLE mitte.antwortweg ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON mitte.antwortweg FROM PUBLIC;
+-- MCP-Verbindungen gehören zur freigebenden Sitzung. Bei Abmeldung oder
+-- Kontosperre entfernt die Datenbank auch die zugehörigen Freigaben.
+CREATE TABLE IF NOT EXISTS mitte.mcp_programm (
+  id text PRIMARY KEY, ursprung text NOT NULL, ziele text[] NOT NULL,
+  verfahren text NOT NULL, geheimnis text, umfang text[] NOT NULL,
+  zuletzt timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS mitte.mcp_verbindung (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  programm text NOT NULL REFERENCES mitte.mcp_programm,
+  sitzung text NOT NULL REFERENCES mitte.sitzung(kennung) ON DELETE CASCADE,
+  ziel text NOT NULL, rechte text[] NOT NULL, nachweis text,
+  code text UNIQUE, zugriff text UNIQUE, erneuerung text UNIQUE,
+  gueltig timestamptz, bis timestamptz NOT NULL, erstellt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mcp_sitzung ON mitte.mcp_verbindung(sitzung);
+CREATE INDEX IF NOT EXISTS mcp_programm_id ON mitte.mcp_verbindung(programm);
+CREATE TABLE IF NOT EXISTS mitte.mcp_verbraucht (
+  wert text PRIMARY KEY, verbindung uuid NOT NULL REFERENCES mitte.mcp_verbindung ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS mcp_verbrauch ON mitte.mcp_verbraucht(verbindung);
+ALTER TABLE mitte.mcp_programm ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.mcp_verbindung ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mitte.mcp_verbraucht ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON mitte.mcp_programm,mitte.mcp_verbindung,mitte.mcp_verbraucht FROM PUBLIC;

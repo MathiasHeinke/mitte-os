@@ -16,6 +16,10 @@
 - [ ] Gleichzeitige Änderungen, ältere Daten und Desktop-App berücksichtigt.
 - [ ] Keine privaten Daten oder Zugangsdaten in Änderungen und Bildern.
 
+## Auswirkungen auf KI-Apps (MCP)
+
+<!-- Bei jeder Codeänderung ausfüllen. Was ändert sich lokal und per Link? Welche Rechte, Werkzeuge, Anleitungen und Tests wurden geprüft? Falls nichts betroffen ist, genügt eine kurze Begründung. -->
+
 ## Hinweise zur Veröffentlichung
 
 <!-- Änderungen an Daten, Kompatibilität, Rückkehr zur vorherigen Version und kurzer Vorschlag für den Changelog. Staging nutzt echte Daten. -->

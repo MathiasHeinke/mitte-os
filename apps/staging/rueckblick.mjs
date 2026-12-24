@@ -1,10 +1,12 @@
+import versionsbeitraege from '../web/neuerungen.js'
 import { rueckblickmail } from '../api/rueckblickmail.mjs'
 
 // Beide Rückblicke sind voreingestellt. Nur fehlende Felder erben den Standard.
 // JSON-null, Zeichenketten und fehlerhafte Einstellungsobjekte erlauben keinen Versand.
 // $1 benennt bei Planung und Zustellung dieselbe Auswahl (tag oder woche).
 const empfaenger=`SELECT k.id,k.name,k.mail,
-    COALESCE(k.persoenlich#>'{mail,tag}','true'::jsonb)='true'::jsonb AS taeglich
+    COALESCE(k.persoenlich#>'{mail,tag}','true'::jsonb)='true'::jsonb AS taeglich,
+    COALESCE(k.persoenlich#>'{mail,morgen}'='true'::jsonb,false) AS erweitert
   FROM mitte.konto k WHERE k.aktiv AND k.uid IS NOT NULL
     AND jsonb_typeof(COALESCE(k.persoenlich,'{}'::jsonb))='object'
     AND jsonb_typeof(COALESCE(k.persoenlich->'mail','{}'::jsonb))='object'
@@ -14,18 +16,18 @@ const empfaenger=`SELECT k.id,k.name,k.mail,
 async function zeitraum(pool,jetzt) {
   const {rows:[zeiten]}=await pool.query(`
     WITH ort AS (SELECT $1::timestamptz AT TIME ZONE 'Europe/Berlin' AS zeit)
-    SELECT zeit::date::timestamp AT TIME ZONE 'Europe/Berlin' AS bis,
+    SELECT zeit::date::timestamp AT TIME ZONE 'Europe/Berlin' AS bis,zeit::time>=time '08:00' AS faellig,
       (zeit::date-1)::timestamp AT TIME ZONE 'Europe/Berlin' AS tag,
       CASE WHEN extract(isodow FROM zeit)=1 THEN (zeit::date-7)::timestamp AT TIME ZONE 'Europe/Berlin' END AS woche
-    FROM ort WHERE zeit::time >= time '08:00'`,[jetzt])
+    FROM ort`,[jetzt])
   return zeiten
 }
 
 // Nur Überschriften gemeinsamer Einträge und Anzeigenamen verwenden.
 // Ein Gespräch erscheint höchstens einmal. Korrekturen und Likes zählen nicht.
-async function abschnitte(pool,von,bis,wochenbrief) {
+async function abschnitte(pool,von,bis,wochenbrief,morgen=false) {
   const {rows}=await pool.query(`
-    SELECT id,bereich,angelegt,inhalt->>'titel' AS titel,COALESCE(zusatz,inhalt)#>>'{hilfe,zeit}' AS hilfe,
+    SELECT id,bereich,angelegt,COALESCE(zusatz,inhalt)->'vorstellung' AS vorstellung,inhalt->>'titel' AS titel,COALESCE(zusatz,inhalt)#>>'{hilfe,zeit}' AS hilfe,
       CASE WHEN inhalt->>'status'='fertig' THEN erledigt_am END AS erledigt_am,
       inhalt#>>'{verlauf,-1,ergebnis}' AS ergebnis,inhalt#>>'{verlauf,-1,zeit}' AS entscheidung,
       inhalt#>'{verlauf,-1,abgeschlossen}' AS abgeschlossen,
@@ -36,7 +38,7 @@ async function abschnitte(pool,von,bis,wochenbrief) {
       OR (bereich='aufgaben' AND inhalt->>'status'='fertig' AND erledigt_am >= $3 AND erledigt_am < $4)
       OR ($5 AND bereich='aufgaben' AND COALESCE(zusatz,inhalt) ? 'hilfe' AND inhalt->>'status'<>'fertig')`,
     [+von,+bis,von,bis,wochenbrief])
-  const fragen=[],entscheidungen=[],projekte=[],geschafft=[],hilfe=[]
+  const fragen=[],vorstellungen=[],neu=[],antworten=[],entscheidungen=[],projekte=[],geschafft=[],hilfe=[]
   for (const e of rows) {
     const erfasst=Number(e.angelegt)
     const eintrag=(zeit,pfad,titel=e.titel)=>({zeit,ziel:pfad+'/'+e.id,titel})
@@ -44,27 +46,52 @@ async function abschnitte(pool,von,bis,wochenbrief) {
     else if (e.bereich==='aufgaben' && e.erledigt_am) geschafft.push(eintrag(+e.erledigt_am,'aufgabe'))
     else if (e.bereich==='aufgaben') hilfe.push(eintrag(Number(e.hilfe)||erfasst,'aufgabe'))
     else if (e.ergebnis) entscheidungen.push(eintrag(Number(e.entscheidung),'entscheidung',e.ergebnis))
-    else if (!e.abgeschlossen) fragen.push(eintrag(Math.max(erfasst,Number(e.antwort)),'frage'))
+    else if (!e.abgeschlossen) {
+      const aktiv=eintrag(Math.max(erfasst,Number(e.antwort)),'frage')
+      fragen.push(aktiv)
+      if (erfasst>=von) (e.vorstellung?vorstellungen:neu).push(eintrag(erfasst,'frage'))
+      else if (!e.vorstellung) antworten.push(aktiv)
+    }
   }
-  const allgemein=[],woche=[]
-  function aufnehmen(gruppe,rubrik,liste) {
+  const allgemein=[],woche=[],erweitert=[]
+  function aufnehmen(gruppe,rubrik,liste,mehr) {
     const links=liste.filter(e=>e.zeit>=von && e.zeit<bis && e.titel)
-      .sort((a,b)=>b.zeit-a.zeit).slice(0,5)
+      .sort((a,b)=>b.zeit-a.zeit)
       .map(({ziel,titel})=>({ziel,titel:titel.replace(/[\p{Cc}\s]+/gu,' ').trim()}))
-    if (links.length) gruppe.push({rubrik,links})
+    if (!links.length) return
+    const erste=links.slice(0,5)
+    if (mehr && links.length>5) erste.push({ziel:mehr,titel:'Alle anzeigen ('+links.length+')'})
+    gruppe.push({rubrik,links:erste})
   }
   aufnehmen(allgemein,'Aktuelle Diskussionen',fragen)
   aufnehmen(allgemein,'Entscheidungen',entscheidungen)
   aufnehmen(allgemein,'Das haben wir geschafft',geschafft)
   aufnehmen(allgemein,'Neue Projekte',projekte)
-  if (wochenbrief) {
-    aufnehmen(woche,'Hier kannst du mithelfen',hilfe)
+  if (wochenbrief || morgen) {
+    if (wochenbrief) aufnehmen(woche,'Hier kannst du mithelfen',hilfe)
     const {rows:mitglieder}=await pool.query(`SELECT beigetreten AS zeit,name AS titel,'mitglieder/'||id AS ziel
       FROM mitte.konto WHERE aktiv AND uid IS NOT NULL AND beigetreten >= $1 AND beigetreten < $2
-      ORDER BY beigetreten DESC LIMIT 5`,[von,bis])
-    aufnehmen(woche,'Neu dabei',mitglieder)
+      ORDER BY beigetreten DESC,id DESC`,[von,bis])
+    if (wochenbrief) aufnehmen(woche,'Neu dabei',mitglieder)
+    if (morgen) {
+      aufnehmen(erweitert,'Neue Mitglieder',mitglieder,'mitglieder')
+      aufnehmen(erweitert,'Neue Vorstellungen',vorstellungen,'fragen/vorstellungen')
+      aufnehmen(erweitert,'Neue Funktionen',neuerungen,'neuigkeiten')
+      aufnehmen(erweitert,'Neue Diskussionen',neu,'fragen')
+      aufnehmen(erweitert,'Neue Antworten',antworten,'fragen')
+      erweitert.push(...allgemein.filter(a=>a.rubrik!=='Aktuelle Diskussionen'))
+    }
   }
-  return {allgemein,woche}
+  return {allgemein,woche,erweitert}
+}
+
+const neuerungen=versionsbeitraege().filter(e=>e.tag && e.kurz)
+  .map(({tag,kurz})=>({zeit:Date.parse(tag+'T12:00:00Z'),titel:kurz,ziel:'neuigkeiten'}))
+
+export async function morgenueberblick(pool,jetzt=new Date()) {
+  const {tag,bis}=await zeitraum(pool,jetzt)
+  const {erweitert}=await abschnitte(pool,tag,bis,false,true)
+  return {von:tag,bis,zeitzone:'Europe/Berlin',abschnitte:erweitert}
 }
 
 // Vor der Einführung von v0.2 gab es keine Rückblicke. Auch der erste
@@ -74,7 +101,7 @@ const ersterTag=new Date('2026-12-23T00:00:00+01:00')
 export async function rueckblickPlanen(pool,versand,jetzt=new Date(),ab=ersterTag) {
   if (!versand.produktiv?.()) return 0
   const zeiten=await zeitraum(pool,jetzt)
-  if (!zeiten || zeiten.bis<=ab) return 0
+  if (!zeiten.faellig || zeiten.bis<=ab) return 0
   let anzahl=0
   for (const [wahl,art] of [['tag','tagesrueckblick'],['woche','wochenrueckblick']]) {
     if (!zeiten[wahl]) continue
@@ -84,14 +111,18 @@ export async function rueckblickPlanen(pool,versand,jetzt=new Date(),ab=ersterTa
       [wahl,art,zeiten.bis])
     const empfang=rows.filter(k=>versand.erlaubt(k.mail))
     if (!empfang.length) continue
-    const {allgemein,woche}=await abschnitte(pool,von,zeiten.bis,wahl==='woche')
+    const {allgemein,woche,erweitert}=await abschnitte(pool,von,zeiten.bis,wahl==='woche',wahl==='tag' && empfang.some(k=>k.erweitert))
     // Wer täglich liest, erhält montags nur die zusätzlichen Wochenrubriken.
-    for (const [nurWoche,inhalt] of [[false,[...allgemein,...woche]],[true,woche]]) {
-      const ids=empfang.filter(k=>(wahl==='woche' && k.taeglich===true)===nurWoche).map(k=>k.id)
+    const varianten=wahl==='tag'
+      ? [[allgemein,k=>!k.erweitert],[erweitert,k=>k.erweitert]]
+      : [[[...allgemein,...woche],k=>!k.taeglich],[woche,k=>k.taeglich && !k.erweitert],
+        [woche.filter(a=>a.rubrik!=='Neu dabei'),k=>k.taeglich && k.erweitert]]
+    for (const [inhalt,auswahl] of varianten) {
+      const ids=empfang.filter(auswahl).map(k=>k.id)
       if (!ids.length || !inhalt.length) continue
       const {rowCount}=await pool.query(`INSERT INTO mitte.hinweis(konto,art,ziel,zeit,status,kontext)
         SELECT id,$2,'',$3,'offen',$4 FROM unnest($1::int[]) AS id ON CONFLICT DO NOTHING`,
-        [ids,art,zeiten.bis,{abschnitte:inhalt}])
+        [ids,art,zeiten.bis,{abschnitte:inhalt,erweitert:inhalt===erweitert}])
       anzahl+=rowCount
     }
   }
@@ -103,6 +134,7 @@ export async function rueckblickZustellen(pool,versand,ursprung,h) {
   const {rows:[konto]}=await pool.query(`${empfaenger} AND k.id=$2 AND k.mail=$3`,
     [wochenbrief?'woche':'tag',h.konto,h.mail])
   if (!konto || !h.kontext?.abschnitte?.length || !versand.produktiv?.()) return 'gesperrt'
+  if (h.kontext.erweitert && !konto.erweitert) return 'gesperrt'
   const brief=rueckblickmail(ursprung,wochenbrief,konto.name,h.kontext.abschnitte)
   await versand.senden(h.mail,brief.titel,brief.text,brief.html,{hinweis:true})
   return 'versandt'
@@ -116,7 +148,14 @@ export function rueckblickStarten(pool,versand,postausgang) {
       .finally(()=>{lauf=null})
   }
   pruefen()
-  const timer=setInterval(pruefen,30*60*1000)
-  timer.unref()
-  return async()=>{clearInterval(timer); await lauf}
+  // Zur vollen und halben Stunde prüfen. Auch nach einem Neustart um 07:59
+  // beginnt die Planung um 08:00 Uhr Berliner Zeit.
+  const takt=30*60*1000
+  let timer
+  function planen() {
+    timer=setTimeout(()=>{pruefen(); planen()},takt-Date.now()%takt)
+    timer.unref()
+  }
+  planen()
+  return async()=>{clearTimeout(timer); await lauf}
 }

@@ -1,0 +1,42 @@
+import { seite } from './zugang.mjs'
+
+const text=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const auswahl=(name,titel,info)=>`<label class="mcp-wahl"><input name="${name}" type="checkbox" value="ja">
+  <span>${titel}<small>${info}</small></span></label>`
+const host=ziel=>text(new URL(ziel).host)
+
+export function freigabe({ziel,umfang,nummer},profil,mail,testbetrieb) {
+  const aktiv=mail?.morgen===true && mail.tag!==false
+  return seite('MITTE OS verbinden',`<div class="mcp">
+    <p>Du bist als <strong>${text(profil.name)}</strong> angemeldet. Prüfe, ob du diese Verbindung selbst gestartet hast und dem Anbieter vertraust.</p>
+    <div class="mcp-ziel"><strong>${host(ziel)}</strong><small>${text(ziel)}</small></div>
+    <form method="post" action="/oauth/freigabe">
+      <input type="hidden" name="nummer" value="${nummer}">
+      <h2>Was darf die App?</h2>
+      <p>Sie kann gemeinsame Beiträge, Aufgaben, Dokumente, Projekte und Mitgliederprofile mit freiwilligen Kontaktangaben lesen. Diese Inhalte gelangen zum Anbieter.</p>
+      ${umfang.includes('mitte.nachrichten')?auswahl('nachrichten','Private Nachrichten einbeziehen','Auch deine Direkt- und Gruppengespräche werden für die App zugänglich.'):''}
+      ${umfang.includes('mitte.schreiben')?auswahl('schreiben','In meinem Namen schreiben','Die App darf gemeinsame Inhalte und Stimmen ändern. Das kann E-Mails auslösen. Mit Nachrichtenzugriff darf sie auch privat schreiben.'):''}
+      <p class="mcp-fuss">Gilt bis zu 31 Tage. Abmelden in diesem Browser beendet die Verbindung. Du kannst sie unter „Mein Konto“ jederzeit trennen.</p>
+      <h2>Dein Morgenüberblick</h2>
+      ${testbetrieb?'<p>Staging verschickt keine E-Mails. Du kannst den Überblick im Chat abrufen.</p>':
+        aktiv?'<p>Dein erweiterter Tagesrückblick ist bereits aktiv. Du erhältst keine zweite E-Mail.</p>':
+        auswahl('morgen','Jeden Morgen um 8 Uhr per E-Mail','Neue Mitglieder, Vorstellungen, Funktionen und Diskussionen vom Vortag. Du erhältst einen erweiterten Tagesrückblick, nur bei Neuigkeiten und nach Berliner Zeit. Die Einstellung bleibt beim Trennen der App erhalten.')}
+      <p class="mcp-fuss">Lieber im Chat? Frag deine KI-App nach „Automationen bei MITTE“. Für tägliche Nachrichten braucht die App eine Zeitplanung.</p>
+      <button class="weiter" name="aktion" value="erlauben">Verbinden</button>
+      <button class="hell weiter" name="aktion" value="abbrechen" formnovalidate>Abbrechen</button>
+    </form></div>`)
+}
+
+export function verwalten(verbindungen,ursprung) {
+  return seite('Verbundene Apps',`<div class="mcp">
+    <p>Kopiere diese Adresse in den MCP-Einstellungen deiner KI-App und bestätige anschließend hier den Zugriff.</p>
+    <input aria-label="MCP-Adresse" readonly value="${text(ursprung)}/mcp">
+    <h2>Deine Verbindungen</h2>
+    ${verbindungen.map(({id,ziel,rechte,bis})=>`<form class="mcp-ziel" method="post" action="/oauth/trennen">
+      <strong>${host(ziel)}</strong>
+      <small>${rechte.includes('mitte.schreiben')?'Lesen und schreiben':'Nur lesen'}${rechte.includes('mitte.nachrichten')?' · inkl. Nachrichten':''} · bis ${bis.toLocaleDateString('de-DE',{timeZone:'Europe/Berlin'})}</small>
+      <button name="id" value="${id}" aria-label="${host(ziel)} trennen">Trennen</button></form>`).join('')||'<p>Du hast noch keine App verbunden.</p>'}
+    <h2>Automationen</h2><p>Erfahre morgens um 8 Uhr, was gestern passiert ist. Montags zeigt dir der Wochenbrief, wo Hilfe gesucht wird. Du kannst beide E-Mails unabhängig von deiner KI-App verwalten.</p>
+    <p><a href="/os/konto/benachrichtigungen">E-Mail-Rückblicke verwalten →</a></p>
+    <p><a href="/os/konto/sicherheit">Zurück zu Mein Konto</a></p></div>`)
+}

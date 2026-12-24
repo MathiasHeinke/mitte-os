@@ -52,6 +52,7 @@ Für den Mac prüft die [automatische Qualitätssicherung](.github/workflows/pru
 | Eingaben | Entwürfe überstehen Datenabgleich und Netzfehler. Eine wiederholte Aktion erzeugt keinen zweiten Eintrag. |
 | Rechte und Versand | Ein Mitglied ohne Berechtigung erhält auch über die Schnittstelle keine Daten. Der Test zeigt Empfänger, Inhalt und Auslöser einer E-Mail. |
 | Gemeinsame Daten | Alte und neue Versionen lesen und ändern dieselben Einträge, ohne unbekannte Felder zu verlieren. Gleichzeitige Änderungen bleiben erhalten oder führen zu einem verständlichen Konflikt. |
+| [KI-Apps über MCP](apps/mcp/) | Prüfe bei jeder Codeänderung beide Zugänge (lokal und per Link). Bleiben Ergebnisse, Links und Rechte korrekt? Teste bei Änderungen auch den reinen Lesezugriff, getrennte Freigaben und den Widerruf. Dokumentiere die Auswirkungen oder begründe kurz, warum es keine gibt. |
 | Desktop | Eine geöffnete App erkennt Änderungen an der Oberfläche. Entwürfe, laufende Übertragungen und die Sitzung bleiben geschützt. |
 
 Beschreibe im Pull Request die zutreffenden Fälle mit kurzen Testschritten und Ergebnis. Ein Vorher-Nachher-Bild mit Beispieldaten hilft bei visuellen Änderungen. Melde Sicherheitsprobleme vertraulich an die Projektverwaltung. Persönliche Daten, Schlüssel und echte Bewerbungen bleiben außerhalb von GitHub.

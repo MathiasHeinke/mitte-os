@@ -12,6 +12,7 @@ try {
     console.log('Anmeldung bei '+ursprung)
     await anmelden(ursprung,ablage,fragen,console.log)
     console.log('Angemeldet. Die Sitzung gilt 31 Tage ab der letzten Nutzung und liegt in '+ablage.datei)
+    console.log('Tipp: Frage nach dem Morgenüberblick oder entdecke die Automationen. E-Mail-Rückblicke verwaltest du unter '+ursprung+'/os/konto/benachrichtigungen')
   } else if (auftrag==='abmelden') {
     console.log(await abmelden(ursprung,ablage)?'Abgemeldet.':'Du warst nicht angemeldet.')
   } else if (auftrag==='status') {

@@ -9,6 +9,12 @@ Diese Regeln gelten für das gesamte Repository. Lies vor einer Änderung die [A
 - Arbeite in kleinen Schritten. Verwende die vorhandenen Komponenten, Eingabehilfen und [Auswahlfelder](README.md#gestaltung-von-auswahlfeldern). Prüfe auf dem Server, wer lesen und ändern darf.
 - Zeige vor einem Versand oder einer Freigabe, wer was erhält. Kennzeichne interne Notizen. Behalte Eingaben bei Fehlern und mache den nächsten Schritt verständlich.
 
+## KI-Anbindung bei jeder Codeänderung prüfen
+
+- Prüfe, wie sich die Änderung auf den lokalen und den webbasierten [MCP-Zugang für KI-Apps](apps/mcp/) auswirkt. Berücksichtige auch geänderte Felder, Statuswerte, Links, Rechte und Automationen. Halte im Pull Request kurz fest, was sich ändert oder warum beide Zugänge unberührt bleiben.
+- Nutze dieselben Geschäftsregeln wie die Oberfläche. Gib neue Funktionen und Daten nur nach bewusster Entscheidung frei. Prüfe Leserechte, Schreiben und private Nachrichten getrennt. Bestehende Freigaben dürfen durch eine Änderung keine zusätzlichen Rechte erhalten.
+- Passe bei Bedarf Werkzeuge, Beschreibungen, Beispiele und Tests gemeinsam an. Prüfe erlaubte und verweigerte Zugriffe sowie den Widerruf mit erfundenen Daten. Teste bei Änderungen an der Webanbindung auch die Weiterleitung auf beiden Domains.
+
 ## Vor der Übergabe
 
 - Prüfe den Erfolgsfall, fehlende Rechte, wiederholte Eingaben und eine unterbrochene Verbindung. Prüfe bei gemeinsamen Daten auch zwei gleichzeitig geöffnete Fenster und die vorherige Client-Version.
