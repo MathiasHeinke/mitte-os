@@ -89,7 +89,7 @@ const versionsfilme=new Map([
 // Die Zuordnung folgt dem ursprünglichen Beitrag auf GitHub, auch bei späterer Übernahme.
 const mitwirkende={
   christianreber:{name:'Christian Reber'},
-  peerrich:{name:'Peer Richelsen'},
+  peerrich:{name:'Peer Richelsen',profilname:'Peer',gitNameAnzeigen:true},
   shayansal:{name:'Schayan Salehi',profilname:'Shayan Salehi'}
 }
 
@@ -102,9 +102,9 @@ function beitragsbild(kennung) {
   const person=(zuordnung.profilname && mitgliedskonto(zuordnung.profilname)) || mitgliedskonto(zuordnung.name)
   const profil=person?.kontakt?.github?.toLowerCase().replace(/\/$/,'')
   const passt=person && (!profil || profil===github)
-  const name=passt?person.name:zuordnung.name
+  const name=passt && !zuordnung.gitNameAnzeigen?person.name:zuordnung.name
   const foto=passt && person.foto
-  const motiv=foto?bild(name):`<span class="person" aria-hidden="true">${text(name[0])}</span>`
+  const motiv=foto?bild(person.name):`<span class="person" aria-hidden="true">${text(name[0])}</span>`
   return `<a class="mitwirkend" href="${github}" target="_blank" rel="noopener noreferrer"
     aria-label="${text(name)} auf GitHub">${motiv}<span>${text(name)}</span></a>`
 }

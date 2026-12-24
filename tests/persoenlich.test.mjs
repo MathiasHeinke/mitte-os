@@ -41,6 +41,22 @@ test('Der Changelog verwendet für die Beiträge von shayansal in v0.2 und v0.3 
   assert.doesNotMatch(eintrag(),/<img/)
 })
 
+test('PR #10 zeigt das Foto aus dem Kurzprofil und weiterhin den vollständigen Namen',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const eintrag=()=>ausfuehren('neuigkeiten()').split('<li>').find(z=>z.includes('href="https://github.com/peerrich"')).split('</li>')[0]
+  ausfuehren(`daten.konten.push({name:'Peer Beispiel',status:'aktiv',foto:'aaaaaaaaaaaaaaaa'})`)
+  assert.doesNotMatch(eintrag(),/<img/)
+  ausfuehren(`daten.konten.push({name:'Peer',status:'aktiv',foto:'bbbbbbbbbbbbbbbb'})`)
+  assert.match(eintrag(),/src="\/api\/bilder\/bbbbbbbbbbbbbbbb"/)
+  assert.match(eintrag(),/<span>Peer Richelsen<\/span>/)
+  assert.match(eintrag(),/pull\/10"/)
+  ausfuehren("mitgliedskonto('Peer').kontakt={github:'https://github.com/andere-person'}")
+  assert.doesNotMatch(eintrag(),/<img/)
+  ausfuehren("Object.assign(mitgliedskonto('Peer'),{kontakt:{},status:'gesperrt'})")
+  assert.doesNotMatch(eintrag(),/<img/)
+  assert.match(eintrag(),/Peer Richelsen/)
+})
+
 test('Die Vorschau von v0.3 meldet keine neue Veröffentlichung und nennt die Mitwirkenden',()=>{
   const {ausfuehren}=arbeitsbereich()
   const vorschau=ausfuehren('neuigkeiten()').split('</section>')[0]
