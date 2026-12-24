@@ -54,7 +54,7 @@ Im Verzeichnis `apps/desktop` nach dem Paketbau `npm run test:passkey-domain -- 
 
 ## Updates
 
-Die Veröffentlichung v0.2.0.1 verwendet für [macOS](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) die dreiteilige Versionsnummer `0.2.1`. Diese Nummer vergleicht der Updater. Der öffentliche Name steht unter `mitteVersion` und erscheint in „Über Mitte“, im Web, bei GitHub und in den Dateinamen.
+Die Veröffentlichung v0.2.0.2 verwendet für [macOS](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) die dreiteilige Versionsnummer `0.2.2`. Diese Nummer vergleicht der Updater. Der öffentliche Name steht unter `mitteVersion` und erscheint in „Über Mitte“, im Web, bei GitHub und in den Dateinamen.
 
 Für den Wechsel von einer lokalen „MITTE OS“-Vorabversion auf „Mitte“ v0.2 (0.2.0) die bisherige App beenden und die neue Fassung aus dem DMG installieren. Die Vorabversionen 0.2.1 und 0.2.2 haben höhere Versionsnummern und erhalten diesen Wechsel deshalb nicht als automatisches Update. Mitte verwendet das vorhandene Profil weiter, sofern noch kein neues eingerichtet wurde.
 
