@@ -99,3 +99,13 @@ header .aktionen form {margin:0}
 .zugang .fotowahl:focus-within .fotokreis {outline:2px solid #857d70;outline-offset:3px}
 
 .zugang .laengenhinweis {display:block;margin:7px 0;color:#9e291c;font-size:13px;font-weight:450;line-height:1.4}
+
+.zugang main:has(#bewerben) {width:min(510px,100% - 40px);margin-top:clamp(16px,5vh,60px)}
+#bewerben {margin-top:0}
+#bewerben textarea {display:block;width:100%;box-sizing:border-box;font:inherit;line-height:1.55;border:1px solid #d5d0c7;background:#fffefa;border-radius:12px;padding:12px;resize:vertical}
+#bewerben details {margin:20px 0}
+#bewerben summary {cursor:pointer;font-weight:520}
+#bewerben input[type=file] {height:auto}
+#bewerben .quelle {font-size:14px;text-decoration:underline;padding:8px 0}
+#bewerben [role=status]:not(:empty) {padding:10px 12px;border-left:2px solid #c8c0b4;color:#383634}
+#bewerben [role=status].fehler {border-color:#ae3925;color:#952f1d}

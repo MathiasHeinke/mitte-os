@@ -6,6 +6,8 @@ import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { abgleichErstellen, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
+import { bewerbungspost } from './bewerbungspost.mjs'
+import { bewerbungsseite } from './bewerbungsseite.mjs'
 import { bewerbungen } from './bewerbungen.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
@@ -30,17 +32,18 @@ const meldungen={
   400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
   403:'Der Zugriff wurde verweigert.',404:'Die Seite wurde nicht gefunden.',
   409:'Der Name oder die Adresse ist schon vergeben. Bitte prüfe deine Angaben.',
-  413:'Der Inhalt ist zu groß.',422:'Diese Adresse ist für den Versandtest nicht freigegeben.',
+  413:'Der Inhalt ist zu groß.',415:'Dieses Bildformat wird nicht unterstützt.',422:'Diese Adresse ist für den Versandtest nicht freigegeben.',
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,
+export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,
   passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
   // Im Testbetrieb weder neue Versandaufträge erzeugen noch den gemeinsamen Postausgang abarbeiten.
   if (testbetrieb) versand={erlaubt:()=>false}
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const abgleichen=abgleichErstellen()
-  const bewerbung=bewerbungen(pool,konto.einladen)
+  const post=bewerbungspost(pool,versand,links,postschluessel,konto.begrenzen)
+  const bewerbung=bewerbungen(pool,konto.einladen,post)
   const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
   const sicher=ursprung.startsWith('https://')
   const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
@@ -95,7 +98,8 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         pruefe(lesenAnfrage && !pfad.startsWith('/registrieren/abschliessen'),403)
         if (pfad!=='/registrieren') return weiter('/registrieren')
         const datei=await dateiLesen('/registrieren.html',stagingseite)
-        return antwort(200,datei.inhalt,datei.format)
+        const inhalt=testbetrieb?datei.inhalt.toString().replace('href="/api/bewerben">Jetzt bewerben','href="https://mitte.de/registrieren">Auf mitte.de bewerben'):datei.inhalt
+        return antwort(200,inhalt,datei.format)
       }
       if (!anbieter) {
         res.setHeader('Retry-After','300')
@@ -131,6 +135,27 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
       }
       const profil=await konto.sitzung(keks)
       if (pfad==='/api/sitzung' && lesenAnfrage) return json({id:profil?.id||0})
+      if (pfad==='/api/bewerben' || pfad.startsWith('/api/bewerben/')) {
+        pruefe(!testbetrieb,403)
+        if (lesenAnfrage && ['/api/bewerben','/api/bewerben/antwort'].includes(pfad)) {
+          res.setHeader('Referrer-Policy','no-referrer')
+          return html(bewerbungsseite(pfad.endsWith('/antwort')))
+        }
+        pruefe(method==='POST')
+        if (pfad==='/api/bewerben/einreichen') {
+          pruefe(headers['content-type']?.startsWith('multipart/form-data'))
+          await post.einreichen(Object.fromEntries(await profilFormular(req)))
+        } else {
+          pruefe(headers['content-type']?.split(';')[0]==='application/json')
+          let f
+          try { f=JSON.parse(await lesen(req,192*1024)) } catch { pruefe(false) }
+          if (pfad==='/api/bewerben/code') await post.codeSenden(f?.mail,req.socket.remoteAddress)
+          else if (pfad==='/api/bewerben/antwort') await post.antwort(f)
+          else if (pfad==='/api/bewerben/post') await post.empfangen(f)
+          else pruefe(false,404)
+        }
+        return antwort(204)
+      }
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
@@ -139,6 +164,19 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         if (beenden && method==='PUT') {
           await konto.beenden(profil,beenden[1])
           return antwort(204)
+        }
+        if (pfad==='/api/sicherheit') {
+          pruefe(!testbetrieb,403)
+          if (lesenAnfrage) return json(await konto.hilfsdienst.stand(profil))
+          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let f
+          try { f=JSON.parse(await lesen(req,32768)) } catch { pruefe(false) }
+          if (f?.aktion==='wechsel') {
+            const v=await konto.hilfsdienst.geraet(profil,f)
+            res.setHeader('Set-Cookie',cookie('anmeldung',konto.tauschMerken(v),300))
+            return json({ziel:'/zweiter-faktor'})
+          }
+          return json(await konto.hilfsdienst.verwalten(profil,f))
         }
         if (pfad==='/api/passkeys' && lesenAnfrage) return json(await konto.passkeys.liste(profil))
         const passkey=passkeypfad.exec(pfad)
@@ -149,10 +187,17 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           try { felder=JSON.parse(await lesen(req,32768)) } catch { pruefe(false) }
           const [,nummer,aenderung,schritt]=passkey
           if (schritt==='pruefung' || schritt==='vorbereiten') return json(await konto.passkeys[schritt](profil))
-          if (schritt==='einrichten') return json(await konto.passkeys.einrichten(profil,felder))
+          if (schritt==='einrichten') {
+            const neu=await konto.passkeys.einrichten(profil,felder)
+            await konto.hilfsdienst.melden(profil.mail,'Neuer Passkey für MITTE','Ein neuer Passkey wurde für dein Konto eingerichtet. Du kannst ihn in „Mein Konto“ verwalten.')
+            return json(neu)
+          }
           if (schritt==='bestaetigen') await konto.passkeys.bestaetigen(profil,felder)
           else if (aenderung==='benennen') await konto.passkeys.benennen(profil,nummer,felder?.name)
-          else await konto.passkeys.entfernen(profil,nummer)
+          else {
+            await konto.passkeys.entfernen(profil,nummer)
+            await konto.hilfsdienst.melden(profil.mail,'Passkey entfernt','Ein Passkey wurde aus deinem Konto entfernt. Prüfe bei einem Geräteverlust auch deine angemeldeten Geräte.')
+          }
           return antwort(204)
         }
         if (pfad==='/api/persoenlich') {
@@ -193,6 +238,16 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           await konto.einladen(profil,new URLSearchParams(await lesen(req,2048)).get('mail'))
           return antwort(204)
         }
+        if (pfad==='/api/bewerbungen/vorschau') {
+          pruefe(!testbetrieb && method==='POST',403)
+          const f=new URLSearchParams(await lesen(req,256*1024))
+          pruefe(f.get('profil')===String(profil.id),403)
+          let daten
+          try { daten=JSON.parse(f.get('inhalt')) } catch { pruefe(false) }
+          const vorschau=await post.senden(profil,daten,true)
+          mailvorschau(res)
+          return html(vorschau)
+        }
         if (pfad==='/api/bewerbungen') {
           pruefe(!testbetrieb,403)
           if (lesenAnfrage) {
@@ -201,7 +256,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
           }
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let felder
-          try { felder=JSON.parse(await lesen(req,131072)) } catch (fehler) { pruefe(false,fehler.status||400) }
+          try { felder=JSON.parse(await lesen(req,192*1024)) } catch (fehler) { pruefe(false,fehler.status||400) }
           return json(await bewerbung.ausfuehren(profil,felder))
         }
         if (pfad==='/api/stand') {

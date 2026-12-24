@@ -3,7 +3,8 @@ const bewerbungen = (() => {
   const basis='mitglieder/bewerbungen'
   const geladen=new Map(), entwuerfe=new Map()
   const zustaende={eingegangen:'Eingegangen',pruefung:'In Prüfung',rueckfrage:'Rückfrage offen',zugesagt:'Zugesagt',abgesagt:'Abgesagt'}
-  const verlaufstexte={eingang:'Bewerbung eingetragen',pruefung:'Prüfung begonnen',rueckfrage:'Rückfrage vermerkt',antwort:'Antwort eingetragen',
+  const verlaufstexte={eingereicht:'Bewerbung eingereicht',webantwort:'Antwort über MITTE',mailantwort:'Antwort per E-Mail',
+    'post-frage':'Rückfrage gesendet','post-absage':'Absage gesendet','post-nachricht':'Nachricht gesendet',eingang:'Bewerbung eingetragen',pruefung:'Prüfung begonnen',rueckfrage:'Rückfrage vermerkt',antwort:'Antwort eingetragen',
     zusage:'Zugesagt',absage:'Abgesagt',oeffnen:'Entscheidung wieder geöffnet',einladung:'Einladung verschickt'}
   let laeuft=false, anfrage=0
 
@@ -53,33 +54,45 @@ const bewerbungen = (() => {
 
   function schritte(b) {
     const oeffnen=senden('oeffnen','Entscheidung wieder öffnen')
-    const schreiben=`<aside class="bewerbungspost"><a class="quelle" href="mailto:${encodeURIComponent(b.mail).replace('%40','@')}">Im Mailprogramm schreiben</a>
-      <p class="leise">Sende Rückfragen und Absagen selbst an ${text(b.mail)}. Antworten erhältst du in deinem Postfach. Übertrage sie bei Bedarf hierher.</p></aside>`
+    const schreiben=b.direkt?'Antworten auf die E-Mail und über den Link erscheinen im Verlauf.':'Antworten über den Link erscheinen im Verlauf. Direkte E-Mail-Antworten gehen an Christian.'
     if (b.zustand==='eingegangen') return `<p>Damit setzt du die Bewerbung intern auf „In Prüfung“. Es wird keine E-Mail verschickt.</p>
       <div class="aktionen">${senden('pruefung','Prüfung beginnen','primaer')}</div>`
-    if (b.zustand==='pruefung' || b.zustand==='rueckfrage') {
+    const entwurf=entwuerfe.get(schluessel(b.id))||{}
+    const offen=['pruefung','rueckfrage'].includes(b.zustand)
+    const art=entwurf.art||(offen?'frage':'nachricht')
+    const mail=`<section class="bewerbungspost">
+      <h2>E-Mail an ${text(b.name)}</h2>
+      <p class="leise">${text(b.mail)} · ${schreiben}</p>
+      <label>Nachrichtentyp<select name="art">${Object.entries(offen?{frage:'Rückfrage',nachricht:'Nachricht',absage:'Absage'}:{nachricht:'Nachricht'}).map(([id,name])=>`<option value="${id}" ${art===id?'selected':''}>${name}</option>`).join('')}</select></label>
+      <label>Dein Text<textarea name="nachricht" data-grenze="20000" rows="4" placeholder="Anrede und Gruß ergänzt MITTE.">${text(entwurf.nachricht||'')}</textarea></label>
+      <small id="folge"></small>
+      <div class="aktionen"><button type="button" class="sekundaer" id="briefvorschau">E-Mail ansehen</button>${senden('senden','E-Mail senden','primaer')}</div>
+    </section>`
+    if (offen) {
       const antwort=b.zustand==='rueckfrage'
-      return `<p><strong>Nur für die Verwaltung.</strong> Diese Schritte lösen keine E-Mail aus. Nach einer Zusage kannst du die Einladung separat versenden.</p>
+      return `${mail}<aside class="bewerbungspost"><h2>Interne Entscheidung</h2><p class="leise">Diese Schritte lösen keine E-Mail aus. Nach der Zusage kannst du die Einladung separat versenden.</p>
         <label>${antwort?'Antwort':'Rückfrage'} oder interne Begründung<textarea name="notiz" aria-describedby="bewerbungsmeldung" rows="3" data-grenze="5000">${text(entwuerfe.get(schluessel(b.id))?.notiz||'')}</textarea></label>
         <div class="aktionen">${antwort?senden('antwort','Antwort vermerken'):senden('rueckfrage','Rückfrage vermerken')}
-          ${senden('absage','Absage vermerken')}${senden('zusage','Zusage vermerken')}</div>${schreiben}`
+          ${senden('absage','Absage vermerken')}${senden('zusage','Zusage vermerken')}</div></aside>`
     }
-    if (b.zustand==='abgesagt') return `<p>Die Absage ist intern vermerkt. Es wurde keine E-Mail verschickt.</p>
-      <div class="aktionen">${oeffnen}</div>${schreiben}`
+    if (b.zustand==='abgesagt') return `<p>${b.verlauf.findLast(v=>['absage','post-absage'].includes(v.aktion))?.aktion==='post-absage'?'Die Absage wurde per E-Mail verschickt.':'Die Absage ist intern vermerkt. Es wurde keine E-Mail verschickt.'}</p>
+      <div class="aktionen">${oeffnen}</div>${mail}`
     if (b.beigetreten) return '<p>Die Person ist beigetreten.</p>'
     return `<p>${b.eingeladen?'Die Einladung wurde verschickt. Du kannst sie erneut senden.':'Erst mit dem Versand gibst du die Registrierung frei. Danach steht die Entscheidung fest.'}</p>
       <aside class="bewerbungspost">
         <strong>Einladung per E-Mail an ${text(b.mail)}</strong>
         <p>Die MITTE-Mail enthält den Registrierungslink. Deine Notizen bleiben intern.</p>
-        <p class="leise">Antworten gehen an christian@mitte.de und erscheinen hier nicht automatisch.</p>
+        <p class="leise">${b.direkt?'Direkte E-Mail-Antworten erscheinen im Verlauf.':'Antworten gehen an christian@mitte.de und erscheinen hier nicht automatisch.'}</p>
         <a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a>
       </aside>
-      <div class="aktionen">${b.eingeladen?'':oeffnen}${senden('einladung',b.eingeladen?'Einladung erneut senden':'Einladung senden',b.eingeladen?'sekundaer':'primaer')}</div>`
+      <div class="aktionen">${b.eingeladen?'':oeffnen}${senden('einladung',b.eingeladen?'Einladung erneut senden':'Einladung senden',b.eingeladen?'sekundaer':'primaer')}</div>${mail}`
   }
 
   function einzeln(b) {
     return kontoinhalt(b.name,`
+      ${b.profil?.foto?`<img class="bewerbungsfoto" src="data:image/jpeg;base64,${text(b.profil.foto)}" alt="">`:''}
       <dl class="profilangaben">
+        ${[['linkedin','LinkedIn'],['x','X']].map(([key,titel])=>b.profil?.[key]?`<div><dt>${titel}</dt><dd><a class="quelle" target="_blank" rel="noopener noreferrer" href="${text(b.profil[key])}">${text(b.profil[key])}</a></dd></div>`:'').join('')}
         <div><dt>Stand</dt><dd>${stand(b)}</dd></div>
         <div><dt>E-Mail-Adresse</dt><dd>${text(b.mail)}</dd></div>
         <div><dt>Eingegangen am</dt><dd>${tag(b.eingang)}</dd></div>
@@ -87,7 +100,7 @@ const bewerbungen = (() => {
       </dl>
       <section class="bewerbungsschritt"><h2>Nächster Schritt</h2>${schritte(b)}
         <p role="alert" id="bewerbungsmeldung"></p></section>
-      <h2>Verlauf</h2>
+      <div class="verteilt zeile"><h2>Verlauf</h2><button class="quelle" type="button" id="verlauf-aktualisieren">Aktualisieren</button></div>
       <ol class="bewerbungsverlauf">${b.verlauf.map(v=>`<li>
         <strong>${verlaufstexte[v.aktion]||text(v.aktion)}</strong>
         <small>${text(v.person)} ${punkt} <time datetime="${v.zeit}">${new Date(v.zeit).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})}</time></small>
@@ -128,6 +141,7 @@ const bewerbungen = (() => {
       einladung:'Zu dieser Adresse gibt es schon ein Konto oder der Stand hat sich geändert.',
       oeffnen:'Der Stand hat sich geändert oder zu dieser Adresse gibt es eine neuere offene Bewerbung.'}[aktion]||
       'Der Stand hat sich inzwischen geändert. Bitte prüfe ihn noch einmal.'
+    if (aktion==='senden') return 'Der Versand konnte nicht bestätigt werden. Prüfe den Verlauf und versuche es erneut.'
     return aktion==='einladung'?'Die Einladung wurde nicht verschickt. Bitte versuche es später erneut.':'Das hat nicht geklappt. Bitte versuche es erneut.'
   }
 
@@ -136,13 +150,17 @@ const bewerbungen = (() => {
     const {aktion,...felder}=Object.fromEntries(angaben)
     const nummer=reiter, key=schluessel(nummer), pfad=location.pathname
     const melden=inhalt=>{ if (location.pathname===pfad && $('#bewerbungsmeldung')) $('#bewerbungsmeldung').textContent=inhalt }
+    if (!aktion) return
+    if (aktion==='senden' && !felder.nachricht.trim()) return melden('Schreibe zuerst deine Nachricht.')
+    if (aktion==='senden' && felder.notiz?.trim()) return melden('Bitte sichere oder entferne zuerst die interne Notiz. Sie wird nie mitgesendet.')
+    if (aktion!=='senden' && aktion!=='loeschen' && felder.nachricht?.trim()) return melden('Bitte sende oder entferne zuerst deinen E-Mail-Entwurf.')
     if (['rueckfrage','antwort'].includes(aktion) && !felder.notiz.trim()) {
-      $('#konto-formular textarea').focus()
+      $('#konto-formular [name=notiz]').focus()
       return melden(aktion==='antwort'?'Bitte trage die Antwort ein.':'Bitte trage die Rückfrage ein.')
     }
-    const befehl=aktion==='eingang'?{aktion,...felder}:{aktion,id:Number(nummer),
+    const befehl=aktion==='senden'?auftrag(key,felder):aktion==='eingang'?{aktion,...felder}:{aktion,id:Number(nummer),
       ...(['rueckfrage','antwort','zusage','absage'].includes(aktion)?{notiz:felder.notiz}:{})}
-    const sperren=an=>document.querySelectorAll('#konto-formular [type=submit]').forEach(k=>k.disabled=an)
+    const sperren=an=>{ if (location.pathname===pfad) document.querySelectorAll('#konto-formular :is(button,input,textarea,select)').forEach(k=>k.disabled=an) }
     laeuft=true
     sperren(true)
     melden('')
@@ -173,12 +191,53 @@ const bewerbungen = (() => {
     sperren(false)
   }
 
+  function auftrag(key,f) {
+    const b=geladen.get(key)
+    const e=entwuerfe.get(key)||{}
+    const referenz=e.referenz??=crypto.randomUUID()
+    return {aktion:'senden',id:b.id,art:f.art,nachricht:f.nachricht,stand:e.stand??b.verlauf.length,referenz}
+  }
   function nachher() {
     if (!verfuegbar()) return
     const form=$('#konto-formular'), key=schluessel(reiter)
     if (form) form.oninput=()=>{
       $('#bewerbungsmeldung').textContent=''
-      entwuerfe.set(key,Object.fromEntries(new FormData(form)))
+      const f=Object.fromEntries(new FormData(form))
+      f.stand=geladen.get(key)?.verlauf?.length
+      entwuerfe.set(key,f)
+      folge()
+    }
+    function folge() {
+      if (!form?.elements.art) return
+      const absage=form.elements.art.value==='absage'
+      $('#folge').textContent=absage?'Mit dem Versand wird die Bewerbung als abgesagt markiert.':
+        form.elements.art.value==='frage'?'Mit dem Versand wird die Bewerbung auf „Rückfrage offen“ gesetzt.':'Der Status bleibt unverändert.'
+      form.querySelector('[value=senden]').textContent=absage?'Absage senden':'E-Mail senden'
+    }
+    folge()
+    if ($('#briefvorschau')) $('#briefvorschau').onclick=()=>{
+      if (!form.elements.nachricht.value.trim()) return form.elements.nachricht.focus()
+      const v=document.createElement('form')
+      v.method='post'
+      v.action='/api/bewerbungen/vorschau'
+      v.target='_blank'
+      v.rel='noopener'
+      for (const [name,value] of Object.entries({profil:profil().id,inhalt:JSON.stringify(auftrag(key,Object.fromEntries(new FormData(form))))})) {
+        const input=document.createElement('input')
+        Object.assign(input,{type:'hidden',name,value})
+        v.append(input)
+      }
+      document.body.append(v)
+      v.submit()
+      v.remove()
+    }
+    if ($('#verlauf-aktualisieren')) $('#verlauf-aktualisieren').onclick=async e=>{
+      const taste=e.currentTarget
+      taste.disabled=true
+      taste.textContent='Aktualisiere …'
+      await laden(reiter)
+      taste.disabled=false
+      taste.textContent='Aktualisieren'
     }
     if (reiter!=='neu') void laden(reiter)
   }

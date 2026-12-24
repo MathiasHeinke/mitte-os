@@ -6,6 +6,7 @@ import QRCode from 'qrcode'
 import { z } from 'zod'
 import { sitzungPruefen, transaktion } from './daten.mjs'
 import { absender, linkAnnehmen, linkcodePruefen, linkcodeSenden } from './einladungslink.mjs'
+import { rueckwege } from './rueckweg.mjs'
 import { passkeyVerwaltung } from './passkeys.mjs'
 import { pruefe } from './regeln.mjs'
 import { geraet, sitzungsdauer } from '../api/sitzung.mjs'
@@ -76,14 +77,24 @@ function zugangsdaten(pfad,mail,felder={},meldung='') {
     formular(pfad+'/abschliessen',anzeigename+(neu?profilFelder(felder,text):'')+mailfeld(mail,true)+kennwort(true),neu?'Konto erstellen':'Passwort ändern',neu)+anmeldung)
 }
 
-async function appcode(v,meldung='') {
+function hilfe(meldung='') {
+  return seite('Zugang wiederherstellen',fehler(meldung)+
+    '<p>Gib einen deiner Wiederherstellungscodes oder den Freigabecode aus der E-Mail ein. Damit ersetzt du die bisherige App. Alle Sitzungen enden. Nach dem Wechsel sind alte Passkeys und Ersatzcodes ungültig.</p>'+
+    formular('/zweiter-faktor','<label for="ersatz">Wiederherstellungscode</label><input id="ersatz" name="ersatz" autocomplete="one-time-code" data-1p-ignore required>','Neue App einrichten')+
+    '<p>Kein Code zur Hand? Du kannst die Verwaltung um eine persönliche Prüfung bitten. Teile niemals Passwörter oder Codes.</p>'+
+    formular('/zweiter-faktor',verborgen('hilfe','ja'),'Prüfung anfragen')+anmeldung)
+}
+
+async function appcode(v,meldung='',testbetrieb=false) {
   const schluessel=v.faktor.uri?new URL(v.faktor.uri).searchParams.get('secret'):null
   const manuell=schluessel?`<details class="einrichtung"><summary>Auf diesem Gerät einrichten</summary>
     <p>Lege in deiner Authenticator-App einen zeitbasierten Eintrag für MITTE an. Gib dort diesen Schlüssel ein und halte ihn geheim.</p>
     <code>${text(schluessel)}</code></details>`:''
   const bild=v.faktor.uri?`<p>Scanne den QR-Code einmal mit deiner Authenticator-App.</p>
     <img class="qr" width="220" height="220" alt="QR-Code zum Einrichten der App" src="${await QRCode.toDataURL(v.faktor.uri,{width:440})}">`:''
-  return seite('Zweiter Faktor',bild+manuell+formular('/zweiter-faktor',codefeld('Code aus der App',meldung),'Anmelden')+anmeldung)
+  return seite(v.tausch?'Neue App bestätigen':'Zweiter Faktor',bild+manuell+
+    formular('/zweiter-faktor',codefeld('Code aus der App',meldung),v.tausch?'App aktivieren':'Anmelden')+
+    (v.tausch||schluessel?'':testbetrieb?'<a href="https://mitte.de/anmelden">Zugang auf mitte.de wiederherstellen</a>':'<p class="wechsel"><a href="/zweiter-faktor?hilfe=1">Kein Zugriff auf die App?</a></p>')+anmeldung)
 }
 
 export function seite(titel,inhalt) {
@@ -104,6 +115,12 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     versuche.set(schluessel,v)
   }
   const passkeys=passkeyVerwaltung(pool,anbieter,webauthn,begrenzen)
+  const hilfsdienst=rueckwege(pool,anbieter,versand,ursprung,passkeys,begrenzen)
+  function tauschMerken(v) {
+    const nr=kennung()
+    offen.set(nr,{...v,bis:Date.now()+300000,versuche:0})
+    return nr
+  }
   async function sitzung(wert) {
     if (!wert) return null
     const {rows}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,s.kennung,
@@ -173,9 +190,15 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
   }
   async function anmeldungBeginnen(mail,pw,ziel) {
     begrenzen('login'+mail,10)
-    const k=(await pool.query('SELECT id,uid,mail,generation FROM mitte.konto WHERE mail=$1 AND aktiv',[mail])).rows[0]
-    pruefe(k?.uid && passwort.safeParse(pw).success,401)
-    const faktor=await anbieter.anmelden(k,pw)
+    pruefe(passwort.safeParse(pw).success,401)
+    const {k,faktor}=await transaktion(pool,async db=>{
+      // Während die App ersetzt wird, darf kein zweiter Vorgang eine Ersteinrichtung beginnen.
+      const {rows:[k]}=await db.query('SELECT id,uid,mail,generation FROM mitte.konto WHERE mail=$1 AND aktiv FOR UPDATE',[mail])
+      pruefe(k?.uid,401)
+      k.wechsel=(await db.query('SELECT wechsel FROM mitte.rueckweg WHERE konto=$1',[k.id])).rows[0]?.wechsel
+      if (k.wechsel) pruefe(!testbetrieb,403)
+      return {k,faktor:await anbieter.anmelden(k,pw)}
+    })
     const nr=kennung()
     offen.set(nr,{k,faktor,weiter:weiter(ziel),bis:Date.now()+300000,versuche:0})
     return {ziel:'/zweiter-faktor',vorstufe:nr}
@@ -279,6 +302,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
         console.warn('Konto erstellt. Der zweite Faktor erfordert eine erneute Anmeldung.')
       }
     }
+    if (!neu) await hilfsdienst.melden(mail,'Passwort geändert','Dein Passwort für MITTE wurde geändert. Alle bisherigen Sitzungen und Passkeys sind ungültig.')
     return {ziel:'/anmelden',nachweis:'',vorstufe:''}
   }
   async function sperren(db,id,aktiv) {
@@ -287,6 +311,8 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     await db.query('DELETE FROM mitte.einmal WHERE konto=$1',[id])
     // Nach Sperre oder Passwortwechsel gelten nur noch Passwort und zweiter Faktor.
     await db.query('DELETE FROM mitte.passkey WHERE konto=$1',[id])
+    await db.query('UPDATE mitte.rueckweg SET antrag=NULL,erste=NULL,freigabe=NULL,bis=NULL WHERE konto=$1',[id])
+    if (!aktiv) await db.query("UPDATE mitte.rueckweg SET codes='{}' WHERE konto=$1",[id])
     if (!aktiv) await db.query('DELETE FROM mitte.einladungslink WHERE konto=$1',[id])
     if (!aktiv) await db.query("UPDATE mitte.hinweis SET status='gesperrt' WHERE konto=$1 AND status='offen'",[id])
   }
@@ -310,8 +336,8 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
       const ziel=String(rows[0].id)
       await db.query('UPDATE mitte.konto SET eingeladen_am=now() WHERE id=$1',[ziel])
       await db.query("INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,'einladung',$2)",[profil.id,ziel])
-      await abschluss?.(db,ziel)
-      await versand.senden(mail,brief.titel,brief.text,brief.html)
+      const weg=await abschluss?.(db,ziel)
+      await versand.senden(mail,brief.titel,brief.text,brief.html,{antwort:weg?.antwort})
     })
   }
   async function verwaltung(profil,felder) {
@@ -381,13 +407,41 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
         return {status:401,html:anmelden(v?.weiter,v?.k.mail,grund+' Bitte melde dich erneut an.')}
       }
       if (!v || v.bis<=Date.now() || v.versuche>=5) return neustart()
-      if (!felder) return appcode(v)
+      if (!felder) return !testbetrieb && !v.tausch && (v.k.wechsel || url.searchParams.has('hilfe'))?hilfe():appcode(v,'',testbetrieb)
       v.versuche++
+      if (felder.hilfe || felder.ersatz!==undefined) {
+        pruefe(!testbetrieb && !v.tausch && !v.faktor.uri,403)
+        if (felder.hilfe) {
+          const neu=await hilfsdienst.anfragen(v.k)
+          if (neu===-1) return seite('Persönliche Prüfung',`<p>Es gibt im Moment zu wenige unabhängige Personen für die Freigabe. Verwende einen Wiederherstellungscode oder einen bereits eingerichteten Passkey. Wenn beides fehlt, kontaktiere das MITTE-Team über einen bekannten Weg.</p>`+anmeldung)
+          return seite('Persönliche Prüfung',`<p>${neu?'Die Verwaltung wurde benachrichtigt.':'Es läuft bereits eine Prüfung oder es ist keine weitere Verwaltung verfügbar. Wende dich gegebenenfalls an das Team.'} Nach Freigabe erhältst du per E-Mail einen Code für 15 Minuten. Melde dich erneut mit deinem Passwort an und wähle „Kein Zugriff auf die App?“.</p>`+anmeldung)
+        }
+        try {
+          const tausch=await hilfsdienst.ersatz(v,felder.ersatz)
+          offen.delete(vorstufe)
+          return {ziel:'/zweiter-faktor',vorstufe:tauschMerken(tausch),keks:''}
+        } catch (e) {
+          if (e.status===429) return {status:429,html:hilfe('Zu viele Versuche. Bitte warte zehn Minuten und melde dich erneut an.')}
+          if (e.status!==403) {
+            offen.delete(vorstufe)
+            return {status:503,html:seite('Einrichtung unterbrochen','<p>Bitte melde dich erneut an. Falls dein Code bereits verbraucht wurde, verwende einen anderen oder bitte die Verwaltung um Hilfe.</p>'+anmeldung)}
+          }
+          return {status:401,html:hilfe('Der Code ist ungültig oder abgelaufen. Probiere einen anderen Code.')}
+        }
+      }
+      if (v.k.wechsel && !v.tausch) return {status:401,html:hilfe()}
+      if (v.tausch) {
+        if (!/^\d{6}$/.test(felder.code) || !await hilfsdienst.abschliessen(v,felder.code)) {
+          return {status:401,html:await appcode(v,'Gib den aktuellen Code aus der neuen App ein.')}
+        }
+        offen.delete(vorstufe)
+        return {keks:'',vorstufe:'',html:seite('Neue App aktiviert','<p>Melde dich erneut an und erstelle in „Mein Konto“ neue Wiederherstellungscodes.</p>'+anmeldung)}
+      }
       const passt=/^[0-9]{6}$/.test(felder.code) && await v.faktor.bestaetigen(felder.code)
       if (!offen.has(vorstufe) || v.bis<=Date.now()) return neustart()
       if (!passt) {
         if (v.versuche>=5) return neustart()
-        return {status:401,html:await appcode(v,'Der Code ist falsch oder abgelaufen. Gib den aktuellen Code aus der App ein.')}
+        return {status:401,html:await appcode(v,'Der Code ist falsch oder abgelaufen. Gib den aktuellen Code aus der App ein.',testbetrieb)}
       }
       offen.delete(vorstufe)
       offen.delete(passkeyAbfrage)
@@ -446,5 +500,5 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     }
     pruefe(false,404)
   }
-  return {sitzung,sitzungen,beenden,verlaengern,bearbeiten,einladen,passkeyBeginnen,passkeys}
+  return {begrenzen,hilfsdienst,tauschMerken,sitzung,sitzungen,beenden,verlaengern,bearbeiten,einladen,passkeyBeginnen,passkeys}
 }

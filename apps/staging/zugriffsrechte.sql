@@ -27,3 +27,7 @@ BEGIN
     EXECUTE format('CREATE POLICY anwendungsdienst ON mitte.%I TO mitte_staging USING (true) WITH CHECK (true)',t);
   END LOOP;
 END $$;
+GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.rueckweg TO mitte_staging;
+CREATE POLICY anwendungsdienst ON mitte.rueckweg TO mitte_staging USING (true) WITH CHECK (true);
+GRANT SELECT, INSERT, DELETE ON mitte.antwortweg TO mitte_staging;
+CREATE POLICY anwendungsdienst ON mitte.antwortweg TO mitte_staging USING (true) WITH CHECK (true);

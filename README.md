@@ -26,7 +26,7 @@ MITTE OS bleibt ein interner Arbeitsbereich. Diskussionen sind nur für Mitglied
 
 Für die Einrichtung der Authenticator-App kannst du den QR-Code scannen oder auf demselben Gerät einen Schlüssel eingeben.
 
-Unter [Mein Konto](https://mitte.de/os/konto/sicherheit) kannst du Passkeys einrichten, benennen und entfernen. Danach meldest du dich per Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Ein Passkey ersetzt dabei Passwort und App-Code. Beide bleiben gültig und sind dein Rückweg bei Geräteverlust. Ein Passwortwechsel löscht alle Passkeys. [So hängen Passkey, zweiter Faktor und Wiederherstellung zusammen.](dokumentation/passkeys.md)
+Unter [Mein Konto](https://mitte.de/os/konto/sicherheit) kannst du Passkeys einrichten, benennen und entfernen. Danach meldest du dich per Fingerabdruck, Gesichtserkennung oder Gerätesperre an. Ein Passkey ersetzt dabei Passwort und App-Code. Beide bleiben gültig und sind dein Rückweg bei Geräteverlust. Ein Passwortwechsel löscht alle Passkeys. Lege unter **Kontozugang** acht einmalige Wiederherstellungscodes an und bewahre sie getrennt vom Handy auf. [So hängen Passkey, zweiter Faktor und Wiederherstellung zusammen.](dokumentation/passkeys.md)
 
 Mit gültiger Anmeldung öffnet [mitte.de](https://mitte.de/) direkt MITTE OS. Über das Logo erreichst du die [öffentliche Startseite](https://mitte.de/#anfang). Links zu einzelnen Abschnitten und Unterseiten bleiben erhalten.
 
@@ -38,7 +38,7 @@ Unter [Mein Konto](https://mitte.de/os/konto/sicherheit) siehst du die Sitzungen
 
 [mitte.de](https://mitte.de/) läuft mit `main`. [staging.mitte.de](https://staging.mitte.de/) folgt dem Zweig `staging`. Beide Dienste nutzen dieselben Konten, Dateien und Projekte. Wer auf Staging schreibt, ändert echte Inhalte. Die Anmeldung gilt nur für die gewählte Domain. Automatisierte Tests verwenden eine getrennte lokale Datenbank.
 
-Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](https://mitte.de/registrieren) erklärt den internen Test und verlinkt die E-Mail-Adresse für Bewerbungen. Die Verwaltung [bearbeitet sie in MITTE OS](dokumentation/staging.md#bewerbungen). Die freie Registrierung ist auf beiden Domains gesperrt. Für ein Konto brauchst du einen gültigen Einladungslink oder eine freigegebene E-Mail-Adresse. Nach dem Anmelden erscheinen **Dashboard** und **Abmelden**.
+Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](https://mitte.de/registrieren) führt zum Formular mit bestätigter E-Mail-Adresse. Foto, X und LinkedIn sind freiwillig. Alternativ ist eine Bewerbung per E-Mail möglich. Die Verwaltung [bearbeitet sie in MITTE OS](dokumentation/staging.md#bewerbungen), sieht den Nachrichtenaustausch und kann nach einer Zusage separat einladen. Die freie Registrierung ist auf beiden Domains gesperrt. Für ein Konto brauchst du einen gültigen Einladungslink oder eine freigegebene E-Mail-Adresse. Nach dem Anmelden erscheinen **Dashboard** und **Abmelden**.
 
 | Baustein | Aufgabe |
 | --- | --- |

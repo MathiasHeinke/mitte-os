@@ -2,7 +2,9 @@
 function auswahlmotiv(feld, wert) {
   switch (feld.name || feld.id) {
     case 'symbol': return icon(wert,16,true)
-    case 'art': return icon(wert==='fehler'?'info':'plus',16)
+    case 'art':
+      if (feld.closest('.bewerbungspost')) return icon(wert==='frage'?'diskussion':wert==='absage'?'schliessen':'post',16)
+      return icon(wert==='fehler'?'info':'plus',16)
     case 'status': return standSymbol({offen:1, arbeit:0, fertig:3}[wert])
     case 'phase': return standSymbol(Number(wert))
     case 'prioritaet': return `<span class="prioritaet ${wert}">${icon(wert==='hoch'?'dringend':wert,16)}</span>`

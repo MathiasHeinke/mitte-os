@@ -45,6 +45,8 @@ try {
   const index=await pool.query("SELECT 1 WHERE to_regclass('mitte.ein_rueckblick') IS NOT NULL")
   if (!index.rowCount) throw Object.assign(new Error('Datenbank für Rückblicke fehlt.'),{code:'SCHEMA_FEHLT'})
   await pool.query('SELECT b.konto,v.notiz FROM mitte.bewerbung b JOIN mitte.bewerbungsverlauf v ON v.bewerbung=b.id LIMIT 0')
+  await pool.query('SELECT b.profil,v.referenz,a.bis FROM mitte.bewerbung b,mitte.bewerbungsverlauf v,mitte.antwortweg a LIMIT 0')
+  await pool.query('SELECT wechsel,antrag FROM mitte.rueckweg LIMIT 0')
   const passkeys=await pool.query("SELECT 1 WHERE to_regclass('mitte.passkey') IS NOT NULL")
   if (!passkeys.rowCount) throw Object.assign(new Error('Datenbank für Passkeys fehlt.'),{code:'SCHEMA_FEHLT'})
   const speicher=await supabase?.speicher({einrichten:!testbetrieb})
@@ -64,7 +66,7 @@ try {
     if (speicher && env.MITTE_SICHERUNG_SPEICHER) beenden=tageslauf(pool,speicher,ziel(env))
     else console.warn('Datensicherung nicht eingerichtet')
   }
-  const server=dienst({pool,anbieter:supabase,speicher,versand,testbetrieb,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
+  const server=dienst({pool,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
     // Der Browser sieht die eigene Domain, nicht die Adresse des Dienstes hinter Cloudflare.
     passkeys:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}})
   const stoppen=!testbetrieb && supabase?rueckblickStarten(pool,versand,server.postausgang):null

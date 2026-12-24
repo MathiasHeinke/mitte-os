@@ -17,3 +17,10 @@
   .bewerbungsschritt .aktionen button[value="oeffnen"],
   .bewerbungsschritt .aktionen button[value="einladung"] {grid-column:1/-1}
 }
+
+.bewerbungsfoto {width:64px;height:64px;border-radius:50%;object-fit:cover}
+.bewerbungspost label:has(select) {display:grid;justify-items:start;gap:6px}
+.bewerbungspost select {min-width:165px;min-height:36px}
+.bewerbungspost small {color:var(--leise);line-height:1.55}
+.bewerbungsschritt .bewerbungspost .aktionen {margin-top:5px}
+.bewerbungspost h2 {margin-bottom:0}

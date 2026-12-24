@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { pruefe } from './regeln.mjs'
 
@@ -23,22 +24,45 @@ export function anbieter(url,oeffentlich,geheim) {
       const {data,error}=await auth.signInWithPassword({email:konto.mail,password})
       pruefe(!error && data.user.id===konto.uid && data.user.email_confirmed_at,401)
       const faktoren=daten(await auth.mfa.listFactors())
-      let faktor=faktoren.totp.find(f=>f.status==='verified')
-      let uri
-      if (!faktor) {
-        for (const f of faktoren.all.filter(f=>f.status==='unverified')) {
-          daten(await auth.mfa.unenroll({factorId:f.id}))
-        }
-        faktor=daten(await auth.mfa.enroll({factorType:'totp',issuer:'MITTE OS'}))
-        uri=faktor.totp.uri
-      }
-      return {uri,async bestaetigen(code) {
-        const {error}=await auth.mfa.challengeAndVerify({factorId:faktor.id,code})
+      const alt=faktoren.totp.filter(f=>f.status==='verified')
+      async function pruefen(id,code) {
+        const {error}=await auth.mfa.challengeAndVerify({factorId:id,code})
         if (error) return false
-        const stufe=daten(await auth.mfa.getAuthenticatorAssuranceLevel())
-        const gueltig=stufe.currentLevel==='aal2'
+        return daten(await auth.mfa.getAuthenticatorAssuranceLevel()).currentLevel==='aal2'
+      }
+      async function einrichten(ersetzen=[]) {
+        const neu=daten(await auth.mfa.enroll({factorType:'totp',issuer:'MITTE OS',friendlyName:'MITTE '+randomUUID()}))
+        return {uri:neu.totp.uri,async bestaetigen(code) {
+          if (!await pruefen(neu.id,code)) return false
+          for (const f of ersetzen) daten(await auth.mfa.unenroll({factorId:f.id}))
+          await auth.signOut({scope:'local'})
+          return true
+        }}
+      }
+      // Bei einem Verlust sperrt die Datenbank zuerst jede normale Anmeldung mit Passwort.
+      // Nur der eigens bestätigte Vorgang darf dann einen neuen Faktor registrieren.
+      async function wechsel(code) {
+        if (code) {
+          pruefe(alt.length && await pruefen(alt[0].id,code),403)
+          for (const f of faktoren.all.filter(f=>f.factor_type==='totp' && f.status==='unverified')) {
+            daten(await auth.mfa.unenroll({factorId:f.id}))
+          }
+          return einrichten(alt)
+        }
+        for (const f of faktoren.all.filter(f=>f.factor_type==='totp')) {
+          daten(await admin.mfa.deleteFactor({userId:konto.uid,id:f.id}))
+        }
+        return einrichten()
+      }
+      if (konto.wechsel) return {wechsel,bestaetigen:async()=>false}
+      if (!alt.length) {
+        for (const f of faktoren.all.filter(f=>f.status==='unverified')) daten(await auth.mfa.unenroll({factorId:f.id}))
+        return einrichten()
+      }
+      return {wechsel,async bestaetigen(code) {
+        if (!await pruefen(alt[0].id,code)) return false
         await auth.signOut({scope:'local'})
-        return gueltig
+        return true
       }}
     },
     async speicher({einrichten=true}={}) {

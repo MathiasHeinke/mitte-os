@@ -31,7 +31,7 @@ const wechsel={
 const felder=`b.id,b.name,b.mail,b.eingang::text AS eingang,b.zustand,
   b.konto IS NOT NULL AS eingeladen,k.uid IS NOT NULL AS beigetreten`
 
-export function bewerbungen(pool,einladen) {
+export function bewerbungen(pool,einladen,post) {
   const festhalten=(db,profil,bewerbung,aktion,notiz='')=>db.query(
     'INSERT INTO mitte.bewerbungsverlauf(bewerbung,konto,aktion,notiz) VALUES($1,$2,$3,$4)',[bewerbung,profil.id,aktion,notiz])
 
@@ -43,12 +43,12 @@ export function bewerbungen(pool,einladen) {
   async function einzeln(profil,wert) {
     berechtigt(profil)
     const nummer=id.parse(Number(wert))
-    const {rows:[bewerbung]}=await pool.query(`SELECT ${felder},b.inhalt FROM mitte.bewerbung b
+    const {rows:[bewerbung]}=await pool.query(`SELECT ${felder},b.inhalt,b.profil FROM mitte.bewerbung b
       LEFT JOIN mitte.konto k ON k.id=b.konto WHERE b.id=$1`,[nummer])
     pruefe(bewerbung,404)
     const {rows}=await pool.query(`SELECT v.zeit,v.aktion,v.notiz,k.name AS person FROM mitte.bewerbungsverlauf v
-      JOIN mitte.konto k ON k.id=v.konto WHERE v.bewerbung=$1 ORDER BY v.id`,[nummer])
-    return {...bewerbung,verlauf:rows}
+      LEFT JOIN mitte.konto k ON k.id=v.konto WHERE v.bewerbung=$1 ORDER BY v.id`,[nummer])
+    return {...bewerbung,direkt:post.direkt,verlauf:rows.map(v=>({...v,person:v.person??bewerbung.name}))}
   }
 
   async function einladungSenden(profil,nummer) {
@@ -60,11 +60,13 @@ export function bewerbungen(pool,einladen) {
       const r=await db.query("UPDATE mitte.bewerbung SET konto=$2 WHERE id=$1 AND zustand='zugesagt'",[nummer,konto])
       pruefe(r.rowCount,409)
       await festhalten(db,profil,nummer,'einladung')
+      if (post.direkt) return post.weg(db,nummer)
     })
   }
 
   async function ausfuehren(profil,wert) {
     berechtigt(profil)
+    if (wert?.aktion==='senden') return post.senden(profil,wert)
     const b=befehl.parse(wert)
     if (b.aktion==='einladung') {
       await einladungSenden(profil,b.id)

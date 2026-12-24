@@ -187,6 +187,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     })
     return profilformular+`<div class="kontosicherheit">
       ${passkeybereich()}
+      ${profil().staging && !profil().testbetrieb?'<section class="geraete" id="rueckweg"></section>':''}
       <section class="geraete" aria-labelledby="geraetetitel">
         <div class="verteilt"><h2 id="geraetetitel">Angemeldete Geräte</h2>
           <button type="button" class="weiter" id="geraete-laden">Aktualisieren</button>
@@ -432,6 +433,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     const foto=$('#konto-formular #profilbild')
     if (!foto) return
     passkeysVerbinden()
+    void sicherheitVerbinden()
     geraeteVerbinden()
     const form=foto.form
     const ort=form.elements.ort

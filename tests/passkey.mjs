@@ -153,6 +153,19 @@ try {
   await foto(a,'passkey-konto')
   assert.equal(await a.locator('#passkey-direkt').count(),0)
 
+  // Ein funktionsfähiger Passkey bestätigt Ersatzcodes und den Verlust der App.
+  await a.click('[data-weg=codes]')
+  await a.click('#nachweis button[value=passkey]')
+  await a.locator('#nachweis pre').waitFor()
+  await a.click('#nachweis button.primaer')
+  await a.click('[data-weg=wechsel]')
+  await a.fill('#nachweis [name=password]',passwort)
+  await a.click('#nachweis button[value=passkey]')
+  await a.waitForURL(u.ort+'/zweiter-faktor')
+  await a.fill('input[name=code]','123456')
+  await a.click('form button.weiter[type=submit]')
+  await a.getByText('Neue App aktiviert',{exact:true}).first().waitFor()
+
   // Ein Vorschlag führt erst nach Auswahl ins angeforderte Ziel.
   await abmelden(a)
   await a.goto(u.ort+'/anmelden?weiter=%2Fos%2Ffragen')

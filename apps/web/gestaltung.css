@@ -130,10 +130,10 @@ summary {cursor:pointer}
 label {display:block;font-weight:460;font-size:12px;margin:14px 0}
 input:not([type=checkbox]),textarea {display:block;background:var(--feld);padding:10px;border-radius:8px;min-width:0;width:100%;font-size:1rem;font-weight:450}
 textarea {resize:vertical}
-:where(#konto-formular,#passkeybereich,#entscheidung-editor,#projekt-editor) :is(input:not([type=checkbox],.objekttitel),textarea) {
+:where(#konto-formular,#passkeybereich,#rueckweg,#entscheidung-editor,#projekt-editor) :is(input:not([type=checkbox],.objekttitel),textarea) {
   background:var(--eingabe);border:1px solid var(--kontur);border-radius:12px;padding:10px 12px
 }
-:where(#konto-formular,#passkeybereich,#entscheidung-editor,#projekt-editor) :is(input:not([type=checkbox],.objekttitel),textarea):focus {
+:where(#konto-formular,#passkeybereich,#rueckweg,#entscheidung-editor,#projekt-editor) :is(input:not([type=checkbox],.objekttitel),textarea):focus {
   outline:none;border-color:var(--fokus)
 }
 label :is(input:not([type=checkbox]),textarea) {margin-top:6px}
@@ -573,3 +573,11 @@ body.gast :is(header,#navigation) {display:none}
   display:flex;flex-wrap:wrap;align-items:center;gap:12px
 }
 #speicherhinweis button {text-decoration:underline;text-underline-offset:3px}
+
+#rueckweg {overflow-wrap:anywhere}
+#rueckweg .zeile {gap:8px;flex-wrap:wrap;margin-top:12px}
+#rueckweg .quelle+h2 {margin-top:24px}
+#nachweis:not(:empty) {padding:16px;border:1px solid var(--linie);border-radius:12px;margin-top:16px}
+#nachweis label {display:block;margin:12px 0}
+#nachweis p,#sicherheitsinfo:not(:empty) {margin-top:8px;font-size:13px}
+#nachweis pre {font-size:clamp(10px,2.8vw,14px);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}

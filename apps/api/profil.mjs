@@ -83,7 +83,7 @@ export function profilPasst(bisher,aenderung) {
     (!aenderung.kontakt || kontaktPasst(bisher.kontakt,aenderung.kontakt))
 }
 
-async function fotoPruefen(foto) {
+export async function fotoPruefen(foto) {
   if (!foto?.size || foto.size>10*1024*1024) return {fehler:'Bitte wähle ein Profilbild mit höchstens 10 MB aus.'}
   try {
     const bild=sharp(Buffer.from(await foto.arrayBuffer()),{limitInputPixels:50000000})

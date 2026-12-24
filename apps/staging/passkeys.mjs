@@ -95,7 +95,7 @@ export function passkeyVerwaltung(pool,anbieter,{ursprung,domain},begrenzen) {
     begrenzen('login'+profil.mail,10)
     const {passwort,code}=felder
     if (typeof passwort!=='string' || passwort.length>256 || !/^[0-9]{6}$/.test(code)) return false
-    const {rows:[k]}=await pool.query('SELECT id,uid,mail FROM mitte.konto WHERE id=$1 AND aktiv AND generation=$2',
+    const {rows:[k]}=await pool.query('SELECT id,uid,mail FROM mitte.konto WHERE id=$1 AND aktiv AND generation=$2 AND NOT EXISTS (SELECT 1 FROM mitte.rueckweg WHERE konto=$1 AND wechsel IS NOT NULL)',
       [profil.id,profil.generation])
     if (!k?.uid) return false
     try {
@@ -107,12 +107,12 @@ export function passkeyVerwaltung(pool,anbieter,{ursprung,domain},begrenzen) {
       throw e
     }
   }
-  async function bestaetigen(profil,felder) {
+  async function bestaetigen(profil,felder,merkenFuerPasskey=true) {
     if (felder?.passkey) {
       const p=await anmeldungPruefen(felder.passkey,einloesen(profil,'bestaetigen'),profil.id)
       pruefe(p && await geschuetzt(profil,db=>verwenden(db,p)),403)
     } else pruefe(await mitPasswort(profil,felder??{}),403)
-    merken(bestaetigt,profil.kennung,{})
+    if (merkenFuerPasskey) merken(bestaetigt,profil.kennung,{})
   }
   async function vorbereiten(profil) {
     frisch(profil)

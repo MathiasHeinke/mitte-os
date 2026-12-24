@@ -23,8 +23,8 @@ Eine Bestätigung gilt fünf Minuten und nur in dem Browser, in dem du sie gegeb
 | Du wechselst das Gerät | Melde dich auf dem neuen Gerät mit Passwort und App-Code an. Richte dort einen Passkey ein und entferne den alten. Überträgt deine Passwortverwaltung den Passkey, kannst du ihn auf dem neuen Gerät direkt verwenden. |
 | Ein Gerät ist verloren, die Authenticator-App hast du noch | Melde dich mit Passwort und App-Code an. Entferne den Passkey und beende unter **Angemeldete Geräte** die Sitzung des verlorenen Geräts. Das Entfernen allein beendet keine Sitzung. |
 | Zusätzlich fehlt dir das Passwort | Wähle **Passwort vergessen?** und bestätige den Code aus der E-Mail. Danach meldest du dich mit dem neuen Passwort und dem App-Code an. Alle Passkeys und Sitzungen sind dann gelöscht. |
-| Die Authenticator-App ist verloren, ein Passkey funktioniert noch | Du kannst dich mit dem Passkey anmelden. Die App kannst du nicht selbst zurücksetzen. Wende dich an die Verwaltung, solange du noch Zugang hast. Setze bis dahin dein Passwort nicht zurück, denn das löscht den Passkey. |
-| Das letzte Gerät mit Passkey und App ist verloren | Wende dich an die Verwaltung. Die Verwaltung kann das Konto sperren. Die Sperre löscht alle Passkeys. Für das Zurücksetzen der Authenticator-App gibt es in MITTE OS bisher keinen Ablauf. Ein Code per E-Mail allein genügt dafür nicht. |
+| Die Authenticator-App ist verloren, ein Passkey funktioniert noch | Mit dem Passkey anmelden und unter **Kontozugang → App wechseln** Passwort und Passkey bestätigen. Fehlt auch das Passwort, zuerst mit dem Passkey Ersatzcodes erstellen und sicher ablegen. |
+| Das letzte Gerät mit Passkey und App ist verloren | Nach dem Passwort **Kein Zugriff auf die App?** wählen. Nutze einen Wiederherstellungscode oder fordere eine persönliche Prüfung an. |
 
 ## Entscheidung: Ein Passkey ersetzt Passwort und App-Code
 
@@ -41,7 +41,7 @@ Der Dienst nimmt einen Passkey nur an, wenn das Gerät die Person geprüft hat. 
 - Passkeys können über iCloud, Google oder eine Passwortverwaltung auf mehrere Geräte gelangen. Ihr Schutz hängt dann auch von diesem Konto ab. Die Liste weist darauf hin. Wir schließen solche Passkeys nicht aus, weil sie den Gerätewechsel erleichtern.
 - Wer die Gerätesperre kennt und das Gerät hat, kommt in das Konto. Verlorene Geräte daher zügig entfernen.
 - Der Dienst verlangt keinen Nachweis über den Hersteller des Geräts. Er vertraut der Angabe des Geräts, dass die Person geprüft wurde.
-- Beim Einrichten oder Entfernen eines Passkeys verschicken wir keine E-Mail. Das Protokoll hält beide Vorgänge fest.
+- Beim Einrichten oder Entfernen eines Passkeys benachrichtigen wir die hinterlegte Adresse. Das Protokoll hält beide Vorgänge fest.
 
 ## Wiederherstellung
 
@@ -49,16 +49,18 @@ Nach dem Code per E-Mail und dem neuen Passwort ist weiterhin der App-Code nöti
 
 Passwortwechsel und Kontosperre löschen alle Passkeys. Andernfalls könnte ein heimlich eingerichteter Passkey den Wechsel überstehen. Bei Verlust der Authenticator-App kann das den letzten Zugang entfernen. Deshalb erklären wir die Folgen beim Anfordern des Codes und vor der Passwortänderung.
 
-### Vorschlag für die Wiederherstellung des zweiten Faktors
+### App wechseln oder ersetzen
 
-Dieser Ablauf ist noch nicht umgesetzt. Er orientiert sich an [OWASP zur Wiederherstellung und zum Wechsel von Anmeldefaktoren](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#resetting-mfa) und [NIST zur Kontowiederherstellung](https://pages.nist.gov/800-63-4/sp800-63b.html#recovery).
+Die [Kontowiederherstellung](../apps/staging/rueckweg.mjs) orientiert sich an [OWASP zum Wechsel von Anmeldefaktoren](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#resetting-mfa) und [NIST zur Kontowiederherstellung](https://pages.nist.gov/800-63-4/sp800-63b.html#recovery).
 
-1. Wer noch einen gültigen Passkey oder den alten zweiten Faktor hat, bestätigt die Identität erneut und richtet die neue App ein. Erst nach einem gültigen Code der neuen App wird der bisherige Faktor entfernt.
-2. Beim Einrichten bieten wir einmalig verwendbare Wiederherstellungscodes zum getrennten Aufbewahren an. Mit Passwort und einem gültigen Code darf man die neue App einrichten. Ein verbrauchter oder ersetzter Code gilt sofort als ungültig.
-3. Fehlen alle Nachweise, erhält die Verwaltung einen Hinweis mit Link zur geschützten Prüfung. Eine Direktnachricht enthält weder Codes noch einen Freigabeknopf. Die Verwaltung prüft die Identität über einen bereits zuvor bekannten unabhängigen Kontaktweg und bestätigt sich erneut. Ohne ausreichenden Nachweis bleibt der Zugang geschützt. Für Verwaltungskonten sollte eine zweite berechtigte Person mitprüfen.
-4. Eine Freigabe ist zeitlich begrenzt, einmalig und nur für die Neueinrichtung gültig. Das Mitglied erhält eine Nachricht an die bisherige Adresse. Nach erfolgreicher Wiederherstellung enden alte Sitzungen. Verlorene Anmeldemittel werden ungültig. Wir protokollieren Antrag, Prüfung und Abschluss ohne Codes oder vertrauliche Nachweise.
+1. Im Konto lassen sich nach erneuter Bestätigung acht Wiederherstellungscodes erstellen. Speichere sie getrennt vom Handy. Der Dienst legt nur Prüfwerte ab. Jeder Code funktioniert einmal. Neue Codes ersetzen den gesamten bisherigen Satz.
+2. Beim geplanten Wechsel bestätigst du Passwort und bisherigen App-Code. Erst nach gültigem Code aus der neuen App wird die alte entfernt. Du kannst bis dahin abbrechen.
+3. Bei Verlust bestätigt ein angemeldetes Mitglied Passwort und Passkey. Alternativ führt die Passwortanmeldung über **Kein Zugriff auf die App?** zum Wiederherstellungs- oder Freigabecode. Die bisherige App kann in diesen Fällen sofort entfernt werden. Wir sperren die normale Passwortanmeldung vor dem Eingriff bei [Supabase](https://supabase.com/docs/reference/javascript/auth-mfa-enroll) und beenden die Sitzungen. Bei einem Abbruch mit einem weiteren Nachweis erneut beginnen.
+4. Wer keinen Code hat, kann nach der Passwortprüfung die Verwaltung um Hilfe bitten. Der Hinweis per E-Mail führt zur geschützten Prüfung unter **Mein Konto**. Identität über einen bereits bekannten unabhängigen Kontaktweg prüfen. Bei Unsicherheit ablehnen. Niemand darf sich selbst freigeben. Ein Mitglied braucht eine andere Verwaltungsperson, ein Verwaltungskonto zwei verschiedene andere. Gibt es zu wenige, bleibt der Weg gesperrt. Vor dem Start ausreichend unabhängige Personen und getrennte Ersatzcodes sicherstellen.
+5. Die Verwaltung muss sich vor der Entscheidung erneut bestätigen. Die Anfrage gilt 24 Stunden. Erst nach der letzten Freigabe geht ein einmaliger Code für 15 Minuten an die bisherige E-Mail-Adresse. Die Verwaltung erhält diesen Code nie. Ein Direktnachrichtenverlauf gibt keinen Zugang frei.
+6. Den neuen App-Code bestätigen und erneut anmelden. Frühere Sitzungen und Wiederherstellungscodes sind ungültig. Bei Ersatz über einen Wiederherstellungs- oder Freigabecode werden zusätzlich die Passkeys entfernt. Wer die bisherige App oder den Passkey selbst bestätigt hat, behält die Passkeys. Anschließend neue Codes erstellen. Das Protokoll enthält Vorgänge und Beteiligte, keine Codes.
 
-Vor Freigabe mit Testkonten prüfen, dass abgelaufene und doppelt verwendete Codes, eine fremde Anfrage und die eigene Genehmigung abgelehnt werden. Bei Abbruch während eines normalen Gerätewechsels muss die bisherige Anmeldung weiter funktionieren.
+Die [Prüfungen zum Kontozugang](../tests/rueckweg.staging.mjs) umfassen gleichzeitiges Einlösen, Abbruch, Ablehnung, Rollen und Fristen. Bei Dienstunterbrechung kann eine neue Anmeldung erforderlich sein. Die Hinweise per E-Mail sind kein Ersatz für die Kontrolle der Geräte im Konto.
 
 ## So prüft der Dienst
 
@@ -77,13 +79,13 @@ Die Tabelle `mitte.passkey` enthält den öffentlichen Schlüssel mit Kennung un
 
 Vor dem Update die Weiterleitungen für beide Domains aktualisieren. Sie müssen zusätzlich den jeweiligen Cookie für die Passkey-Abfrage weiterreichen. So verdrängt eine Hintergrundabfrage den laufenden zweiten Faktor einer Passwortanmeldung nicht.
 
-1. **Tabelle anlegen.** Vor dem ersten Start die Ergänzung zu `mitte.passkey` aus [schema.sql](../apps/staging/schema.sql) einspielen, danach die Rechte und die Richtlinie aus [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql). Ohne die Tabelle startet der Dienst nicht.
+1. **Tabelle anlegen.** Vor dem ersten Start die Ergänzungen zu `mitte.passkey` und `mitte.rueckweg` aus [schema.sql](../apps/staging/schema.sql) einspielen, danach die Rechte und die Richtlinie aus [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql). Ohne die Tabelle startet der Dienst nicht.
 2. **Beide Dienste aktualisieren.** Die Testversion nimmt Passkeys zur Anmeldung an. Einrichten, Umbenennen und Entfernen geht nur auf mitte.de.
 3. **Mit einem eigenen Konto prüfen.** Einrichten, Anmelden und Entfernen auf den Geräten unten ausprobieren.
 
-**Rückkehr zu einer älteren Fassung:** Ältere Fassungen kennen die Tabelle nicht und löschen Passkeys bei Passwortwechsel und Sperre nicht. Vor der erneuten Veröffentlichung daher alle Einträge in `mitte.passkey` löschen. Mitglieder melden sich mit Passwort und App-Code an und richten ihre Passkeys neu ein.
+**Rückkehr zu einer älteren Fassung** erfordert zuerst einen Abgleich mit dem Anmeldedienst. Solange eine Ersatzeinrichtung offen ist, dürfen ältere Dienste ohne Sperrprüfung keine Anmeldung annehmen. Anmeldewege erst nach Prüfung der bestätigten Faktoren und widerrufenen Passkeys wieder öffnen.
 
-Die [Datensicherung](datensicherung.md) enthält keine Passkeys. Nach einer Wiederherstellung richten Mitglieder sie neu ein.
+Die [Datensicherung](datensicherung.md) enthält weder Passkeys noch Ersatzcodes oder Freigaben. Nach einer Wiederherstellung sind die Konten gesperrt. Vor der Freigabe die bestätigten Faktoren mit Supabase abgleichen. Mitglieder richten Passkeys und Codes neu ein.
 
 ## Geprüft und nicht geprüft
 

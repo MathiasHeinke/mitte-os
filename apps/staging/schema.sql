@@ -184,3 +184,25 @@ ALTER TABLE mitte.bewerbung ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mitte.bewerbungsverlauf ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON mitte.bewerbung, mitte.bewerbungsverlauf FROM PUBLIC;
 REVOKE ALL ON SEQUENCE mitte.bewerbung_id_seq, mitte.bewerbungsverlauf_id_seq FROM PUBLIC;
+
+-- Nur Prüfsummen für einmalige Ersatzcodes, getrennt von den Inhaltssicherungen.
+CREATE TABLE IF NOT EXISTS mitte.rueckweg (
+  konto integer PRIMARY KEY REFERENCES mitte.konto,
+  codes text[] NOT NULL DEFAULT '{}', wechsel uuid,
+  antrag uuid UNIQUE, angefragt timestamptz, erste integer REFERENCES mitte.konto,
+  freigabe text, bis timestamptz
+);
+ALTER TABLE mitte.rueckweg ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON mitte.rueckweg FROM PUBLIC;
+
+ALTER TABLE mitte.bewerbung ADD COLUMN IF NOT EXISTS profil jsonb;
+ALTER TABLE mitte.bewerbungsverlauf ALTER COLUMN konto DROP NOT NULL;
+ALTER TABLE mitte.bewerbungsverlauf ADD COLUMN IF NOT EXISTS referenz text;
+CREATE UNIQUE INDEX IF NOT EXISTS eindeutige_nachricht ON mitte.bewerbungsverlauf(bewerbung,referenz);
+-- Die Antwortadressen gehören weder in den sichtbaren Verlauf noch in Sicherungen.
+CREATE TABLE IF NOT EXISTS mitte.antwortweg (
+  wert text PRIMARY KEY, bewerbung integer NOT NULL REFERENCES mitte.bewerbung ON DELETE CASCADE,
+  bis timestamptz NOT NULL DEFAULT now()+interval '30 days'
+);
+ALTER TABLE mitte.antwortweg ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON mitte.antwortweg FROM PUBLIC;

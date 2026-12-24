@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { dienst } from '../apps/staging/dienst.mjs'
 
-export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1') {
+export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1',postschluessel) {
   const host=process.env.MITTE_TEST_SOCKET
   if (!host?.startsWith('/')) throw new Error('MITTE_TEST_SOCKET muss auf einen lokalen PostgreSQL-Socket zeigen.')
   const name='mitte_test_'+randomUUID().replaceAll('-','')
@@ -44,13 +44,18 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
     async anmelden(k,pw) {
       if (konten.get(k.uid)!==pw) throw Object.assign(new Error(),{status:401})
       // Für Konten in `faktoren` gilt die App wie bei Supabase als eingerichtet.
-      return {uri:faktoren.has(k.uid)?undefined:'otpauth://totp/Test?secret=TESTWERT',bestaetigen:async code=>code==='123456'}
+      return {uri:faktoren.has(k.uid)||k.wechsel?undefined:'otpauth://totp/Test?secret=TESTWERT',
+        bestaetigen:async code=>!k.wechsel && code==='123456',
+        async wechsel(code) {
+          if (code && code!=='123456') throw Object.assign(new Error(),{status:403})
+          return {uri:'otpauth://totp/Test?secret=TESTWERT',bestaetigen:async wert=>wert==='123456'}
+        }}
     }
   }
   const ursprung='http://'+rechner+':'+port
   // Wie im Betrieb unterscheidet sich die Adresse im Browser von der des Dienstes.
   const passkeys=port?undefined:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}
-  server=dienst({pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
+  server=dienst({postschluessel,pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>server.close(resolve)))
