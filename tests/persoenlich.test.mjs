@@ -64,6 +64,9 @@ test('Die Vorschau von v0.3 meldet keine neue Veröffentlichung und nennt die Mi
   assert.match(vorschau,/v0\.3 .*In Entwicklung/)
   assert.match(vorschau,/Peer Richelsen[\s\S]*pull\/10"/)
   assert.match(vorschau,/Christian Reber[\s\S]*Mac-App/)
+  assert.match(vorschau,/Schayan Salehi[\s\S]*lokal über die Schnittstelle MCP[\s\S]*pull\/2"/)
+  assert.ok(vorschau.includes('href="/os/verbindungen" target="_self"'))
+  assert.ok(vorschau.includes('href="/os/konto/benachrichtigungen">Morgenüberblick'))
   assert.doesNotMatch(vorschau,/iframe/)
 })
 

@@ -305,7 +305,9 @@ try {
   const film=versionen.last()
   const vorschau=versionen.first()
   assert.match(await vorschau.locator('h2').innerText(),/v0\.3\s+In Entwicklung/)
-  assert.equal(await vorschau.locator('li').count(),9)
+  assert.equal(await vorschau.getByText('KI-Apps per Link verbinden').getAttribute('href'),'/os/verbindungen')
+  assert.equal(await vorschau.getByText('Morgenüberblick').getAttribute('href'),'/os/konto/benachrichtigungen')
+  assert.equal(await vorschau.locator('li').count(),11)
   assert.equal(await vorschau.locator('li:not(:has(.mitwirkend .person))').count(),0)
   assert.equal(await vorschau.locator('iframe').count(),0)
   for (const nummer of [2,7,8,9,10]) {
