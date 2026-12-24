@@ -170,7 +170,7 @@ function profilSchliessen() {
 }
 
 function macLaden() {
-  const version='0.2.0.1'
+  const version='0.2.0.2'
   const basis='https://github.com/christianreber/mitte-os/releases/download/mac-v'+version+'/Mitte-'+version+'-'
   const link=(chip,titel)=>`<a href="${basis}${chip}.dmg" target="_blank" rel="noopener noreferrer">${titel}${icon('herunterladen',18)}</a>`
   const dialog=document.createElement('dialog')

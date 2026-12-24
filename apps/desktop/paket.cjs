@@ -4,6 +4,7 @@ const {createHash} = require('node:crypto')
 const {mkdirSync, createReadStream, statSync, writeFileSync, renameSync, unlinkSync} = require('node:fs')
 const {join, resolve} = require('node:path')
 const {gestaltung} = require('./installation.cjs')
+const apple = require('./apple-profil.cjs')
 const {productName, version, mitteVersion} = require('./package.json')
 const {kanal, paketname, verzeichnis} = require('./aktualisierung.cjs')
 
@@ -13,7 +14,7 @@ function einstellungen(architektur, ausgabe) {
     targets: Platform.MAC.createTarget(['dir'], Arch[architektur]),
     publish: 'never',
     config: {
-      appId: 'de.mitte.os',
+      appId: apple.appId,
       productName,
       directories: {output: ausgabe},
       beforePack() {
@@ -63,10 +64,13 @@ async function paket(architektur, profil) {
   const name = kanal(architektur)
   const ausgabe = resolve('ausgabe', architektur)
   const basis = paketname(mitteVersion, architektur)
-  await build(einstellungen(architektur, ausgabe))
+  const appAuftrag = einstellungen(architektur, ausgabe)
+  apple.einbinden(appAuftrag, ausgabe)
+  await build(appAuftrag)
   const ordner = join(ausgabe, architektur === 'arm64' ? 'mac-arm64' : 'mac')
   const programm = join(ordner, productName + '.app')
   execFileSync('codesign', ['--verify', '--deep', '--strict', programm])
+  apple.pruefen(programm)
   const zip = join(ausgabe, basis + '.zip')
   const archivieren = () => execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', programm, zip])
   archivieren()

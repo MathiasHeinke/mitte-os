@@ -14,6 +14,7 @@ aufraeumen() {
 trap aufraeumen EXIT
 npm test
 npm run test:app
+node tests/passkey.cjs
 
 # Jeweils die damalige App und deren Electron-Version mit dem neuen Web und Dienst.
 while IFS= read -r marke; do

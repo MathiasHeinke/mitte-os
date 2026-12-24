@@ -32,9 +32,29 @@ Weboberfläche und Server ermitteln ungelesene Nachrichten mit [denselben Regeln
 
 Direktlinks wie `mitte://os/aufgaben` öffnen die passende Seite in der installierten App. Bei abgelaufener Sitzung gilt der vorhandene Anmeldeablauf. Gewöhnliche HTTPS-Links von außerhalb öffnen sich weiterhin im Browser.
 
+## Mit Passkey anmelden
+
+Bei **Mit Passkey anmelden** öffnet die App die [Passkey-Auswahl von macOS](https://www.electronjs.org/docs/latest/api/app#appconfigurewebauthnoptions-macos). Aktiviere dafür den gewünschten Anbieter in den Systemeinstellungen unter **Allgemein → Automatisch ausfüllen & Passwörter**. Bei [1Password](https://support.1password.com/macos-autofill/) muss das automatische Ausfüllen für macOS eingerichtet sein. Alternativ kannst du dich mit Passwort und App-Code anmelden.
+
+Die Weboberfläche verwendet weiterhin die [bestehende Passkey-Anmeldung](../../dokumentation/passkeys.md). Für Passwortmanager übernimmt macOS die Auswahl. Wenn ein anderes Gerät die Kontoauswahl an Electron übergibt, zeigt Mitte sie nur für die eigene Seite und die zugehörige Domain. Eine abgebrochene Auswahl meldet dich nicht an.
+
+### Zuordnung zwischen App und Domain
+
+Die Apple-Kennung `de.mitte.os` braucht die [Berechtigung für zugeordnete Domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains). Für ein Installationspaket außerhalb des App Store ist ein [Developer-ID-Profil](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) mit dieser Berechtigung erforderlich. Xcode legt es beim Export mit automatischer Signierung ab. Der Paketbau sucht es im Profilordner von Xcode. Mit `MITTE_MAC_PROFIL` kannst du stattdessen den absoluten Pfad zu einer passenden Datei mit der Endung `.provisionprofile` setzen. Profile bleiben außerhalb des Repositorys.
+
+Nur das Hauptprogramm erhält die Kennungen aus dem Profil und die Berechtigung `webcredentials:mitte.de`. Die Hilfsprogramme behalten ihre bisherigen Rechte. Der Paketbau prüft die Signatur und das eingebettete Profil. Das Profil für die Beglaubigung mit `notarytool` ist davon unabhängig.
+
+Die [öffentliche Zuordnungsdatei](https://mitte.de/.well-known/apple-app-site-association) wird vom Cloudflare Worker `mitte-mac-zuordnung` aus [zuordnung.mjs](zuordnung.mjs) ausgeliefert. Die Route gilt nur für die genaue HTTPS-Adresse dieser Datei. Die Textvariable `MITTE_MAC_KENNUNG` enthält den öffentlichen Wert von `com.apple.application-identifier` aus der signierten App. Bei einer Änderung der Kennung auch die Zuordnung anpassen und die bisherige App weiter berücksichtigen.
+
+### Prüfen
+
+Der [Test in Electron](../desktop/tests/passkey.cjs) prüft in `npm run test:kompatibilitaet` die Aktivierung von macOS und anschließend mit einem virtuellen Gerät Registrierung, Abbruch, erneute Auswahl und Anmeldung per Eingabetaste. Alle Konten und Sitzungen sind lokal. Der Test greift auf keinen persönlichen Passkey zu.
+
+Im Verzeichnis `apps/desktop` nach dem Paketbau `npm run test:passkey-domain -- arm64` und `npm run test:passkey-domain -- x64` ausführen. Das prüft die öffentliche Datei auf mitte.de und die Kopie bei Apple gegen die Signatur des jeweiligen Pakets. Apple kann eine ältere Antwort noch zwischenspeichern. Vor einer Freigabe mit einem Testkonto die echte Systemauswahl, 1Password und den Abbruch auf einem Mac prüfen.
+
 ## Updates
 
-Die Veröffentlichung v0.2.0.1 verwendet für [macOS](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) die dreiteilige Versionsnummer `0.2.1`. Diese Nummer vergleicht der Updater. Der öffentliche Name steht unter `mitteVersion` und erscheint in „Über Mitte“, im Web, bei GitHub und in den Dateinamen.
+Die Veröffentlichung v0.2.0.2 verwendet für [macOS](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) die dreiteilige Versionsnummer `0.2.2`. Diese Nummer vergleicht der Updater. Der öffentliche Name steht unter `mitteVersion` und erscheint in „Über Mitte“, im Web, bei GitHub und in den Dateinamen.
 
 Für den Wechsel von einer lokalen „MITTE OS“-Vorabversion auf „Mitte“ v0.2 (0.2.0) die bisherige App beenden und die neue Fassung aus dem DMG installieren. Die Vorabversionen 0.2.1 und 0.2.2 haben höhere Versionsnummern und erhalten diesen Wechsel deshalb nicht als automatisches Update. Mitte verwendet das vorhandene Profil weiter, sofern noch kein neues eingerichtet wurde.
 

@@ -115,6 +115,9 @@ const passkeygeraet=(() => {
 
   // Der Browser bietet gespeicherte Passkeys zusammen mit dem Login an.
   ;(async()=>{
+    // In der Mac-App belegt schon der automatische Vorschlag den Systemdialog.
+    // Dort startet nur der ausdrückliche Klick die Passkey-Auswahl.
+    if (navigator.userAgent.includes('Electron/') && navigator.userAgent.includes('Macintosh')) return
     try { auswahl=await PublicKeyCredential.isConditionalMediationAvailable?.() } catch {}
     if (auswahl) await starten(true)
   })()
