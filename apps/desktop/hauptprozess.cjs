@@ -30,6 +30,8 @@ if (process.platform === 'darwin' && app.isPackaged) {
 }
 
 app.enableSandbox()
+// macOS zeigt die Auswahl der aktivierten Passwortmanager für mitte.de.
+if (process.platform === 'darwin') app.configureWebAuthn({platformPasskeys: true})
 app.on('open-url', (ereignis, adresse) => {
   ereignis.preventDefault()
   const ziel = direktlink(adresse, ort)
@@ -318,6 +320,24 @@ function start() {
     web.isFocused() && arbeitsbereich(web.getURL(), ort)
   sitzung.setPermissionRequestHandler((inhalt, recht, antwort) => antwort(kopieren(inhalt, recht)))
   sitzung.setPermissionCheckHandler(kopieren)
+  // Bei macOS-Passwortmanagern wählt man direkt im Systemdialog. Andere
+  // Geräte können die Kontenauswahl an Electron zurückgeben.
+  if (process.platform === 'darwin') sitzung.on('select-webauthn-account', async (_e, details, antwort) => {
+    let kennung
+    try {
+      const {frame, relyingPartyId, accounts} = details
+      const gueltig = () => !web.isDestroyed() && frame && frame === web.mainFrame &&
+        intern(frame.url, ort) && relyingPartyId === new URL(ort).hostname && zustand.seite === 'web'
+      if (!gueltig() || !accounts.length || !fenster.isVisible()) return
+      const buttons = accounts.map((konto, i) => konto.name || konto.displayName || 'Konto ' + (i + 1))
+      const {response} = await require('electron').dialog.showMessageBox(fenster, {
+        message: 'Passkey für ' + relyingPartyId + ' auswählen',
+        buttons: [...buttons, 'Abbrechen'], cancelId: buttons.length, defaultId: buttons.length
+      })
+      if (gueltig()) kennung = accounts[response]?.credentialId
+    } catch { /* Das Fenster kann während der Auswahl geschlossen werden. */ }
+    finally { antwort(kennung) }
+  })
   function ausserhalb(url) {
     if (extern(url)) shell.openExternal(url).catch(() => melden('Der Link konnte nicht geöffnet werden.'))
   }

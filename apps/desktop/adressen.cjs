@@ -2,7 +2,8 @@ const produktiv = 'https://mitte.de'
 
 function ursprung(gepackt, testadresse) {
   if (gepackt || !testadresse) return produktiv
-  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(testadresse)) throw new Error('Nur lokale Testdienste sind erlaubt.')
+  // Für den lokalen Passkey-Test verlangt WebAuthn einen Hostnamen.
+  if (!/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(testadresse)) throw new Error('Nur lokale Testdienste sind erlaubt.')
   return new URL(testadresse).origin
 }
 

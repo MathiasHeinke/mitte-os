@@ -11,6 +11,9 @@ const ort = 'https://mitte.de'
 test('Die installierte App ignoriert abweichende Testdienste', () => {
   assert.equal(ursprung(true, 'http://127.0.0.1:1234'), ort)
   assert.equal(ursprung(false, 'http://127.0.0.1:4321'), 'http://127.0.0.1:4321')
+  assert.equal(ursprung(true, 'http://localhost:4321'), ort)
+  assert.equal(ursprung(false, 'http://localhost:4321'), 'http://localhost:4321')
+  assert.throws(() => ursprung(false, 'http://localhost.example.org:4321'))
   assert.throws(() => ursprung(false, 'https://staging.mitte.de'))
   assert.throws(() => ursprung(false, 'http://127.0.0.1:80@fremd.de'))
 })

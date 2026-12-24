@@ -4,7 +4,9 @@ const {join, resolve} = require('node:path')
 const {tmpdir} = require('node:os')
 const {readFileSync, readlinkSync, mkdtempSync, rmdirSync, createReadStream, statSync} = require('node:fs')
 const {createHash} = require('node:crypto')
+const plist = require('plist')
 const {kanal} = require('../aktualisierung.cjs')
+const apple = require('../apple-profil.cjs')
 const {version, mitteVersion} = require('../package.json')
 
 function befehl(programm, ...argumente) {
@@ -33,6 +35,7 @@ async function pruefen(architektur) {
   try {
     const app = join(ort, 'Mitte.app')
     befehl('codesign', '--verify', '--deep', '--strict', app)
+    apple.pruefen(app)
     const feld = name => befehl('plutil', '-extract', name, 'raw', '-o', '-', join(app, 'Contents/Info.plist'))
     assert.equal(feld('CFBundleShortVersionString'), version)
     assert.equal(feld('CFBundleVersion'), version)
@@ -45,6 +48,8 @@ async function pruefen(architektur) {
     const helfer = join(app, 'Contents/MacOS/Mitte-Symbol')
     assert.equal(befehl('lipo', '-archs', helfer), architektur === 'arm64' ? 'arm64' : 'x86_64')
     befehl('codesign', '--verify', '--strict', helfer)
+    const rechte = plist.parse(befehl('codesign', '-d', '--entitlements', ':-', helfer))
+    assert.ok(!rechte['com.apple.developer.associated-domains'])
     assert.equal(readlinkSync(join(ort, 'Applications')), '/Applications')
     assert.ok(readFileSync(join(ort, '.VolumeIcon.icns')).equals(readFileSync(join(ordner, 'Installation/Laufwerk.icns'))))
     const hintergrund = befehl('sips', '-g', 'pixelWidth', '-g', 'pixelHeight', join(ort, '.background.tiff'))
