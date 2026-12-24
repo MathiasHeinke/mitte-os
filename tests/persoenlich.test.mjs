@@ -20,7 +20,7 @@ test('Im Changelog bleibt der Name auch ohne passendes Mitgliedsfoto sichtbar',(
   assert.ok(eintrag().includes('href="https://github.com/shayansal"'))
 })
 
-test('Der Changelog verwendet für alle drei Beiträge von shayansal das zugeordnete MITTE-Profil',()=>{
+test('Der Changelog verwendet für die Beiträge von shayansal in v0.2 und v0.3 das zugeordnete MITTE-Profil',()=>{
   const {ausfuehren}=arbeitsbereich()
   const eintrag=()=>ausfuehren("beitragsbild('shayansal')")
   ausfuehren(`daten.konten.push(
@@ -30,7 +30,7 @@ test('Der Changelog verwendet für alle drei Beiträge von shayansal das zugeord
   assert.doesNotMatch(eintrag(),/<img/)
   ausfuehren(`daten.konten.push({name:'Shayan Salehi',status:'aktiv',foto:'cccccccccccccccc'})`)
   const zeilen=ausfuehren('neuigkeiten()').split('<li>').filter(z=>z.includes('href="https://github.com/shayansal"'))
-  assert.equal(zeilen.length,3)
+  assert.equal(zeilen.length,7)
   for (const zeile of zeilen) {
     assert.ok(zeile.includes('src="/api/bilder/cccccccccccccccc"'))
     assert.ok(zeile.includes('<span>Shayan Salehi</span>'))

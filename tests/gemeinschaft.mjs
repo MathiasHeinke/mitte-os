@@ -305,9 +305,14 @@ try {
   const film=versionen.last()
   const vorschau=versionen.first()
   assert.match(await vorschau.locator('h2').innerText(),/v0\.3\s+In Entwicklung/)
-  assert.equal(await vorschau.locator('li').count(),2)
+  assert.equal(await vorschau.locator('li').count(),9)
+  assert.equal(await vorschau.locator('li:not(:has(.mitwirkend .person))').count(),0)
   assert.equal(await vorschau.locator('iframe').count(),0)
-  assert.equal(await vorschau.getByText('PR #10').getAttribute('href'),'https://github.com/christianreber/mitte-os/pull/10')
+  for (const nummer of [2,7,8,9,10]) {
+    const eintrag=vorschau.locator('li').filter({hasText:'PR #'+nummer})
+    assert.equal(await eintrag.getByText('PR #'+nummer).getAttribute('href'),'https://github.com/christianreber/mitte-os/pull/'+nummer)
+    assert.equal(await eintrag.locator('.mitwirkend').getAttribute('href'),'https://github.com/'+(nummer===10?'peerrich':'shayansal'))
+  }
   const aktuell=versionen.nth(1)
   for (const [teil,nummer,id] of [[aktuell,'0.2','OHd31crdyTs'],[film,'0.1','zm8bHanrgQ0']]) {
     const titel=await teil.locator('h2').innerText()

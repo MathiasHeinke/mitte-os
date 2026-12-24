@@ -116,6 +116,12 @@ function neuigkeiten() {
   const link=(pfad,label,titel)=>`<a href="${basis}${pfad}" target="_blank" rel="noopener noreferrer" aria-label="${titel}">${label}${icon('pfeil',12)}</a>`
   const vergleich=/^[a-f0-9]{40}$/.test(stand) && stand!==vorher
     ?link('compare/'+vorher+'...'+stand,'Commits auf GitHub','Alle Änderungen seit v0.1 auf GitHub'):''
+  function punkte(eintraege) {
+    return eintraege.map(([inhalt,commit,kennung])=>{
+      const kurz=commit?.slice(0,7)
+      return `<li>${beitragsbild(kennung)}<span>${inhalt}${commit?' '+link('commit/'+commit,kurz,'Commit '+kurz+' auf GitHub'):''}</span></li>`
+    }).join('')
+  }
   function version(nummer,eintraege,verweis='') {
     const film=versionsfilme.get(nummer)
     const titel='v'+nummer
@@ -124,19 +130,23 @@ function neuigkeiten() {
       src="https://www.youtube-nocookie.com/embed/${film.id}?playsinline=1&amp;rel=0&amp;hl=de"
       allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen
       referrerpolicy="strict-origin-when-cross-origin"></iframe>`:''
-    const punkte=eintraege.map(([inhalt,commit,kennung])=>{
-      const kurz=commit?.slice(0,7)
-      return `<li>${beitragsbild(kennung)}<span>${inhalt}${commit?' '+link('commit/'+commit,kurz,'Commit '+kurz+' auf GitHub'):''}</span></li>`
-    })
-    return `<section><h2>${titel}${verweis}${youtube}</h2>${player}<ul role="list">${punkte.join('')}</ul></section>`
+    return `<section><h2>${titel}${verweis}${youtube}</h2>${player}<ul role="list">${punkte(eintraege)}</ul></section>`
   }
-  // Die Vorschau kündigt keine neue veröffentlichte Version an.
+  // Einzelne Änderungen sind bereits verfügbar. Die Versionsmeldung bleibt bis zur Freigabe bei v0.2.
+  const beitrag=nummer=>link('pull/'+nummer,'PR #'+nummer,'Pull Request #'+nummer+' auf GitHub')
   const ausblick=`<section class="ausblick">
     <h2>v0.3 <span>In Entwicklung</span></h2>
-    <ul role="list">
-      <li>${beitragsbild('peerrich')}<span>Wir testen Stimmen dafür und dagegen bei Diskussionen und Antworten. Im Profil zeigt Karma, wie andere deine Beiträge bewerten. ${link('pull/10','PR #10','Peers Vorschlag auf GitHub')}</span></li>
-      <li>${beitragsbild('christianreber')}<span>Die Mac-App zeigt ungelesene Nachrichten im Dock, meldet neue Nachrichten und lädt Updates automatisch. ${link('commit/3b52dd03867028d8b21ba801282d51941759bdf5','3b52dd0','Mac-App auf GitHub')}</span></li>
-    </ul>
+    <ul role="list">${punkte([
+      ['Du kannst dich freiwillig mit einem Passkey anmelden. Passwort und App-Code funktionieren weiterhin. '+beitrag(9),'1f6a2568033b09493bcdd6b03446c89566393e16','shayansal'],
+      ['Unter „Mein Konto“ kannst du Ersatzcodes für den Fall sichern, dass du den Zugang zu deiner App verlierst.','7457fa2802b25ff6d8daf18a03804d78eb47e2c8','christianreber'],
+      ['Die Verwaltung kann Bewerbungen vom Eingang bis zur Zu- oder Absage bearbeiten. '+beitrag(8),'0c3bd453a83718a80c239dab90ccfe2a945ee117','shayansal'],
+      ['Im Bewerbungsformular sind Foto und Profilverweise freiwillig. Rückfragen lassen sich über einen persönlichen Link in der E-Mail beantworten.','7457fa2802b25ff6d8daf18a03804d78eb47e2c8','christianreber'],
+      ['Du kannst Codex und Claude Code lokal über die Schnittstelle MCP mit MITTE OS verbinden. Der Zugriff ist zunächst auf das Lesen beschränkt. '+beitrag(2),'77ac712d24ec07cd2b1d6f1712dfe693025890ad','shayansal'],
+      ['Eine Übersicht im Repository erklärt, wer welche Rechte und Aufgaben bei MITTE hat. '+beitrag(7),'b93a632bdcb2b856112d03de69487d18932d558b','shayansal'],
+      ['Du kannst Diskussionen und Antworten auf- oder abwerten. Im Profil zeigt Karma, wie andere deine Beiträge bewerten. '+beitrag(10),null,'peerrich'],
+      ['Die Mac-App zeigt ungelesene Nachrichten im Dock, meldet neue Nachrichten und lädt Updates automatisch.','3b52dd03867028d8b21ba801282d51941759bdf5','christianreber'],
+      ['Die Desktop-App lädt eine neue Oberfläche automatisch, sobald keine ungespeicherten Eingaben mehr offen sind.','498b495cb08001776dc07b44c4a6db25cddfc7b1','christianreber']
+    ])}</ul>
   </section>`
   // Die ersten neun Änderungen von v0.2 wurden zusammen auf GitHub veröffentlicht.
   const ersteFassung02=['e99b409ec1841648fa650ca8c19eccc351c84578','christianreber']
