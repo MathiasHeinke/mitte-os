@@ -423,5 +423,6 @@ const beitraege = (() => {
     }
     bilderAnzeigen()
   }
-  return {lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}
+  const hatEntwurf=()=>korrekturen.size>0 || vorlaeufig.size>0
+  return {hatEntwurf,lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}
 })()

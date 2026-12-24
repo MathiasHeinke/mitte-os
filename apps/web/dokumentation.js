@@ -190,5 +190,6 @@ const dokumentation = (() => {
     if (!artikel) return liste()
     return reiter === 'bearbeiten' ? bearbeiten(id,artikel) : lesen(artikel,reiter)
   }
-  return {initialisieren,seite,nachher,aktion,treffer,titel}
+  const hatEntwurf=()=>entwuerfe.size>0
+  return {hatEntwurf,initialisieren,seite,nachher,aktion,treffer,titel}
 })()

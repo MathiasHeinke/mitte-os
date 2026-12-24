@@ -57,6 +57,38 @@ function merken(stand) {
   }
 }
 
+// Ein geöffneter Desktop bleibt bei Veröffentlichungen sonst auf der alten Oberfläche.
+// Zwei gleiche Antworten abwarten, weil während des Wechsels beide Stände laufen können.
+let angeboten, bestaetigt=false
+function oberflaecheMerken(antwort) {
+  const neu=antwort.headers.get('X-Mitte-Oberflaeche')
+  bestaetigt=neu===angeboten && /^[0-9a-f]{20}$/.test(neu)
+  angeboten=neu
+}
+
+function desktopAktualisieren() {
+  const hier=document.documentElement.dataset.oberflaeche
+  if (!bestaetigt || !hier || hier===angeboten) return
+  if (!navigator.userAgent.includes('Electron/') && !$('#mac-verlauf')) return
+  // Erst in einer ruhenden Übersicht. Entwürfe können auch in anderen Ansichten liegen.
+  if (!['start','aufgaben','fragen','abgeschlossen','gespeichert','entscheidungen','projekte'].includes(seite) ||
+      Date.now()-letzteAktion<10000 || !window.getSelection().isCollapsed ||
+      document.activeElement.matches('input,textarea,select,[contenteditable]') ||
+      document.querySelector('dialog[open],details[open],iframe,video,#profilmenue:not([hidden]),body.offen,[aria-haspopup][aria-expanded="true"]')) return
+  if (objektEntwuerfe.size || [...notizen.values()].some(e=>e.wert || e.antwortAuf!==undefined) ||
+      gemeinsam.hatEntwurf() || beitraege.hatEntwurf() || dokumentation.hatEntwurf() || bewerbungen.hatEntwurf()) return
+  try {
+    // Auch bei veralteten Zwischenspeichern höchstens einmal je Ziel und Fenster laden.
+    const merkmal='mitte-oberflaeche-'+angeboten
+    const zuletzt=Number(sessionStorage.getItem('mitte-neuladen'))
+    if (sessionStorage.getItem(merkmal) || Date.now()-zuletzt<120000) return
+    sessionStorage.setItem(merkmal,'1')
+    sessionStorage.setItem('mitte-neuladen',String(Date.now()))
+  } catch { return }
+  location.reload()
+  return true
+}
+
 async function laden(seit) {
   const headers=profil().id?{'X-Mitte-Profil':String(profil().id)}:{}
   const pfad=seit===undefined?'/api/stand?abgleich=1':'/api/stand?seit='+seit+'&abgleich=1&privat='+(profil().persoenlich?.stand||0)
@@ -65,8 +97,9 @@ async function laden(seit) {
     zurStartseite()
     return null
   }
-  if (antwort.status===204) return null
   if (!antwort.ok) throw new Error('Daten nicht verfügbar')
+  oberflaecheMerken(antwort)
+  if (antwort.status===204) return null
   const stand=await antwort.json()
   if (stand.basis!==undefined) {
     if (stand.basis!==seit || stand.profil.id!==profil().id) return laden()
@@ -349,6 +382,7 @@ async function aktualisieren() {
     const stand=await laden(vorher)
     fehlerpause=0
     if (!abgleichMoeglich() || vorher!==version || vorgang!==abgleich) return
+    if (desktopAktualisieren()) return
     $('#speicherhinweis').hidden=true
     if (stand && (stand.version>version || (stand.profil.persoenlich?.stand||0)>(profil().persoenlich?.stand||0))) {
       version=stand.version

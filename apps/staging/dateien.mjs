@@ -26,8 +26,10 @@ await Promise.all([...vorlage.matchAll(verweise)].map(([,pfad])=>aufnehmen(pfad)
 // Der Changelog verlinkt nur den tatsächlich bereitgestellten Stand.
 const stand=process.env.RENDER_GIT_COMMIT
 const standAttribut=/^[0-9a-f]{40}$/.test(stand)?` data-stand="${stand}"`:''
-export const oberflaeche=vorlage.replace('<html lang="de">',`<html lang="de"${standAttribut}>`)
-  .replace(verweise,(verweis,pfad)=>verweis.slice(0,-1)+dateien.get(pfad).version+'"')
+// Nur Änderungen am ausgelieferten Webinhalt sollen die Desktop-App neu laden.
+const seite=vorlage.replace(verweise,(verweis,pfad)=>verweis.slice(0,-1)+dateien.get(pfad).version+'"')
+export const oberflaechenVersion=createHash('sha256').update(seite).digest('hex').slice(0,20)
+export const oberflaeche=seite.replace('<html lang="de">',`<html lang="de"${standAttribut} data-oberflaeche="${oberflaechenVersion}">`)
 
 export async function statischeDatei(url,res) {
   const datei=dateien.get(url.pathname)

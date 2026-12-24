@@ -537,5 +537,6 @@ const gemeinsam = (() => {
     }
     return true
   }
-  return {initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied}
+  const hatEntwurf=()=>teamentwuerfe.size>0 || [...nachrichtentwuerfe.values()].some(e=>e.an.length || e.inhalt)
+  return {hatEntwurf,initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied}
 })()

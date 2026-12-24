@@ -177,6 +177,37 @@ async function pruefen() {
       assert.ok(await inhalt('document.title.endsWith(" · Mitte")'))
     }
     await bild('Arbeitsbereich', webfenster())
+    if (datenbank) {
+      // Eine ältere Oberfläche mit einem noch nicht gesendeten Kommentar im Hintergrund.
+      const oberflaeche = await inhalt('document.documentElement.dataset.oberflaeche')
+      assert.match(oberflaeche, /^[a-f0-9]{20}$/)
+      await inhalt(`(async () => {
+        document.documentElement.dataset.oberflaeche='alt'
+        notizen.set('test',{wert:'Ich schreibe noch.'})
+        letzteAktion=0
+        await aktualisieren()
+        await aktualisieren()
+      })()`)
+      assert.equal(await inhalt("notizen.get('test').wert"), 'Ich schreibe noch.')
+      assert.equal(await inhalt("sessionStorage.getItem('mitte-neuladen')"), null)
+      const bereit = webfenster().waitForEvent('load', {timeout: 8000})
+      await inhalt("notizen.delete('test'); planen(0)")
+      await bereit
+      await webseite('!!document.querySelector("#navigation .zahl.nachrichten")')
+      assert.equal(await inhalt('document.documentElement.dataset.oberflaeche'), oberflaeche)
+      assert.equal(await inhalt('performance.getEntriesByType("navigation")[0].type'), 'reload')
+      assert.equal(await inhalt("sessionStorage.getItem('mitte-oberflaeche-'+document.documentElement.dataset.oberflaeche)"), '1')
+      // Auch bei veralteter Antwort aus dem Zwischenspeicher kein erneutes Laden.
+      await inhalt(`(async () => {
+        document.documentElement.dataset.oberflaeche='alt'
+        sessionStorage.removeItem('mitte-neuladen')
+        letzteAktion=0
+        await aktualisieren()
+        await aktualisieren()
+      })()`)
+      assert.equal(await inhalt("sessionStorage.getItem('mitte-neuladen')"), null)
+      console.log('Die Mac-App wartet auf Entwürfe und lädt die neue Oberfläche genau einmal.')
+    }
     if (!vorab) {
       await inhalt('document.querySelector("#profilknopf").click()')
       await inhalt('document.querySelector("#profilmenue [data-aktion=info]").click()')

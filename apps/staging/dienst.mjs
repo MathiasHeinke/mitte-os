@@ -12,7 +12,7 @@ import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
 import { eigenerLink } from './einladungslink.mjs'
 import { abmeldepfad, passkeypfad, sitzungsdauer } from '../api/sitzung.mjs'
-import { oberflaeche, statischeDatei } from './dateien.mjs'
+import { oberflaeche, oberflaechenVersion, statischeDatei } from './dateien.mjs'
 
 async function lesen(req,grenze) {
   const stuecke=[]
@@ -206,6 +206,7 @@ export function dienst({pool,anbieter,speicher,versand,anschrift,ursprung,links=
         }
         if (pfad==='/api/stand') {
           if (lesenAnfrage) {
+            res.setHeader('X-Mitte-Oberflaeche',oberflaechenVersion)
             const seit=url.searchParams.get('seit')
             const privat=url.searchParams.get('privat')
             const geaendert=privat!==null && profil.privat!==privat

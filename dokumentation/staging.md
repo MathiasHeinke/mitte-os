@@ -40,7 +40,7 @@ Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in P
 
 Unter `/registrieren` steht ausschließlich der Hinweis zur Bewerbung. Die vorab freigegebene Verwaltung erstellt ihr Konto unter `/einladung`. Unter **Mitglieder → Einladen** können alle Mitglieder die Willkommensmail vorab ansehen. **Einladung senden** gibt eine neue Adresse zur Registrierung frei und versendet die Mail mit einem öffentlichen Beispielbild. Im Testbetrieb müssen Empfänger in `MITTE_SES_TESTADRESSEN` stehen und von AWS zugelassen sein. Im Produktivbetrieb nur angeforderte Einladungen verschicken.
 
-Mitglieder können eigene offene Einladungen nach einer Minute erneut versenden. Bereits registrierte oder gesperrte Personen erhalten keine weiteren Einladungen. Die Antwort an Mitglieder verrät weder den Kontostatus einer fremden Adresse noch, ob jemand anderes sie eingeladen hat. Nur die Verwaltung kann fremde Einladungen erneut versenden, Adressen ohne Versand freigeben und Konten sperren. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Beides löscht alle [Passkeys](passkeys.md) des Kontos. Bei Geräteverlust das Konto sperren und die Identität prüfen, bevor die Verwaltung den Faktor im Testprojekt zurücksetzt.
+Mitglieder können eigene offene Einladungen nach einer Minute erneut versenden. Bereits registrierte oder gesperrte Personen erhalten keine weiteren Einladungen. Die Antwort an Mitglieder verrät weder den Kontostatus einer fremden Adresse noch, ob jemand anderes sie eingeladen hat. Nur die Verwaltung kann fremde Einladungen erneut versenden, Adressen ohne Versand freigeben und Konten sperren. Eine Sperre beendet die Sitzungen der Person. Das Zurücksetzen des Passworts lässt den zweiten Faktor bestehen. Beides löscht alle [Passkeys](passkeys.md) des Kontos. Bei einem Verlust der Authenticator-App zuerst verfügbare Anmeldewege klären. MITTE OS hat noch keine eigene Funktion zum Zurücksetzen dieses Faktors. Ein Passwortwechsel kann den letzten funktionierenden Passkey entwerten.
 
 ### Persönliche Einladungslinks
 
@@ -54,7 +54,7 @@ Erst die Kontoerstellung speichert die Zuordnung zur einladenden Person. Bei ein
 
 Unter **Mitglieder → Bewerbungen** bearbeitet die Verwaltung eine Bewerbung vom Eingang bis zur Rückmeldung. Sie trägt Name, E-Mail-Adresse, Eingangsdatum und Text aus der E-Mail ein. Danach führt der Weg von „Eingegangen“ über „In Prüfung“ und bei Bedarf „Rückfrage offen“ zu „Zugesagt“ oder „Abgesagt“. Der Verlauf hält fest, wer wann was getan hat. Für jede Adresse gibt es höchstens eine offene Bewerbung.
 
-Rückfragen und Absagen schreibst du im eigenen Mailprogramm und hältst sie hier fest. Eine Zusage verschickt nichts. Erst **Einladung senden** gibt die Adresse frei und verschickt die [bestehende Einladung](../apps/staging/zugang.mjs). Bis dahin lässt sich die Entscheidung wieder öffnen. Eine Einladung kannst du nach einer Minute erneut senden, solange die Person nicht beigetreten ist. Die freie Registrierung bleibt gesperrt.
+Rückfragen und Absagen schreibst du im eigenen Mailprogramm und hältst sie hier fest. Eine Zusage verschickt nichts. Die Notiz ist nur für die Verwaltung sichtbar. Erst **Einladung senden** gibt die Adresse frei und verschickt die [bestehende Einladung](../apps/staging/zugang.mjs). Antworten auf die Einladung gehen an das [konfigurierte Postfach](../apps/api/versand.mjs). MITTE OS übernimmt keine Antworten aus dem Postfach. Bis zum Versand lässt sich die Entscheidung wieder öffnen. Eine Einladung kannst du nach einer Minute erneut senden, solange die Person nicht beigetreten ist. Die freie Registrierung bleibt gesperrt.
 
 Der Dienst prüft [an einer Stelle](../apps/staging/bewerbungen.mjs) bei jedem Zugriff die Rolle **Verwaltung**. Andere Mitglieder sehen weder den Menüpunkt noch die Daten. Auf `staging.mitte.de` sind Bewerbungen gesperrt, weil beide Domains dieselbe Datenbank nutzen. Trage keine Telefonnummern, Geburtsdaten oder Anhänge ein. Ist ein Eintrag falsch, lösche ihn und lege ihn neu an. **Bewerbung löschen** entfernt auch den Verlauf. In der [Tagessicherung](datensicherung.md) bleibt die Bewerbung noch rund 31 Tage erhalten, die ursprüngliche E-Mail bleibt im Postfach.
 
@@ -109,6 +109,14 @@ Die Angaben liegen im Profileintrag unter `kontakt`. Bestehende Profile funktion
 Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.
 
 Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 20 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
+
+## Geöffnete Desktop-App aktualisieren
+
+Der [Dienst](../apps/staging/dateien.mjs) berechnet eine Kennung aus der HTML-Seite mit den Versionsangaben ihrer Dateien. Die Kennung steht im Dokument und im Antwortfeld `X-Mitte-Oberflaeche` des normalen Datenabgleichs, auch wenn dieser keine geänderten Daten liefert. Reine Änderungen am Server lösen keinen Neustart der Oberfläche aus.
+
+Die [Desktop-Ansicht](../apps/web/speicher.js) wartet auf zwei übereinstimmende Antworten und zehn Sekunden Ruhe in einer Übersicht. Bei offenen Entwürfen, laufenden Speichervorgängen, Konflikten oder ausgeblendetem Fenster wartet sie weiter. Je Zielversion und Fenster lädt sie höchstens einmal. Browser-Tabs bleiben unverändert.
+
+Beim ersten Ausrollen müssen zuvor geöffnete Apps einmal neu geladen werden. Die Aktualisierung der installierten App bleibt ein eigener Vorgang. Der [Mac-Test](../apps/desktop/tests/app.cjs) prüft den Wechsel mit einem Entwurf und einer veralteten Oberfläche.
 
 ## v0.2 schrittweise veröffentlichen
 

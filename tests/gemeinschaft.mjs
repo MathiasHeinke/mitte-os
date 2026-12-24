@@ -481,6 +481,16 @@ try {
   assert.equal(await d.evaluate(()=>daten.nachrichten.length),0)
   await lesestellePruefen(a)
   await antwortenPruefen(a,b)
+  // Browser-Tabs bleiben beim Wechsel der Oberfläche unverändert.
+  await oeffnen(a,'fragen')
+  await a.evaluate(async()=>{
+    document.documentElement.dataset.oberflaeche='alt'
+    letzteAktion=0
+    await aktualisieren()
+    await aktualisieren()
+  })
+  assert.equal(await a.evaluate(()=>document.documentElement.dataset.oberflaeche),'alt')
+  assert.equal(await a.evaluate(()=>sessionStorage.getItem('mitte-neuladen')),null)
   assert.deepEqual(fehler,[])
   console.log('Start, Vorstellungen, Lesezeichen, Abo, Lesestand, Hilfe, Posteingang, E-Mail-Wahl, Neuigkeiten und Gruppenchats geprüft.')
 } finally {
