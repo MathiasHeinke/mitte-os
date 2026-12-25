@@ -1,5 +1,6 @@
 import { SESv2Client, SendEmailCommand, GetAccountCommand } from '@aws-sdk/client-sesv2'
 import { z } from 'zod'
+import { vorschauquelle, wortmarke } from './wortmarke.mjs'
 
 // Die Freigabe gilt sowohl für Bestätigungscodes als auch für Benachrichtigungen.
 export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(optionen)) {
@@ -34,12 +35,19 @@ export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(op
   async function senden(mail,betreff,text,html,{hinweis=false,foto,fotos=[],antwort}={}) {
     if (antwort && !/^b-[a-f0-9]{48}@antwort\.mitte\.de$/.test(antwort)) throw new Error('Ungültige Antwortadresse.')
     if (!erlaubt(mail)) throw new Error('Diese Adresse ist für den Versandtest nicht freigegeben.')
+    const bilder=[]
+    function einbetten(id,typ,daten) {
+      const kennung=id+'@mitte.de'
+      bilder.push({FileName:id+(typ==='image/png'?'.png':'.jpg'),ContentType:typ,RawContent:daten,
+        ContentDisposition:'INLINE',ContentId:kennung,ContentTransferEncoding:'BASE64'})
+      return 'cid:'+kennung
+    }
+    // Die Browser-Vorschau enthält das Bild direkt, die Mail verweist auf den eingebetteten Anhang.
+    html=html?.replace(`src="${vorschauquelle}"`,()=>`src="${einbetten('wortmarke','image/png',wortmarke)}"`)
+    if (foto) einbetten('profil','image/jpeg',foto)
+    else fotos.forEach((bild,i)=>einbetten('profil-'+(i+1),'image/jpeg',bild))
     const brief={Subject:inhalt((produktiv()?'':'[MITTE Test] ')+betreff),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}
-    if (foto || fotos.length) brief.Attachments=(foto?[foto]:fotos).map((bild,i)=>{
-      const id=foto?'profil':'profil-'+(i+1)
-      return {FileName:id+'.jpg',ContentType:'image/jpeg',RawContent:bild,ContentDisposition:'INLINE',
-        ContentId:id+'@mitte.de',ContentTransferEncoding:'BASE64'}
-    })
+    if (bilder.length) brief.Attachments=bilder
     await client.send(new SendEmailCommand({
       FromEmailAddress:'MITTE <updates@mitte.de>',ReplyToAddresses:[antwort?antwort:hinweis?'nicht-antworten@mitte.de':'christian@mitte.de'],
       Destination:{ToAddresses:[mail]},Content:{Simple:brief}

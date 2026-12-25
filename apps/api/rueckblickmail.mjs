@@ -93,8 +93,7 @@ export function rueckblickmail(ursprung,wochenbrief,name,abschnitte) {
     wochenbrief && gruss,ende.text
   ].filter(Boolean).join('\n\n')
   const inhalt=`<div style="overflow-wrap:anywhere;word-break:break-word">
-    <img src="${sicher(ursprung)}/medien/favicon.png" width="38" height="38" alt="M." style="display:block">
-    <h1 class="titel" style="font-size:32px;line-height:37px;letter-spacing:-1px;margin:17px 0 12px">${titel}</h1>
+    <h1 class="titel" style="font-size:32px;line-height:37px;letter-spacing:-1px;margin:24px 0 12px">${titel}</h1>
     <p style="margin:0 0 22px">${sicher(einleitung)}</p>
     ${teile.map(t=>t.html).join('')}
     ${wochenbrief?`<p style="margin:16px 0 0">${link(ziel,label+' →')}</p>
