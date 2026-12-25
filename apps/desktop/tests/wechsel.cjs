@@ -8,7 +8,8 @@ const {createServer} = require('node:http')
 const {setTimeout: warten} = require('node:timers/promises')
 const {once} = require('node:events')
 const assert = require('node:assert/strict')
-const {einstellungen} = require('../paket.cjs')
+const {einstellungen, aktualisierungsarchiv} = require('../paket.cjs')
+const {installation, neuInstalliert} = require('../profil-mac.cjs')
 const {verzeichnis} = require('../aktualisierung.cjs')
 const {version: zielversion, mitteVersion} = require('../package.json')
 const {finderSymbol} = require('../symbol.cjs')
@@ -48,7 +49,8 @@ async function wechsel() {
   }
   try {
     const neu = await versionErstellen(zielversion)
-    execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', neu, zip])
+    aktualisierungsarchiv(neu, zip, zielversion)
+    assert.ok(neuInstalliert(installation(join(neu, 'Contents/MacOS', name), zielversion)))
     const hash = createHash('sha256')
     for await (const teil of createReadStream(zip)) hash.update(teil)
     daten = verzeichnis(zielversion, process.arch, hash.digest('hex'), statSync(zip).size, mitteVersion)
@@ -72,8 +74,10 @@ async function wechsel() {
       await warten(500)
       const stand = existsSync(verlauf) ? readFileSync(verlauf, 'utf8') : ''
       if (stand.includes('Fehler')) throw new Error(stand)
-      if (!stand.includes('Start ' + zielversion)) continue
-      assert.equal(stand, 'Start ' + ausgangsversion + '\nGeladen\nKlick\nNeustart\nStart ' + zielversion + '\n')
+      if (!stand.includes('Profil übernommen')) continue
+      assert.equal(stand, 'Start ' + ausgangsversion + '\nGeladen\nKlick\nNeustart\nStart ' + zielversion + '\nProfil übernommen\n')
+      await warten(1000)
+      assert.equal(neuInstalliert(installation(programm, zielversion)), false, 'Automatisches Update erkannt')
       await finderSymbol(programm, '2')
       assert.ok(ressourcen().length > 0)
       execFileSync('codesign', ['--verify', '--deep', alt])
