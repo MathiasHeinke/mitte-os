@@ -292,8 +292,15 @@ try {
   assert.equal(await b.locator('.eingang a.reihe').getAttribute('href'),'/os/frage/'+frage+'?kommentar=3&aus=start')
   await privat(b,'[data-aktion=einstieg-fertig]')
   assert.equal(await b.locator('.zahl.nachrichten').innerText(),'1')
+  async function pruefePostschrift() {
+    for (const ziel of ['.eingang h2','.postthema .reihe','.postmarke']) {
+      assert.equal(await b.locator(ziel).evaluate(el=>getComputedStyle(el).fontSynthesisWeight),'none',ziel)
+    }
+  }
+  await pruefePostschrift()
   await foto(b,'dashboard')
   await b.setViewportSize({width:320,height:780})
+  await pruefePostschrift()
   assert.equal(await b.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth),true)
   await foto(b,'mobil-eingang')
   await privat(b,'.postmarke')
