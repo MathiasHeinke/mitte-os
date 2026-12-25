@@ -438,7 +438,7 @@ a.zitat:hover {background:var(--aktiv)}
 :is(.beitragskopf,.nachricht) .profilverweis {margin-left:calc(-1 * var(--einzug));gap:10px;margin-block:-2px}
 .beitragszeile.fortsetzung {padding-top:0;margin-top:-5px}
 .beitragszeile .lesefassung {font-size:1rem;line-height:20px;font-weight:400;max-width:82ch}
-.beitragskopf {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px;line-height:20px;margin-bottom:1px}
+.beitragskopf {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;line-height:20px;margin-bottom:1px}
 .beitragskopf strong {font-weight:500}
 .reaktionen {margin-left:auto;display:flex;gap:9px;color:var(--leise);align-self:center}
 .reaktionen button {font-size:12px;gap:5px;line-height:20px;padding:0 4px;border-radius:5px;font-weight:460}
@@ -459,7 +459,6 @@ a.zitat:hover {background:var(--aktiv)}
 .karma {display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 .karma svg {color:var(--leise)}
 @media (max-width:760px),(pointer:coarse) {
-  .beitragskopf {align-items:center}
   .reaktionen {align-items:center}
   .stimmen button[data-aktion] {width:44px;height:44px}
   .fragenleiste a,.reaktionen button[data-aktion="antwort"],.zum-antworttext {

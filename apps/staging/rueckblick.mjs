@@ -1,4 +1,4 @@
-import { versionsbeitraege } from '../web/neuerungen.js'
+import { oeffentlicheUpdates, versionsbeitraege } from '../web/neuerungen.js'
 import { rueckblickmail } from '../api/rueckblickmail.mjs'
 
 // Beide Rückblicke sind voreingestellt. Nur fehlende Felder erben den Standard.
@@ -61,24 +61,28 @@ async function abschnitte(pool,von,bis,wochenbrief,morgen=false) {
     }
   }
   const allgemein=[],woche=[],erweitert=[]
-  function aufnehmen(gruppe,rubrik,liste,mehr,nachAntworten=false) {
+  function aufnehmen(gruppe,rubrik,liste,mehr) {
+    const nachAntworten=wochenbrief && mehr==='fragen'
     const links=liste.filter(e=>e.zeit>=von && e.zeit<bis && e.titel)
       .sort((a,b)=>(nachAntworten && b.anzahl-a.anzahl) || b.zeit-a.zeit || a.ziel.localeCompare(b.ziel))
-      .map(({ziel,titel})=>({ziel,titel:titel.replace(/[\p{Cc}\s]+/gu,' ').trim()}))
+      .map(({ziel,titel,anzahl})=>({ziel,titel:titel.replace(/[\p{Cc}\s]+/gu,' ').trim(),
+        ...(nachAntworten?{antworten:anzahl}:{})}))
     if (!links.length) return
     const erste=links.slice(0,5)
-    if (mehr && links.length>5) erste.push({ziel:mehr,titel:wochenbrief?'Zur Übersicht':'Alle anzeigen ('+links.length+')'})
-    gruppe.push({rubrik,links:erste,...(wochenbrief?{anzahl:links.length}:{})})
+    if (!wochenbrief && mehr && links.length>5) erste.push({ziel:mehr,titel:'Alle anzeigen ('+links.length+')'})
+    gruppe.push({rubrik,links:erste,...(wochenbrief?{anzahl:links.length,uebersicht:mehr}:{})})
   }
-  aufnehmen(allgemein,wochenbrief?'Was uns gerade beschäftigt':'Aktuelle Diskussionen',fragen,wochenbrief && 'fragen',wochenbrief)
+  aufnehmen(allgemein,wochenbrief?'Diskussionen der Woche':'Aktuelle Diskussionen',fragen,wochenbrief && 'fragen')
   aufnehmen(allgemein,'Entscheidungen',entscheidungen,wochenbrief && 'entscheidungen')
-  aufnehmen(allgemein,'Das haben wir geschafft',geschafft,wochenbrief && 'aufgaben/fertig')
+  aufnehmen(allgemein,wochenbrief?'Erledigte Aufgaben':'Das haben wir geschafft',geschafft,wochenbrief && 'aufgaben/fertig')
   aufnehmen(allgemein,'Neue Projekte',projekte,wochenbrief && 'projekte')
   if (wochenbrief) {
     const kennenlernen=await gemeinschaft(pool,von,bis,vorstellungen)
     if (kennenlernen) woche.push(kennenlernen)
     woche.push(...allgemein)
     aufnehmen(woche,'Hier kannst du mithelfen',hilfe,'aufgaben/mithelfen')
+    const punkte=verbesserungen.filter(e=>e.zeit>=von && e.zeit<bis).flatMap(e=>e.punkte)
+    if (punkte.length) woche.push({rubrik:'Neu in MITTE OS',punkte:punkte.slice(0,5),links:[]})
   }
   if (morgen) {
     const {rows:mitglieder}=await pool.query(`SELECT beigetreten AS zeit,name AS titel,'mitglieder/'||id AS ziel
@@ -122,6 +126,12 @@ async function gemeinschaft(pool,von,bis,vorstellungen) {
 
 const neuerungen=versionsbeitraege().filter(e=>e.tag && e.kurz)
   .map(({tag,kurz})=>({zeit:Date.parse(tag+'T12:00:00Z'),titel:kurz,ziel:'neuigkeiten'}))
+
+// Für den Wochenbrief gilt die redaktionelle Auswahl der Updates-Seite.
+// Eine öffentliche Vorschau ist noch keine veröffentlichte Version.
+const verbesserungen=oeffentlicheUpdates().versionen.filter(v=>v.tag && !v.vorschau)
+  .map(v=>({zeit:Date.parse(v.tag+'T12:00:00Z'),
+    punkte:v.auswahl.map(symbol=>v.eintraege.find(e=>e.symbol===symbol)?.text).filter(Boolean)}))
 
 export async function morgenueberblick(pool,jetzt=new Date()) {
   const {tag,bis}=await zeitraum(pool,jetzt)
@@ -171,7 +181,7 @@ async function wochenvorschau(pool,bis) {
   return woche
 }
 
-async function mitProfilen(pool,abschnitte,empfang,portraet) {
+async function mitProfilen(pool,abschnitte,portraet) {
   const gruppe=abschnitte.find(a=>a.vorgestellt!==undefined)
   if (!gruppe) return abschnitte
   const ids=gruppe.links.filter(l=>l.konto).map(l=>l.konto)
@@ -192,7 +202,7 @@ async function mitProfilen(pool,abschnitte,empfang,portraet) {
       continue
     }
     const foto=link.ziel.startsWith('frage/') && person.pfad?await portraet?.(person.pfad):undefined
-    links.push({...link,titel:person.name,foto,eigen:person.id===empfang})
+    links.push({...link,titel:person.name,foto})
   }
   const andere=abschnitte.filter(a=>a!==gruppe)
   if (!links.length) return andere
@@ -209,7 +219,7 @@ export async function rueckblickZustellen(pool,versand,ursprung,h,portraet) {
   if (vorschau && (!wochenbrief || !konto.verwaltung || h.versuche!==1)) return 'gesperrt'
   let inhalt=vorschau?await wochenvorschau(pool,h.zeit):h.kontext.abschnitte
   if (!inhalt?.length) return 'gesperrt'
-  if (wochenbrief) inhalt=await mitProfilen(pool,inhalt,konto.id,portraet)
+  if (wochenbrief) inhalt=await mitProfilen(pool,inhalt,portraet)
   if (!inhalt.length) return 'gesperrt'
   const brief=rueckblickmail(ursprung,wochenbrief,konto.name,inhalt)
   await versand.senden(h.mail,(vorschau?'[Vorschau] ':'')+brief.titel,brief.text,brief.html,{hinweis:true,fotos:brief.fotos})

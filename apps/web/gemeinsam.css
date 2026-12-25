@@ -92,7 +92,8 @@
 .nachricht {--einzug:36px;padding:7px 4px 7px var(--einzug)}
 .nachricht .person {width:26px; height:26px}
 .nachricht>div {min-width:0; overflow-wrap:anywhere; max-width:74ch}
-.nachricht time {color:var(--leise); font-size:12px; margin-left:6px}
+.nachricht .profilverweis, .nachricht time {vertical-align:middle}
+.nachricht time {display:inline-block; color:var(--leise); font-size:12px; margin-left:6px}
 .empfaenger {display:flex;gap:10px;align-items:flex-start;margin:0 0 16px}
 .empfaenger label {flex:none;white-space:nowrap;color:var(--leise);margin:0;line-height:30px;font-size:1rem}
 .empfangswahl {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}

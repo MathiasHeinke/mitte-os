@@ -163,7 +163,7 @@
 #feedback-editor .schreibleiste [data-format=bild]::after {content:"Bild oder Video";font-size:12px}
 
 /* Die Korrektur bleibt direkt am Kommentar. Das Antwortfeld darunter bleibt unabhängig. */
-.beitragskopf .bearbeitet {color:var(--leise);font-size:12px}
+.beitragskopf .bearbeitet {margin-top:0;color:var(--leise);font-size:12px}
 .beitragskopf .symbol {width:24px;height:20px}
 .beitragskopf .symbol svg {width:14px;height:14px}
 .fortsetzung .wortlaut:not(:has(form)) {
