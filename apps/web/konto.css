@@ -61,7 +61,19 @@ header .aktionen form {margin:0}
   width:100%;display:block;text-align:center;padding:13px;margin-top:24px;
   background:#19191b;color:white;border-radius:100px;font-weight:570;box-shadow:0 2px 6px #0001
 }
-.zugang .weiter:hover {background:#353431}
+.zugang .weiter:hover,.zugang .knopf:hover {background:#353431}
+.zugang #passkey-anmelden:not([hidden]) {display:flex;align-items:center;justify-content:center;gap:9px}
+.zugang #passkey-anmelden:disabled {opacity:.6;cursor:wait}
+.zugang #passkey-anmelden + [role=alert]:empty,.zugang .alternative {display:none}
+.zugang #passkey-anmelden:not([hidden]) ~ .alternative {
+  display:flex;align-items:center;gap:14px;color:#736f68;font-size:14px;margin:20px 0
+}
+.zugang .alternative::before,.zugang .alternative::after {content:"";flex:1;height:1px;background:#dedad2}
+.zugang #passkey-anmelden:not([hidden]) ~ form {margin-top:0}
+.zugang #passkey-anmelden:not([hidden]) ~ form .weiter {
+  background:transparent;color:#19191b;border:1px solid #d5d0c7;box-shadow:none
+}
+.zugang #passkey-anmelden:not([hidden]) ~ form .weiter:hover {background:#fffefa}
 .zugang .hell {background:transparent;color:#19191b;border:1px solid #d5d0c7;margin:0 0 18px;box-shadow:none}
 .zugang .hell:hover {background:#fffefa}
 .zugang .hell:disabled {opacity:.6;cursor:default}

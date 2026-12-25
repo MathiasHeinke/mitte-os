@@ -14,8 +14,8 @@ u.faktoren.add(uid)
 await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES($1,'Kim',$2)",[mail,uid])
 
 // Jedes Gerät hat eigene Cookies und einen eigenen virtuellen Authenticator.
-async function geraet(viewport={width:1280,height:880}) {
-  const kontext=await browser.newContext({viewport})
+async function geraet(viewport={width:1280,height:880},hasTouch=false) {
+  const kontext=await browser.newContext({viewport,hasTouch})
   const p=await kontext.newPage()
   p.setDefaultTimeout(5000)
   p.on('pageerror',e=>fehler.push(e.message))
@@ -26,7 +26,10 @@ async function geraet(viewport={width:1280,height:880}) {
     if (!navigator.credentials) return
     const holen=navigator.credentials.get.bind(navigator.credentials)
     navigator.credentials.get=optionen=>{
-      if (optionen.mediation!=='conditional') return holen(optionen)
+      if (optionen.mediation!=='conditional') {
+        window.direkteAuswahl=window.event?.type
+        return holen(optionen)
+      }
       return new Promise((ok,fehler)=>{
         window.vorschlagWaehlen=()=>ok(holen(optionen))
         optionen.signal.addEventListener('abort',()=>{
@@ -163,16 +166,37 @@ try {
   await unterbrechung('max@example.org')
 
   const alt=await geraet(),a=alt.p
+  // Auch bei langsamer Verbindung muss das Passkey-Angebot vor dem automatischen Fokus laufen.
+  const anfrage=Promise.withResolvers()
+  await a.route('**/api/passkeys/anmelden',route=>anfrage.resolve(route),{times:1})
   await a.goto(u.ort+'/anmelden')
+  const offen=await anfrage.promise
+  assert.equal(await a.locator('#username').evaluate(f=>f.matches(':focus')),false)
+  await offen.continue()
   assert.equal(await a.locator('#passkey-anmelden').isVisible(),true)
   assert.equal(await a.locator('#username').getAttribute('autocomplete'),'username webauthn')
-  await a.waitForFunction(()=>!!window.vorschlagWaehlen)
+  await a.waitForFunction(()=>!!window.vorschlagWaehlen && document.activeElement.id==='username')
+  assert.equal(await a.evaluate(()=>window.direkteAuswahl),undefined)
   await foto(a,'passkey-anmelden')
 
   // Ohne Passkey bleibt die Anmeldeseite bedienbar.
-  await a.click('#passkey-anmelden')
+  await a.keyboard.press('Shift+Tab')
+  assert.equal(await a.evaluate(()=>document.activeElement.id),'passkey-anmelden')
+  await a.keyboard.press('Enter')
   await a.locator('[role=alert]',{hasText:'kein Passkey verwendet'}).waitFor()
+  assert.equal(await a.evaluate(()=>window.direkteAuswahl),'click')
   assert.equal(await a.locator('#passkey-anmelden').isEnabled(),true)
+
+  // Eine verspätete Antwort darf niemanden aus dem Passwortfeld holen.
+  const zweiteAnfrage=Promise.withResolvers()
+  await a.route('**/api/passkeys/anmelden',route=>zweiteAnfrage.resolve(route),{times:1})
+  await a.reload()
+  await a.fill('#current-password','angefangen')
+  await (await zweiteAnfrage.promise).continue()
+  await a.waitForFunction(()=>!!window.vorschlagWaehlen)
+  await a.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>ok())))
+  assert.equal(await a.evaluate(()=>document.activeElement.id),'current-password')
+  assert.equal(await a.inputValue('#current-password'),'angefangen')
 
   // Einrichten: erst nach Bestätigung, ein falscher Code genügt nicht.
   await mitPasswort(a)
@@ -251,7 +275,13 @@ try {
   await a.waitForURL(u.ort+'/os/')
 
   // Gerätewechsel: Das neue Handy erhält einen eigenen Passkey und entfernt den alten.
-  const neu=await geraet({width:360,height:740}),n=neu.p
+  const neu=await geraet({width:360,height:740},true),n=neu.p
+  await n.goto(u.ort+'/anmelden')
+  await n.waitForFunction(()=>!!window.vorschlagWaehlen)
+  await n.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>ok())))
+  assert.equal(await n.locator('#username').evaluate(f=>f.matches(':focus')),false)
+  await ohneUeberlauf(n)
+  await foto(n,'passkey-anmeldung-schmal')
   await mitPasswort(n)
   await einrichten(n)
   assert.equal(await n.locator('#passkeyliste .geraet').count(),2)

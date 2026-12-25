@@ -64,7 +64,16 @@ const passkeygeraet=(() => {
     document.body.append(form)
     form.submit()
   }
-  async function starten(vorschlag) {
+  function mailfeldFokussieren() {
+    // Laufende Eingaben in Ruhe lassen und mobil keine Tastatur öffnen.
+    if (!document.hidden && document.activeElement===document.body &&
+        matchMedia('(pointer: fine)').matches && !document.getElementById('fehler') &&
+        !anmeldung.elements.mail.value && !anmeldung.elements.passwort.value) {
+      anmeldung.elements.mail.focus({preventScroll:true})
+    }
+  }
+  async function starten(anlass) {
+    const vorschlag=anlass!=='knopf'
     if (gesendet || (vorschlag && (lauf || !auswahl || document.hidden))) return
     stoppen()
     const vorgang=lauf=new AbortController()
@@ -74,13 +83,20 @@ const passkeygeraet=(() => {
     try {
       if (!angebot || Date.now()>=bis) {
         bis=Date.now()+285000
-        angebot=vorbereiten()
+        angebot={anfrage:vorbereiten()}
       }
-      const optionen=await angebot
+      // Bei vorbereitetem Angebot die Auswahl noch im Klick auf den Knopf öffnen.
+      const optionen=angebot.optionen??await angebot.anfrage
       if (signal.aborted) return
+      angebot.optionen=optionen
       // Browser dürfen den Vorschlag länger offenhalten als die fünf Minuten des Dienstes.
       if (vorschlag) ablauf=setTimeout(stoppen,Math.max(0,bis-Date.now()))
-      const passkey=await passkeygeraet.verwenden(optionen,{signal,vorschlag})
+      const auswahlfenster=passkeygeraet.verwenden(optionen,{signal,vorschlag})
+      // Erst jetzt kann der Passwortmanager beim ersten Fokus auch Passkeys anbieten.
+      if (anlass==='laden') requestAnimationFrame(()=>{
+        if (lauf===vorgang) mailfeldFokussieren()
+      })
+      const passkey=await auswahlfenster
       if (signal.aborted || gesendet) return
       gesendet=true
       abschicken(passkey)
@@ -98,7 +114,7 @@ const passkeygeraet=(() => {
       }
     }
   }
-  knopf.onclick=()=>starten(false)
+  knopf.onclick=()=>starten('knopf')
   anmeldung.addEventListener('submit',()=>{
     gesendet=true
     stoppen()
@@ -108,10 +124,10 @@ const passkeygeraet=(() => {
     if (!e.persisted) return
     gesendet=knopf.disabled=false
     angebot=null
-    void starten(true)
+    void starten('vorschlag')
   })
-  anmeldung.elements.mail.addEventListener('focus',()=>starten(true))
-  document.addEventListener('visibilitychange',()=>starten(true))
+  anmeldung.elements.mail.addEventListener('focus',()=>starten('vorschlag'))
+  document.addEventListener('visibilitychange',()=>starten('vorschlag'))
 
   // Der Browser bietet gespeicherte Passkeys zusammen mit dem Login an.
   ;(async()=>{
@@ -119,6 +135,6 @@ const passkeygeraet=(() => {
     // Dort startet nur der ausdrückliche Klick die Passkey-Auswahl.
     if (navigator.userAgent.includes('Electron/') && navigator.userAgent.includes('Macintosh')) return
     try { auswahl=await PublicKeyCredential.isConditionalMediationAvailable?.() } catch {}
-    if (auswahl) await starten(true)
+    if (auswahl) await starten('laden')
   })()
 })()

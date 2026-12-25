@@ -18,7 +18,7 @@ export const adresse=z.string().trim().toLowerCase().max(254).pipe(z.email())
 const name=z.string().trim().min(2).max(48).regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'-]+$/u)
 const passwort=z.string().min(12).max(256)
 const mailfeld=(mail='',fest=false,login=false)=>`<label for="username">E-Mail-Adresse</label>
-  <input id="username" name="mail" type="email" autocomplete="username${login?' webauthn':''}" ${login?'autofocus ':''}data-grenze="254" value="${text(mail)}" ${fest?'readonly':'required'}>`
+  <input id="username" name="mail" type="email" autocomplete="username${login?' webauthn':''}" data-grenze="254" value="${text(mail)}" ${fest?'readonly':'required'}>`
 const kennwort=neu=>{
   const art=neu?'new-password':'current-password'
   return `<label for="${art}">${neu?'Neues Passwort':'Passwort'}</label>
@@ -36,9 +36,13 @@ const weiter=weg=>/^\/os\/[a-zA-Z0-9%_/-]*(?:\?[\w=&%/-]*)?$/.test(weg)?weg:'/os
 const anmeldung='<p class="wechsel"><a href="/anmelden">Zur Anmeldung</a></p>'
 
 // Das Skript zeigt den Knopf nur in Browsern, die Passkeys unterstützen.
-const passkeyknopf='<button type="button" id="passkey-anmelden" class="knopf hell" hidden>Mit Passkey anmelden</button><script defer src="/os/passkey.js"></script>'
+const passkeyknopf=`<button type="button" id="passkey-anmelden" class="knopf" hidden>
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="9" cy="7" r="4"/><path d="M2 20v-1a7 7 0 0 1 10-6.3"/><circle cx="18" cy="12" r="3.5"/><path d="M18 15.5V22m0-3h2"/>
+  </svg>Mit Passkey anmelden</button>
+  <div class="alternative">oder</div><script defer src="/os/passkey.js"></script>`
 function anmelden(ziel,mail='',meldung='') {
-  return seite('Anmelden',fehler(meldung)+formular('/anmelden',verborgen('weiter',weiter(ziel))+mailfeld(mail,false,true)+kennwort(false),'Weiter')+passkeyknopf+
+  return seite('Anmelden',fehler(meldung)+passkeyknopf+formular('/anmelden',verborgen('weiter',weiter(ziel))+mailfeld(mail,false,true)+kennwort(false),'Weiter')+
     '<p class="wechsel"><a href="/registrieren">Für das Kernteam bewerben</a> · <a href="/passwort">Passwort vergessen?</a></p>')
 }
 
