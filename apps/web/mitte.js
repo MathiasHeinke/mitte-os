@@ -17,6 +17,7 @@ const entschieden = () => fragen.filter(beschluss).sort((a,b)=>beschluss(b).zeit
 const neuId = () => crypto.randomUUID()
 const notizen = new Map()
 let neuAb=-1
+let postSpruenge=[]
 const hauptteil = $('main')
 let projekt, seite, id, reiter, frage, meldung, kontoAktion
 function hinweis(inhalt) {
@@ -283,6 +284,14 @@ function antwortVorschau(nummer) {
   </div>`
 }
 // Kurze Folgen derselben Person teilen eine Kopfzeile.
+function erwaehnungWeiter(nummer) {
+  if (postSpruenge.length<2) return ''
+  const index=postSpruenge.indexOf(nummer)
+  if (index<0) return ''
+  const weiter=postSpruenge[index+1]
+  return knopf('post-sprung',weiter?'Nächste Erwähnung '+icon('unten',14):'Erste Erwähnung '+icon('hoch',14),
+    weiter??postSpruenge[0],'zum-antworttext')
+}
 function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   const ticket=seite==='feedback'
   const typ=diskussion?'beitrag':'kommentar'
@@ -323,13 +332,14 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
         ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
         ${inhalt}
+        ${erwaehnungWeiter(i+1)}
         ${reaktionen?`<div class="reaktionen unten">${reaktionen}</div>`:''}
       </div>
     </article>`
   }).join('')
   const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':ticket?'Antwort':'Kommentar'}" placeholder="${diskussion?'Beitrag':ticket?'Antwort':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
   const senden=`<button type="submit" class="primaer" aria-label="${diskussion?'Beitrag senden':ticket?'Antwort senden':'Kommentar senden'}" title="Senden (⌘ oder Strg + Eingabe)" ${wert.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
-  return `<section class="austausch">
+  return `${erwaehnungWeiter(0)}<section class="austausch">
     <h2>${diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}</h2>
     ${zeilen}
     ${geschlossen?'':`<form id="${typ}">${diskussion?`<div class="antwortziel" aria-live="polite">${antwortVorschau(antwortAuf)}</div>`:''}${beitraege.feld(feld,senden)}</form>`}
@@ -477,6 +487,9 @@ function wechselSeite(zurueck=false) {
   hauptteil.focus({preventScroll:true})
   hauptteil.scrollTop = 0
   neuAb=-1
+  // Nach dem Öffnen verschwinden die Hinweise. Die Sprungziele bleiben für diesen Besuch.
+  const thema=postThema(weg())
+  postSpruenge=erwaehnteStellen(neuePost().filter(h=>postThema(h.ziel)===thema))
   zeichnen()
   // Auch korrigierte Kommentare behalten ihre Position und ihre Direktlinks.
   const nummer=Number(parameter.get('kommentar'))
@@ -484,17 +497,8 @@ function wechselSeite(zurueck=false) {
     Array.from(document.querySelectorAll('[data-nachricht]')).find(e=>e.dataset.nachricht===nachricht):
     document.querySelectorAll('.austausch .beitragszeile')[nummer-1]
   if (stelle) weiterlesen(stelle)
-  else if (treffer) {
-    treffer.classList.add('mailziel')
-    if (treffer.matches('.beitragszeile')) {
-      // Kurze Beiträge über dem Schreibfeld zentrieren, lange am Anfang zeigen.
-      const platz=hauptteil.clientHeight-($('.austausch > form')?.offsetHeight||0)
-      const davor=treffer.previousElementSibling
-      const rand=Math.max(davor?.matches('.leselinie')?davor.offsetHeight+6:16,(platz-treffer.offsetHeight)/2)
-      hauptteil.scrollTop+=treffer.getBoundingClientRect().top-hauptteil.getBoundingClientRect().top-rand
-    } else treffer.scrollIntoView({block:'center'})
-    setTimeout(()=>treffer.classList.remove('mailziel'),4000)
-  } else if (seite==='wissen' && reiter==='kommentare') {
+  else if (treffer) beitragZeigen(treffer)
+  else if (seite==='wissen' && reiter==='kommentare') {
     const feld=$('.doku-artikel #kommentar textarea')
     if (feld) {
       if (!$('.doku-artikel .beitragszeile')) feld.focus({preventScroll:true})
@@ -503,6 +507,20 @@ function wechselSeite(zurueck=false) {
   }
   zielGelesen()
   if (suchlink && angemeldet()) befehlspalette.umschalten()
+}
+let markierungTimer
+function beitragZeigen(treffer) {
+  clearTimeout(markierungTimer)
+  $('.mailziel')?.classList.remove('mailziel')
+  treffer.classList.add('mailziel')
+  if (treffer.matches('.beitragszeile')) {
+    // Kurze Beiträge über dem Schreibfeld zentrieren, lange am Anfang zeigen.
+    const platz=hauptteil.clientHeight-($('.austausch > form')?.offsetHeight||0)
+    const davor=treffer.previousElementSibling
+    const rand=Math.max(davor?.matches('.leselinie')?davor.offsetHeight+6:16,(platz-treffer.offsetHeight)/2)
+    hauptteil.scrollTop+=treffer.getBoundingClientRect().top-hauptteil.getBoundingClientRect().top-rand
+  } else treffer.scrollIntoView({block:'center'})
+  markierungTimer=setTimeout(()=>treffer.classList.remove('mailziel'),4000)
 }
 
 function option(wert,titel,auswahl) {
@@ -640,6 +658,28 @@ document.addEventListener('click',e=>{
   switch(aktion) {
     case 'profil': $('#profilmenue').hidden?profilOeffnen():profilSchliessen(); break
     case 'einstieg-fertig': einstiegSchliessen(); break
+    case 'post-sprung': {
+      if (wert==='0') {
+        hauptteil.focus({preventScroll:true})
+        hauptteil.scrollTop=0
+        $('.mailziel')?.classList.remove('mailziel')
+        break
+      }
+      const treffer=alle('.austausch .beitragszeile')[Number(wert)-1]
+      if (treffer) {
+        treffer.tabIndex=-1
+        treffer.focus({preventScroll:true})
+        beitragZeigen(treffer)
+      }
+      break
+    }
+    case 'post-mehr': {
+      const erste=postGrenze
+      postGrenze+=postSchritt
+      zeichnen()
+      alle('.eingang a.reihe')[erste]?.focus({preventScroll:true})
+      break
+    }
     case 'post-lesen': void persoenlichSpeichern({art:'post',nummern:neuePost().map(h=>h.id)}); break
     case 'info': navigieren('info'); break
     case 'app-laden': appLaden(); break

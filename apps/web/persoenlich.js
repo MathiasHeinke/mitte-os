@@ -4,15 +4,23 @@ const gemerkt=f=>persoenlich().gemerkt?.includes(f.id)??false
 const abonniert=f=>!persoenlich().stumm?.includes(f.id) && (
   persoenlich().abos?.includes(f.id) || f.person===profil().name || f.beitraege.some(b=>b.person===profil().name)
 )
-const imPosteingang=()=> (profil().hinweise||[]).filter(h=>h.art!=='direkt')
+const imPosteingang=()=> (profil().hinweise||[]).filter(h=>h.art!=='direkt').slice(0,100)
+// Ein Artikel und seine Kommentare teilen ein Thema. Eine Entscheidung bleibt
+// auch bei derselben Kennung von der zugrunde liegenden Frage getrennt.
+const postThema=ziel=>ziel.split('?')[0].split('/').slice(0,2).join('/')
+const kommentarNummer=h=>Number(new URLSearchParams(h.ziel.split('?')[1]).get('kommentar'))
+function erwaehnteStellen(hinweise) {
+  return [...new Set(hinweise.filter(h=>h.art==='erwaehnung').map(kommentarNummer))].sort((a,b)=>a-b)
+}
 function istNeu(h) {
   if (h.art==='direkt' || persoenlich().post?.includes(h.id)) return false
-  // Wer die Antwort in der Diskussion gesehen hat, muss sie nicht nochmals im Posteingang öffnen.
+  // Nur vor der Umstellung war auch der Lesefortschritt eine Bestätigung.
   // Eine spätere Erwähnung im selben Beitrag bleibt ein eigener Hinweis.
   if (h.art==='antwort' || h.art==='diskussion') {
-    const [pfad,suche]=h.ziel.split('?')
-    const gelesen=pfad.startsWith('frage/') && persoenlich().gelesen?.[pfad.slice(6)]
-    if (gelesen && (h.art==='diskussion' || gelesen>=Number(new URLSearchParams(suche).get('kommentar')||Infinity))) return false
+    const [bereich,kennung]=postThema(h.ziel).split('/')
+    const alt=persoenlich().frueherGelesen??persoenlich().gelesen
+    const gelesen=bereich==='frage' && alt?.[kennung]
+    if (gelesen && (h.art==='diskussion' || gelesen>=(kommentarNummer(h)||Infinity))) return false
   }
   return true
 }
@@ -106,26 +114,35 @@ function lesenBeobachten() {
   },{root:hauptteil,rootMargin:`0px 0px -${feldhoehe}px 0px`,threshold:0.001})
   eintraege.slice(anzahl).forEach(el=>beobachter.observe(el))
 }
-// Erst das sichtbare Ziel zählt, auch bei Links aus einer E-Mail oder einem neuen Tab.
-// Ein Sprung zu einem Kommentar lässt Hinweise auf andere Kommentare unberührt.
+// Nur den Stand beim Öffnen bestätigen. Auch ein Hintergrundtab darf beim
+// Sichtbarwerden keine inzwischen eingetroffenen Hinweise mitnehmen.
+let offenePost
 function zielGelesen() {
-  if (document.hidden) return
+  offenePost=null
   if (seite==='neuigkeiten' && persoenlich().neuigkeiten!==aktuelleVersion) {
-    void persoenlichSpeichern({art:'neuigkeiten',version:aktuelleVersion})
-    return
+    offenePost={art:'neuigkeiten',version:aktuelleVersion}
+  } else {
+    if (!['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(seite) || !id || id==='neu') return
+    if (reiter==='bearbeiten' || (seite==='wissen' && reiter && reiter!=='kommentare')) return
+    const thema=seite+'/'+id
+    if (!zieltitel(thema)) return
+    const nummer=new URLSearchParams(location.search).get('kommentar')
+    if (nummer && !document.querySelectorAll('.austausch .beitragszeile')[Number(nummer)-1]) return
+    const nummern=neuePost().filter(h=>postThema(h.ziel)===thema).map(h=>h.id)
+    if (nummern.length) offenePost={art:'post',nummern}
   }
-  if (!['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(seite) || !id || id==='neu') return
-  const nummer=new URLSearchParams(location.search).get('kommentar')
-  if (nummer && !document.querySelectorAll('.austausch .beitragszeile')[Number(nummer)-1]) return
-  const pfad=seite==='frage'?'frage/'+id:weg()
-  const ziel=nummer?pfad+'?kommentar='+nummer:pfad
-  const nummern=neuePost().filter(h=>h.ziel===ziel).map(h=>h.id)
-  if (nummern.length) void persoenlichSpeichern({art:'post',nummern})
+  sichtbarePostMelden()
+}
+function sichtbarePostMelden() {
+  if (document.hidden || !offenePost) return
+  const befehl=offenePost
+  offenePost=null
+  void persoenlichSpeichern(befehl)
 }
 document.addEventListener('visibilitychange',()=>{
   if (!daten) return
   if (document.hidden) gelesenMelden()
-  else zielGelesen()
+  else sichtbarePostMelden()
   lesenBeobachten()
 })
 window.addEventListener('pagehide',gelesenMelden)
@@ -148,14 +165,13 @@ function zieltitel(ziel) {
   if (bereich==='feedback') return daten.feedback.find(t=>t.id===kennung)?.titel
   if (bereich==='wissen') return dokumentation.titel(kennung)
 }
-function hinweisliste(liste,quelle,mitTitel=true) {
+function hinweisliste(liste) {
   return `<div class="liste postliste">${liste.map(h=>{
-    const ziel=h.ziel+(quelle?(h.ziel.includes('?')?'&':'?')+'aus='+quelle:'')
-    const titel=mitTitel && zieltitel(h.ziel)
+    const titel=zieltitel(h.ziel)
     const nachricht=h.art==='direkt' && new URLSearchParams(h.ziel.split('?')[1]).get('nachricht')
     const gruppe=nachricht && Array.isArray(daten.nachrichten.find(m=>m.id===nachricht)?.an)
     const betreff=gruppe?'Du hast eine neue Gruppennachricht':h.art==='diskussion' && findeFrage(h.ziel.split('/')[1])?.vorstellung?'Neue Vorstellung':h.betreff
-    return `<a class="reihe ${istNeu(h)?'ungelesen':''}" href="/os/${text(ziel)}">
+    return `<a class="reihe ${istNeu(h)?'ungelesen':''}" href="/os/${text(h.ziel)}">
       ${icon(({erwaehnung:'person',zuweisung:'aufgaben',antwort:'chat',artikel:'buch',entscheidung:'entscheidung',diskussion:'diskussion',projekt:'projekte'})[h.art]||'post',17)}
       <span class="beschreibung"><strong>${text(titel||betreff)}</strong>${titel?`<small>${text(betreff)}</small>`:''}</span>
       <small>${abstand(h.zeit)}</small></a>`

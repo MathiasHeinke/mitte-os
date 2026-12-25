@@ -27,6 +27,9 @@ export function anpassen(bisher,befehl,frage) {
     // Die Reihenfolge der Antworten bleibt auch bei Korrekturen und Likes erhalten.
     const n=Math.min(befehl.anzahl,frage.beitraege.length)
     if (n<=(p.gelesen?.[id]||0)) return bisher
+    // Frühere Fassungen blendeten Post anhand des Lesefortschritts aus.
+    // Diesen bisherigen Stand einmalig bewahren, damit alte Hinweise verborgen bleiben.
+    p.frueherGelesen??=p.gelesen||{}
     p.gelesen={...p.gelesen,[id]:n}
   } else if (art==='abos' || art==='gemerkt') {
     const ids=new Set(p[art])
