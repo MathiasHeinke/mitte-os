@@ -72,11 +72,6 @@ export function hinweismail(ursprung,h,m) {
     ...wechsel.map(([feld,von,nach])=>nach?feld+' · '+von+' → '+nach:feld),
     ...angaben.map(p=>p.join(' · ')),label+' → '+ziel,ende.text].filter(Boolean).join('\n\n')
   const inhalt=`<div style="overflow-wrap:anywhere;word-break:break-word">
-    <table width="100%" role="presentation" cellpadding="0" cellspacing="0"><tr>
-      <td width="38"><img src="${sicher(ursprung)}/medien/favicon.png" width="35" height="35" alt="M." style="display:block"></td>
-      <td style="font-size:15px;letter-spacing:-.4px;font-weight:bold;white-space:nowrap">${projekt?'':'MITTE OS'}</td>
-      <td align="right" class="kontext" style="font:14px/21px Arial;color:#6b655c;padding-left:9px">${kontext}${sicher(objekt)}</td>
-    </tr></table>
     ${titelzeile?`<h1 class="titel" style="font-size:29px;line-height:34px;letter-spacing:-1px;margin:21px 0 23px">${wortlaut(titelzeile,markierung)}</h1>`:'<div style="margin:20px 0 23px;border-top:1px solid #e9e5db"></div>'}
     <table width="100%" role="presentation" cellpadding="0" cellspacing="0"><tr>
       <td style="vertical-align:top;padding-right:13px" width="44">${portraet(m.name,m.foto && 'profil@mitte.de')}</td>
@@ -90,6 +85,7 @@ export function hinweismail(ursprung,h,m) {
     ${angaben.length?`<p style="border-top:1px solid #e6e1d8;padding-top:12px;margin:14px 0 0;font-size:14px">${angaben.map(([k,v])=>`<span style="color:#6e685e">${k}</span> &nbsp;${sicher(v)}`).join(' &nbsp; · &nbsp; ')}</p>`:''}
     <div style="margin-top:24px">${knopf({ziel,label})}</div>
   </div>`
-  const html=rahmen({titel,vorschau:direkt?'Öffne dein Gespräch in MITTE OS.':titel,kurz:direkt,inhalt,ende})
+  const html=rahmen({titel,vorschau:direkt?'Öffne dein Gespräch in MITTE OS.':titel,kurz:direkt,
+    kontext:kontext+sicher(objekt),inhalt,ende})
   return {titel,text,html}
 }

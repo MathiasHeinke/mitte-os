@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { benachrichtigungen, betreff } from '../apps/api/benachrichtigungen.mjs'
 import { benachrichtigungsmail, codemail } from '../apps/api/kontomails.mjs'
 import { einladung } from '../apps/api/einladung.mjs'
@@ -65,6 +66,39 @@ test('Private Erwähnungen gehen nur an die Zielperson, Lesebestätigungen löse
   assert.deepEqual(arten({nachrichten:[{...m,gelesen:['Max']}]},{...vorher,nachrichten:[m]}),[])
 })
 const ursprung='https://mitte.de'
+test('Mailkopf und Vorschau zeigen dieselbe transparente Wortmarke, auch neben Profilbildern',async()=>{
+  const post=[]
+  const versand=sesVersand({MITTE_SES_ID:'test',MITTE_SES_SCHLUESSEL:'test',MITTE_SES_TESTADRESSEN:'ada@example.org'},
+    ()=>({send:async cmd=>post.push(cmd.input.Content.Simple)}))
+  const foto=Buffer.from('Beispielfoto')
+  const gruppe={rubrik:'Vorstellungen',vorgestellt:1,beitritte:1,gesamt:2,
+    links:[{konto:2,titel:'Max Beispiel',ziel:'frage/test/vorstellungen',foto}]}
+  const woche=rueckblickmail(ursprung,true,'Ada',[gruppe])
+  for (const brief of [woche,rueckblickmail(ursprung,false,'Ada',[]),einladung(ursprung,'Max'),
+    codemail(ursprung,'registrieren','123456'),
+    hinweismail(ursprung,{art:'direkt',zeit:new Date(0),ziel:'nachrichten'},{name:'Lea',text:'Hallo!'})]) {
+    const {titel,text,html,fotos}=brief
+    const quelle=html.match(/<img [^>]*src="data:image\/png;base64,([^"]+)"[^>]*alt="MITTE\."/)
+    assert.ok(quelle,'Die Wortmarke ist in der Vorschau ohne Netz verfügbar.')
+    await versand.senden('ada@example.org',titel,text,html,{fotos})
+    const {Body,Attachments}=post.at(-1)
+    assert.equal(Body.Text.Data,text)
+    assert.doesNotMatch(Body.Html.Data,/favicon\.png|data:image/)
+    assert.equal(Body.Html.Data.split('cid:wortmarke@mitte.de').length,2)
+    const [logo,...profile]=Attachments
+    assert.equal(logo.ContentId,'wortmarke@mitte.de')
+    assert.equal(logo.ContentDisposition,'INLINE')
+    assert.equal(logo.ContentType,'image/png')
+    assert.deepEqual(logo.RawContent,Buffer.from(quelle[1],'base64'))
+    assert.deepEqual(profile.map(p=>p.ContentId),brief===woche?['profil-1@mitte.de']:[])
+  }
+  const {data,info}=await sharp(post[0].Attachments[0].RawContent).raw().toBuffer({resolveWithObject:true})
+  assert.equal(info.channels,4)
+  assert.equal(data[3],255,'Der Anfang des M ist sichtbar.')
+  assert.equal(data[data.length-1],255,'Der Punkt ist sichtbar.')
+  assert.equal(data[info.width*4-1],0,'Der Hintergrund oberhalb des Punkts ist transparent.')
+})
+
 const einstellungen=ursprung+'/os/konto/benachrichtigungen'
 function fusszeilePruefen({html,text}) {
   for (const fassung of [html,text]) {
