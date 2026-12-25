@@ -335,6 +335,45 @@ test('Eine Vorschau bleibt beim Verwaltungskonto und lässt den Montag frei',asy
   await ausgang()
   assert.equal(post.length,3)
   for (const b of post.slice(1)) assert.match(b.text,/Später/)
+  for (const brief of post) {
+    for (const fassung of [brief.html,brief.text]) {
+      assert.match(fassung,/Neu in MITTE OS/)
+      assert.match(fassung,/Gruppenchats mit mehreren Mitgliedern starten/)
+      assert.doesNotMatch(fassung,/Passkey|Mac-App|v0\.3/)
+      assert.equal(fassung.split('/os/neuigkeiten').length,2)
+    }
+  }
+})
+
+test('Der Wochenbrief erklärt die Auswahl und trennt Aufgaben von veröffentlichten Funktionen',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  await konto('kim',{tag:false},alt)
+  const zeit=Date.parse(sonntag)
+  await eintrag('fragen','Die meisten Antworten',alt,{beitraege:[{zeit},{zeit:zeit+1}]})
+  await eintrag('fragen','Jüngere Antwort',alt,{beitraege:[{zeit:zeit+3}]})
+  await eintrag('fragen','Ältere Antwort',alt,{beitraege:[{zeit:zeit+2}]})
+  for (let i=0;i<8;i++) await eintrag('fragen','Neue Frage '+i,new Date(zeit+i))
+  await eintrag('fragen','Nur alte Antworten',alt,{beitraege:[{zeit:Date.parse(alt)}]})
+  await pool.query(`INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt,erledigt_am)
+    SELECT 'aufgaben',gen_random_uuid(),1,1,jsonb_build_object('titel','Testauftrag '||i,'status','fertig'),
+      $1::timestamptz+i*interval '1 minute' FROM generate_series(1,16) i`,[sonntag])
+  assert.equal(await planen(),1)
+  await ausgang()
+  for (const fassung of [post[0].html,post[0].text]) {
+    assert.match(fassung,/11 aktive[n]? Diskussionen/)
+    assert.match(fassung,/meisten neuen Antworten/)
+    assert.match(fassung,/2 Antworten/)
+    assert.match(fassung,/1 Antwort\b/)
+    assert.ok(fassung.indexOf('Die meisten Antworten')<fassung.indexOf('Jüngere Antwort'))
+    assert.ok(fassung.indexOf('Jüngere Antwort')<fassung.indexOf('Ältere Antwort'))
+    assert.match(fassung,/Neue Frage 6/)
+    assert.match(fassung,/Erledigte Aufgaben/)
+    assert.match(fassung,/16 Aufgaben/)
+    assert.match(fassung,/Testauftrag 12/)
+    assert.ok(fassung.indexOf('Testauftrag 16')<fassung.indexOf('Testauftrag 12'))
+    assert.doesNotMatch(fassung,/Nur alte Antworten|Neue Frage 5|Testauftrag 11|Neu in MITTE OS|\(5 von/)
+  }
 })
 
 test('Bei unklarem Versandstatus wird die Vorschau nicht erneut verschickt',async t=>{

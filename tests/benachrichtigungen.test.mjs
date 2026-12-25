@@ -117,6 +117,27 @@ test('Beide Rückblicke verlinken die Einstellungen einmal und nur der Wochenbri
   }
 })
 
+test('Der Wochenbrief endet mit dem Gruß und verlinkt weiterhin direkt zur Vorstellung',()=>{
+  const gruppe={rubrik:'Lernt euch kennen',vorgestellt:1,beitritte:1,gesamt:2,
+    links:[{konto:2,titel:'Max Beispiel',ziel:'frage/test/vorstellungen',ohneAntwort:true}]}
+  const gruss='Für die Zukunft moderner Demokratien 🖖'
+  for (const abschnitte of [[gruppe],[{rubrik:'Hier kannst du mithelfen',links:[]}],[{rubrik:'Neue Projekte',links:[]}]]) {
+    const brief=rueckblickmail(ursprung,true,'Kim',abschnitte)
+    for (const fassung of [brief.html,brief.text]) {
+      assert.doesNotMatch(fassung,/willkommen heißen|Mitdiskutieren|Eine Aufgabe finden|class="aktion"/i)
+      assert.ok(fassung.indexOf(gruss)>fassung.indexOf('Changelog'))
+      assert.ok(fassung.indexOf(gruss)<fassung.indexOf(einstellungen))
+      if (abschnitte[0]===gruppe) assert.match(fassung,/frage\/test\/vorstellungen/)
+    }
+    fusszeilePruefen(brief)
+  }
+  const tag=rueckblickmail(ursprung,false,'Kim',[{rubrik:'Neue Projekte',links:[]}])
+  for (const fassung of [tag.html,tag.text]) {
+    assert.match(fassung,/MITTE OS öffnen/)
+    assert.ok(!fassung.includes(gruss))
+  }
+})
+
 test('Beide Kontomails zeigen den gleichen kopierbaren Code in HTML und Text',()=>{
   for (const zweck of ['registrieren','passwort']) {
     const {titel,text,html}=codemail('https://mitte.de',zweck,'234567')
