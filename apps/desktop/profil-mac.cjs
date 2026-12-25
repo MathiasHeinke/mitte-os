@@ -1,5 +1,5 @@
 const {execFileSync} = require('node:child_process')
-const {statSync, rmSync, lstatSync} = require('node:fs')
+const {statSync} = require('node:fs')
 const {join, dirname} = require('node:path')
 
 const merkmal = 'de.mitte.aktualisierung'
@@ -29,24 +29,4 @@ function profilordner(basis, profil) {
   return ordner.includes(profil) ? ordner : [profil]
 }
 
-async function zuruecksetzen({sitzung, basis, profil, standardSymbol}) {
-  await sitzung.closeAllConnections()
-  await sitzung.clearData()
-  await sitzung.clearAuthCache()
-  await sitzung.clearCache()
-  await sitzung.cookies.flushStore()
-  for (const ordner of profilordner(basis, profil)) {
-    if (!lstatSync(ordner, {throwIfNoEntry: false})?.isDirectory()) continue
-    for (const name of ['einstellungen.json', 'einstellungen.json.neu', 'symbol-auswaehlen']) {
-      rmSync(join(ordner, name), {force: true})
-    }
-    // Nur die unbenutzte Partition darf auf Dateiebene entfernt werden.
-    const partitionen = join(ordner, 'Partitions')
-    if (ordner !== profil && lstatSync(partitionen, {throwIfNoEntry: false})?.isDirectory()) {
-      rmSync(join(partitionen, 'mitte-os'), {recursive: true, force: true})
-    }
-  }
-  await standardSymbol()
-}
-
-module.exports = {merkmal, installation, neuInstalliert, zuruecksetzen}
+module.exports = {merkmal, installation, neuInstalliert, profilordner}

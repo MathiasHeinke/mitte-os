@@ -5,7 +5,7 @@ const pfad = nummer => window.mitte.windows ? 'medien/Windows-' + nummer + '.ico
 const auswahl = finde('form')
 const nurMeldung = location.hash === '#meldung'
 document.body.classList.toggle('meldung', nurMeldung)
-let ansicht, meldung
+let ansicht, meldung, erforderlich
 
 // Bei normalem Start und im Update-Fenster werden keine Vorschaubilder benötigt.
 function motiveLaden() {
@@ -43,7 +43,8 @@ document.addEventListener('keydown', e => {
 
 window.mitte.bereit(wert => {
   const {seite, symbol, update, hinweis} = wert
-  if (!nurMeldung && ansicht !== seite) {
+  if (!nurMeldung && (ansicht !== seite || erforderlich !== wert.ersteAuswahl)) {
+    erforderlich = wert.ersteAuswahl
     ansicht = seite
     finde('main').hidden = seite === 'web'
     auswahl.hidden = seite !== 'auswahl'

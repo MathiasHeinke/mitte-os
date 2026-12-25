@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const {mkdtemp, rm} = require('node:fs/promises')
 const {tmpdir} = require('node:os')
 const {join} = require('node:path')
+const {pfad, symbolwahl} = require('./testversion.cjs')
 const {setTimeout: warten} = require('node:timers/promises')
 const {_electron} = require('playwright-core')
 
@@ -60,14 +61,14 @@ async function pruefen() {
   const profil = await mkdtemp(join(tmpdir(), 'mitte-passkey-'))
   let programm
   try {
-    const u = await pruefumgebung({after: fn => schluss.push(fn)}, 4362, false, false, 'localhost')
+    const u = await pruefumgebung({after: fn => schluss.push(fn)}, Number(process.env.MITTE_TEST_PASSKEY_PORT || 4362), false, false, 'localhost')
     const uid = crypto.randomUUID(), passwort = crypto.randomUUID()
     u.konten.set(uid, passwort)
     u.faktoren.add(uid)
     await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)', ['kim@example.org', 'Kim', uid])
     const starten = () => _electron.launch({
-      executablePath: require('electron'), args: ['--user-data-dir=' + profil, '.'],
-      cwd: join(__dirname, '..'), env: {...process.env, MITTE_TEST_ORT: u.ort}, timeout: 15000
+      executablePath: require(join(pfad, 'node_modules/electron')), args: ['--user-data-dir=' + profil, '.'],
+      cwd: pfad, env: {...process.env, MITTE_TEST_ORT: u.ort}, timeout: 15000
     })
     async function einrichten() {
       programm = await starten()
@@ -123,7 +124,7 @@ async function pruefen() {
     if (!await seite.locator('#profilknopf').isVisible()) await seite.click('header [data-aktion=menue]')
     await seite.click('#profilknopf')
     await seite.click('[data-aktion=konto-abmelden]')
-    if (!windows) await rahmen.locator('form [type=submit]').click({timeout: 5000})
+    if (symbolwahl) await rahmen.locator('form [type=submit]').click({timeout: 5000})
     await knopf.waitFor()
     await seite.goto(u.ort + '/anmelden?weiter=%2Fos%2Faufgaben')
     await programm.evaluate(({dialog}) => {
@@ -146,7 +147,7 @@ async function pruefen() {
     await seite.getByRole('heading', {name: 'Aufgaben', exact: true, level: 1}).waitFor()
     assert.equal((await u.pool.query('SELECT 1 FROM mitte.passkey WHERE benutzt IS NOT NULL')).rowCount, 1)
     console.log('Passwort, Einrichtung und Anmeldung mit virtuellem Passkey in der Desktop-App geprüft.')
-    if (!windows) {
+    if (symbolwahl) {
       await seite.evaluate(() => localStorage.setItem('test', 'vorhanden'))
       await programm.evaluate(({app, dialog}) => {
         app.relaunch = () => { globalThis.neustart = true }
@@ -191,7 +192,7 @@ async function pruefen() {
       assert.equal(await anmeldung.evaluate(() => localStorage.getItem('test')), null)
       assert.equal((await u.pool.query('SELECT 1 FROM mitte.passkey')).rowCount, 1)
       console.log('Zurücksetzen abgebrochen, bestätigt und nach dem Neustart geprüft.')
-      await macAnmeldung(programm, u.ort)
+      if (!windows) await macAnmeldung(programm, u.ort)
     }
   } finally {
     await programm?.close()

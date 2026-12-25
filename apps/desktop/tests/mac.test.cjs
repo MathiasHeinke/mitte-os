@@ -5,7 +5,8 @@ const {execFileSync} = require('node:child_process')
 const {mkdtempSync, mkdirSync, existsSync, writeFileSync, rmSync} = require('node:fs')
 const {tmpdir} = require('node:os')
 const {join} = require('node:path')
-const {merkmal, installation, neuInstalliert, zuruecksetzen} = require('../profil-mac.cjs')
+const {merkmal, installation, neuInstalliert, profilordner} = require('../profil-mac.cjs')
+const {zuruecksetzen} = require('../profil.cjs')
 const {anmelden, antwort, gueltig} = require('../passkey-mac.cjs')
 
 function testordner(t) {
@@ -42,11 +43,11 @@ test('Zurücksetzen bleibt auf das Testprofil oder die beiden eigenen Standardpr
   }
   const leer = async () => {}
   const sitzung = {closeAllConnections: leer, clearData: leer, clearAuthCache: leer, clearCache: leer, cookies: {flushStore: leer}}
-  await zuruecksetzen({sitzung, basis, profil: probe, standardSymbol: leer})
+  await zuruecksetzen({sitzung, profil: probe, ordnerliste: profilordner(basis, probe), standardSymbol: leer})
   assert.ok(existsSync(join(profil, 'einstellungen.json')))
   assert.ok(existsSync(join(alt, 'symbol-auswaehlen')))
   assert.ok(!existsSync(join(probe, 'einstellungen.json')))
-  await zuruecksetzen({sitzung, basis, profil, standardSymbol: leer})
+  await zuruecksetzen({sitzung, profil, ordnerliste: profilordner(basis, profil), standardSymbol: leer})
   for (const ordner of [profil, alt]) {
     assert.ok(!existsSync(join(ordner, 'einstellungen.json')))
     assert.ok(!existsSync(join(ordner, 'symbol-auswaehlen')))

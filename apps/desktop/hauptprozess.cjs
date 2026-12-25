@@ -7,6 +7,7 @@ const {aktualisierung} = require('./aktualisierung.cjs')
 const {hintergrund, neueNachrichten} = require('./nachrichten.cjs')
 const {zentriert} = require('./fenstergroesse.cjs')
 const {menue} = require('./menue.cjs')
+const {zuruecksetzen: profilLeeren} = require('./profil.cjs')
 const {mitteVersion, windowsUpdates} = require('./package.json')
 const windows = process.platform === 'win32' ? require('./windows.cjs') : null
 const mac = process.platform === 'darwin' ? require('./profil-mac.cjs') : null
@@ -81,7 +82,7 @@ function start() {
   let symbol, hinweise = true, wechsel = false
   try {
     const werte = JSON.parse(readFileSync(datei, 'utf8'))
-    if ((!auswahlOffen || mac) && gueltig(werte.symbol)) symbol = werte.symbol
+    if (gueltig(werte.symbol)) symbol = werte.symbol
     hinweise = werte.hinweise !== false
     if (stand && symbol && !auswahlOffen) {
       auswahlOffen = mac.neuInstalliert(stand, werte.installation)
@@ -93,6 +94,7 @@ function start() {
   const platz = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
   const schutz = {sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false}
   let ersteAuswahl = !symbol || auswahlOffen
+  let startfenster = ersteAuswahl
   const startlage = zentriert(platz, ersteAuswahl)
   const fenster = new BrowserWindow({
     title: 'Mitte', ...startlage, show: false,
@@ -105,7 +107,7 @@ function start() {
     backgroundColor: '#faf7ef',
     webPreferences: {...schutz, preload: join(__dirname, 'bruecke.cjs')}
   })
-  if (windows && !symbol) {
+  if (windows && ersteAuswahl) {
     // Beim Anlegen rundet Windows den Rahmen bei gebrochener Skalierung nach außen.
     const [breite, hoehe] = fenster.getContentSize()
     if (breite > startlage.width || hoehe > startlage.height) {
@@ -255,7 +257,8 @@ function start() {
     if (!waehlt || !symbol || (ersteAuswahl && !uebernehmen)) return
     dock()
     waehlt = false
-    if (!windows || ersteAuswahl) fenstergroesse(false)
+    if (!windows || startfenster) fenstergroesse(false)
+    startfenster = false
     ersteAuswahl = false
     darstellen()
   }
@@ -339,11 +342,11 @@ function start() {
     zaehlen(null)
     ziel = ort + '/os/'
     seite = 'laden'
-    if (mac && warImArbeitsbereich) {
+    if (warImArbeitsbereich) {
       ziel = ort + '/anmelden'
       ++navigation
       warImArbeitsbereich = false
-      if (!waehlt) fenstergroesse(true)
+      if (!windows && !waehlt) fenstergroesse(true)
       waehlt = ersteAuswahl = auswahlOffen = true
       try { writeFileSync(neueAuswahl, '', {mode: 0o600}) }
       catch { melden('Die Einrichtung konnte nicht für den nächsten Start vorgemerkt werden.') }
@@ -505,12 +508,12 @@ function start() {
 
   let bestaetigtGerade = false
   async function zuruecksetzen() {
-    if (!mac || schliessen || bestaetigtGerade) return
+    if (schliessen || bestaetigtGerade) return
     zeigen()
     bestaetigtGerade = true
     try {
       const {response} = await dialog.showMessageBox(fenster, {
-        type: 'warning', message: 'Mitte auf diesem Mac vollständig zurücksetzen?',
+        type: 'warning', message: windows ? 'Mitte auf diesem PC vollständig zurücksetzen?' : 'Mitte auf diesem Mac vollständig zurücksetzen?',
         detail: 'Die Anmeldung, lokale Daten, Einstellungen und das gewählte App-Symbol werden entfernt. Dein Konto, deine Nachrichten und deine Passkeys bleiben erhalten. Mitte startet anschließend mit der Symbolauswahl neu.',
         buttons: ['Abbrechen', 'Zurücksetzen'], defaultId: 0, cancelId: 0
       })
@@ -533,12 +536,15 @@ function start() {
     zaehler.stoppen()
     if (meldung && !meldung.webContents.isDestroyed()) meldung.webContents.close()
     await Promise.all([gespeichert, sitzung.cookies.flushStore().catch(() => {})])
-    if (mac && schliessen === 'zuruecksetzen') {
+    if (schliessen === 'zuruecksetzen') {
       zaehlen(null)
       try {
-        await mac.zuruecksetzen({
-          sitzung, basis: app.getPath('appData'), profil,
-          standardSymbol: () => app.isPackaged && require('./symbol.cjs').finderSymbol(process.execPath, '6', true)
+        await profilLeeren({
+          sitzung, profil, ordnerliste: mac?.profilordner(app.getPath('appData'), profil),
+          standardSymbol() {
+            if (taskleiste) return taskleiste.dauerhaft('6', true)
+            if (mac && app.isPackaged) return require('./symbol.cjs').finderSymbol(process.execPath, '6', true)
+          }
         })
         app.relaunch()
       } catch {
@@ -586,7 +592,7 @@ function start() {
   })
   menue({
     zeigen, pruefen: updates.pruefen, hinweise, verlauf,
-    zuruecksetzen: mac ? zuruecksetzen : undefined,
+    zuruecksetzen,
     website: () => ausserhalb('https://mitte.de/#anfang'),
     auswahl() {
       // Unter Windows kann schon setBounds(getBounds()) das Fenster vergrößern.

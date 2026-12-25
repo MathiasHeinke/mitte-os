@@ -29,7 +29,9 @@ Vor einem Wechsel des Rechners oder des Windows-Kontos eine Übergangsversion mi
 
 Eine kurze [Anleitung für den Test](Testen.txt) liegt den Paketen bei. Auf Intel- und AMD-PCs genügt der Installer für x64. Windows auf ARM nutzt den ARM64-Installer. Der kleine Starter kann im entpackten Testordner selbst die passende Datei wählen. Er prüft deren SHA-512-Prüfsumme vor dem Start. Die Installation gilt nur für das aktuelle Windows-Konto.
 
-Beim ersten Start und nach einer Deinstallation mit anschließender Neuinstallation zeigt Mitte die Symbolauswahl. Erst „Auswahl übernehmen“ öffnet den Arbeitsbereich oder die Anmeldung. Ein Neustart oder eine Installation über die vorhandene App behält die Auswahl bei. Die Deinstallation lässt das lokale Profil mit Sitzung und Mitteilungseinstellungen bestehen. Melde dich vor der Deinstallation ab, um die Sitzung zu beenden.
+Beim ersten Start zeigt Mitte die Symbolauswahl. Nach dem Abmelden und bei einer Neuinstallation ist das bisherige Symbol vorausgewählt. Erst „Auswahl übernehmen“ führt weiter. Ein Neustart oder eine Installation über die vorhandene App behält die Auswahl bei. Die Deinstallation lässt das lokale Profil mit Sitzung und Mitteilungseinstellungen bestehen.
+
+„Mitte → Mitte vollständig zurücksetzen …“ entfernt nach Bestätigung die lokale Anmeldung und Einstellungen und stellt das Standardsymbol wieder her. Offene Änderungen können das Zurücksetzen verhindern. Konto, Nachrichten und Passkeys bleiben erhalten. Auf einem gemeinsam verwendeten Rechner vor der Deinstallation abmelden oder zurücksetzen.
 
 Das Menü links oben und die Alt-Taste öffnen die Windows-Menüs. Strg + Komma öffnet die Symbolauswahl. Ein Klick zeigt eine Vorschau, Escape verwirft sie. Beim Bestätigen aktualisiert Mitte die eigenen Verknüpfungen im Startmenü und auf dem Desktop. Bereits angeheftete oder vom System zwischengespeicherte Symbole können ihr vorheriges Aussehen behalten. Entfernte Verknüpfungen werden nicht erneut angelegt.
 
@@ -74,7 +76,7 @@ try {
 }
 ```
 
-Die Windows-Prüfung in GitHub Actions ist für [x64 und ARM64](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) eingerichtet. Sie prüft beide Archive und installiert auf jeder Maschine das vom Starter gewählte Paket. Der Test vergleicht den Prozessor der installierten EXE mit dem der Maschine und prüft das Verhalten nach Update und Neuinstallation.
+Die Windows-Prüfung in GitHub Actions ist für [x64 und ARM64](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) eingerichtet. Sie prüft den Arbeitsstand und alle mit `windows-vX.Y.Z.N` oder `windows-vX.Y.Z.N-beta.B` markierten Fassungen mit dem aktuellen Webdienst, jeweils eigenem Testprofil und lokaler PostgreSQL-Datenbank. Die Anmeldung verwendet einen virtuellen Passkey. Der Nachrichtentest fängt Systemmitteilungen ab und simuliert den Klick. Zusätzlich prüft sie beide Archive und installiert auf jeder Maschine das vom Starter gewählte Paket. Der Test vergleicht den Prozessor der installierten EXE mit dem der Maschine und prüft das Verhalten nach Update und Neuinstallation.
 
 ## Signaturen und Updates
 

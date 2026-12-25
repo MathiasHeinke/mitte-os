@@ -7,9 +7,15 @@ import { dienst } from '../apps/staging/dienst.mjs'
 
 export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1',postschluessel) {
   const host=process.env.MITTE_TEST_SOCKET
-  if (!host?.startsWith('/')) throw new Error('MITTE_TEST_SOCKET muss auf einen lokalen PostgreSQL-Socket zeigen.')
+  const windows=process.platform==='win32'
+  const portTest=Number(process.env.MITTE_TEST_PORT||5432)
+  // Windows hat keinen PostgreSQL-Socket. Nur die eigens gestartete lokale Instanz verwenden.
+  if (windows ? host!=='127.0.0.1' || portTest!==55892 || !process.env.MITTE_TEST_PASSWORT : !host?.startsWith('/')) {
+    throw new Error('Eine isolierte lokale PostgreSQL-Testinstanz ist erforderlich.')
+  }
   const name='mitte_test_'+randomUUID().replaceAll('-','')
-  const verbindung={host,port:Number(process.env.MITTE_TEST_PORT||5432),user:process.env.USER}
+  const verbindung={host,port:portTest,...(windows?
+    {user:'mitte_test',password:process.env.MITTE_TEST_PASSWORT}:{user:process.env.USER})}
   const instanz=new pg.Client({...verbindung,database:'postgres'})
   await instanz.connect()
   await instanz.query('CREATE DATABASE '+name)
