@@ -3,8 +3,8 @@
   "productName": "Mitte",
   "description": "Gemeinsamer Arbeitsbereich von MITTE",
   "author": "MITTE",
-  "version": "0.2.2",
-  "mitteVersion": "0.2.0.2",
+  "version": "0.2.3",
+  "mitteVersion": "0.2.0.3",
   "private": true,
   "main": "hauptprozess.cjs",
   "scripts": {

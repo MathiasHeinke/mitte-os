@@ -14,7 +14,7 @@ const {verzeichnis} = require('../aktualisierung.cjs')
 const {version: zielversion, mitteVersion} = require('../package.json')
 const {finderSymbol} = require('../symbol.cjs')
 // Mit eigener Programmkennung die letzte öffentliche Version aktualisieren.
-const ausgangsversion = '0.2.1'
+const ausgangsversion = '0.2.2'
 
 async function wechsel() {
   const ordner = realpathSync(mkdtempSync(join(tmpdir(), 'mitte-wechsel-')))
