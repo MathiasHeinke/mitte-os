@@ -9,6 +9,19 @@ let browser
 const fehler=[]
 let konfliktErwartet=false,ablehnungErwartet=false
 const seiten=[]
+async function zeitangabePruefen(kopf) {
+  const versatz=await kopf.evaluate(el=>{
+    const mitte=element=>{
+      const {top,height}=element.getBoundingClientRect()
+      return top+height/2
+    }
+    const name=mitte(el.querySelector('.anzeigename'))
+    const zeit=mitte(el.querySelector('time'))
+    const bearbeitet=el.querySelector('.bearbeitet')
+    return Math.max(Math.abs(zeit-name),bearbeitet?Math.abs(mitte(bearbeitet)-name):0)
+  })
+  assert.ok(versatz<=1,'Name und Zeitangabe mit Profilfoto liegen auf einer Höhe, Versatz in Pixeln '+versatz)
+}
 async function kopfPruefen(a) {
   const vorher=a.viewportSize()
   for (const breite of [320,375,390,480,481,760,761,768,931,961,1024,1221,1440]) {
@@ -409,6 +422,7 @@ try {
   await a.reload()
   await a.fill('#beitrag textarea','Eine Antwort')
   assert.equal(await stimmen(a,'#beitrag [type=submit]'),200)
+  await zeitangabePruefen(a.locator('.beitragskopf:has(img.person)'))
   konfliktErwartet=true
   assert.equal(await stimmen(b,stimmenknopf),409)
   await b.reload()
@@ -547,6 +561,7 @@ try {
   await a.waitForFunction(()=>document.querySelector('.doku-artikel .beitragszeile img[data-bild]')?.naturalWidth>0)
   assert.equal(await a.getAttribute('.beitragszeile .lesefassung a','href'),'https://staging.mitte.de')
   assert.equal(await a.getAttribute('.beitragskopf a:has(img.person)','href'),'/os/mitglieder/2')
+  await zeitangabePruefen(a.locator('.beitragskopf'))
   await a.getByRole('link',{name:'Historie (1)'}).waitFor()
   await a.getByRole('link',{name:'Bearbeiten',exact:true}).click()
   await artikeltext.fill('Überarbeitete Anleitung')
@@ -566,6 +581,7 @@ try {
   await a.locator('.doku-titel').first().click()
   await a.setViewportSize({width:375,height:812})
   await a.waitForSelector('#kommentar textarea')
+  await zeitangabePruefen(a.locator('.beitragskopf').first())
   assert.equal(await a.locator('main').evaluate(el=>el.clientWidth>=el.scrollWidth),true)
   await a.setViewportSize({width:1280,height:800})
   // Der zweite Browser sendet noch auf Grundlage desselben Artikelstands.
@@ -682,6 +698,7 @@ try {
   assert.match(b.url(),/nachrichten\/mitglied-Kim\?nachricht=/)
   await b.getByText('Private Testnachricht',{exact:true}).first().waitFor()
   assert.equal(await b.locator('.nachricht.mailziel a:has(.person)').getAttribute('href'),'/os/mitglieder/1')
+  await zeitangabePruefen(b.locator('.nachricht.mailziel'))
   await b.locator('#navigation .zahl.nachrichten').waitFor({state:'hidden'})
   await b.waitForFunction(()=>!schreibt && !offen)
   await a.click('#profilknopf')
