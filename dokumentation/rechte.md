@@ -33,6 +33,23 @@ Vorstellungen lassen sich nicht abschließen. Eine festgehaltene Entscheidung l�
 
 Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs). Für Bewerbungen und Passkeys gelten die oben verlinkten Regeln. Auf dem gemeinsamen Testdienst sind Bewerbungen gesperrt. Dort kann man sich mit bestehenden Passkeys anmelden. Die übrigen Rechte für gemeinsame Inhalte stehen in den [Regeln](../apps/staging/regeln.mjs).
 
+## Welche Rechte haben verbundene KI-Apps?
+
+Über [MCP](../apps/mcp/) kannst du eine KI-App mit MITTE OS verbinden. Für jede App legst du beim Verbinden über `https://mitte.de/mcp` eigene Freigaben fest. Die [Webanbindung](../apps/staging/mcp.mjs) prüft zusätzlich die Rechte deines Kontos. Inhalte, die die App abruft, können an ihren Anbieter gelangen.
+
+| Freigabe im Browser | Was die App damit tun kann |
+| --- | --- |
+| **Verbinden** ohne Zusatz | Gemeinsame Inhalte und Mitgliederprofile lesen, einschließlich freiwilliger Kontaktangaben. |
+| **In meinem Namen schreiben** | Zum Beispiel Aufgaben ändern, Artikel bearbeiten, antworten und Beiträge bewerten. Änderungen sind sofort sichtbar und können E-Mails auslösen. |
+| **Private Nachrichten einbeziehen** | Deine Direkt- und Gruppengespräche lesen. |
+| Beide Zusätze zusammen | Zusätzlich Nachrichten senden und Gespräche als gelesen markieren. |
+
+Einladungen, Kontoverwaltung, Profileinstellungen und lokale Dateien bleiben über den Webzugang gesperrt. Die App kann dort auch keine Entscheidungen festhalten oder aufheben. Das gilt selbst für Verwaltungskonten.
+
+Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) kannst du jede App einzeln trennen. Die Freigabe endet auch beim Abmelden der zugehörigen Browsersitzung oder spätestens nach 31 Tagen. Den Morgenüberblick per E-Mail schaltest du unabhängig davon unter [Benachrichtigungen](https://mitte.de/os/konto/benachrichtigungen) aus.
+
+**Lokal eingerichtete KI-Apps** nutzen eine eigene Sitzung mit deinen Kontorechten. Schon beim Lesen können sie auf deine Nachrichten zugreifen. Die Einstellung `MITTE_SCHREIBEN=1` schaltet zusätzliche Werkzeuge frei, etwa für Einladungen und bei Verwaltungskonten auch für Entscheidungen. Details stehen in der [Anleitung für den lokalen Zugang](../apps/mcp/README.md#was-der-lokale-agent-kann).
+
 ## Verantwortung übertragen und zurückgeben
 
 **Projekte.** Wer ein Projekt bearbeiten darf, kann jedes aktive Mitglied als verantwortlich eintragen. Eine Zustimmung ist nicht nötig. Zum Zurückgeben wählst du „Noch offen“. Das Projekt wechselt dann auf „Geplant“, weil jeder andere Status ein Team und eine verantwortliche Person braucht.

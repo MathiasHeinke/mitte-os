@@ -6,21 +6,30 @@ Mit MITTE OS wollen wir einen gemeinsamen Arbeitsraum für [MITTE](https://mitte
 
 KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übersehene Einwände hinweisen. Die Entscheidungen treffen Menschen.
 
-## Neu in v0.2
+## MITTE OS v0.3 · In Entwicklung
 
-[Video zu v0.2 auf YouTube](https://www.youtube.com/watch?v=OHd31crdyTs) · [Changelog für Mitglieder](https://mitte.de/os/neuigkeiten)
+v0.2 ist die letzte abgeschlossene Version. Diese Neuerungen von v0.3 kannst du auf [mitte.de](https://mitte.de/) schon nutzen.
 
-Auf **Start** siehst du Hinweise für dich, deine Aufgaben, aktuelle Diskussionen und Möglichkeiten zum Mitmachen. Der Bereich **Deine ersten Schritte** führt dich zur Vorstellungsrunde, zu offenen Fragen und zur ersten Aufgabe. Den Hinweis kannst du ausblenden.
+- **Anmeldung.** Richte einen optionalen Passkey ein oder melde dich weiter mit Passwort und App-Code an. Unter [Sicherheit](https://mitte.de/os/konto/sicherheit) kannst du außerdem Ersatzcodes anlegen.
+- **Diskussionen.** Bewerte einzelne Beiträge mit den Pfeilen. Die Punkte daraus ergeben das Karma im Profil. Entscheidungen hält die Verwaltung separat mit einer Begründung fest.
+- **Bewerbungen.** Die Verwaltung kann Bewerbungen prüfen, Rückfragen stellen und zu- oder absagen. Nach einer Zusage folgt die Einladung separat.
+- **KI-Apps.** [MCP](apps/mcp/) ist ein Standard, über den du deine KI-App mit MITTE OS verbinden kannst. Frage sie zum Beispiel nach deinen offenen Aufgaben. Beim Verbinden kannst du den Morgenüberblick per E-Mail wählen. Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) verwaltest du die [Freigaben](dokumentation/rechte.md#welche-rechte-haben-verbundene-ki-apps).
+- **Mac-App.** Sie zeigt ungelesene Nachrichten im Dock an und lädt Updates automatisch. Für Windows gibt es eine [öffentliche Beta](apps/windows/).
 
-- **Diskussionen** zeigen, wer zuletzt geantwortet hat und wie viele Antworten für dich neu sind. Bei **Vorstellungen** bleibt das Foto der vorgestellten Person sichtbar. Ein Klick führt zur ersten ungelesenen Antwort. Dort steht **Ab hier neu**. Mit den Pfeilen stimmst du für oder gegen einen Beitrag, auch direkt in der Liste. Die Punkte daraus ergeben das **Karma**, das in der Mitgliederliste und im Profil steht. Über **Antworten** beziehst du dich auf einen bestimmten Beitrag. Das Zitat zeigt die aktuelle Fassung und führt dich zum Original. Von dort kommst du direkt zu deiner Lesestelle zurück. Mit **Speichern** merkst du dir eine Frage. Mit **Abonnieren** erhältst du Hinweise zu neuen Antworten. Eigene Diskussionen und solche mit einem eigenen Beitrag abonnierst du automatisch. Ein Klick auf **Abonniert** beendet das Abo. Persönliche Erwähnungen erhältst du weiterhin im Posteingang. Unter **Vorstellungen** lernst du andere Mitglieder kennen. Wenn du dich vorstellst, helfen dir Fragen über dem Textfeld beim Einstieg.
-- **Aufgaben → Mithelfen** bündelt offene Hilfegesuche. Markiere beim Bearbeiten, wobei du Unterstützung suchst. Du kannst angeben, welche Fähigkeiten und wie viel Zeit nötig sind, wer Fragen beantwortet und ob sich die Aufgabe für den Einstieg eignet.
-- **Nachrichten → Neue Nachricht** öffnet die Auswahl für ein oder mehrere Mitglieder. Wählst du dieselbe Runde in einer anderen Reihenfolge, schreibst du im bisherigen Gespräch weiter. Über „Gruppenchat“ siehst du alle Beteiligten und kannst ihre Profile öffnen.
-- **Start → Posteingang** zeigt die zehn zuletzt aktiven Themen mit ungelesenen Hinweisen. Du kannst jeweils zehn weitere einblenden. Die Zeile führt zur ersten ungelesenen Antwort, die grüne Markierung direkt zur ersten Erwähnung. Beim Öffnen verschwinden alle bisherigen Hinweise zu diesem Thema. **Alle als gelesen markieren** schließt auch die noch ausgeblendeten Themen ein. Persönliche Gespräche bleiben unter **Nachrichten**.
-- **Neu in MITTE OS** erscheint bei einer neuen Version und verschwindet nach dem Öffnen. Den **Changelog** mit Links zu den Änderungen auf GitHub findest du jederzeit unter **Über MITTE OS** und über die Suche mit ⌘K oder Strg+K. Bei Versionen mit Video lädt der YouTube-Player direkt im erweiterten Datenschutzmodus. Die Wiedergabe startest du direkt im Player. Name und Bild vor jeder veröffentlichten Änderung führen zum GitHub-Profil der Person, die den Code beigetragen hat. Wenn kein passendes Profilfoto in MITTE OS vorliegt, siehst du den Anfangsbuchstaben. Das MITTE-Zeichen steht für Vorschaupunkte ohne zugeordneten Commit.
+[Öffentliche Updates](https://mitte.de/updates/) · [Changelog für Mitglieder](https://mitte.de/os/neuigkeiten) · [Video zu v0.2](https://www.youtube.com/watch?v=OHd31crdyTs)
 
-Der [MCP-Server](apps/mcp/) verbindet KI-Apps mit MITTE OS. Du kannst den lokalen Zugang nutzen oder unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) die Adresse der Webanbindung kopieren. Beim Verbinden im Browser gibst du zunächst gemeinsame Inhalte zum Lesen frei. Schreiben und private Nachrichten wählst du getrennt aus. Dort kannst du auch den erweiterten Tagesrückblick bestellen.
+## Im Arbeitsbereich mitmachen
 
-MITTE OS bleibt ein interner Arbeitsbereich. Diskussionen sind nur für Mitglieder sichtbar. KI-Zusammenfassungen sind für später vorgesehen.
+Auf [Start](https://mitte.de/os/start) findest du deine Aufgaben und aktuelle Diskussionen. **Deine ersten Schritte** führt dich zur Vorstellungsrunde, zu offenen Fragen und zur ersten Aufgabe. Du kannst den Hinweis ausblenden. Im [Handbuch für Mitglieder](https://mitte.de/os/wissen) findest du Anleitungen für die Zusammenarbeit.
+
+- **Posteingang.** Auf Start siehst du die zehn zuletzt aktiven Themen mit ungelesenen Hinweisen. Du kannst jeweils zehn weitere einblenden. Die Zeile führt zur ersten ungelesenen Antwort, die grüne Markierung direkt zur ersten Erwähnung. Beim Öffnen verschwinden alle bisherigen Hinweise zu diesem Thema. **Alle als gelesen markieren** schließt auch die noch ausgeblendeten Themen ein.
+- **Diskussionen.** Du siehst, wer zuletzt geantwortet hat und wie viele Antworten neu sind. Bei **Vorstellungen** bleibt das Foto der vorgestellten Person sichtbar. **Ab hier neu** markiert die erste ungelesene Antwort. Über **Antworten** beziehst du dich auf einen bestimmten Beitrag. Das Zitat zeigt die aktuelle Fassung und führt dich zum Original. Von dort kommst du direkt zu deiner Lesestelle zurück.
+- **Speichern und abonnieren.** Mit **Speichern** merkst du dir eine Frage. Mit **Abonnieren** erhältst du Hinweise zu neuen Antworten. Eigene Diskussionen und solche mit einem eigenen Beitrag abonnierst du automatisch. Ein Klick auf **Abonniert** beendet das Abo. Persönliche Erwähnungen erhältst du weiterhin im Posteingang.
+- **Aufgaben → Mithelfen.** Hier findest du offene Hilfegesuche. Markiere beim Bearbeiten, wobei du Unterstützung suchst. Du kannst angeben, welche Fähigkeiten und wie viel Zeit nötig sind, wer Fragen beantwortet und ob sich die Aufgabe für den Einstieg eignet.
+- **Nachrichten → Neue Nachricht.** Wähle ein oder mehrere Mitglieder aus. Wählst du dieselbe Runde in einer anderen Reihenfolge, schreibst du im bisherigen Gespräch weiter. Über „Gruppenchat“ siehst du alle Beteiligten und kannst ihre Profile öffnen.
+- **Neu in MITTE OS.** Der Hinweis verschwindet nach dem Öffnen. Den Changelog mit Videos und Links zu GitHub findest du jederzeit unter **Über MITTE OS** und über die Suche mit ⌘K oder Strg+K. Name und Bild führen zum GitHub-Profil der Person, die den Code beigetragen hat. Wenn kein passendes Profilfoto vorliegt, siehst du den Anfangsbuchstaben. Das MITTE-Zeichen steht für geplante Änderungen ohne zugeordneten Commit.
+
+Diskussionen sind nur für Mitglieder sichtbar. KI-Zusammenfassungen in MITTE OS sind für später vorgesehen.
 
 ## Anmeldung
 
@@ -44,11 +53,11 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 | --- | --- |
 | Cloudflare | Liefert die öffentliche Website samt Statistik aus und leitet Konto- und OS-Anfragen direkt an den Produktivdienst auf Render weiter. |
 | [Website](https://github.com/christianreber/mitte.de/tree/main/website) | Eine fest verknüpfte Fassung liefert die Startseite, Bibliothek, Informationsseiten und Medien. Der Server ergänzt das Kontomenü. |
-| [Mac-App](apps/macos/) | Öffnet den Arbeitsbereich mit eigener Anmeldung, Dock-Symbol, Nachrichtenhinweisen und einem Neustartknopf für geladene Updates. |
+| [Mac-App](apps/macos/) und [Windows-Beta](apps/windows/) | Nutzen eine [gemeinsame Grundlage](apps/desktop/) für Anmeldung, Nachrichtenhinweise und Updates. |
 | [Webanwendung](apps/web/) und [Server](apps/staging/dienst.mjs) | Ein Node.js-Dienst in Frankfurt liefert die Oberfläche aus, prüft die Sitzung und entscheidet, welche Einträge sichtbar und bearbeitbar sind. |
 | [MCP-Server](apps/mcp/) | Läuft auf dem eigenen Gerät oder als Teil des Webdienstes. Bei der Webanbindung hat jede App eine eigene widerrufbare Freigabe. |
 | [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder und Videos liegen in einem privaten Speicherbereich. |
-| [Amazon SES](apps/api/versand.mjs) | Verschickt Einladungen, Bestätigungscodes und Benachrichtigungen über Frankfurt. Bis Amazon den Versand freigibt, gilt die Testliste. |
+| [Amazon SES](apps/api/versand.mjs) | Verschickt Einladungen, Bestätigungscodes und Benachrichtigungen für mitte.de über Frankfurt. Der Staging-Dienst selbst verschickt keine E-Mails. |
 | [Amazon S3](dokumentation/datensicherung.md) | Tägliche Sicherung der Arbeitsdaten und Anhänge in Frankfurt, getrennt vom laufenden System. Aufbewahrung für 30 Tage. |
 
 **Einladen.** Unter [Mitglieder → Einladen](https://mitte.de/os/mitglieder/einladen) können alle Mitglieder ihren persönlichen Link kopieren oder eine [Willkommensmail](apps/api/einladung.mjs) verschicken. Über ⌘K oder Strg+K findest du „Mitglied einladen“. Teile den wiederverwendbaren Link nur persönlich. Auch wer ihn weitergeleitet bekommt, kann beitreten. **Link erneuern** macht den bisherigen Link und laufende Registrierungen darüber ungültig. Bestehende Konten bleiben erhalten. Mitglieder sehen, wer über sie beigetreten ist. Nur die Verwaltung sieht alle Zuordnungen.
