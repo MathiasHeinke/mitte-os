@@ -31,14 +31,15 @@ export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(op
     }
   }
   const inhalt=Data=>({Data,Charset:'UTF-8'})
-  async function senden(mail,betreff,text,html,{hinweis=false,foto,antwort}={}) {
+  async function senden(mail,betreff,text,html,{hinweis=false,foto,fotos=[],antwort}={}) {
     if (antwort && !/^b-[a-f0-9]{48}@antwort\.mitte\.de$/.test(antwort)) throw new Error('Ungültige Antwortadresse.')
     if (!erlaubt(mail)) throw new Error('Diese Adresse ist für den Versandtest nicht freigegeben.')
     const brief={Subject:inhalt((produktiv()?'':'[MITTE Test] ')+betreff),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}
-    if (foto) brief.Attachments=[{
-      FileName:'profil.jpg',ContentType:'image/jpeg',RawContent:foto,ContentDisposition:'INLINE',
-      ContentId:'profil@mitte.de',ContentTransferEncoding:'BASE64'
-    }]
+    if (foto || fotos.length) brief.Attachments=(foto?[foto]:fotos).map((bild,i)=>{
+      const id=foto?'profil':'profil-'+(i+1)
+      return {FileName:id+'.jpg',ContentType:'image/jpeg',RawContent:bild,ContentDisposition:'INLINE',
+        ContentId:id+'@mitte.de',ContentTransferEncoding:'BASE64'}
+    })
     await client.send(new SendEmailCommand({
       FromEmailAddress:'MITTE <updates@mitte.de>',ReplyToAddresses:[antwort?antwort:hinweis?'nicht-antworten@mitte.de':'christian@mitte.de'],
       Destination:{ToAddresses:[mail]},Content:{Simple:brief}

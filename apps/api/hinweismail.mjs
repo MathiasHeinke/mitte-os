@@ -1,4 +1,4 @@
-import { fusszeile, knopf, rahmen, sicher } from './mailvorlage.mjs'
+import { fusszeile, knopf, portraet, rahmen, sicher } from './mailvorlage.mjs'
 
 // Die Handlung beschreibt den Beitrag. Der Versandgrund hängt von der empfangenden Person ab.
 const aktionen={
@@ -36,12 +36,6 @@ function betreff(typ,m,vorname) {
   if (typ==='kommentar' && nummer) return vorname+' hat '+nummer+' kommentiert'
   if (typ==='aufgabe' && m.wechsel?.[0]?.[0]==='Status') return nummer+' · '+m.wechsel[0][2]
   return vorname+' '+aktionen[typ][0]
-}
-
-function portraet(name,foto) {
-  if (foto) return '<img src="cid:profil@mitte.de" alt="" width="44" height="44" style="border-radius:50%;display:block">'
-  const initialen=name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
-  return `<div style="width:44px;background:#efe6d5;text-align:center;border-radius:50%;font:bold 14px/44px Arial;color:#574b3e">${sicher(initialen)}</div>`
 }
 
 function wortlaut(text,name) {
@@ -85,7 +79,7 @@ export function hinweismail(ursprung,h,m) {
     </tr></table>
     ${titelzeile?`<h1 class="titel" style="font-size:29px;line-height:34px;letter-spacing:-1px;margin:21px 0 23px">${wortlaut(titelzeile,markierung)}</h1>`:'<div style="margin:20px 0 23px;border-top:1px solid #e9e5db"></div>'}
     <table width="100%" role="presentation" cellpadding="0" cellspacing="0"><tr>
-      <td style="vertical-align:top;padding-right:13px" width="44">${portraet(m.name,m.foto)}</td>
+      <td style="vertical-align:top;padding-right:13px" width="44">${portraet(m.name,m.foto && 'profil@mitte.de')}</td>
       <td style="font:15px/21px Arial;color:#555048"><strong style="font-size:${direkt?18:16}px;letter-spacing:-.25px;color:#1b1a18">${sicher(m.name)}</strong> ${handlung}<br>
       <span style="color:#706b62;font-size:13px">${datum}</span></td>
     </tr></table>

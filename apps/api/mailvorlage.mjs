@@ -11,6 +11,12 @@ export function fusszeile(ursprung,hinweis,label='Benachrichtigungen verwalten')
   }
 }
 
+export function portraet(name,cid) {
+  if (cid) return `<img src="cid:${sicher(cid)}" alt="" width="44" height="44" style="border-radius:50%;display:block">`
+  const initialen=name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
+  return `<div style="width:44px;background:#efe6d5;text-align:center;border-radius:50%;font:bold 14px/44px Arial;color:#574b3e">${sicher(initialen)}</div>`
+}
+
 export function knopf({ziel,label}) {
   return `<table role="presentation" cellpadding="0" cellspacing="0"><tr>
     <td bgcolor="#b12d1a" style="border-radius:28px"><a class="aktion" href="${sicher(ziel)}" style="display:inline-block;padding:13px 22px;font:bold 16px/22px Arial,sans-serif;text-decoration:none;color:#ffffff">${sicher(label)} &nbsp;→</a></td>

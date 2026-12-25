@@ -36,7 +36,7 @@ export function verwalten(verbindungen,ursprung) {
       <strong>${host(ziel)}</strong>
       <small>${rechte.includes('mitte.schreiben')?'Lesen und schreiben':'Nur lesen'}${rechte.includes('mitte.nachrichten')?' · inkl. Nachrichten':''} · bis ${bis.toLocaleDateString('de-DE',{timeZone:'Europe/Berlin'})}</small>
       <button name="id" value="${id}" aria-label="${host(ziel)} trennen">Trennen</button></form>`).join('')||'<p>Du hast noch keine App verbunden.</p>'}
-    <h2>Automationen</h2><p>Erfahre morgens um 8 Uhr, was gestern passiert ist. Montags zeigt dir der Wochenbrief, wo Hilfe gesucht wird. Du kannst beide E-Mails unabhängig von deiner KI-App verwalten.</p>
+    <h2>Automationen</h2><p>Erfahre morgens um 8 Uhr, was gestern passiert ist. Montags zeigt dir der Wochenbrief, wer sich vorgestellt hat, was wir erreicht haben und wo Hilfe gesucht wird. Du kannst beide E-Mails unabhängig von deiner KI-App verwalten.</p>
     <p><a href="/os/konto/benachrichtigungen">E-Mail-Rückblicke verwalten →</a></p>
     <p><a href="/os/">Zurück zu MITTE OS</a></p></div>`)
 }

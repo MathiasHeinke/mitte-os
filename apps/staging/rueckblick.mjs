@@ -4,8 +4,7 @@ import { rueckblickmail } from '../api/rueckblickmail.mjs'
 // Beide Rückblicke sind voreingestellt. Nur fehlende Felder erben den Standard.
 // JSON-null, Zeichenketten und fehlerhafte Einstellungsobjekte erlauben keinen Versand.
 // $1 benennt bei Planung und Zustellung dieselbe Auswahl (tag oder woche).
-const empfaenger=`SELECT k.id,k.name,k.mail,
-    COALESCE(k.persoenlich#>'{mail,tag}','true'::jsonb)='true'::jsonb AS taeglich,
+const empfaenger=`SELECT k.id,k.name,k.mail,k.verwaltung,
     COALESCE(k.persoenlich#>'{mail,morgen}'='true'::jsonb,false) AS erweitert
   FROM mitte.konto k WHERE k.aktiv AND k.uid IS NOT NULL
     AND jsonb_typeof(COALESCE(k.persoenlich,'{}'::jsonb))='object'
@@ -27,13 +26,16 @@ async function zeitraum(pool,jetzt) {
 // Ein Gespräch erscheint höchstens einmal. Korrekturen und Likes zählen nicht.
 async function abschnitte(pool,von,bis,wochenbrief,morgen=false) {
   const {rows}=await pool.query(`
-    SELECT id,bereich,angelegt,COALESCE(zusatz,inhalt)->'vorstellung' AS vorstellung,inhalt->>'titel' AS titel,COALESCE(zusatz,inhalt)#>>'{hilfe,zeit}' AS hilfe,
+    SELECT id,autor,bereich,angelegt,COALESCE(zusatz,inhalt)->'vorstellung' AS vorstellung,inhalt->>'titel' AS titel,COALESCE(zusatz,inhalt)#>>'{hilfe,zeit}' AS hilfe,
       CASE WHEN inhalt->>'status'='fertig' THEN erledigt_am END AS erledigt_am,
       inhalt#>>'{verlauf,-1,ergebnis}' AS ergebnis,inhalt#>>'{verlauf,-1,zeit}' AS entscheidung,
       inhalt#>'{verlauf,-1,abgeschlossen}' AS abgeschlossen,
-      (SELECT max((b->>'zeit')::bigint) FROM jsonb_array_elements(inhalt->'beitraege') b
-         WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2) AS antwort
-    FROM mitte.eintrag WHERE bereich='fragen'
+      reaktion.antwort,reaktion.anzahl,coalesce(jsonb_array_length(inhalt->'beitraege'),0)=0 AS unbeantwortet
+    FROM mitte.eintrag CROSS JOIN LATERAL (
+      SELECT max((b->>'zeit')::bigint) AS antwort,count(*)::int AS anzahl
+      FROM jsonb_array_elements(inhalt->'beitraege') b
+      WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2
+    ) reaktion WHERE bereich='fragen'
       OR (bereich='projekte' AND angelegt >= $3 AND angelegt < $4)
       OR (bereich='aufgaben' AND inhalt->>'status'='fertig' AND erledigt_am >= $3 AND erledigt_am < $4)
       OR ($5 AND bereich='aufgaben' AND COALESCE(zusatz,inhalt) ? 'hilfe' AND inhalt->>'status'<>'fertig')`,
@@ -48,41 +50,74 @@ async function abschnitte(pool,von,bis,wochenbrief,morgen=false) {
     else if (e.ergebnis) entscheidungen.push(eintrag(Number(e.entscheidung),'entscheidung',e.ergebnis))
     else if (!e.abgeschlossen) {
       const aktiv=eintrag(Math.max(erfasst,Number(e.antwort)),'frage')
-      fragen.push(aktiv)
+      if (wochenbrief && e.vorstellung) {
+        if (erfasst>=von && erfasst<bis) vorstellungen.push({zeit:erfasst,konto:e.autor,
+          ziel:'frage/'+e.id+'/vorstellungen',ohneAntwort:e.unbeantwortet})
+        continue
+      }
+      fragen.push({...aktiv,anzahl:e.anzahl})
       if (erfasst>=von) (e.vorstellung?vorstellungen:neu).push(eintrag(erfasst,'frage'))
       else if (!e.vorstellung) antworten.push(aktiv)
     }
   }
   const allgemein=[],woche=[],erweitert=[]
-  function aufnehmen(gruppe,rubrik,liste,mehr) {
+  function aufnehmen(gruppe,rubrik,liste,mehr,nachAntworten=false) {
     const links=liste.filter(e=>e.zeit>=von && e.zeit<bis && e.titel)
-      .sort((a,b)=>b.zeit-a.zeit)
+      .sort((a,b)=>(nachAntworten && b.anzahl-a.anzahl) || b.zeit-a.zeit || a.ziel.localeCompare(b.ziel))
       .map(({ziel,titel})=>({ziel,titel:titel.replace(/[\p{Cc}\s]+/gu,' ').trim()}))
     if (!links.length) return
     const erste=links.slice(0,5)
-    if (mehr && links.length>5) erste.push({ziel:mehr,titel:'Alle anzeigen ('+links.length+')'})
-    gruppe.push({rubrik,links:erste})
+    if (mehr && links.length>5) erste.push({ziel:mehr,titel:wochenbrief?'Zur Übersicht':'Alle anzeigen ('+links.length+')'})
+    gruppe.push({rubrik,links:erste,...(wochenbrief?{anzahl:links.length}:{})})
   }
-  aufnehmen(allgemein,'Aktuelle Diskussionen',fragen)
-  aufnehmen(allgemein,'Entscheidungen',entscheidungen)
-  aufnehmen(allgemein,'Das haben wir geschafft',geschafft)
-  aufnehmen(allgemein,'Neue Projekte',projekte)
-  if (wochenbrief || morgen) {
-    if (wochenbrief) aufnehmen(woche,'Hier kannst du mithelfen',hilfe)
+  aufnehmen(allgemein,wochenbrief?'Was uns gerade beschäftigt':'Aktuelle Diskussionen',fragen,wochenbrief && 'fragen',wochenbrief)
+  aufnehmen(allgemein,'Entscheidungen',entscheidungen,wochenbrief && 'entscheidungen')
+  aufnehmen(allgemein,'Das haben wir geschafft',geschafft,wochenbrief && 'aufgaben/fertig')
+  aufnehmen(allgemein,'Neue Projekte',projekte,wochenbrief && 'projekte')
+  if (wochenbrief) {
+    const kennenlernen=await gemeinschaft(pool,von,bis,vorstellungen)
+    if (kennenlernen) woche.push(kennenlernen)
+    woche.push(...allgemein)
+    aufnehmen(woche,'Hier kannst du mithelfen',hilfe,'aufgaben/mithelfen')
+  }
+  if (morgen) {
     const {rows:mitglieder}=await pool.query(`SELECT beigetreten AS zeit,name AS titel,'mitglieder/'||id AS ziel
       FROM mitte.konto WHERE aktiv AND uid IS NOT NULL AND beigetreten >= $1 AND beigetreten < $2
       ORDER BY beigetreten DESC,id DESC`,[von,bis])
-    if (wochenbrief) aufnehmen(woche,'Neu dabei',mitglieder)
-    if (morgen) {
-      aufnehmen(erweitert,'Neue Mitglieder',mitglieder,'mitglieder')
-      aufnehmen(erweitert,'Neue Vorstellungen',vorstellungen,'fragen/vorstellungen')
-      aufnehmen(erweitert,'Neue Funktionen',neuerungen,'neuigkeiten')
-      aufnehmen(erweitert,'Neue Diskussionen',neu,'fragen')
-      aufnehmen(erweitert,'Neue Antworten',antworten,'fragen')
-      erweitert.push(...allgemein.filter(a=>a.rubrik!=='Aktuelle Diskussionen'))
-    }
+    aufnehmen(erweitert,'Neue Mitglieder',mitglieder,'mitglieder')
+    aufnehmen(erweitert,'Neue Vorstellungen',vorstellungen,'fragen/vorstellungen')
+    aufnehmen(erweitert,'Neue Funktionen',neuerungen,'neuigkeiten')
+    aufnehmen(erweitert,'Neue Diskussionen',neu,'fragen')
+    aufnehmen(erweitert,'Neue Antworten',antworten,'fragen')
+    erweitert.push(...allgemein.filter(a=>a.rubrik!=='Aktuelle Diskussionen'))
   }
   return {allgemein,woche,erweitert}
+}
+
+// Beitritt und Vorstellung können in verschiedene Wochen fallen. Pro Person
+// verlinken wir nur die jüngste Vorstellung, sonst das neue Mitgliedsprofil.
+async function gemeinschaft(pool,von,bis,vorstellungen) {
+  const {rows}=await pool.query(`SELECT id,beigetreten >= $1 AND beigetreten < $2 AS neu,gesamt
+    FROM (SELECT id,beigetreten,count(*) OVER ()::int AS gesamt FROM mitte.konto
+      WHERE aktiv AND uid IS NOT NULL AND (beigetreten < $2 OR beigetreten IS NULL)) k
+    WHERE beigetreten >= $1 OR id=ANY($3::int[]) ORDER BY beigetreten DESC,id DESC`,
+    [von,bis,vorstellungen.map(v=>v.konto)])
+  if (!rows.length) return
+  const aktuell=new Map()
+  for (const v of vorstellungen.sort((a,b)=>a.zeit-b.zeit)) aktuell.set(v.konto,v)
+  const vorgestellt=[],neu=[]
+  for (const k of rows) {
+    const v=aktuell.get(k.id)
+    if (v) vorgestellt.push({...v,neu:!!k.neu})
+    else neu.push({konto:k.id,ziel:'mitglieder/'+k.id,neu:true})
+  }
+  vorgestellt.sort((a,b)=>b.ohneAntwort-a.ohneAntwort || b.zeit-a.zeit)
+  const links=vorgestellt.slice(0,12).map(({zeit,...v})=>v)
+  if (vorgestellt.length>12) links.push({ziel:'fragen/vorstellungen',titel:'Alle Vorstellungen'})
+  links.push(...neu.slice(0,12))
+  if (neu.length>12) links.push({ziel:'mitglieder',titel:'Alle Mitglieder'})
+  return {rubrik:'Lernt euch kennen',links,gesamt:rows[0].gesamt,beitritte:rows.filter(k=>k.neu).length,
+    vorgestellt:vorgestellt.length}
 }
 
 const neuerungen=versionsbeitraege().filter(e=>e.tag && e.kurz)
@@ -112,11 +147,10 @@ export async function rueckblickPlanen(pool,versand,jetzt=new Date(),ab=ersterTa
     const empfang=rows.filter(k=>versand.erlaubt(k.mail))
     if (!empfang.length) continue
     const {allgemein,woche,erweitert}=await abschnitte(pool,von,zeiten.bis,wahl==='woche',wahl==='tag' && empfang.some(k=>k.erweitert))
-    // Wer täglich liest, erhält montags nur die zusätzlichen Wochenrubriken.
+    // Der Wochenbrief ist unabhängig von der Wahl des Tagesrückblicks.
     const varianten=wahl==='tag'
       ? [[allgemein,k=>!k.erweitert],[erweitert,k=>k.erweitert]]
-      : [[[...allgemein,...woche],k=>!k.taeglich],[woche,k=>k.taeglich && !k.erweitert],
-        [woche.filter(a=>a.rubrik!=='Neu dabei'),k=>k.taeglich && k.erweitert]]
+      : [[woche,()=>true]]
     for (const [inhalt,auswahl] of varianten) {
       const ids=empfang.filter(auswahl).map(k=>k.id)
       if (!ids.length || !inhalt.length) continue
@@ -129,14 +163,56 @@ export async function rueckblickPlanen(pool,versand,jetzt=new Date(),ab=ersterTa
   return anzahl
 }
 
-export async function rueckblickZustellen(pool,versand,ursprung,h) {
+// Ein einzelner interner Vorschauauftrag nimmt nur die bisherige Woche auf.
+// Er ruft keine Sammelplanung auf und hat einen eigenen Zeitpunkt.
+async function wochenvorschau(pool,bis) {
+  const {rows:[{montag}]}=await pool.query(`SELECT date_trunc('week',$1::timestamptz,'Europe/Berlin') AS montag`,[bis])
+  const {woche}=await abschnitte(pool,montag<ersterTag?ersterTag:montag,bis,true)
+  return woche
+}
+
+async function mitProfilen(pool,abschnitte,empfang,portraet) {
+  const gruppe=abschnitte.find(a=>a.vorgestellt!==undefined)
+  if (!gruppe) return abschnitte
+  const ids=gruppe.links.filter(l=>l.konto).map(l=>l.konto)
+  const {rows}=await pool.query(`SELECT k.id,k.name,b.pfad FROM mitte.konto k
+    LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
+    LEFT JOIN mitte.bild b ON b.bereich=p.bereich AND b.eintrag=p.id AND b.id=p.inhalt->>'foto'
+    WHERE k.aktiv AND k.uid IS NOT NULL AND k.id=ANY($1::int[])`,[ids])
+  const personen=new Map(rows.map(p=>[p.id,p]))
+  const links=[]
+  const stand={...gruppe,links}
+  for (const link of gruppe.links) {
+    if (!link.konto) { links.push(link); continue }
+    const person=personen.get(link.konto)
+    if (!person) {
+      stand.gesamt--
+      if (link.neu) stand.beitritte--
+      if (link.ziel.startsWith('frage/')) stand.vorgestellt--
+      continue
+    }
+    const foto=link.ziel.startsWith('frage/') && person.pfad?await portraet?.(person.pfad):undefined
+    links.push({...link,titel:person.name,foto,eigen:person.id===empfang})
+  }
+  const andere=abschnitte.filter(a=>a!==gruppe)
+  if (!links.length) return andere
+  return [stand,...andere]
+}
+
+export async function rueckblickZustellen(pool,versand,ursprung,h,portraet) {
   const wochenbrief=h.art==='wochenrueckblick'
   const {rows:[konto]}=await pool.query(`${empfaenger} AND k.id=$2 AND k.mail=$3`,
     [wochenbrief?'woche':'tag',h.konto,h.mail])
-  if (!konto || !h.kontext?.abschnitte?.length || !versand.produktiv?.()) return 'gesperrt'
+  if (!konto || !h.kontext || !versand.produktiv?.()) return 'gesperrt'
   if (h.kontext.erweitert && !konto.erweitert) return 'gesperrt'
-  const brief=rueckblickmail(ursprung,wochenbrief,konto.name,h.kontext.abschnitte)
-  await versand.senden(h.mail,brief.titel,brief.text,brief.html,{hinweis:true})
+  const vorschau=h.kontext.wochenvorschau===true
+  if (vorschau && (!wochenbrief || !konto.verwaltung || h.versuche!==1)) return 'gesperrt'
+  let inhalt=vorschau?await wochenvorschau(pool,h.zeit):h.kontext.abschnitte
+  if (!inhalt?.length) return 'gesperrt'
+  if (wochenbrief) inhalt=await mitProfilen(pool,inhalt,konto.id,portraet)
+  if (!inhalt.length) return 'gesperrt'
+  const brief=rueckblickmail(ursprung,wochenbrief,konto.name,inhalt)
+  await versand.senden(h.mail,(vorschau?'[Vorschau] ':'')+brief.titel,brief.text,brief.html,{hinweis:true,fotos:brief.fotos})
   return 'versandt'
 }
 
