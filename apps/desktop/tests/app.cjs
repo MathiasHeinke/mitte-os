@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
-const {existsSync, mkdtempSync, rmSync, realpathSync} = require('node:fs')
+const {existsSync, mkdtempSync, realpathSync} = require('node:fs')
+const {mkdir, readFile, rm, rmdir, writeFile} = require('node:fs/promises')
 const {tmpdir} = require('node:os')
 const {join, resolve} = require('node:path')
 const {once} = require('node:events')
@@ -8,6 +9,7 @@ const {_electron} = require('playwright-core')
 
 async function pruefen() {
   const schluss = []
+  const windows = process.platform === 'win32'
   const datenbank = !!process.env.MITTE_TEST_SOCKET
   const pfad = resolve(process.env.MITTE_TEST_APP || join(__dirname, '..'))
   const {version, productName} = require(join(pfad, 'package.json'))
@@ -15,12 +17,17 @@ async function pruefen() {
   const vorab = !!process.env.MITTE_TEST_APP && productName === 'MITTE OS'
   const alt = vorab && version === '0.2.0'
   const aktuell = !vorab || existsSync(join(pfad, 'fenstergroesse.cjs'))
-  const profil = realpathSync(mkdtempSync(join(tmpdir(), 'mitte-mac-')))
+  const profil = realpathSync(mkdtempSync(join(tmpdir(), 'mitte-desktop-')))
   let programm, fenster, hintergrund
   let ort, pool
   const starten = async () => {
+    const args = ['--user-data-dir=' + profil]
+    if (windows && process.env.MITTE_TEST_SKALIERUNG) {
+      assert.ok(['1', '1.25', '1.5', '2'].includes(process.env.MITTE_TEST_SKALIERUNG))
+      args.push('--force-device-scale-factor=' + process.env.MITTE_TEST_SKALIERUNG)
+    }
     programm = await _electron.launch({
-      executablePath: require(join(pfad, 'node_modules/electron')), args: ['--user-data-dir=' + profil, '.'],
+      executablePath: require(join(pfad, 'node_modules/electron')), args: [...args, '.'],
       cwd: pfad, env: {...process.env, MITTE_TEST_ORT: ort}, timeout: 15000
     })
 
@@ -30,14 +37,22 @@ async function pruefen() {
     }, 'App-Fenster')
     fenster.setDefaultTimeout(6000)
     fenster.on('pageerror', e => { throw e })
-    await fenster.waitForSelector('main', {state: 'attached'})
-    await programm.evaluate(({app, Notification}) => {
+    await fenster.waitForSelector('main', {state: 'attached', timeout: 15000})
+    await programm.evaluate(({app, Notification, BrowserWindow}) => {
       globalThis.hinweise = []
       Notification.prototype.show = function () { globalThis.hinweise.push(this) }
-      const setzen = app.dock.setIcon.bind(app.dock)
-      app.dock.setIcon = datei => {
-        globalThis.dockBild = datei.split('/').at(-1)
+      const ziel = process.platform === 'win32' ? BrowserWindow.getAllWindows()[0] : app.dock
+      const setzen = ziel.setIcon.bind(ziel)
+      ziel.setIcon = datei => {
+        globalThis.symbolDatei = datei.split(/[\\/]/).at(-1)
         setzen(datei)
+      }
+      if (process.platform === 'win32') {
+        const markieren = ziel.setOverlayIcon.bind(ziel)
+        ziel.setOverlayIcon = (bild, text) => {
+          globalThis.anzahl = bild && !bild.isEmpty() ? text : ''
+          markieren(bild, text)
+        }
       }
     })
     assert.equal(await programm.evaluate(({app}) => app.getPath('userData')), profil)
@@ -62,7 +77,8 @@ async function pruefen() {
   }
   const webseite = code => bis(() => inhalt(code), code)
   const webfenster = () => programm.windows().find(f => f.url().startsWith(ort))
-  const dockBild = nummer => bis(() => programm.evaluate((_e, n) => globalThis.dockBild === n + '.png', nummer), 'Vorschau im Dock')
+  const symbolBild = nummer => bis(() => programm.evaluate((_e, name) =>
+    globalThis.symbolDatei === name, nummer + (windows ? '.ico' : '.png')), 'Vorschau des Symbols')
   const bild = async (name, seite = fenster) => {
     if (!process.env.MITTE_BILDER) return
     await seite.screenshot({path: join(process.env.MITTE_BILDER, name + '.png'), scale: 'css'})
@@ -97,7 +113,7 @@ async function pruefen() {
       menue.submenu.items[0].click()
     })
     await warten(150)
-    assert.equal(await inhalt('location.pathname !== "about:blank" && !!document.querySelector("#mac-verlauf[hidden]")'), true)
+    assert.equal(await inhalt('location.pathname !== "about:blank" && !!document.querySelector("#mac-verlauf[hidden], #mac-verlauf #mitte-menue + button[hidden]")'), true)
     assert.equal(await programm.evaluate(({webContents}) => {
       const web = webContents.getAllWebContents().find(w => w.getURL().startsWith('http://127.0.0.1:'))
       return web?.navigationHistory.canGoBack()
@@ -135,7 +151,12 @@ async function pruefen() {
     assert.equal(await fenster.locator('.motive input').count(), 5)
     assert.equal(await fenster.locator(':checked').inputValue(), '6')
     if (!alt) {
-      assert.deepEqual(await fenster.evaluate(() => [innerWidth, innerHeight]), [820, 554])
+      const innen = await fenster.evaluate(() => [innerWidth, innerHeight])
+      if (windows) {
+        assert.ok(innen[0] >= 790 && innen[0] <= 820 && innen[1] >= 520 && innen[1] <= 554)
+        assert.ok(await fenster.evaluate(() => [...document.querySelectorAll('.motive img')]
+          .every(bild => bild.src.endsWith('.ico'))))
+      } else assert.deepEqual(innen, [820, 554])
       assert.equal(await fenster.locator('header').count(), 0)
     }
     if (aktuell) {
@@ -153,17 +174,31 @@ async function pruefen() {
     if (!alt) {
       for (const n of [2, 3, 4, 5, 6]) {
         await fenster.locator('.motive label').nth(n - 2).click()
-        await dockBild(n)
+        await symbolBild(n)
       }
     }
     await fenster.locator('.motive label').nth(3).click()
-    if (!alt) await dockBild(5)
+    if (!alt) await symbolBild(5)
     await fenster.locator('[type=submit]').click()
     await webseite('document.querySelector("[name=mail]") !== null')
     await anfang()
     await fensterlage()
     await bild('Anmeldung', webfenster())
     assert.equal(await inhalt('typeof require + typeof window.mitte'), 'undefinedundefined')
+    if (windows) {
+      assert.equal(await inhalt('typeof navigator.credentials.get'), 'function')
+      assert.equal(await inhalt('PublicKeyCredential.isConditionalMediationAvailable()'), false,
+        'Windows darf die Passkey-Auswahl erst nach einem Klick öffnen')
+      const konto = await programm.evaluate(({webContents}, ursprung) => {
+        const web = webContents.getAllWebContents().find(w => w.getURL().startsWith(ursprung + '/'))
+        return new Promise(antwort => {
+          const details = {frame: web.mainFrame, relyingPartyId: new URL(ursprung).hostname,
+            accounts: [{credentialId: 'testkonto'}]}
+          if (!web.session.emit('select-webauthn-account', {}, details, antwort)) antwort()
+        })
+      }, ort)
+      assert.equal(konto, 'testkonto', 'Die Sitzung muss die Passkey-Auswahl an Electron zurückgeben')
+    }
     await inhalt('document.querySelector("[name=mail]").value="mila@example.org"; document.querySelector("[name=passwort]").value="Testwert-lokal-2026"; document.querySelector("[name=mail]").form.requestSubmit()')
     if (datenbank) {
       await webseite('!!document.querySelector("[name=code]")')
@@ -206,7 +241,7 @@ async function pruefen() {
         await aktualisieren()
       })()`)
       assert.equal(await inhalt("sessionStorage.getItem('mitte-neuladen')"), null)
-      console.log('Die Mac-App wartet auf Entwürfe und lädt die neue Oberfläche genau einmal.')
+      console.log('Die Desktop-App wartet auf Entwürfe und lädt die neue Oberfläche genau einmal.')
     }
     if (!vorab) {
       await inhalt('document.querySelector("#profilknopf").click()')
@@ -218,6 +253,38 @@ async function pruefen() {
     console.log('Einrichtung, Anmeldung und Trennung der Oberflächen geprüft.')
     await programm.close()
     programm = null
+    if (windows) {
+      // Bei einer Neuinstallation bleibt die Sitzung im bisherigen Profil erhalten.
+      const offen = join(profil, 'symbol-auswaehlen')
+      await writeFile(offen, '')
+      await starten()
+      await fenster.waitForSelector('form', {timeout: 5000})
+      assert.equal(await fenster.locator('#abbrechen').isHidden(), true)
+      await fenster.keyboard.press('Escape')
+      assert.equal(await fenster.locator('form').isVisible(), true)
+      assert.equal(webfenster(), undefined)
+      await programm.close()
+      programm = null
+      assert.ok(existsSync(offen), 'Beenden vor der Auswahl lässt die Einrichtung offen')
+      await starten()
+      await fenster.waitForSelector('form', {timeout: 5000})
+      assert.equal(await fenster.locator(':checked').inputValue(), '6')
+      await fenster.keyboard.press('ArrowLeft')
+      const datei = join(profil, 'einstellungen.json')
+      await mkdir(datei + '.neu')
+      await fenster.keyboard.press('Enter')
+      await fenster.getByText('Die Auswahl konnte nicht gespeichert werden.').waitFor({timeout: 5000})
+      assert.ok(existsSync(offen))
+      assert.equal(webfenster(), undefined)
+      await rmdir(datei + '.neu')
+      await fenster.keyboard.press('Enter')
+      await webseite('!!document.querySelector("#navigation .zahl.nachrichten")')
+      assert.equal(existsSync(offen), false)
+      assert.equal(JSON.parse(await readFile(datei, 'utf8')).symbol, '5')
+      await programm.close()
+      programm = null
+      console.log('Neuinstallation, abgebrochene Symbolwahl und bestehende Sitzung geprüft.')
+    }
     if (pool) {
       const {spawn} = require('node:child_process')
       hintergrund = spawn(require(join(pfad, 'node_modules/electron')),
@@ -248,7 +315,31 @@ async function pruefen() {
     assert.equal(await fenster.locator('form').isHidden(), true)
     if (!vorab) {
       assert.equal(await fenster.locator('.motive img, .wortmarke[src]').count(), 0)
-      assert.equal(await inhalt('document.querySelector("#profilmenue [data-aktion=mac-laden]") === null'), true)
+      assert.equal(await inhalt('document.querySelector("#profilmenue [data-aktion=app-laden], #profilmenue [data-aktion=mac-laden]") === null'), true)
+    }
+    if (windows && !vorab) {
+      await programm.evaluate(({Menu}) => {
+        globalThis.menueGeprueft = false
+        const menue = Menu.getApplicationMenu()
+        menue.once('menu-will-show', () => {
+          menue.once('menu-will-close', () => { globalThis.menueGeprueft = true })
+          setTimeout(() => menue.closePopup(), 100)
+        })
+      })
+      await programm.evaluate(({webContents}) => {
+        const web = webContents.getAllWebContents().find(w => w.getURL().startsWith('http://127.0.0.1:'))
+        web.focus()
+        web.sendInputEvent({type: 'keyDown', keyCode: 'Alt', modifiers: ['alt', 'left']})
+        web.sendInputEvent({type: 'keyUp', keyCode: 'Alt', modifiers: ['left']})
+      })
+      await bis(() => programm.evaluate(() => globalThis.menueGeprueft), 'Windows-Menü mit Alt')
+      for (let i = 0; i < 8; i++) {
+        await programm.evaluate(({Menu}) => Menu.getApplicationMenu().items[0].submenu.items.find(e => e.label.startsWith('App-Symbol')).click())
+        await fenster.waitForSelector('form')
+        await fenster.keyboard.press('Escape')
+        await fenster.waitForSelector('form', {state: 'hidden'})
+        assert.deepEqual(await position(), vorAuswahl)
+      }
     }
     await programm.evaluate(({Menu}) => {
       const menue = Menu.getApplicationMenu().items[0].submenu
@@ -258,9 +349,9 @@ async function pruefen() {
     assert.equal(await fenster.locator(':checked').inputValue(), '5')
     if (!alt) {
       await fenster.locator('.motive label').nth(2).click()
-      await dockBild(4)
+      await symbolBild(4)
       await fenster.locator('#abbrechen').click()
-      await dockBild(5)
+      await symbolBild(5)
       await programm.evaluate(({Menu}) => Menu.getApplicationMenu().items[0].submenu.items.find(e => e.label.startsWith('App-Symbol')).click())
       await fenster.waitForSelector('form')
       assert.equal(await fenster.locator(':checked').inputValue(), '5')
@@ -273,7 +364,10 @@ async function pruefen() {
       await programm.evaluate(({BrowserWindow}, lage) => BrowserWindow.getAllWindows()[0].setBounds(lage), anfangslage)
     }
     await anfang()
-    await programm.evaluate(({app}) => app.emit('open-url', {preventDefault() {}}, 'mitte://os/aufgaben'))
+    await programm.evaluate(({app}) => {
+      if (process.platform === 'win32') app.emit('second-instance', {}, [process.execPath, '--', 'mitte://os/aufgaben'])
+      else app.emit('open-url', {preventDefault() {}}, 'mitte://os/aufgaben')
+    })
     await webseite('location.pathname === "/os/aufgaben" && !!document.querySelector("#navigation .zahl.nachrichten")')
     if (!alt) {
       const masse = await programm.evaluate(({BrowserWindow}) => {
@@ -285,13 +379,18 @@ async function pruefen() {
       assert.deepEqual(masse.web, {x: 0, y: 0, width: masse.width, height: masse.height})
       for (const [breite, hoehe] of [[720, 480], [780, 560], [masse.width, masse.height]]) {
         await programm.evaluate(({BrowserWindow}, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [breite, hoehe])
-        await webseite('innerWidth === ' + breite)
+        // Der Windows-Rahmen und die Webansicht runden logische Pixel getrennt.
+        const inhaltBreite = await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].getContentSize()[0])
+        assert.ok(Math.abs(inhaltBreite - breite) <= (windows ? 2 : 0))
+        await webseite('Math.abs(innerWidth - ' + inhaltBreite + ') <= ' + (windows ? 1 : 0))
         await webseite('getComputedStyle(document.querySelector("#mac-verlauf")).position === "fixed"')
         const abstand = await inhalt(`(() => {
           const pfeile = document.querySelector('#mac-verlauf').getBoundingClientRect()
           const schalter = [...document.querySelectorAll('.marke button, header button')]
             .map(e => e.getBoundingClientRect()).filter(r => r.width)
-          return pfeile.left >= 80 && schalter.every(r => r.left >= pfeile.right)
+          const windows = !!document.querySelector('#mitte-menue')
+          return pfeile.left >= (windows ? 8 : 80) && schalter.every(r => r.left >= pfeile.right &&
+            (!windows || r.right <= innerWidth - 138))
         })()`)
         assert.ok(abstand, 'Freie Fenstersteuerung bei ' + breite + ' Pixeln')
         if (breite === 720) await bild('Kleines Fenster', webfenster())
@@ -305,8 +404,9 @@ async function pruefen() {
     else await webfenster().locator('#mac-verlauf [aria-label="Vorwärts"]').click({timeout: 5000})
     await webseite('location.pathname === "/os/aufgaben" && !!document.querySelector("#navigation .zahl.nachrichten")')
     await inhalt('const feld = document.querySelector("#navigation .zahl.nachrichten"); feld.hidden=false; feld.textContent="3"')
-    await bis(() => programm.evaluate(({app}) => app.dock.getBadge() === '3'), 'Dock-Zähler')
-    console.log('Sitzung nach Neustart, Direktlink, Verlauf und Dock geprüft.')
+    await bis(() => programm.evaluate(({app}) => process.platform === 'win32'
+      ? globalThis.anzahl === '3 ungelesene Nachrichten' : app.dock.getBadge() === '3'), 'Nachrichtenzähler')
+    console.log('Sitzung nach Neustart, Direktlink, Verlauf und Nachrichtenzähler geprüft.')
     await programm.evaluate(({app, session}) => {
       session.fromPartition('persist:mitte-os').webRequest.onBeforeRequest((anfrage, antwort) => {
         antwort({cancel: anfrage.resourceType === 'mainFrame'})
@@ -325,7 +425,9 @@ async function pruefen() {
     if (pool && aktuell) {
       // Der Posteingang bleibt bei eins. Eine andere Nachricht wurde parallel gelesen.
       const meldungen = () => programm.evaluate(() => globalThis.hinweise.map(h => h.body))
-      await bis(() => programm.evaluate(({app}) => app.dock.getBadge() === '1'), 'Lesestand beim erneuten Öffnen')
+      const marke = () => programm.evaluate(({app}) => process.platform === 'win32' ? globalThis.anzahl : app.dock.getBadge())
+      const eine = windows ? 'Eine ungelesene Nachricht' : '1'
+      await bis(async () => await marke() === eine, 'Lesestand beim erneuten Öffnen')
       assert.deepEqual(await meldungen(), [])
       await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].focus())
       await pool.query(`UPDATE mitte.eintrag SET inhalt = jsonb_set(inhalt,'{gelesen}','["Mila"]'), fassung = fassung + 1 WHERE bereich = 'nachrichten'`)
@@ -334,7 +436,7 @@ async function pruefen() {
       assert.deepEqual(await meldungen(), ['Eine neue Nachricht'])
       await programm.evaluate(() => { globalThis.hinweise[0].emit('click') })
       await webseite('location.pathname === "/os/nachrichten/mitglied-Leo" && !!document.querySelector("#nachrichtenverlauf")')
-      await bis(() => programm.evaluate(({app}) => !app.dock.getBadge()), 'gelesenem Gespräch')
+      await bis(async () => !await marke(), 'gelesenem Gespräch')
       await webseite('!schreibt && !offen')
       await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].focus())
       await bis(() => programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isFocused()), 'Fokus beim Lesen')
@@ -356,7 +458,7 @@ async function pruefen() {
       })
       assert.equal(await umschalten(), false)
       await eingang()
-      await bis(() => programm.evaluate(({app}) => app.dock.getBadge() === '1'), 'Zähler bei abgeschalteten Mitteilungen')
+      await bis(async () => await marke() === eine, 'Zähler bei abgeschalteten Mitteilungen')
       assert.equal(await umschalten(), true)
       assert.deepEqual(await meldungen(), ['Eine neue Nachricht', 'Eine neue Nachricht'])
       console.log('Gruppengespräch und abgeschaltete Mitteilungen geprüft.')
@@ -380,7 +482,8 @@ async function pruefen() {
       await webseite('location.pathname === "/anmelden" && !!document.querySelector("[name=mail]")')
       assert.deepEqual(await programm.evaluate(() => globalThis.wechsel), [['/anmelden', 200]])
       assert.equal(await fenster.evaluate(() => window.fehler), false, 'Keine Fehlerseite beim Abmelden')
-      assert.equal(await programm.evaluate(({app}) => app.dock.getBadge()), '')
+      assert.equal(await programm.evaluate(({app}) => process.platform === 'win32'
+        ? globalThis.anzahl : app.dock.getBadge()), '')
       await anfang()
       console.log('Abmelden und geleerter Verlauf geprüft.')
     }
@@ -408,9 +511,13 @@ async function pruefen() {
     console.log('Update-Schaltfläche und Schutz vor ungespeicherten Änderungen geprüft.')
   } finally {
     hintergrund?.kill()
+    const prozess = programm?.process()
     await programm?.evaluate(({app}) => app.exit(0)).catch(() => {})
     for (const beenden of schluss.reverse()) await beenden()
-    rmSync(profil, {recursive: true, force: true, maxRetries: 3})
+    // Windows kann das Profil nach dem Schließen des Fensters noch kurz sperren.
+    if (prozess) await bis(() => prozess.exitCode !== null || prozess.signalCode !== null, 'Beenden der Test-App')
+    await rm(profil, {recursive: true, force: true, maxRetries: 8, retryDelay: 150})
+    assert.ok(!existsSync(profil), 'Das Testprofil wurde nicht vollständig gelöscht.')
   }
 }
 pruefen().catch(fehler => { console.error(fehler); process.exitCode = 1 })

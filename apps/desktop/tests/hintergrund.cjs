@@ -1,8 +1,16 @@
-// Ohne Browserautomatisierung laufen lassen, damit macOS die Sichtbarkeit selbst meldet.
+// Ohne Browserautomatisierung laufen lassen, damit das System die Sichtbarkeit selbst meldet.
 const {app, BrowserWindow, webContents, Notification} = require('electron')
 const {setTimeout: warten} = require('node:timers/promises')
 const assert = require('node:assert/strict')
 const hinweise = []
+let marke
+if (process.platform === 'win32') {
+  const setzen = BrowserWindow.prototype.setOverlayIcon
+  BrowserWindow.prototype.setOverlayIcon = function(bild, text) {
+    marke = bild && !bild.isEmpty() ? text : ''
+    return setzen.call(this, bild, text)
+  }
+}
 Notification.prototype.show = function () { hinweise.push(this.body) }
 assert.match(process.env.MITTE_TEST_ORT, /^http:\/\/127\.0\.0\.1:\d+$/)
 require('../hauptprozess.cjs')
@@ -25,7 +33,8 @@ async function pruefen() {
   fenster.hide()
   await bis(() => web.executeJavaScript('document.hidden'), 'ausgeblendetem Fenster')
   process.send('verdeckt')
-  await bis(() => app.dock.getBadge() === '1', 'Hintergrundabgleich')
+  await bis(() => process.platform === 'win32' ? marke === 'Eine ungelesene Nachricht' :
+    app.dock.getBadge() === '1', 'Hintergrundabgleich')
   assert.deepEqual(hinweise, ['Eine neue Nachricht'])
   app.emit('activate')
   await bis(() => web.executeJavaScript('!document.hidden && document.querySelector("#navigation .zahl.nachrichten")?.textContent === "1"'), 'Rückkehr zur App')
