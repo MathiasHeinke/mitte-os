@@ -25,21 +25,58 @@ function hilfegesuche(liste) {
   }).join('')}</div>`
 }
 
-function eingang(gruppen) {
-  if (!gruppen.size) return ''
-  // Ein Titel pro Thema. Jeder Hinweis behält sein eigenes Sprungziel und seinen Lesestand.
-  function gruppe([neu,...aelter]) {
-    const weitere=aelter.length===1?'Ein weiterer Hinweis':aelter.length+' weitere Hinweise'
-    return `<div>${hinweisliste([neu],'start')}
-      ${aelter.length?`<details><summary>${weitere}</summary>${hinweisliste(aelter,'start',false)}</details>`:''}</div>`
+const postSchritt=10
+let postGrenze=postSchritt
+
+function postzeile([thema,hinweise]) {
+  const [bereich,kennung]=thema.split('/')
+  const diskussion=bereich==='frage' && findeFrage(kennung)
+  const titel=zieltitel(thema)||hinweise[0].betreff
+  const symbol=({frage:'diskussion',projekt:'projekte',aufgabe:'aufgaben',wissen:'buch',entscheidung:'entscheidung',feedback:'chat'})[bereich]||'post'
+  const stellen=erwaehnteStellen(hinweise)
+  const kommentare=new Set(hinweise.map(kommentarNummer).filter(Boolean))
+  const ungelesen=diskussion?ersteUngelesene(diskussion):-1
+  const erste=ungelesen>=0?ungelesen+1:kommentare.size?Math.min(...kommentare):0
+  const anzahl=diskussion?neueAntworten(diskussion,ungelesen):kommentare.size
+  const infos=[]
+  const direkt=hinweise.filter(h=>!kommentarNummer(h))
+  const art=direkt.find(h=>['zuweisung','diskussion','entscheidung','feedback'].includes(h.art))?.art
+  if (art==='zuweisung') infos.push('Dir zugewiesen')
+  if (art==='diskussion') infos.push(diskussion?.vorstellung?'Neue Vorstellung':'Neue Diskussion')
+  if (art==='entscheidung') infos.push('Neue Entscheidung')
+  if (art==='feedback') infos.push('Neues Feedback')
+  if (anzahl) {
+    const antwort=bereich==='frage' || bereich==='feedback'
+    const was=antwort?(anzahl===1?'neue Antwort':'neue Antworten'):(anzahl===1?'neuer Kommentar':'neue Kommentare')
+    infos.push(anzahl+' '+was)
+  } else if (diskussion && hinweise.some(h=>h.art==='antwort' && kommentarNummer(h))) {
+    // Seit dem Öffnen eingetroffene Antworten können schon im Blickfeld gewesen sein.
+    infos.push(kommentare.size===1?'1 Antwort':kommentare.size+' Antworten')
   }
-  const zeilen=[...gruppen.values()].map(gruppe)
-  const rest=zeilen.length-3
+  const geaendert=direkt.filter(h=>h.art!==art && h.art!=='erwaehnung').length
+  if (geaendert) infos.push(geaendert===1?'1 Änderung':geaendert+' Änderungen')
+  function link(nummer) {
+    const pfad=bereich==='wissen' && nummer?thema+'/kommentare':thema
+    return '/os/'+text(pfad+(nummer?'?kommentar='+nummer+'&':'?')+'aus=start')
+  }
+  const nr=text(hinweise[0].id)
+  const marke=stellen.length?`<a class="postmarke" href="${link(stellen[0])}" aria-describedby="posttitel-${nr}" title="Zur ersten Erwähnung">
+    @ ${stellen.length} ${stellen.length===1?'Erwähnung':'Erwähnungen'}</a>`:''
+  return `<div class="postthema">
+    ${icon(symbol,18)}
+    <a class="reihe" id="posttitel-${nr}" href="${link(erste||stellen[0])}" aria-describedby="postinfo-${nr}">${text(titel)}</a>
+    <div class="postinfo" id="postinfo-${nr}">${infos.join(' · ')}${marke}</div>
+    <small>${abstand(hinweise[0].zeit)}</small>
+  </div>`
+}
+function eingang(themen) {
+  if (!themen.size) return ''
+  const weitere=Math.min(postSchritt,themen.size-postGrenze)
+  const mehr=weitere===1?'Ein weiteres Thema anzeigen':weitere+' weitere Themen anzeigen'
   return `<section class="eingang">
-    ${abschnitt('Posteingang',knopf('post-lesen','Alle als gelesen markieren','','weiter'))}
-    <div class="liste">${zeilen.slice(0,3).join('')}</div>
-    ${rest>0?`<details><summary>${rest===1?'Ein weiteres Thema':rest+' weitere Themen'}</summary>
-      <div class="liste">${zeilen.slice(3).join('')}</div></details>`:''}
+    ${abschnitt('Posteingang <span>'+themen.size+'</span>',knopf('post-lesen','Alle als gelesen markieren','','weiter'))}
+    <div class="liste">${[...themen].slice(0,postGrenze).map(postzeile).join('')}</div>
+    ${weitere>0?knopf('post-mehr',mehr+icon('unten',14),'','weiter'):''}
   </section>`
 }
 
@@ -47,12 +84,12 @@ function startseite() {
   const vorname=text(profil().name.trim().split(/\s+/)[0])
   const begruessung=willkommensbereich()
   const post=new Map()
-  for (const h of neuePost()) {
-    const ziel=h.ziel.split('?')[0]
+  for (const h of neuePost().sort((a,b)=>b.zeit-a.zeit)) {
+    const ziel=postThema(h.ziel)
     if (!post.has(ziel)) post.set(ziel,[])
     post.get(ziel).push(h)
   }
-  const gezeigt=new Set([...post.keys()].slice(0,3))
+  const gezeigt=new Set([...post.keys()].slice(0,postGrenze))
   const eigene=meineAufgaben().filter(a=>!gezeigt.has('aufgabe/'+a.id))
     .sort((a,b)=>statusRang[a.status]-statusRang[b.status]).slice(0,3)
   for (const a of eigene) gezeigt.add('aufgabe/'+a.id)

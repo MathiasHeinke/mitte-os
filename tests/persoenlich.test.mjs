@@ -184,7 +184,19 @@ test('Nur einzelne persönliche Einstellungen und höchstens die 100 letzten Hin
   assert.equal(p.post[0],'199')
 })
 
-test('Der Posteingang hat keinen eigenen Menüpunkt und zeigt auch bei vielen Themen jedes Sprungziel',()=>{
+test('Lesefortschritt im geöffneten Gespräch quittiert keine nachträgliche Post und holt alte Hinweise nicht zurück',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const frage={id:'a',beitraege:[{},{},{}]}
+  let stand={gelesen:{a:1}}
+  for (const anzahl of [2,3]) stand=anpassen(stand,{art:'gelesen',id:'a',anzahl},frage)
+  ausfuehren(`
+    profil().persoenlich=${JSON.stringify(stand)}
+    profil().hinweise=['1','2','3'].map(id=>({id,art:'antwort',ziel:'frage/a?kommentar='+id}))
+  `)
+  assert.equal(ausfuehren('neuePost().map(h=>h.id).join()'),'2,3')
+})
+
+test('Der Posteingang zeigt zehn Themen nach letzter Aktivität und erweitert sich in Zehnerschritten',()=>{
   const {ausfuehren,oeffnen}=arbeitsbereich()
   for (const weg of ['posteingang','posteingang/ungelesen']) {
     oeffnen(weg)
@@ -193,16 +205,60 @@ test('Der Posteingang hat keinen eigenen Menüpunkt und zeigt auch bei vielen Th
   assert.equal(ausfuehren('palettenEintraege().some(e=>e.ziel==="posteingang")'),false)
   assert.doesNotMatch(ausfuehren('startseite()'),/Posteingang/)
   ausfuehren(`
-    profil().hinweise=Array.from({length:5},(_,i)=>({
-      id:String(i+1),art:i===4?'direkt':'projekt',ziel:'projekt/p'+i,zeit:1,betreff:'Hinweis'
+    profil().hinweise=Array.from({length:22},(_,i)=>({
+      id:String(i+1),art:i===21?'direkt':'projekt',ziel:'projekt/p'+i,zeit:i+1,betreff:'Hinweis'
     }))
   `)
   const start=ausfuehren('startseite()')
-  assert.match(start,/Ein weiteres Thema/)
-  assert.equal((start.match(/href="\/os\/projekt\/p[0-9]\?aus=start"/g)||[]).length,4)
-  assert.match(start,/href="\/os\/projekt\/p3\?aus=start"/)
-  ausfuehren("profil().persoenlich={post:['1','2','3','4']}")
+  assert.match(start,/10 weitere Themen anzeigen/)
+  const ziele=html=>[...html.matchAll(/href="\/os\/projekt\/p(\d+)\?aus=start"/g)].map(t=>Number(t[1]))
+  assert.deepEqual(ziele(start),[20,19,18,17,16,15,14,13,12,11])
+  assert.match(ausfuehren('postGrenze+=10; startseite()'),/Ein weiteres Thema anzeigen/)
+  assert.equal(ziele(ausfuehren('postGrenze+=10; startseite()')).length,21)
+  assert.doesNotMatch(ausfuehren('startseite()'),/post-mehr/)
+  ausfuehren("profil().persoenlich={post:neuePost().map(h=>h.id)}")
   assert.doesNotMatch(ausfuehren('startseite()'),/Posteingang|post-lesen/)
+})
+
+test('Antworten zählen einmal. Die Zeile führt zum ersten ungelesenen Beitrag, das @ zur ersten Erwähnung',()=>{
+  const {ausfuehren,oeffnen}=arbeitsbereich()
+  oeffnen('start')
+  const html=ausfuehren(`
+    fragen=[{id:'frage-a',titel:'Welche Idee?',person:'Kim Beispiel',zeit:1,verlauf:[],
+      beitraege:['Kim Beispiel','Mira','Kim Beispiel','Mira','Mira'].map(person=>({person,zeit:1}))}]
+    profil().hinweise=[5,4,4,2].map((n,i)=>({
+      art:i<2?'erwaehnung':'antwort',id:String(4-i),zeit:4-i,ziel:'frage/frage-a?kommentar='+n
+    }))
+    startseite()
+  `)
+  assert.doesNotMatch(html,/<details|weiterer Hinweis/)
+  assert.match(html,/3 neue Antworten/)
+  assert.match(html,/@ 2 Erwähnungen/)
+  assert.match(html,/href="\/os\/frage\/frage-a\?kommentar=2&amp;aus=start"/)
+  assert.match(html,/href="\/os\/frage\/frage-a\?kommentar=4&amp;aus=start"/)
+  assert.equal((html.match(/class="postthema"/g)||[]).length,1)
+  ausfuehren("profil().persoenlich={gelesen:{'frage-a':5}}")
+  assert.doesNotMatch(ausfuehren('startseite()'),/neue Antworten/)
+  assert.match(ausfuehren('startseite()'),/@ 2 Erwähnungen/)
+})
+
+test('Aufgaben, Artikel und Projekte bündeln Änderungen und behalten getrennte Sprungziele',()=>{
+  const {ausfuehren,oeffnen}=arbeitsbereich()
+  oeffnen('start')
+  const html=ausfuehren(`
+    profil().hinweise=[
+      ['projekt','projekt/abc'],['projekt','projekt/abc'],
+      ['zuweisung','aufgabe/abc'],['projekt','aufgabe/abc?kommentar=2'],['erwaehnung','aufgabe/abc?kommentar=2'],
+      ['artikel','wissen/abc/kommentare?kommentar=1'],['erwaehnung','wissen/abc']
+    ].map(([art,ziel],i)=>({id:String(i+1),art,ziel,zeit:i+1,betreff:'Beispiel'}))
+    startseite()
+  `)
+  assert.equal((html.match(/class="postthema"/g)||[]).length,3)
+  assert.match(html,/2 Änderungen/)
+  assert.match(html,/Dir zugewiesen · 1 neuer Kommentar/)
+  assert.match(html,/href="\/os\/wissen\/abc\/kommentare\?kommentar=1&amp;aus=start"/)
+  assert.match(html,/href="\/os\/wissen\/abc\?aus=start"/)
+  assert.equal((html.match(/@ 1 Erwähnung/g)||[]).length,2)
 })
 
 test('Die Mailauswahl aktiviert nur fehlende Einstellungen und beachtet gespeicherte Abmeldungen',()=>{
@@ -232,7 +288,7 @@ test('Der Changelog bleibt auffindbar und verweist nur bei bekanntem Stand auf d
   assert.match(ausfuehren('neuigkeiten()'),/\/compare\/[a-f0-9]{40}\.\.\.a{40}"/)
 })
 
-test('Nur ein sichtbares Ziel bestätigt Hinweise, ein Direktlink nur den gewählten Kommentar',()=>{
+test('Öffnen bestätigt alle bisherigen Hinweise des sichtbaren Themas und lässt spätere Hinweise stehen',()=>{
   const {ausfuehren,oeffnen}=arbeitsbereich()
   ausfuehren(`
     const meldungen=[]
@@ -245,12 +301,21 @@ test('Nur ein sichtbares Ziel bestätigt Hinweise, ein Direktlink nur den gewäh
   ausfuehren(`
     daten.feedback=[{id:'hilfe',titel:'Hilfe'}]
     profil().hinweise=['1','2'].map(id=>({id,art:'antwort',ziel:'feedback/hilfe?kommentar='+id}))
+    profil().hinweise.push({id:'3',art:'erwaehnung',ziel:'feedback/hilfe'},{id:'4',art:'projekt',ziel:'projekt/hilfe'})
     document.querySelectorAll=()=>[{},{}]
   `)
   assert.deepEqual(oeffnen('feedback/hilfe?kommentar=2&aus=start')[0],['Start','start'])
-  assert.equal(ausfuehren('zielGelesen(); meldungen.pop().nummern.join()'),'2')
-  oeffnen('feedback/hilfe?kommentar=1')
-  assert.equal(ausfuehren('zielGelesen(); meldungen.pop().nummern.join()'),'1')
-  oeffnen('feedback/hilfe')
+  assert.equal(ausfuehren('zielGelesen(); meldungen.pop().nummern.sort().join()'),'1,2,3')
+  oeffnen('feedback/hilfe?kommentar=3')
   assert.equal(ausfuehren('zielGelesen(); meldungen.length'),0)
+  oeffnen('feedback/hilfe')
+  assert.equal(ausfuehren('document.hidden=true; zielGelesen(); meldungen.length'),0)
+  assert.equal(ausfuehren(`
+    profil().hinweise.push({id:'5',art:'erwaehnung',ziel:'feedback/hilfe?kommentar=2'})
+    document.hidden=false
+    sichtbarePostMelden()
+    sichtbarePostMelden()
+    meldungen.map(m=>m.nummern.sort().join()).join('|')
+  `),'1,2,3')
+  assert.equal(ausfuehren('zielGelesen(); meldungen.pop().nummern.sort().join()'),'1,2,3,5')
 })
