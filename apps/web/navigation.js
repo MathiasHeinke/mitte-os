@@ -175,12 +175,7 @@ function appLaden() {
   const bisher=$('#app-laden')
   if (bisher?.open) return
   bisher?.remove()
-  const macVersion='0.2.0.2'
-  const windowsVersion='0.2.0.3'
-  const basis='https://github.com/christianreber/mitte-os/releases/download/'
-  const link=(datei,titel)=>`<a href="${basis}${datei}" target="_blank" rel="noopener noreferrer">${titel}${icon('herunterladen',18)}</a>`
-  const mac='mac-v'+macVersion+'/Mitte-'+macVersion+'-'
-  const windows='windows-v'+windowsVersion+'-beta.2/Mitte-'+windowsVersion+'-'
+  const link=(datei,titel)=>`<a href="/os/download/${datei}" target="_blank" rel="noopener noreferrer">${titel}${icon('herunterladen',18)}</a>`
   const dialog=document.createElement('dialog')
   dialog.id='app-laden'
   dialog.setAttribute('aria-labelledby','app-titel')
@@ -188,24 +183,41 @@ function appLaden() {
     <h2 id="app-titel">Mitte App laden</h2>
     <button class="symbol" type="button" aria-label="Schließen">${icon('schliessen',16)}</button>
   </div>
-  <h3>Windows · Beta</h3>
-  <p>Diese Beta ist unsigniert. Windows kann vor einem unbekannten Herausgeber warnen.</p>
-  ${link(windows+'x64.exe','Windows mit Intel oder AMD')}
-  ${link(windows+'arm64.exe','Windows mit ARM64')}
-  <small>Version ${windowsVersion} · Den Systemtyp findest du unter „Einstellungen → System → Info“.</small>
+  <h3 id="windows-titel">Windows</h3>
+  <p id="windows-hinweis">Bei einer unsignierten Beta kann Windows vor einem unbekannten Herausgeber warnen.</p>
+  ${link('windows-x64','Windows mit Intel oder AMD')}
+  ${link('windows-arm64','Windows mit ARM64')}
+  <small id="windows-version">Den Systemtyp findest du unter „Einstellungen → System → Info“.</small>
   <h3>Mac</h3>
   <p>Unter „Über diesen Mac“ im Apple-Menü siehst du, welchen Chip dein Mac hat.</p>
-  ${link(mac+'arm64.dmg','Mac mit Apple-Chip')}
-  ${link(mac+'x64.dmg','Mac mit Intel-Prozessor')}
-  <small>Version ${macVersion} · Ab macOS 13</small>`
+  ${link('mac-arm64','Mac mit Apple-Chip')}
+  ${link('mac-x64','Mac mit Intel-Prozessor')}
+  <small id="mac-version">Ab macOS 13</small>`
   document.body.append(dialog)
   dialog.addEventListener('click',e=>{
     if (e.target.closest('button,a')) dialog.close()
   })
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true})
+  const abfrage=new AbortController()
+  dialog.addEventListener('close',()=>{abfrage.abort();dialog.remove()},{once:true})
   const zurueck=$('#profilknopf').offsetWidth ? $('#profilknopf') : $('header [data-aktion=menue]')
   zurueck?.focus({preventScroll:true})
   dialog.showModal()
+  // Auch ohne Versionsanzeige lösen die vier festen Links beim Aufruf die aktuelle Fassung auf.
+  fetch('/os/download/stand',{credentials:'omit',signal:abfrage.signal}).then(r=>r.ok?r.json():null).then(stand=>{
+    if (!stand || !dialog.open) return
+    if (stand.mac) dialog.querySelector('#mac-version').prepend('Version '+stand.mac+' · ')
+    if (!stand.windows) return
+    const {version,beta}=stand.windows
+    dialog.querySelector('#windows-version').prepend('Version '+version+' · ')
+    const hinweis=dialog.querySelector('#windows-hinweis')
+    if (beta) {
+      dialog.querySelector('#windows-titel').textContent='Windows · Beta'
+      hinweis.textContent='Diese Beta ist unsigniert. Windows kann vor einem unbekannten Herausgeber warnen.'
+    } else {
+      hinweis.textContent='Der Installer wählt die passende Version für deinen PC.'
+      hinweis.insertAdjacentHTML('afterend',link('windows','Windows automatisch erkennen'))
+    }
+  }).catch(()=>{ /* Der Dialog bleibt ohne Versionsangaben bedienbar. */ })
 }
 
 function profilmenue(konto) {

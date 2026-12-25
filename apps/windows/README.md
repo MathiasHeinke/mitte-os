@@ -4,7 +4,7 @@ Die App verwendet den [gemeinsamen Electron-Code](../desktop/) und lädt [mitte.
 
 ## Öffentliche Beta
 
-Im Browser führt „Mitte App laden“ im Kontomenü zu den [beiden vollständigen Windows-Installern](https://github.com/christianreber/mitte-os/releases/tag/windows-v0.2.0.3-beta.2). Für Intel und AMD wähle x64, für ARM64 die ARM64-Datei. Unter „Einstellungen → System → Info“ findest du den Systemtyp.
+Im Browser führt „Mitte App laden“ im Kontomenü zur aktuellen Fassung für [Intel und AMD](https://mitte.de/os/download/windows-x64) oder [ARM64](https://mitte.de/os/download/windows-arm64). Unter „Einstellungen → System → Info“ findest du den Systemtyp.
 
 Die Installer haben noch keine Windows-Codesignatur. Windows kann vor einem unbekannten Herausgeber warnen. Lass den Windows-Schutz eingeschaltet. Die Prüfsummen stehen bei der Veröffentlichung.
 
@@ -17,7 +17,7 @@ Die App prüft die ECDSA-Signatur der [Versionsliste](https://github.com/christi
 1. In [package.json](package.json) die technische `version` und die öffentliche `mitteVersion` erhöhen und die Beta-Nummer `beta` setzen. Den Lockfile-Eintrag angleichen. Die Mac-Version bleibt unabhängig.
 2. Auf dem Windows-Signierrechner im vorgesehenen Benutzerkonto mit PowerShell ab 7.3 in `apps/desktop` den Befehl `npm run paket:windows-beta` ausführen. Er baut und prüft beide Pakete, signiert ausschließlich die Versionsliste und veröffentlicht nichts.
 3. Beide EXE-Dateien aus `ausgabe/windows/Beta/x64` und `arm64` sowie `SHA256SUMS.txt` unter `windows-v<mitteVersion>-beta.<beta>` als Vorabversion veröffentlichen und die Downloads gegen die lokalen Prüfsummen vergleichen.
-4. Erst dann `mitte-windows.json` aus dem Beta-Ordner unter der festen Vorabversion `windows-beta-aktuell` bereitstellen. Die Liste enthält beide Prozessoren. Die Links in [navigation.js](../web/navigation.js) und [browser.mjs](../../tests/browser.mjs) gemeinsam aktualisieren. Bei Problemen die letzte funktionierende Liste wiederherstellen und eine korrigierte, höhere Version ausliefern.
+4. Erst dann `mitte-windows.json` aus dem Beta-Ordner unter der festen Vorabversion `windows-beta-aktuell` bereitstellen. Die Liste enthält beide Prozessoren. Die festen Browserlinks verwenden dieselbe signierte Liste. Das [Downloadmodul](../api/app-download.mjs) speichert die geprüften Angaben bis zu 30 Sekunden. Bei Problemen die letzte funktionierende Liste wiederherstellen und eine korrigierte, höhere Version ausliefern.
 
 ### Signierrechner wechseln
 
@@ -95,5 +95,5 @@ Für die Abnahme zwei signierte Versionen in einer isolierten Prüfung verwenden
 
 1. Die drei EXE-Dateien aus `windows-v<Version>` unter der gleichnamigen GitHub-Veröffentlichung bereitstellen. Der Starter kennt die SHA-512-Prüfsummen beider Installer. Er kann die passende Datei aus dem Ordner oder von dieser festen Adresse laden.
 2. Beide Downloadziele prüfen. Dann die zwei geprüften Dateien `windows-x64.yml` und `windows-arm64.yml` aus `windows-aktuell` unter diesem festen Kanal bereitstellen. Sie verweisen direkt auf die signierten vollständigen Pakete der freigegebenen Version. Erst nach erfolgreichem Download und Signaturprüfung erscheint der Neustartknopf.
-3. Erst danach in [navigation.js](../web/navigation.js) die beiden Beta-Links und den Hinweis zur fehlenden Signatur durch den signierten Starter ersetzen und die Downloadprüfung in [browser.mjs](../../tests/browser.mjs) anpassen. Die installierten Desktop-Apps blenden den Menüpunkt aus.
+3. Sobald die beiden Listen in `windows-aktuell` dieselbe Fassung nennen, wechselt das Kontomenü automatisch vom Beta-Hinweis zum Starter unter `/os/download/windows`. Die bisherigen Prozessorlinks führen ab dann ebenfalls zur regulären Ausgabe. Sind die Listen uneinheitlich, ist der Windows-Download vorübergehend gesperrt. Die Dateien in der Reihenfolge aus Schritt 1 und 2 bereitstellen und alle drei Browserlinks prüfen. Bei einem Wechsel den Beta-Kanal für installierte ältere Fassungen getrennt weiterführen.
 4. Wer die unsignierte Testversion verwendet, muss die erste signierte Version einmal manuell installieren. Eine Installation über die bisherige App behält die Symbolwahl bei.

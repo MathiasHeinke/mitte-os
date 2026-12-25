@@ -106,3 +106,5 @@ Für die Verteilung außerhalb des App Store werden beide Fassungen [von Apple g
 4. Erst wenn die Downloads erreichbar sind, die Dateien `mitte-mac-arm64.json` und `mitte-mac-x64.json` unter der festen GitHub-Veröffentlichung `mac-aktuell` austauschen. Das [Dateiformat von Squirrel.Mac](https://github.com/Squirrel/Squirrel.Mac#update-file-json-format) verweist auf die versionsgebundenen ZIP-Dateien. Die App verwendet nur neuere Versionen. Eine Korrektur erhält deshalb eine höhere Versionsnummer.
 
 Die Veröffentlichung ist vom lokalen Paketbau getrennt. Vor der Freigabe im Web beide Downloads ohne Anmeldung abrufen und ihre Prüfsummen mit den geprüften Paketen vergleichen.
+
+Die festen Browserlinks für [Apple Silicon](https://mitte.de/os/download/mac-arm64) und [Intel](https://mitte.de/os/download/mac-x64) verwenden ebenfalls `mac-aktuell`. Das [Downloadmodul](../api/app-download.mjs) leitet aus dem freigegebenen ZIP die Adresse des zugehörigen DMG ab. Nach dem Wechsel beider Listen bis zu 30 Sekunden warten und beide Downloads im Browser prüfen. Änderungen am Webcode sind dafür nicht erforderlich.
