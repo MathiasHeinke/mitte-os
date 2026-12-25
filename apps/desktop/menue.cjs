@@ -1,6 +1,6 @@
 const {app, Menu} = require('electron')
 
-function menue({website, zeigen, auswahl, pruefen, hinweise, umschalten, laden, verlauf, oeffnen, zoom}) {
+function menue({website, zeigen, auswahl, pruefen, hinweise, umschalten, laden, verlauf, oeffnen, zoom, zuruecksetzen}) {
   const windows = process.platform === 'win32'
   const seite = (label, pfad, accelerator) => ({label, accelerator, click: () => oeffnen('/os/' + pfad)})
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -11,6 +11,7 @@ function menue({website, zeigen, auswahl, pruefen, hinweise, umschalten, laden, 
       {label: 'App-Symbol ändern …', accelerator: 'CmdOrCtrl+,', click: auswahl},
       {label: 'Bei neuen Nachrichten benachrichtigen', type: 'checkbox', checked: hinweise,
         click: eintrag => { eintrag.checked = umschalten(eintrag.checked) }},
+      ...(zuruecksetzen ? [{label: 'Mitte vollständig zurücksetzen …', click: zuruecksetzen}] : []),
       {type: 'separator'},
       ...(windows ? [] : [
         {role: 'services', label: 'Dienste'},

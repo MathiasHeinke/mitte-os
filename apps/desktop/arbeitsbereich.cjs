@@ -1,5 +1,77 @@
 const {ipcRenderer, contextBridge} = require('electron')
 
+// Nur die signierte Mac-App startet diese Abfrage. Die Webseite erhält keinen
+// Zugriff auf die native Schnittstelle, auch nicht über ein eingebettetes Fenster.
+if (process.isMainFrame && process.platform === 'darwin' && process.argv.includes('--mitte-passkey') &&
+    location.origin === 'https://mitte.de' && ['/anmelden', '/zweiter-faktor'].includes(location.pathname)) {
+  let lauf
+  function abbrechen() {
+    if (!lauf) return
+    lauf.abort()
+    lauf = null
+    const knopf = document.getElementById('passkey-anmelden')
+    if (knopf) knopf.disabled = false
+    ipcRenderer.send('passkey-abbrechen')
+  }
+  window.addEventListener('pagehide', abbrechen)
+  window.addEventListener('submit', e => { if (e.target.id === 'anmeldung') abbrechen() }, true)
+  window.addEventListener('click', async e => {
+    const knopf = e.target.closest?.('#passkey-anmelden')
+    const formular = document.getElementById('anmeldung')
+    if (!knopf || !formular) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (!e.isTrusted || lauf || knopf.disabled) return
+    const meldung = document.querySelector('#passkey-anmelden + [role=alert]')
+    if (meldung) meldung.textContent = ''
+    const vorgang = lauf = new AbortController()
+    knopf.disabled = true
+    let gesendet = false
+    const frist = setTimeout(() => vorgang.abort(), 15000)
+    try {
+      const r = await fetch('/api/passkeys/anmelden', {method: 'PUT', signal: vorgang.signal, redirect: 'error'})
+      if (r.status === 429) {
+        if (meldung && lauf === vorgang) meldung.textContent = 'Zu viele Anmeldeversuche. Bitte warte einen Moment.'
+        return
+      }
+      if (!r.ok) throw new Error()
+      const optionen = await r.json()
+      clearTimeout(frist)
+      if (vorgang.signal.aborted) throw new Error()
+      const {passkey, fehler} = await ipcRenderer.invoke('passkey', optionen)
+      if (lauf !== vorgang) return
+      if (!passkey) {
+        if (meldung) meldung.textContent = fehler === 'abbruch' ?
+          'Es wurde kein Passkey verwendet. Du kannst es erneut versuchen.' :
+          'Die Bestätigung fehlt. Versuche es erneut oder melde dich mit Passwort und Code an.'
+        return
+      }
+      const form = document.createElement('form')
+      form.method = 'post'
+      form.action = '/zweiter-faktor'
+      for (const [name, wert] of [['passkey', JSON.stringify(passkey)], ['weiter', formular.elements.weiter.value]]) {
+        const feld = document.createElement('input')
+        feld.type = 'hidden'
+        feld.name = name
+        feld.value = wert
+        form.append(feld)
+      }
+      document.body.append(form)
+      form.submit()
+      gesendet = true
+    } catch {
+      if (meldung && lauf === vorgang) meldung.textContent =
+        'Die Anmeldung ist gerade nicht möglich. Prüfe die Verbindung und versuche es erneut.'
+    } finally {
+      clearTimeout(frist)
+      if (lauf === vorgang) {
+        lauf = null
+        knopf.disabled = gesendet
+      }
+    }
+  }, true)
+}
+
 // Keine Schnittstelle für die Webseite. Der feste Lesezugriff gibt nur Kennungen
 // und Gesprächsziele zurück, keine Texte, Fotos oder Kontaktdaten aus dem Profil.
 function lesestand() {

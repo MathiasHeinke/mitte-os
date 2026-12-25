@@ -47,7 +47,7 @@ window.mitte.bereit(wert => {
     ansicht = seite
     finde('main').hidden = seite === 'web'
     auswahl.hidden = seite !== 'auswahl'
-    finde('#abbrechen').hidden = !symbol
+    finde('#abbrechen').hidden = !symbol || wert.ersteAuswahl
     finde('#laden').hidden = seite !== 'laden'
     finde('#fehler').hidden = seite !== 'fehler'
     if (!auswahl.hidden) {
