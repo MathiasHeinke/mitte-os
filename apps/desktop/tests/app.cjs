@@ -12,6 +12,7 @@ async function pruefen() {
   const windows = process.platform === 'win32'
   const datenbank = !!process.env.MITTE_TEST_SOCKET
   const pfad = resolve(process.env.MITTE_TEST_APP || join(__dirname, '..'))
+  const macStart = process.platform === 'darwin' && existsSync(join(pfad, 'profil-mac.cjs'))
   const {version, productName} = require(join(pfad, 'package.json'))
   // Der erste Prototyp und die Freigabefassung haben beide die Version 0.2.0.
   const vorab = !!process.env.MITTE_TEST_APP && productName === 'MITTE OS'
@@ -123,7 +124,7 @@ async function pruefen() {
     const person = {name: 'Mila', mail: 'mila@example.org', passwort: 'Testwert-lokal-2026'}
     if (datenbank) {
       const {pruefumgebung} = await import('../../../tests/pruefumgebung.mjs')
-      const u = await pruefumgebung({after: fn => schluss.push(fn)}, 4359)
+      const u = await pruefumgebung({after: fn => schluss.push(fn)}, Number(process.env.MITTE_TEST_APP_PORT || 4359))
       ort = u.ort
       pool = u.pool
       const {mail} = person
@@ -253,7 +254,7 @@ async function pruefen() {
     console.log('Einrichtung, Anmeldung und Trennung der Oberflächen geprüft.')
     await programm.close()
     programm = null
-    if (windows) {
+    if (windows || macStart) {
       // Bei einer Neuinstallation bleibt die Sitzung im bisherigen Profil erhalten.
       const offen = join(profil, 'symbol-auswaehlen')
       await writeFile(offen, '')
@@ -268,8 +269,8 @@ async function pruefen() {
       assert.ok(existsSync(offen), 'Beenden vor der Auswahl lässt die Einrichtung offen')
       await starten()
       await fenster.waitForSelector('form', {timeout: 5000})
-      assert.equal(await fenster.locator(':checked').inputValue(), '6')
-      await fenster.keyboard.press('ArrowLeft')
+      assert.equal(await fenster.locator(':checked').inputValue(), macStart ? '5' : '6')
+      if (windows) await fenster.keyboard.press('ArrowLeft')
       const datei = join(profil, 'einstellungen.json')
       await mkdir(datei + '.neu')
       await fenster.keyboard.press('Enter')
@@ -479,8 +480,20 @@ async function pruefen() {
       })
       await inhalt('document.querySelector("#profilknopf").click()')
       await inhalt('document.querySelector("[data-aktion=konto-abmelden]").click()')
+      if (macStart) {
+        await fenster.waitForSelector('form', {timeout: 5000})
+        assert.ok(await fenster.locator('#abbrechen').isHidden())
+        assert.equal(await fenster.locator(':checked').inputValue(), '3')
+        await fenster.keyboard.press('Escape')
+        assert.ok(await fenster.locator('form').isVisible())
+        assert.ok(existsSync(join(profil, 'symbol-auswaehlen')))
+        await bis(() => !webfenster(), 'Entfernen der vorherigen Sitzung')
+        await fenster.locator('form [type=submit]').click()
+      }
       await webseite('location.pathname === "/anmelden" && !!document.querySelector("[name=mail]")')
-      assert.deepEqual(await programm.evaluate(() => globalThis.wechsel), [['/anmelden', 200]])
+      const wechsel = await programm.evaluate(() => globalThis.wechsel)
+      if (macStart) assert.equal(wechsel.shift()[0], 'blank')
+      assert.deepEqual(wechsel, [['/anmelden', 200]])
       assert.equal(await fenster.evaluate(() => window.fehler), false, 'Keine Fehlerseite beim Abmelden')
       assert.equal(await programm.evaluate(({app}) => process.platform === 'win32'
         ? globalThis.anzahl : app.dock.getBadge()), '')
