@@ -1,4 +1,4 @@
-const {app, BrowserWindow, WebContentsView, screen, ipcMain, Notification, shell, autoUpdater, powerMonitor, protocol} = require('electron')
+const {app, BrowserWindow, WebContentsView, screen, ipcMain, Notification, shell, autoUpdater, powerMonitor, protocol, dialog} = require('electron')
 const {existsSync, readFileSync, writeFileSync, renameSync, rmSync} = require('node:fs')
 const {join} = require('node:path')
 const {readFile} = require('node:fs/promises')
@@ -7,8 +7,10 @@ const {aktualisierung} = require('./aktualisierung.cjs')
 const {hintergrund, neueNachrichten} = require('./nachrichten.cjs')
 const {zentriert} = require('./fenstergroesse.cjs')
 const {menue} = require('./menue.cjs')
+const {zuruecksetzen: profilLeeren} = require('./profil.cjs')
 const {mitteVersion, windowsUpdates} = require('./package.json')
 const windows = process.platform === 'win32' ? require('./windows.cjs') : null
+const mac = process.platform === 'darwin' ? require('./profil-mac.cjs') : null
 
 const ort = ursprung(app.isPackaged, process.env.MITTE_TEST_ORT)
 const rahmen = 'mitte-app://lokal/fenster.html'
@@ -74,18 +76,26 @@ function start() {
   const profil = app.getPath('userData')
   const datei = join(profil, 'einstellungen.json')
   const neueAuswahl = join(profil, 'symbol-auswaehlen')
-  let auswahlOffen = windows && existsSync(neueAuswahl)
-  let symbol, hinweise = true
+  let auswahlOffen = existsSync(neueAuswahl)
+  const stand = mac && app.isPackaged ? mac.installation(process.execPath, app.getVersion()) : null
+  const installation = stand && {kennung: stand.kennung, version: stand.version}
+  let symbol, hinweise = true, wechsel = false
   try {
     const werte = JSON.parse(readFileSync(datei, 'utf8'))
-    if (!auswahlOffen && gueltig(werte.symbol)) symbol = werte.symbol
+    if (gueltig(werte.symbol)) symbol = werte.symbol
     hinweise = werte.hinweise !== false
+    if (stand && symbol && !auswahlOffen) {
+      auswahlOffen = mac.neuInstalliert(stand, werte.installation)
+      wechsel = !auswahlOffen && stand.kennung !== werte.installation?.kennung
+    }
   } catch { /* Erster Start oder unlesbare Einstellungen. */ }
 
   const stil = readFileSync(join(__dirname, 'arbeitsbereich.css'), 'utf8')
   const platz = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
   const schutz = {sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false}
-  const startlage = zentriert(platz, !symbol)
+  let ersteAuswahl = !symbol || auswahlOffen
+  let startfenster = ersteAuswahl
+  const startlage = zentriert(platz, ersteAuswahl)
   const fenster = new BrowserWindow({
     title: 'Mitte', ...startlage, show: false,
     minWidth: Math.min(720, platz.width), minHeight: Math.min(480, platz.height),
@@ -97,7 +107,7 @@ function start() {
     backgroundColor: '#faf7ef',
     webPreferences: {...schutz, preload: join(__dirname, 'bruecke.cjs')}
   })
-  if (windows && !symbol) {
+  if (windows && ersteAuswahl) {
     // Beim Anlegen rundet Windows den Rahmen bei gebrochener Skalierung nach außen.
     const [breite, hoehe] = fenster.getContentSize()
     if (breite > startlage.width || hoehe > startlage.height) {
@@ -106,23 +116,28 @@ function start() {
     }
   }
   const lokal = fenster.webContents
+  const macPasskey = !!mac && app.isPackaged && ort === 'https://mitte.de'
   const ansicht = new WebContentsView({
-    webPreferences: {...schutz, partition: 'persist:mitte-os', preload: join(__dirname, 'arbeitsbereich.cjs')}
+    webPreferences: {...schutz, partition: 'persist:mitte-os', preload: join(__dirname, 'arbeitsbereich.cjs'),
+      additionalArguments: macPasskey ? ['--mitte-passkey'] : []}
   })
   const web = ansicht.webContents
   const historie = web.navigationHistory
   const sitzung = web.session
   if (windows) {
-    const auswahl = optionen => require('electron').dialog.showMessageBox(fenster, optionen)
+    const auswahl = optionen => dialog.showMessageBox(fenster, optionen)
     sitzung.on('select-webauthn-account', (_e, details, antwort) => {
       windows.passkeyAuswahl(web, ort, details, auswahl).then(antwort, () => antwort())
     })
   }
   const zustand = {seite: '', update: {}, hinweis: ''}
-  let bereit = false, waehlt = !symbol, seite = 'laden', ziel = startziel
+  let bereit = false, waehlt = ersteAuswahl, seite = 'laden', ziel = startziel
   let ablauf, anzahl = null, mitteilung, schliessen = '', beendet = false
+  const passkeyStoppen = macPasskey && require('./passkey-mac.cjs').anmelden({
+    ipcMain, web, fenster, ort, sichtbar: () => !schliessen && zustand.seite === 'web' && fenster.isVisible(),
+    laden: () => require(join(process.resourcesPath, '..', 'Frameworks', 'Mitte-Passkey.node'))
+  })
 
-  let ersteAuswahl = !symbol
   let vorherigeGroesse, meldung, meldungBereit = false, warImArbeitsbereich
   function fenstergroesse(kompakt) {
     if (fenster.isFullScreen()) {
@@ -196,7 +211,7 @@ function start() {
       if (zustand.seite === 'web') web.focus()
       else lokal.focus()
     }
-    lokal.send('zustand', {...zustand, symbol})
+    lokal.send('zustand', {...zustand, symbol, ersteAuswahl})
     anordnung()
     meldungZeigen()
   }
@@ -213,11 +228,13 @@ function start() {
     if (windows) fenster.focus()
     if (zustand.seite === 'web' && !web.isDestroyed()) web.focus()
   }
-  function sichern(nummer, benachrichtigen) {
+  function sichern(nummer, benachrichtigen, uebernehmen = false) {
     try {
-      writeFileSync(datei + '.neu', JSON.stringify({symbol: nummer, hinweise: benachrichtigen}), {mode: 0o600})
+      const werte = {symbol: nummer, hinweise: benachrichtigen}
+      if (installation && (uebernehmen || !ersteAuswahl)) werte.installation = installation
+      writeFileSync(datei + '.neu', JSON.stringify(werte), {mode: 0o600})
       renameSync(datei + '.neu', datei)
-      if (auswahlOffen && nummer) {
+      if (auswahlOffen && uebernehmen) {
         rmSync(neueAuswahl, {force: true})
         auswahlOffen = false
       }
@@ -229,17 +246,19 @@ function start() {
       return false
     }
   }
+  if (wechsel) sichern(symbol, hinweise)
   const taskleiste = windows?.taskleiste(fenster, zeigen, melden)
   function dock(nummer = symbol || '6') {
     taskleiste?.vorschau(nummer)
     app.dock?.setIcon(join(__dirname, 'medien', nummer + '.png'))
     app.dock?.setBadge(anzahl ? String(anzahl) : '')
   }
-  function auswahlSchliessen() {
-    if (!waehlt || !symbol) return
+  function auswahlSchliessen(uebernehmen = false) {
+    if (!waehlt || !symbol || (ersteAuswahl && !uebernehmen)) return
     dock()
     waehlt = false
-    if (!windows || ersteAuswahl) fenstergroesse(false)
+    if (!windows || startfenster) fenstergroesse(false)
+    startfenster = false
     ersteAuswahl = false
     darstellen()
   }
@@ -254,12 +273,13 @@ function start() {
     })
   }
   dock()
-  dauerhaft(false)
+  if (!ersteAuswahl) dauerhaft(false)
   function waehlen(nummer) {
-    if (!waehlt || !gueltig(nummer) || !sichern(nummer, hinweise)) return
+    if (!waehlt || !gueltig(nummer) || !sichern(nummer, hinweise, true)) return
+    const einrichten = ersteAuswahl
     dauerhaft(true)
-    auswahlSchliessen()
-    if (['', 'about:blank'].includes(web.getURL())) laden(ziel)
+    auswahlSchliessen(true)
+    if (einrichten || ['', 'about:blank'].includes(web.getURL())) laden(ziel)
   }
 
   const abgleichen = neueNachrichten()
@@ -322,6 +342,19 @@ function start() {
     zaehlen(null)
     ziel = ort + '/os/'
     seite = 'laden'
+    if (warImArbeitsbereich) {
+      ziel = ort + '/anmelden'
+      ++navigation
+      warImArbeitsbereich = false
+      if (!windows && !waehlt) fenstergroesse(true)
+      waehlt = ersteAuswahl = auswahlOffen = true
+      try { writeFileSync(neueAuswahl, '', {mode: 0o600}) }
+      catch { melden('Die Einrichtung konnte nicht für den nächsten Start vorgemerkt werden.') }
+      dock()
+      darstellen()
+      web.loadURL('about:blank').catch(() => {})
+      return
+    }
     darstellen()
     setImmediate(() => laden(ort + '/anmelden'))
   }
@@ -339,7 +372,7 @@ function start() {
     zeigen()
     if (!url) return
     ziel = url
-    if (symbol && bereit) {
+    if (symbol && bereit && !ersteAuswahl) {
       auswahlSchliessen()
       laden(url)
     }
@@ -395,7 +428,7 @@ function start() {
         intern(frame.url, ort) && relyingPartyId === new URL(ort).hostname && zustand.seite === 'web'
       if (!gueltig() || !accounts.length || !fenster.isVisible()) return
       const buttons = accounts.map((konto, i) => konto.name || konto.displayName || 'Konto ' + (i + 1))
-      const {response} = await require('electron').dialog.showMessageBox(fenster, {
+      const {response} = await dialog.showMessageBox(fenster, {
         message: 'Passkey für ' + relyingPartyId + ' auswählen',
         buttons: [...buttons, 'Abbrechen'], cancelId: buttons.length, defaultId: buttons.length
       })
@@ -428,6 +461,7 @@ function start() {
   })
   web.on('did-navigate', (_e, url, status) => {
     if (url === 'about:blank') {
+      historie.clear()
       if (seite === 'web') {
         seite = 'laden'
         darstellen()
@@ -472,10 +506,25 @@ function start() {
     melden(wert.text)
   }, aktiv, !!windows)
 
-  // Auch bei einem Update entscheidet zuerst der Speicherschutz der Weboberfläche.
+  let bestaetigtGerade = false
+  async function zuruecksetzen() {
+    if (schliessen || bestaetigtGerade) return
+    zeigen()
+    bestaetigtGerade = true
+    try {
+      const {response} = await dialog.showMessageBox(fenster, {
+        type: 'warning', message: windows ? 'Mitte auf diesem PC vollständig zurücksetzen?' : 'Mitte auf diesem Mac vollständig zurücksetzen?',
+        detail: 'Die Anmeldung, lokale Daten, Einstellungen und das gewählte App-Symbol werden entfernt. Dein Konto, deine Nachrichten und deine Passkeys bleiben erhalten. Mitte startet anschließend mit der Symbolauswahl neu.',
+        buttons: ['Abbrechen', 'Zurücksetzen'], defaultId: 0, cancelId: 0
+      })
+      if (response === 1) beenden('zuruecksetzen')
+    } finally { bestaetigtGerade = false }
+  }
+  // Auch vor Updates und dem Zurücksetzen schützt die Weboberfläche offene Entwürfe.
   function beenden(art) {
     if (schliessen || (art === 'update' && !updates.bereit)) return
     schliessen = art
+    if (macPasskey) passkeyStoppen()
     web.close({waitForBeforeUnload: true})
   }
   web.on('will-prevent-unload', () => {
@@ -487,6 +536,21 @@ function start() {
     zaehler.stoppen()
     if (meldung && !meldung.webContents.isDestroyed()) meldung.webContents.close()
     await Promise.all([gespeichert, sitzung.cookies.flushStore().catch(() => {})])
+    if (schliessen === 'zuruecksetzen') {
+      zaehlen(null)
+      try {
+        await profilLeeren({
+          sitzung, profil, ordnerliste: mac?.profilordner(app.getPath('appData'), profil),
+          standardSymbol() {
+            if (taskleiste) return taskleiste.dauerhaft('6', true)
+            if (mac && app.isPackaged) return require('./symbol.cjs').finderSymbol(process.execPath, '6', true)
+          }
+        })
+        app.relaunch()
+      } catch {
+        dialog.showErrorBox('Zurücksetzen unvollständig', 'Einige lokale Daten oder das App-Symbol konnten nicht entfernt werden. Öffne Mitte und versuche es erneut.')
+      }
+    }
     beendet = true
     if (schliessen === 'update' && updates.bereit) updates.installieren()
     else app.quit()
@@ -517,7 +581,7 @@ function start() {
         bereit = true
         darstellen()
         zeigen()
-        if (symbol && seite === 'laden') laden(ziel)
+        if (!ersteAuswahl && seite === 'laden') laden(ziel)
         break
       case 'vorschau': if (waehlt && gueltig(wert)) dock(wert); break
       case 'symbol': waehlen(wert); break
@@ -528,6 +592,7 @@ function start() {
   })
   menue({
     zeigen, pruefen: updates.pruefen, hinweise, verlauf,
+    zuruecksetzen,
     website: () => ausserhalb('https://mitte.de/#anfang'),
     auswahl() {
       // Unter Windows kann schon setBounds(getBounds()) das Fenster vergrößern.

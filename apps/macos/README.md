@@ -22,7 +22,13 @@ Das [Hilfsprogramm](AppSymbol.swift) setzt das Symbol am App-Ordner. Die signier
 
 Der Arbeitsbereich öffnet sich mittig auf dem Bildschirm mit dem Mauszeiger. Er nutzt rund 72 Prozent der verfügbaren Breite und 86 Prozent der Höhe. Menüleiste und Dock bleiben frei. Die Symbolauswahl hat ein eigenes, kleineres Format. Beim späteren Ändern des Symbols bleiben Größe und Position des Arbeitsbereichs erhalten.
 
-Das Fenster kommt ohne zusätzliche Titelleiste aus. Zum Verschieben kannst du eine freie Stelle am oberen Fensterrand ziehen. Die Pfeile neben den Fensterknöpfen erscheinen erst, wenn es ein Ziel gibt. Nach der Abmeldung erscheint direkt die Anmeldung. Der Verlauf wird beim Übergang zwischen Anmeldung und Arbeitsbereich geleert. Unter „Hilfe“ erreichst du die öffentliche Website im Browser.
+Das Fenster kommt ohne zusätzliche Titelleiste aus. Zum Verschieben kannst du eine freie Stelle am oberen Fensterrand ziehen. Die Pfeile neben den Fensterknöpfen erscheinen erst, wenn es ein Ziel gibt. Der Verlauf wird beim Übergang zwischen Anmeldung und Arbeitsbereich geleert. Unter „Hilfe“ erreichst du die öffentliche Website im Browser.
+
+Nach dem Abmelden öffnet sich die Symbolauswahl mit deinem bisherigen Symbol. Du kannst es bestätigen oder ein anderes wählen. Erst dann erscheint die Anmeldung. Auch wenn du Mitte vorher beendest, bleibt die Auswahl beim nächsten Start offen.
+
+Wenn du die App erneut aus dem Installationspaket in „Programme“ kopierst, siehst du die Symbolauswahl wieder. Eine noch gültige Sitzung auf diesem Mac bleibt erhalten. Automatische Updates übernehmen deine Einstellungen und die Sitzung ohne erneute Auswahl. Die [Erkennung](../desktop/profil-mac.cjs) vergleicht die lokale Dateikennung und das Erstellungsdatum von `Contents/Info.plist`. Das [Paket für Updates](../desktop/paket.cjs) trägt an dieser Datei zusätzlich das Merkmal `de.mitte.aktualisierung` mit der Paketversion. Diese Angaben steuern nur die Einrichtung.
+
+Über **Mitte → Mitte vollständig zurücksetzen …** kannst du die lokale Anmeldung, gespeicherte Webdaten, Einstellungen und dein eigenes App-Symbol entfernen. Nach der Bestätigung startet Mitte mit dem Standardsymbol in der Einrichtung. Offene Änderungen müssen zuerst gespeichert sein. Dein Konto, deine Nachrichten und deine Passkeys bleiben erhalten.
 
 Das Dock zeigt die Anzahl ungelesener Nachrichten. Neue Direkt- und Gruppennachrichten lösen eine Mitteilung aus, auch wenn du gerade in einem anderen Bereich der App arbeitest. Beim Lesen des betreffenden Gesprächs bleibt die App still. Beim Start zählen bereits vorhandene Nachrichten nur für das Dock.
 
@@ -34,9 +40,11 @@ Direktlinks wie `mitte://os/aufgaben` öffnen die passende Seite in der installi
 
 ## Mit Passkey anmelden
 
-Bei **Mit Passkey anmelden** öffnet die App die [Passkey-Auswahl von macOS](https://www.electronjs.org/docs/latest/api/app#appconfigurewebauthnoptions-macos). Aktiviere dafür den gewünschten Anbieter in den Systemeinstellungen unter **Allgemein → Automatisch ausfüllen & Passwörter**. Bei [1Password](https://support.1password.com/macos-autofill/) muss das automatische Ausfüllen für macOS eingerichtet sein. Alternativ kannst du dich mit Passwort und App-Code anmelden.
+Bei **Mit Passkey anmelden** öffnet die App die Passkey-Auswahl von macOS. Aktiviere dafür den gewünschten Anbieter in den Systemeinstellungen unter **Allgemein → Automatisch ausfüllen & Passwörter**. Bei [1Password](https://support.1password.com/macos-autofill/) muss das automatische Ausfüllen für macOS eingerichtet sein. Alternativ kannst du dich mit Passwort und App-Code anmelden.
 
-Die Weboberfläche verwendet weiterhin die [bestehende Passkey-Anmeldung](../../dokumentation/passkeys.md). Für Passwortmanager übernimmt macOS die Auswahl. Wenn ein anderes Gerät die Kontoauswahl an Electron übergibt, zeigt Mitte sie nur für die eigene Seite und die zugehörige Domain. Eine abgebrochene Auswahl meldet dich nicht an.
+Die signierte Mac-App öffnet auf ausdrücklichen Klick den [Systemdialog](Passkey.m) für `mitte.de`. Für Passwortmanager und Sicherheitsschlüssel fordert sie die [Benutzerbestätigung bei Apple](https://developer.apple.com/documentation/authenticationservices/asauthorizationpublickeycredentialassertionrequest/userverificationpreference) ausdrücklich an. [Electron 45.8.2 reicht diese Anforderung nicht zuverlässig weiter](https://github.com/electron/electron/issues/56080). Sobald eine Electron-Version die Bestätigung nachweislich verlangt, kann dieser Zwischenschritt entfallen.
+
+Die [bestehende Passkey-Anmeldung](../../dokumentation/passkeys.md) prüft den Nachweis weiterhin auf dem Server. Abbruch, Seitenwechsel oder ein ausgeblendetes Fenster beenden die Auswahl. Nach spätestens 90 Sekunden gibt die App den Knopf für einen neuen Versuch frei. Das Anlegen von Passkeys läuft weiterhin über die Weboberfläche.
 
 ### Zuordnung zwischen App und Domain
 
@@ -54,7 +62,7 @@ Im Verzeichnis `apps/desktop` nach dem Paketbau `npm run test:passkey-domain -- 
 
 ## Updates
 
-Die Veröffentlichung v0.2.0.2 verwendet für [macOS](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) die dreiteilige Versionsnummer `0.2.2`. Diese Nummer vergleicht der Updater. Der öffentliche Name steht unter `mitteVersion` und erscheint in „Über Mitte“, im Web, bei GitHub und in den Dateinamen.
+Die Veröffentlichung v0.2.0.3 verwendet für [macOS](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) die dreiteilige Versionsnummer `0.2.3`. Diese Nummer vergleicht der Updater. Der öffentliche Name steht unter `mitteVersion` und erscheint in „Über Mitte“, bei GitHub und in den Dateinamen.
 
 Für den Wechsel von einer lokalen „MITTE OS“-Vorabversion auf „Mitte“ v0.2 (0.2.0) die bisherige App beenden und die neue Fassung aus dem DMG installieren. Die Vorabversionen 0.2.1 und 0.2.2 haben höhere Versionsnummern und erhalten diesen Wechsel deshalb nicht als automatisches Update. Mitte verwendet das vorhandene Profil weiter, sofern noch kein neues eingerichtet wurde.
 
@@ -81,7 +89,7 @@ Der [Kompatibilitätstest](../desktop/tests/kompatibilitaet.sh) startet eine lok
 - `npm test` prüft Adressregeln, Nachrichten und Update-Zustände.
 - `npm run test:app` prüft ohne PostgreSQL die Oberfläche mit einer lokalen Datenbank im Arbeitsspeicher.
 - `npm run test:paket -- arm64` und `npm run test:paket -- x64` öffnen die fertigen Pakete schreibgeschützt. Die Prüfung umfasst die Signaturen, die Update-Prüfsumme, die Prozessorarchitektur, beide Symbole, die Verknüpfung zum Programme-Ordner, den Hintergrund und die Positionen im Finder.
-- `npm run test:wechsel` erstellt zwei signierte Test-Apps mit eigener Kennung und prüft das Herunterladen, den Klick und den tatsächlichen Wechsel von der letzten öffentlichen Paketversion auf die neue Fassung mit individuellem Finder-Symbol über einen lokalen Dienst. Dafür wird eine gültige Developer ID Application benötigt.
+- `npm run test:wechsel` erstellt zwei signierte Test-Apps mit eigener Kennung und prüft den tatsächlichen Wechsel über einen lokalen Dienst. Der Test kontrolliert nach dem Neustart das Finder-Symbol, die Mitteilungseinstellung und eine lokale Testsitzung. Dafür wird eine gültige Developer ID Application benötigt.
 - `npm start` öffnet standardmäßig den echten Dienst. Für die lokale Entwicklung kann `MITTE_TEST_ORT` eine Adresse wie `http://127.0.0.1:4321` vorgeben. Installationspakete ignorieren diese Einstellung.
 
 ## Pakete und Veröffentlichung
@@ -98,3 +106,5 @@ Für die Verteilung außerhalb des App Store werden beide Fassungen [von Apple g
 4. Erst wenn die Downloads erreichbar sind, die Dateien `mitte-mac-arm64.json` und `mitte-mac-x64.json` unter der festen GitHub-Veröffentlichung `mac-aktuell` austauschen. Das [Dateiformat von Squirrel.Mac](https://github.com/Squirrel/Squirrel.Mac#update-file-json-format) verweist auf die versionsgebundenen ZIP-Dateien. Die App verwendet nur neuere Versionen. Eine Korrektur erhält deshalb eine höhere Versionsnummer.
 
 Die Veröffentlichung ist vom lokalen Paketbau getrennt. Vor der Freigabe im Web beide Downloads ohne Anmeldung abrufen und ihre Prüfsummen mit den geprüften Paketen vergleichen.
+
+Die festen Browserlinks für [Apple Silicon](https://mitte.de/os/download/mac-arm64) und [Intel](https://mitte.de/os/download/mac-x64) verwenden ebenfalls `mac-aktuell`. Das [Downloadmodul](../api/app-download.mjs) leitet aus dem freigegebenen ZIP die Adresse des zugehörigen DMG ab. Nach dem Wechsel beider Listen bis zu 30 Sekunden warten und beide Downloads im Browser prüfen. Änderungen am Webcode sind dafür nicht erforderlich.

@@ -58,11 +58,27 @@ try {
   $lauf.WaitForExit()
 }
 $entfernen = Join-Path (Split-Path -Parent $programm) 'Uninstall Mitte.exe'
-function Teste-MitteDeinstallation {
+function Teste-MitteDeinstallation([string]$schritt) {
   $lauf = Start-Process -FilePath $entfernen -ArgumentList '/S' -Wait -PassThru
-  if ($lauf.ExitCode -ne 0 -or (Test-Path $programm) -or (Test-Path $protokoll) -or (Test-Path $menue)) {
-    throw 'Die Deinstallation ist unvollständig.'
+  if ($lauf.ExitCode -ne 0) {
+    throw "Deinstallation $schritt mit Fehlercode $($lauf.ExitCode) beendet."
   }
+  # Der Starter kann vor der eigentlichen Bereinigung enden. Nur beobachten,
+  # damit der Test übrig gebliebene Dateien oder Einträge nicht selbst entfernt.
+  $uhr = [System.Diagnostics.Stopwatch]::StartNew()
+  do {
+    $reste = @(
+      if (Test-Path -LiteralPath $programm) { 'Programm' }
+      if (Test-Path -LiteralPath $protokoll) { 'Direktlink' }
+      if (Test-Path -LiteralPath $menue) { 'Startmenü' }
+    )
+    if ($reste.Count -eq 0) {
+      Write-Output "Deinstallation $schritt nach $($uhr.ElapsedMilliseconds) ms vollständig."
+      return
+    }
+    Start-Sleep -Milliseconds 250
+  } while ($uhr.Elapsed.TotalSeconds -lt 20)
+  throw "Deinstallation $schritt unvollständig. Noch vorhanden sind $($reste -join ', ')."
 }
 
 $werte = '{"symbol":"3","hinweise":false}'
@@ -75,12 +91,12 @@ if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $programm) -or (Test-Path -
 if ((Teste-MitteInstallation) -ne 0 -or (Test-Path -LiteralPath $auswahl)) {
   throw 'Die Installation über die bestehende App muss die Symbolwahl behalten.'
 }
-Teste-MitteDeinstallation
+Teste-MitteDeinstallation 'nach dem Update'
 if ((Teste-MitteInstallation) -ne 0 -or !(Test-Path -LiteralPath $auswahl -PathType Leaf)) {
   throw 'Nach der Neuinstallation fehlt die Aufforderung zur Symbolwahl.'
 }
 if ((Get-Content -LiteralPath $einstellungen -Raw) -ne $werte) {
   throw 'Die Neuinstallation hat die bisherigen Einstellungen verändert.'
 }
-Teste-MitteDeinstallation
+Teste-MitteDeinstallation 'nach der Neuinstallation'
 Write-Output 'Installation, Startfenster, Verknüpfung, Direktlink, Update und Neuinstallation geprüft.'

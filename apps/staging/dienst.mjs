@@ -1,3 +1,4 @@
+import { appDownloads } from '../api/app-download.mjs'
 import { mcpZugang, maschinenwege } from './mcp-zugang.mjs'
 import { mcpAnfrage } from './mcp.mjs'
 import { morgenueberblick } from './rueckblick.mjs'
@@ -56,6 +57,7 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
   const sicher=ursprung.startsWith('https://')
   const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
   const cookie=(name,token,dauer)=>`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`
+  const download=appDownloads()
   const server=createServer(async(req,res)=>{
     const antwort=(status,inhalt,format='text/plain; charset=utf-8')=>{
       res.writeHead(status,{'Content-Type':format})
@@ -92,6 +94,7 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
         return antwort(200,process.env.RENDER_GIT_COMMIT || 'lokal')
       }
       if (sicher) pruefe(headers.host===new URL(ursprung).host,403)
+      if (pfad.startsWith('/os/download/')) return download(pfad,method,res)
       if (pfad==='/updates/stand.json') {
         pruefe(lesenAnfrage,405)
         return json(oeffentlicheUpdates())

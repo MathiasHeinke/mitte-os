@@ -35,6 +35,11 @@ async function pruefen(architektur) {
   try {
     const app = join(ort, 'Mitte.app')
     befehl('codesign', '--verify', '--deep', '--strict', app)
+    const modul = join(app, 'Contents/Frameworks/Mitte-Passkey.node')
+    befehl('codesign', '--verify', '--strict', modul)
+    assert.equal(befehl('lipo', '-archs', modul), architektur === 'arm64' ? 'arm64' : 'x86_64')
+    const {installation, neuInstalliert} = require('../profil-mac.cjs')
+    assert.ok(neuInstalliert(installation(join(app, 'Contents/MacOS/Mitte'), version)))
     apple.pruefen(app)
     const feld = name => befehl('plutil', '-extract', name, 'raw', '-o', '-', join(app, 'Contents/Info.plist'))
     assert.equal(feld('CFBundleShortVersionString'), version)

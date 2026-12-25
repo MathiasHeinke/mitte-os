@@ -3,8 +3,8 @@
   "productName": "Mitte",
   "description": "Gemeinsamer Arbeitsbereich von MITTE",
   "author": "MITTE",
-  "version": "0.2.2",
-  "mitteVersion": "0.2.0.2",
+  "version": "0.2.3",
+  "mitteVersion": "0.2.0.3",
   "private": true,
   "main": "hauptprozess.cjs",
   "scripts": {
@@ -28,6 +28,7 @@
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "js-yaml": "4.3.3",
+    "node-api-headers": "1.9.0",
     "plist": "3.1.0"
   },
   "overrides": {

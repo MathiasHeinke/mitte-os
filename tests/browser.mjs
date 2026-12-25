@@ -170,24 +170,23 @@ try {
   console.log('Startseite, Menü und Dashboard ok')
   await a.click('#profilknopf')
   const laden=a.getByRole('button',{name:'Mitte App laden',exact:true})
+  const basis='/os/download/'
+  let beta=true
+  await a.context().route(ort+basis+'stand',r=>r.fulfill({json:{mac:'1.2.3',windows:{version:'1.2.4',beta}}}))
   await laden.press('Enter')
   const app=a.getByRole('dialog',{name:'Mitte App laden'})
   await app.waitFor()
   await app.getByRole('heading',{name:'Windows · Beta'}).waitFor()
   await app.getByRole('heading',{name:'Mac'}).waitFor()
   await app.getByText(/unsigniert.*unbekannten Herausgeber/).waitFor()
+  await app.getByText(/Version 1.2.3/).waitFor()
+  await app.getByText(/Version 1.2.4/).waitFor()
   assert.doesNotMatch(await app.innerText(),/Updates installierst du von Hand/)
-  const windowsBasis='https://github.com/christianreber/mitte-os/releases/download/windows-v0.2.0.3-beta.2/Mitte-0.2.0.3-'
   assert.equal(await app.getByRole('link').count(),4)
-  for (const [chip,name] of [['x64','Windows mit Intel oder AMD'],['arm64','Windows mit ARM64']]) {
+  for (const [weg,name] of [['windows-x64','Windows mit Intel oder AMD'],['windows-arm64','Windows mit ARM64'],
+    ['mac-arm64','Mac mit Apple-Chip'],['mac-x64','Mac mit Intel-Prozessor']]) {
     const link=app.getByRole('link',{name})
-    assert.equal(await link.getAttribute('href'),windowsBasis+chip+'.exe')
-    assert.equal(await link.getAttribute('rel'),'noopener noreferrer')
-  }
-  const macBasis='https://github.com/christianreber/mitte-os/releases/download/mac-v0.2.0.2/Mitte-0.2.0.2-'
-  for (const [chip,name] of [['arm64','Mac mit Apple-Chip'],['x64','Mac mit Intel-Prozessor']]) {
-    const link=app.getByRole('link',{name})
-    assert.equal(await link.getAttribute('href'),macBasis+chip+'.dmg')
+    assert.equal(await link.getAttribute('href'),basis+weg)
     assert.equal(await link.getAttribute('rel'),'noopener noreferrer')
   }
   await a.keyboard.press('Escape')
@@ -196,27 +195,29 @@ try {
   await a.evaluate(()=>{appLaden();appLaden()})
   assert.equal(await app.count(),1)
   const windows=app.getByRole('link',{name:'Windows mit Intel oder AMD'})
-  await a.context().route('https://github.com/**',r=>r.fulfill({status:200,body:'Test'}),{times:1})
-  const [testseite]=await Promise.all([a.context().waitForEvent('page',{timeout:4500}),windows.press('Enter')])
-  assert.equal(testseite.url(),windowsBasis+'x64.exe')
-  await testseite.close()
-  await app.waitFor({state:'hidden'})
-  // Die Installationsdatei im Test vollständig lokal abfangen.
+  // Die Navigation abfangen, damit dieser Test auch offline kein Paket herunterlädt.
+  const linkPruefen=async (weg,aufrufen)=>{
+    const ziel=ort+basis+weg
+    await a.context().route(ziel,r=>r.fulfill({status:200,body:'Test'}),{times:1})
+    const [seite]=await Promise.all([a.context().waitForEvent('page',{timeout:4500}),aufrufen()])
+    assert.equal(seite.url(),ziel)
+    await seite.close()
+    await app.waitFor({state:'hidden'})
+  }
+  await linkPruefen('windows-x64',()=>windows.press('Enter'))
   const bildschirm=a.viewportSize()
   await a.setViewportSize({width:320,height:620})
+  beta=false
   await a.click('header [data-aktion=menue]')
   await a.click('#profilknopf')
   await laden.click()
+  const starter=app.getByRole('link',{name:'Windows automatisch erkennen'})
+  await starter.waitFor()
+  assert.equal(await starter.getAttribute('href'),basis+'windows')
+  assert.doesNotMatch(await app.innerText(),/Beta|unsigniert/)
   assert.ok(await app.evaluate(el=>el.scrollWidth<=el.clientWidth && el.offsetWidth<=innerWidth))
-  const download=macBasis+'arm64.dmg'
-  await a.context().route('https://github.com/**',r=>r.fulfill({status:200,body:'Test'}),{times:1})
-  const [zielseite]=await Promise.all([
-    a.context().waitForEvent('page',{timeout:4500}),
-    app.getByRole('link',{name:'Mac mit Apple-Chip'}).click()
-  ])
-  assert.equal(zielseite.url(),download)
-  await zielseite.close()
-  await app.waitFor({state:'hidden'})
+  await linkPruefen('mac-arm64',()=>app.getByRole('link',{name:'Mac mit Apple-Chip'}).click())
+  await a.context().unroute(ort+basis+'stand')
   await a.setViewportSize(bildschirm)
   console.log('Windows- und Mac-Downloads im Profilmenü geprüft')
   await a.click('#profilknopf')

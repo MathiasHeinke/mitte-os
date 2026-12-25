@@ -101,7 +101,7 @@ function taskleiste(fenster, zeigen, melden) {
       fenster.setIcon(bild(nummer))
       fach?.setImage(bild(nummer))
     },
-    dauerhaft(nummer) {
+    dauerhaft(nummer, zuruecksetzen = false) {
       if (!app.isPackaged) return
       const icon = bild(nummer)
       fenster.setAppDetails({appId: kennung, appIconPath: icon,
@@ -111,7 +111,8 @@ function taskleiste(fenster, zeigen, melden) {
           join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Mitte.lnk'),
           join(app.getPath('desktop'), 'Mitte.lnk')
         ], process.execPath, icon)
-      } catch {
+      } catch (fehler) {
+        if (zuruecksetzen) throw fehler
         melden('Windows konnte das Symbol einer Verknüpfung nicht aktualisieren.')
       }
     },

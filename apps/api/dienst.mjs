@@ -1,3 +1,4 @@
+import { appDownloads } from './app-download.mjs'
 import nachrichtenregeln from '../web/lesestand.js'
 import { beteiligt, empfaenger, lokaleNachrichten } from './nachrichten.mjs'
 import { anpassen, persoenlicherBefehl } from './persoenlich.mjs'
@@ -191,6 +192,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
     }
   }
 
+  const download=appDownloads()
   const dienst=createServer(async (anfrage,antwort)=>{
     const senden=(status,inhalt='',format='text/plain; charset=utf-8')=>{
       antwort.writeHead(status,{'Content-Type':format})
@@ -211,6 +213,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
     try {
       const url=new URL(anfrage.url,'http://'+host)
       const pfad=url.pathname
+      if (pfad.startsWith('/os/download/')) return download(pfad,anfrage.method,antwort)
       if (pfad==='/updates/stand.json') {
         return ['GET','HEAD'].includes(anfrage.method)?json(oeffentlicheUpdates()):senden(405)
       }

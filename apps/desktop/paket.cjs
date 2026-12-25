@@ -8,9 +8,21 @@ const {gestaltung} = require('./installation.cjs')
 const apple = require('./apple-profil.cjs')
 const {productName, version, mitteVersion} = require('./package.json')
 const {kanal, paketname, verzeichnis} = require('./aktualisierung.cjs')
+const {merkmal} = require('./profil-mac.cjs')
+
+function aktualisierungsarchiv(programm, zip, version) {
+  const datei = join(programm, 'Contents', 'Info.plist')
+  execFileSync('/usr/bin/xattr', ['-w', merkmal, version, datei])
+  try {
+    execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', programm, zip])
+  } finally {
+    execFileSync('/usr/bin/xattr', ['-d', merkmal, datei])
+  }
+}
 
 function einstellungen(architektur, ausgabe) {
   const helfer = join(ausgabe, 'Werkzeug', 'Mitte-Symbol')
+  const passkey = join(ausgabe, 'Werkzeug', 'Mitte-Passkey.node')
   return {
     targets: Platform.MAC.createTarget(['dir'], Arch[architektur]),
     publish: 'never',
@@ -25,9 +37,13 @@ function einstellungen(architektur, ausgabe) {
         // eine vorläufige Signatur tragen. Der Paketbau ersetzt sie durch die Developer ID.
         execFileSync('xcrun', ['swiftc', '-O', '-target', ziel + '-apple-macos13.0', '-Xlinker', '-adhoc_codesign',
           resolve('../macos/AppSymbol.swift'), '-o', helfer])
+        execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Werror', '-fobjc-arc', '-bundle',
+          '-target', ziel + '-apple-macos13.0', '-I', require('node-api-headers').include_dir,
+          '-undefined', 'dynamic_lookup', '-framework', 'AppKit', '-framework', 'AuthenticationServices',
+          '-Wl,-adhoc_codesign', resolve('../macos/Passkey.m'), '-o', passkey])
       },
-      extraFiles: [{from: helfer, to: 'MacOS/Mitte-Symbol'}],
-      files: [...dateien, 'symbol.cjs', 'medien/**'],
+      extraFiles: [{from: helfer, to: 'MacOS/Mitte-Symbol'}, {from: passkey, to: 'Frameworks/Mitte-Passkey.node'}],
+      files: [...dateien, 'symbol.cjs', 'passkey-mac.cjs', 'profil-mac.cjs', 'medien/**'],
       forceCodeSigning: true,
       protocols: [{name: productName, schemes: ['mitte']}],
       electronFuses: {...electronFuses},
@@ -68,7 +84,7 @@ async function paket(architektur, profil) {
   execFileSync('codesign', ['--verify', '--deep', '--strict', programm])
   apple.pruefen(programm)
   const zip = join(ausgabe, basis + '.zip')
-  const archivieren = () => execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', programm, zip])
+  const archivieren = () => aktualisierungsarchiv(programm, zip, version)
   archivieren()
   if (profil) {
     beglaubigen(zip, programm, profil)
@@ -97,7 +113,7 @@ async function paket(architektur, profil) {
   renameSync(dmg, join(ausgabe, basis + '.dmg'))
   console.log('Lokales Paket erstellt in ' + ausgabe)
 }
-module.exports = {einstellungen}
+module.exports = {einstellungen, aktualisierungsarchiv}
 if (require.main === module) {
   const [, , architektur = process.arch, option, profil] = process.argv
   if (option && (option !== '--apple-pruefung' || !profil)) {

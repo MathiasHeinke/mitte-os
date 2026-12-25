@@ -1,6 +1,10 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
 const {EventEmitter} = require('node:events')
+const {mkdtempSync, writeFileSync, existsSync, mkdirSync, rmSync} = require('node:fs')
+const {join} = require('node:path')
+const {tmpdir} = require('node:os')
+const {zuruecksetzen} = require('../profil.cjs')
 const {registrieren, altTaste, passkeyAuswahl, startadresse, verknuepfungen, kennung, mitteilungsId, beschreibung} = require('../windows.cjs')
 const {aktualisierung} = require('../aktualisierung.cjs')
 
@@ -161,4 +165,31 @@ test('Eine unterbrochene Windows-Updateprüfung kann wiederholt werden', async (
   aktiv.pruefen(true)
   await Promise.resolve()
   assert.equal(abfragen, 2)
+})
+
+test('Windows setzt nur das eigene Profil und Symbol zurück', async t => {
+  const basis = mkdtempSync(join(tmpdir(), 'mitte-profil-'))
+  t.after(() => rmSync(basis, {recursive: true, force: true}))
+  const profil = join(basis, 'Mitte')
+  const fremd = join(basis, 'MITTE OS')
+  const dateien = ['einstellungen.json', 'einstellungen.json.neu', 'symbol-auswaehlen']
+  for (const ordner of [profil, fremd]) {
+    mkdirSync(ordner)
+    for (const name of dateien) writeFileSync(join(ordner, name), '')
+  }
+  const aktionen = []
+  const sitzung = {
+    closeAllConnections: () => aktionen.push('trennen'), clearData: () => aktionen.push('daten'),
+    clearAuthCache: () => aktionen.push('anmeldung'), clearCache: () => aktionen.push('cache'),
+    cookies: {flushStore: () => aktionen.push('sichern')}
+  }
+  const standardSymbol = () => aktionen.push('symbol')
+  await zuruecksetzen({sitzung, profil, standardSymbol})
+  assert.deepEqual(aktionen, ['trennen', 'daten', 'anmeldung', 'cache', 'sichern', 'symbol'])
+  for (const name of dateien) {
+    assert.ok(!existsSync(join(profil, name)))
+    assert.ok(existsSync(join(fremd, name)))
+  }
+  await assert.rejects(zuruecksetzen({sitzung, profil, standardSymbol() { throw new Error('Zugriff fehlt') }}),
+    /Zugriff fehlt/)
 })

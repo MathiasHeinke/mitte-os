@@ -85,19 +85,20 @@ jobs:
       matrix:
         system: [windows-2025, windows-11-arm]
     runs-on: ${{ matrix.system }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
-      - name: Quelltext und Website abrufen
+      - name: Quelltext, Website und bisherige Windows-Versionen abrufen
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           submodules: true
+          fetch-depth: 0
       - name: Node.js einrichten
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Windows-Fenster und beide Installationspakete prüfen
+      - name: Windows-Versionen mit isoliertem Dienst und Passkeys prüfen
         shell: bash
         run: |
           set -eu
@@ -106,10 +107,19 @@ jobs:
           cd apps/desktop
           npm ci --ignore-scripts
           node node_modules/electron/install.js
-          npm test
           npm run test:windows-update
-          npm run symbole:windows
-          npm run test:app
+          # Derselbe lokale PostgreSQL-Dienst auf beiden Rechnern. Die App läuft jeweils nativ.
+          ordner="$(mktemp -d)"
+          curl -fsSL --retry 3 'https://registry.npmjs.org/@embedded-postgres/windows-x64/-/windows-x64-17.12.0-beta.19.tgz' -o "$ordner/postgres.tgz"
+          echo "7abb702ed3b9b82fe2807e48938f53638ee61f91f9f79454895c28b9205b956a  $ordner/postgres.tgz" | sha256sum -c -
+          tar -xzf "$ordner/postgres.tgz" -C "$ordner"
+          export PATH="$ordner/package/native/bin:$PATH"
+          bash tests/kompatibilitaet.sh
+      - name: Beide Installationspakete prüfen
+        shell: bash
+        run: |
+          set -eu
+          cd apps/desktop
           npm run paket:windows
           npm run test:windows-paket
       - name: Installation und Deinstallation prüfen
