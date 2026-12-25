@@ -15,7 +15,7 @@ async function sicherheitVerbinden() {
         <button class="sekundaer" type="button" data-weg="codes">${anzahl?'Codes ersetzen':'Codes erstellen'}</button></div>
       <div class="geraet verteilt"><span>Authenticator-App</span>
         <button class="sekundaer" type="button" data-weg="wechsel">App wechseln</button></div>
-      <a class="quelle" href="/passwort">Passwort zurücksetzen</a>
+      <a class="textlink" href="/passwort">Passwort zurücksetzen</a>
       ${anfragen.length?'<h2>Anfragen zum Kontozugang</h2>':''}
       ${anfragen.map(a=>`<div class="geraet" data-antrag="${text(a.antrag)}">
         <strong>${text(a.name)}</strong> · ${text(a.mail)}

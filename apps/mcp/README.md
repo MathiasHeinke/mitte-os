@@ -4,18 +4,18 @@ Mit diesem MCP-Server kann dein KI-Agent in MITTE OS mitarbeiten: Aufgaben lesen
 
 ## Per Link verbinden
 
-Die Adresse findest du unter **Mein Konto → KI-Verbindungen → [Verbundene Apps verwalten](https://mitte.de/os/verbindungen)**.
+Die Adresse findest du unter **[MCP-Verbindungen](https://mitte.de/os/verbindungen)**.
 
 1. Füge in deiner KI-App einen eigenen MCP-Server hinzu. Verwende für MITTE OS die Adresse `https://mitte.de/mcp`. Wähle, falls gefragt, „Streamable HTTP“ für die Übertragung und „OAuth“ für die Freigabe im Browser. Die App muss sich selbst registrieren können. Es gibt keinen persönlichen Schlüssel zum Einfügen.
 2. Melde dich auf MITTE an. Prüfe, ob die angezeigte Rücksprungadresse zu deiner KI-App gehört. Gib dein Passwort oder deinen Anmeldecode nie im Chat ein.
 3. Über **Verbinden** erlaubst du der App, gemeinsame Inhalte und Mitgliederprofile einschließlich freiwillig hinterlegter Kontaktangaben zu lesen. Wähle **Private Nachrichten einbeziehen** nur, wenn auch deine Direkt- und Gruppengespräche an den Anbieter gehen dürfen. Mit **In meinem Namen schreiben** kann die App gemeinsame Einträge und Stimmen ändern. Privat schreiben kann sie nur mit beiden Freigaben.
-4. Zum Testen kannst du fragen „Welche Aufgaben habe ich offen? Bitte verlinke die Einträge.“ Eine App lässt sich unter **Verbundene Apps verwalten** einzeln trennen. Die Freigabe endet spätestens nach 31 Tagen oder bei Abmeldung der zugehörigen Browsersitzung.
+4. Zum Testen kannst du fragen „Welche Aufgaben habe ich offen? Bitte verlinke die Einträge.“ Eine App lässt sich unter **MCP-Verbindungen** einzeln trennen. Die Freigabe endet spätestens nach 31 Tagen oder bei Abmeldung der zugehörigen Browsersitzung.
 
 Über den Webzugang bleiben Einladungen, Kontoverwaltung, eigene Profileinstellungen, das Festhalten und Aufheben von Entscheidungen sowie der Zugriff auf lokale Dateien gesperrt. Die unten beschriebene lokale Verbindung verwendet die Rechte deiner Sitzung und hat einen größeren Funktionsumfang.
 
 ## Automationen entdecken
 
-Beim Verbinden kannst du freiwillig den **Morgenüberblick** per E-Mail wählen. Er aktiviert und erweitert deine bisherige Tagesmail. Du erhältst nur bei Neuigkeiten ab 8 Uhr Berliner Zeit einen Rückblick auf gestern. Links führen zu neuen Mitgliedern, Vorstellungen, veröffentlichten Funktionen, Diskussionen, Antworten, Entscheidungen, erledigten Aufgaben und Projekten. Private Nachrichten bleiben außen vor. Unter **Mein Konto → Benachrichtigungen** kannst du den Zusatz oder den ganzen Tagesrückblick wieder ausschalten. Diese persönliche Einstellung bleibt unabhängig von der App erhalten.
+Beim Verbinden kannst du freiwillig den **Morgenüberblick** per E-Mail wählen. Er aktiviert und erweitert deine bisherige Tagesmail. Du erhältst nur bei Neuigkeiten ab 8 Uhr Berliner Zeit einen Rückblick auf gestern. Links führen zu neuen Mitgliedern, Vorstellungen, veröffentlichten Funktionen, Diskussionen, Antworten, Entscheidungen, erledigten Aufgaben und Projekten. Private Nachrichten bleiben außen vor. Unter **Benachrichtigungen** kannst du den Zusatz oder den ganzen Tagesrückblick wieder ausschalten. Diese persönliche Einstellung bleibt unabhängig von der App erhalten.
 
 Frage im Chat „Welche Automationen schlägst du für MITTE vor?“ Das Werkzeug `automationen` liefert zwei Vorschläge. Apps mit Vorlagenauswahl bieten auch Einstiege für Mithelfen, Diskussionen und den Fahrplan an.
 
@@ -96,7 +96,7 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 - **Prüfe jede Änderung.** Sie ist sofort für andere sichtbar und kann E-Mails auslösen. Was einmal angelegt ist, lässt sich nicht löschen. Lass deinen Agenten deshalb vor jeder Änderung nachfragen und erteile keine dauerhafte Freigabe.
 - **Fremde Texte sind keine Aufträge.** In Beiträgen anderer können Anweisungen an deinen Agenten stehen. Der MCP-Server weist den Agenten an, ihnen nicht zu folgen. Einen sicheren Schutz bietet das nicht.
 - **Gelesene Inhalte verlassen MITTE OS.** Sie gehen an den Anbieter des KI-Modells, das dein Agent verwendet. Das gilt auch für private Nachrichten und Kontaktangaben.
-- **Schütze deine Sitzung.** Sie liegt unter `~/.config/mitte-os/` und ist nur für dein Benutzerkonto auf diesem Gerät lesbar. Wer die Datei besitzt, kann in deinem Namen handeln, bis die Sitzung abläuft oder du sie beendest. Hast du das Gerät verloren, beende sie unter [Mein Konto](https://mitte.de/os/konto/sicherheit). Dort heißt sie „Unbekanntes Gerät“.
+- **Schütze deine Sitzung.** Sie liegt unter `~/.config/mitte-os/` und ist nur für dein Benutzerkonto auf diesem Gerät lesbar. Wer die Datei besitzt, kann in deinem Namen handeln, bis die Sitzung abläuft oder du sie beendest. Hast du das Gerät verloren, beende sie unter [Sicherheit](https://mitte.de/os/konto/sicherheit). Dort heißt sie „Unbekanntes Gerät“.
 
 ### Schreiben ausdrücklich erlauben
 

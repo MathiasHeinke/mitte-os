@@ -435,7 +435,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
           return {status:401,html:await appcode(v,'Gib den aktuellen Code aus der neuen App ein.')}
         }
         offen.delete(vorstufe)
-        return {keks:'',vorstufe:'',html:seite('Neue App aktiviert','<p>Melde dich erneut an und erstelle in „Mein Konto“ neue Wiederherstellungscodes.</p>'+anmeldung)}
+        return {keks:'',vorstufe:'',html:seite('Neue App aktiviert','<p>Melde dich erneut an und erstelle unter „Sicherheit“ neue Wiederherstellungscodes.</p>'+anmeldung)}
       }
       const passt=/^[0-9]{6}$/.test(felder.code) && await v.faktor.bestaetigen(felder.code)
       if (!offen.has(vorstufe) || v.bis<=Date.now()) return neustart()

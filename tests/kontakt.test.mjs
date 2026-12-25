@@ -67,10 +67,14 @@ test('Das Mitgliedsprofil zeigt nur ausgefüllte Angaben und gibt sie sicher aus
 
   oeffnen('mitglieder/1')
   const eigenes=ausfuehren('gemeinsam.mitglieder()')
-  assert.match(eigenes,/href="\/os\/konto\/sicherheit\?aus=mitglieder"/)
+  assert.match(eigenes,/href="\/os\/konto\/profil\?aus=mitglieder"/)
   assert.doesNotMatch(eigenes,/Kontakt und Links|anmeldung@example/)
-  assert.deepEqual(oeffnen('konto/sicherheit?aus=mitglieder'),[['Mitglieder','mitglieder'],['Mein Konto']])
-  const formular=ausfuehren("kontoSeite('sicherheit')")
+  for (const pfad of ['konto/profil','konto/sicherheit']) {
+    assert.deepEqual(oeffnen(pfad+'?aus=mitglieder'),[['Mitglieder','mitglieder'],['Mein Profil']])
+  }
+  const formular=ausfuehren("kontoSeite('profil')")
+  assert.doesNotMatch(formular,/Angemeldete Geräte|Kontozugang|Passkeys/)
+  assert.doesNotMatch(ausfuehren("kontoSeite('sicherheit')"),/profilbild|Kontakt und Links|MCP-Verbindungen/)
   assert.match(formular,/name="kontaktmail"[^>]*value=""/)
   oeffnen('mitglieder')
   const liste=ausfuehren('gemeinsam.mitglieder()')

@@ -76,7 +76,7 @@ const gemeinsam = (() => {
   }
 
   const mitglied = nummer => daten.konten.find(k => k.status === 'aktiv' && k.konto && String(k.konto) === nummer)
-  const profilBearbeiten = (inhalt, stil) => `<a class="${stil}" href="/os/konto/sicherheit?aus=mitglieder" aria-label="Mein Profil bearbeiten" title="Mein Profil bearbeiten">${inhalt}</a>`
+  const profilBearbeiten = (inhalt, stil) => `<a class="${stil}" href="/os/konto/profil?aus=mitglieder" aria-label="Mein Profil bearbeiten" title="Mein Profil bearbeiten">${inhalt}</a>`
   const teamlinks = name => daten.teams.filter(t => t.mitglieder.includes(name))
     .map(t => `<a href="/os/teams/${text(t.id)}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
 

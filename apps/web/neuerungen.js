@@ -30,7 +30,7 @@ function versionsbeitraege() {
       ['Codex und Claude Code auch lokal per MCP verbinden.','77ac712d24ec07cd2b1d6f1712dfe693025890ad','shayansal',{pr:2,zusatz:'anleitung'}],
       ['Morgenüberblick per E-Mail ab 8 Uhr mit neuen Mitgliedern, Themen und Funktionen.','7e8560f12d7daa57bf4629f3fab2b2b2f1e531a5','christianreber',{zusatz:'morgen'}],
       ['Anmeldung per Passkey oder wie bisher mit Passwort und App-Code.','1f6a2568033b09493bcdd6b03446c89566393e16','shayansal',{pr:9,symbol:'schloss'}],
-      ['Ersatzcodes unter „Mein Konto“ sichern und bei Verlust der Anmelde-App nutzen.','7457fa2802b25ff6d8daf18a03804d78eb47e2c8','christianreber'],
+      ['Ersatzcodes unter „Sicherheit“ sichern und bei Verlust der Anmelde-App nutzen.','7457fa2802b25ff6d8daf18a03804d78eb47e2c8','christianreber'],
       ['Die Verwaltung kann Bewerbungen prüfen, annehmen oder ablehnen.','0c3bd453a83718a80c239dab90ccfe2a945ee117','shayansal',{pr:8}],
       ['Foto und Profillinks sind bei der Bewerbung freiwillig. Rückfragen lassen sich per Link in der E-Mail beantworten.','7457fa2802b25ff6d8daf18a03804d78eb47e2c8','christianreber'],
       ['Diskussionen und Antworten auf- oder abwerten. Das Karma im Profil zeigt, wie andere deine Beiträge bewerten.',null,'peerrich',{pr:10}],
@@ -51,7 +51,7 @@ function versionsbeitraege() {
       ['Rote Hinweise für ungelesene Nachrichten und neue Versionen.',...ersteFassung02],
     ]},
     {version:'0.1',eintraege:[
-      ['Andere Geräte unter „Mein Konto“ abmelden.','5791b8617f434d62cda3cb1c879a878b25b8cf67','christianreber'],
+      ['Andere Geräte unter „Sicherheit“ abmelden.','5791b8617f434d62cda3cb1c879a878b25b8cf67','christianreber'],
       ['Nach jeder Nutzung bleibst du 31 Tage angemeldet.','7d570f8ed611bec8f8ed037f64b7fc9091358c60','christianreber'],
       ['Likes sind in der Diskussionsliste sichtbar.','86676ff0f897bc6088a426fa9e88c9db61ddb5fd','christianreber'],
       ['Auch den ersten Beitrag einer Diskussion liken.','2a9cc62b774e645e94daa8edfd67c31c0c1c1b74','shayansal'],

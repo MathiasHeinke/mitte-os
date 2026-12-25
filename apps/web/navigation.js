@@ -11,7 +11,9 @@ function adresseBereinigen() {
   }
   if (location.search==='?aus=suche') history.replaceState(null,'',location.pathname)
   if (['posteingang','posteingang/ungelesen'].includes(weg())) history.replaceState(null,'','/os/start')
-  if (weg()==='konto/ort') history.replaceState(null,'','/os/konto/sicherheit')
+  if (weg()==='konto/ort' || (weg()==='konto/sicherheit' && location.search==='?aus=mitglieder')) {
+    history.replaceState(null,'','/os/konto/profil'+location.search)
+  }
   if (weg()==='aufgaben/frei') history.replaceState(null,'','/os/aufgaben')
 }
 // Beim Zurück- und Vorwärtsgehen zählt die Lesestelle dieses Besuchs.
@@ -108,7 +110,7 @@ function navigationspfad() {
   if (seite==='mitglieder' && id==='bewerbungen') return [['Mitglieder','mitglieder'],
     ...(reiter?[['Bewerbungen','mitglieder/bewerbungen'],[bewerbungen.name(reiter)]]:[['Bewerbungen']])]
   if (seite==='mitglieder' && gemeinsam.mitglied(id)) return [['Mitglieder','mitglieder'],[gemeinsam.mitglied(id).name]]
-  if (seite==='konto' && id==='sicherheit' && einstieg()==='mitglieder') return [['Mitglieder','mitglieder'],['Mein Konto']]
+  if (seite==='konto' && id==='profil' && einstieg()==='mitglieder') return [['Mitglieder','mitglieder'],['Mein Profil']]
   const artikel = seite==='wissen' && dokumentation.titel(id)
   const team = seite==='teams' && daten.teams.find(t=>t.id===id)
   const raum = seite==='nachrichten' && gemeinsam.gespraeche().find(g=>g.ziel===weg())
@@ -198,11 +200,13 @@ function macLaden() {
 function profilmenue(konto) {
   const punkt = (aktion,symbol,titel)=>knopf(aktion,icon(symbol,16)+titel,'','menuepunkt')
   return `<div class="personenwahl">
-    <button id="profilknopf" data-aktion="profil" aria-label="Mein Profil" aria-expanded="false" aria-controls="profilmenue">
+    <button id="profilknopf" data-aktion="profil" aria-label="Kontomenü" aria-expanded="false" aria-controls="profilmenue">
       ${bild(konto.name)}<span class="kurz">${text(konto.name)}</span>${icon('obenunten',16)}
     </button>
     <div id="profilmenue" aria-label="Profil" hidden>
-      ${punkt('konto-sicherheit','person','Mein Konto')}
+      ${punkt('konto-profil','person','Mein Profil')}
+      ${konto.staging?`<a class="menuepunkt" target="_self" href="/os/verbindungen">${icon('link',16)}MCP-Verbindungen</a>`:''}
+      ${punkt('konto-sicherheit','schloss','Sicherheit')}
       ${punkt('konto-benachrichtigungen','post','Benachrichtigungen')}
       ${konto.verwaltung && !konto.testbetrieb?punkt('konto-verwaltung','einstellungen','Verwaltung'):''}
       ${navigator.userAgent.includes('Electron/') || $('#mac-verlauf') ? '' :

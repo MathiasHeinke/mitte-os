@@ -152,7 +152,7 @@ export function rueckwege(pool,anbieter,versand,ursprung,passkeys,begrenzen) {
       await protokoll(db,k.id,'app-gewechselt')
       return true
     })
-    if (ok) await melden(k.mail,'Authenticator-App geändert','Die neue App ist aktiv. Alle Sitzungen und alten Wiederherstellungscodes sind ungültig. Erstelle in „Mein Konto“ neue Codes.')
+    if (ok) await melden(k.mail,'Authenticator-App geändert','Die neue App ist aktiv. Alle Sitzungen und alten Wiederherstellungscodes sind ungültig. Erstelle unter „Sicherheit“ neue Codes.')
     return ok
   }
   return {stand,anfragen,verwalten,geraet,ersatz,abschliessen,melden}

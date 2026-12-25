@@ -83,11 +83,63 @@ async function einrichten(p,taste) {
   await p.click('#passkey-neu')
   await bestaetigen(p,taste)
   await meldung(p,'Du kannst den Passkey jetzt einrichten')
-  await p.click('#passkey-neu')
+  assert.equal(await p.inputValue('#bestaetigung-passwort'),'')
+  assert.equal(await p.inputValue('#bestaetigung-code'),'')
+  assert.equal(await p.evaluate(()=>abgleichMoeglich()),false)
+  // Der letzte Klick muss die Passwortverwaltung noch im selben Ereignis öffnen.
+  await p.evaluate(()=>{
+    const erstellen=navigator.credentials.create.bind(navigator.credentials)
+    navigator.credentials.create=optionen=>{
+      window.imKlick=!!window.event && window.event.type==='click'
+      return erstellen(optionen)
+    }
+  })
+  if (taste) await p.keyboard.press('Enter')
+  else await p.click('#passkey-neu')
   await meldung(p,'Passkey eingerichtet')
+  assert.equal(await p.evaluate(()=>window.imKlick),true)
 }
+async function unterbrechung(adresse) {
+  const versuch=await geraet({width:360,height:800}),a=versuch.p
+  await mitPasswort(a,adresse)
+  await sicherheit(a)
+  const bestaetigung=a.locator('#passkey-bestaetigung')
+  // Ein Abbruch der Verbindung nach erfolgreicher Bestätigung darf das Formular nicht erneut öffnen.
+  await a.click('#passkey-neu')
+  await bestaetigung.waitFor()
+  await a.route('**/api/passkeys/vorbereiten',r=>r.abort(),{times:1})
+  await bestaetigen(a)
+  await meldung(a,'Bitte versuche es erneut')
+  assert.equal(await bestaetigung.isVisible(),false)
+  await a.click('#passkey-neu')
+  await meldung(a,'Du kannst den Passkey jetzt einrichten')
+  await foto(a,'passkey-bereit')
+  // Ein abgebrochener Gerätedialog lässt sich direkt erneut öffnen.
+  await a.evaluate(()=>{
+    const erstellen=navigator.credentials.create.bind(navigator.credentials)
+    navigator.credentials.create=()=>{
+      navigator.credentials.create=erstellen
+      return Promise.reject(new DOMException('Abbruch','NotAllowedError'))
+    }
+  })
+  await a.click('#passkey-neu')
+  await meldung(a,'Abgebrochen')
+  assert.equal(await a.locator('#passkey-neu').textContent(),'Passkey jetzt einrichten')
+  await a.click('#passkey-abbrechen')
+  assert.equal(await versuch.gespeichert(),0)
+  // Auch eine abgelaufene Freigabe nach dem Gerätedialog startet keine Schleife.
+  await a.click('#passkey-neu')
+  await meldung(a,'Du kannst den Passkey jetzt einrichten')
+  await a.route('**/api/passkeys/einrichten',r=>r.fulfill({status:403}),{times:1})
+  await a.click('#passkey-neu')
+  await meldung(a,'Bestätigung ist nicht mehr gültig')
+  assert.equal(await bestaetigung.isVisible(),false)
+  assert.equal(await a.locator('#passkey-neu').textContent(),'Passkey hinzufügen')
+  await versuch.schliessen()
+}
+
 async function foto(p,name) {
-  if (process.env.MITTE_VORSCHAU) await p.screenshot({path:process.env.MITTE_VORSCHAU+'/'+name+'.png',fullPage:true})
+  if (process.env.MITTE_VORSCHAU) await p.screenshot({path:process.env.MITTE_VORSCHAU+'/'+name+'.png',fullPage:true,animations:'disabled'})
 }
 async function ohneUeberlauf(p) {
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
@@ -107,6 +159,7 @@ try {
   await meldung(ohne.p,'Hier sind keine Passkeys verfügbar')
   assert.equal(await ohne.p.locator('#passkey-neu').isVisible(),false)
   await ohne.schliessen()
+  await unterbrechung('max@example.org')
 
   const alt=await geraet(),a=alt.p
   await a.goto(u.ort+'/anmelden')
@@ -146,6 +199,7 @@ try {
   assert.equal(await alt.gespeichert(),1)
   // Dasselbe Gerät speichert keinen zweiten Passkey.
   await a.click('#passkey-neu')
+  await a.getByText('Passkey jetzt einrichten',{exact:true}).click()
   await meldung(a,'bereits ein Passkey')
 
   // Umbenennen, auch mit der Eingabetaste. Der Name bleibt reiner Text.

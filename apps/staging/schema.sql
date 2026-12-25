@@ -25,7 +25,9 @@ ALTER TABLE mitte.sitzung
   ADD COLUMN IF NOT EXISTS nummer uuid NOT NULL DEFAULT gen_random_uuid(),
   ADD COLUMN IF NOT EXISTS geraet text,
   ADD COLUMN IF NOT EXISTS aktiv_am timestamptz,
-  ADD COLUMN IF NOT EXISTS testbetrieb boolean;
+  ADD COLUMN IF NOT EXISTS testbetrieb boolean,
+  ADD COLUMN IF NOT EXISTS passkey_bis timestamptz,
+  ADD COLUMN IF NOT EXISTS passkey_abfrage jsonb;
 CREATE UNIQUE INDEX IF NOT EXISTS sitzungsnummer ON mitte.sitzung(nummer);
 CREATE TABLE IF NOT EXISTS mitte.einmal (
   konto integer PRIMARY KEY REFERENCES mitte.konto, zweck text NOT NULL, wert text NOT NULL,

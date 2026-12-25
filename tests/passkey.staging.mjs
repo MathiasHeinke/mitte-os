@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { pruefumgebung } from './pruefumgebung.mjs'
 import { passkeygeraet } from './passkeygeraet.mjs'
+import { passkeyVerwaltung } from '../apps/staging/passkeys.mjs'
 
 const passwort=randomUUID()
 const code='123456'
@@ -71,6 +72,24 @@ test('Ein Mitglied richtet Passkeys ein, meldet sich damit an, benennt und entfe
   await u.mitPasswort(kim)
   const {rows}=await u.pool.query("SELECT aktion FROM mitte.protokoll WHERE aktion LIKE 'passkey%' ORDER BY id")
   assert.deepEqual(rows.map(r=>r.aktion),['passkey-eingerichtet','passkey-eingerichtet','passkey-entfernt'])
+})
+
+test('Eine Bestätigung übersteht einen Dienstwechsel und die Einrichtung gilt nur einmal',async t=>{
+  const u=await starten(t),kim=await u.konto('Kim')
+  const b=await u.mitPasswort(kim)
+  assert.equal((await u.bestaetigen(b,kim)).status,204)
+  const {rows:[profil]}=await u.pool.query(`SELECT k.id,k.generation,k.verwaltung,k.name,k.mail,s.kennung
+    FROM mitte.sitzung s JOIN mitte.konto k ON k.id=s.konto WHERE k.id=$1`,[kim.id])
+  const dienst=()=>passkeyVerwaltung(u.pool,u.anbieter,{ursprung:'https://mitte.de',domain:'mitte.de'},()=>{})
+  const jetzt=Date.now()
+  t.mock.method(Date,'now',()=>jetzt+60000)
+  const angebot=await dienst().vorbereiten(profil)
+  assert.ok(angebot.timeout>0 && angebot.timeout<=240000)
+  const antwort=passkeygeraet().einrichten(angebot)
+  const versuche=await Promise.allSettled([dienst().einrichten(profil,antwort),dienst().einrichten(profil,antwort)])
+  assert.equal(versuche.filter(v=>v.status==='fulfilled').length,1)
+  assert.equal(versuche.find(v=>v.status==='rejected').reason.status,400)
+  assert.equal((await u.liste(b)).length,1)
 })
 
 test('Jede gefälschte oder wiederholte Anmeldung wird abgelehnt',async t=>{

@@ -38,7 +38,10 @@ function menue({website, zeigen, auswahl, pruefen, hinweise, umschalten, laden, 
       {label: 'Vorwärts', accelerator: 'CmdOrCtrl+]', click: () => verlauf(1)},
       {type: 'separator'},
       seite('Start', 'start', 'CmdOrCtrl+1'), seite('Nachrichten', 'nachrichten', 'CmdOrCtrl+2'),
-      seite('Aufgaben', 'aufgaben', 'CmdOrCtrl+3'), seite('Mein Konto', 'konto/sicherheit')
+      seite('Aufgaben', 'aufgaben', 'CmdOrCtrl+3'),
+      {type: 'separator'},
+      seite('Mein Profil', 'konto/profil'), seite('MCP-Verbindungen', 'verbindungen'),
+      seite('Sicherheit', 'konto/sicherheit')
     ]},
     {label: 'Fenster', role: 'window', submenu: [
       {role: 'minimize', label: 'Im Dock ablegen'}, {role: 'zoom', label: 'Zoomen'},

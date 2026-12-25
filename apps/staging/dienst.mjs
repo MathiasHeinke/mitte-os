@@ -209,7 +209,7 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
           if (schritt==='pruefung' || schritt==='vorbereiten') return json(await konto.passkeys[schritt](profil))
           if (schritt==='einrichten') {
             const neu=await konto.passkeys.einrichten(profil,felder)
-            await konto.hilfsdienst.melden(profil.mail,'Neuer Passkey für MITTE','Ein neuer Passkey wurde für dein Konto eingerichtet. Du kannst ihn in „Mein Konto“ verwalten.')
+            await konto.hilfsdienst.melden(profil.mail,'Neuer Passkey für MITTE','Ein neuer Passkey wurde für dein Konto eingerichtet. Du kannst ihn unter „Sicherheit“ verwalten.')
             return json(neu)
           }
           if (schritt==='bestaetigen') await konto.passkeys.bestaetigen(profil,felder)

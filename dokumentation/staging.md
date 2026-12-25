@@ -89,7 +89,7 @@ Die [Anleitung für Mitglieder](../apps/mcp/README.md) beschreibt beide Wege. Di
 
 1. Vor dem ersten Start das gemeinsame Schema einmal ergänzen. In einer Transaktion nur den Abschnitt ab `-- MCP-Verbindungen` aus [schema.sql](../apps/staging/schema.sql) und anschließend den Block ab `GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.mcp_programm` aus [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql) anwenden. Die bestehende Rolle bleibt erhalten. Der Start prüft alle drei Tabellen.
 2. Auf Staging den Dienst und die [Weiterleitung](../apps/staging/weiterleitung.mjs) gemeinsam aktualisieren. Im Livebetrieb gehört die Weiterleitung zur Website (`website/worker.mjs` im Repository mitte.de). Nur die Maschinenrouten für `/mcp`, Registrierung, Token und Metadaten übernehmen die Autorisierung der App. Sie erhalten keine Sitzungscookies. Die Freigabe verwendet die eigene Browsersitzung.
-3. Ohne Anmeldung muss `/mcp` mit Status 401 auf `/.well-known/oauth-protected-resource/mcp` verweisen. Ressource und Aussteller müssen zur aufgerufenen Domain passen. Erst lokal mit erfundenen Daten testen. Auf Staging mit dem eigenen Konto ausschließlich Lesen freigeben, `ueberblick` abrufen, unter **Verbundene Apps** trennen und den Entzug prüfen.
+3. Ohne Anmeldung muss `/mcp` mit Status 401 auf `/.well-known/oauth-protected-resource/mcp` verweisen. Ressource und Aussteller müssen zur aufgerufenen Domain passen. Erst lokal mit erfundenen Daten testen. Auf Staging mit dem eigenen Konto ausschließlich Lesen freigeben, `ueberblick` abrufen, unter **MCP-Verbindungen** trennen und den Entzug prüfen.
 4. Für einen Rückbau zuerst die Weiterleitungen und den Dienst auf den vorherigen Stand bringen. Datenbanktabellen bis zur Abstimmung beider Dienste behalten.
 
 Die App registriert ihre Rücksprungadressen selbst. Die Oberfläche zeigt das tatsächliche Ziel. Die Freigabeanfrage liegt zehn Minuten im Arbeitsspeicher der einzelnen Instanz. Bei einem Neustart beginnt die Verbindung erneut. Vor einer Verteilung auf mehrere Instanzen diese Anfragen gemeinsam speichern. Für den einmaligen Code gelten 90 Sekunden und der Nachweis PKCE mit S256. Der Zugriff läuft nach einer Stunde ab. Bei Erneuerung ersetzt ein neuer Schlüssel den alten. Erneute Verwendung entzieht die Freigabe. Die Bindung an die Sitzung und die Grenze von 31 Tagen bleiben bestehen. Die Sicherung enthält keine KI-Verbindungen. Nach einer Wiederherstellung müssen die Mitglieder ihre Apps neu verbinden.
@@ -108,7 +108,7 @@ Ein älterer Dienst sieht nur Zustimmungen. Bei einem neuen Like entfernt die Da
 
 ## Kontaktangaben im Profil
 
-Unter „Mein Konto“ kann jedes Mitglied freiwillig Links zu Instagram, X, LinkedIn, Crunchbase und GitHub, eine Telefonnummer, eine E-Mail-Adresse und bis zu zwei Websites eintragen. Alle angemeldeten Mitglieder sehen die ausgefüllten Angaben im Profil. Leere Felder erscheinen nicht. Die E-Mail-Adresse für die Anmeldung ist davon getrennt. Das Formular übernimmt sie nicht, und andere Mitglieder sehen sie nicht.
+Unter „Mein Profil“ kann jedes Mitglied freiwillig Links zu Instagram, X, LinkedIn, Crunchbase und GitHub, eine Telefonnummer, eine E-Mail-Adresse und bis zu zwei Websites eintragen. Alle angemeldeten Mitglieder sehen die ausgefüllten Angaben im Profil. Leere Felder erscheinen nicht. Die E-Mail-Adresse für die Anmeldung ist davon getrennt. Das Formular übernimmt sie nicht, und andere Mitglieder sehen sie nicht.
 
 [Der Server prüft jede Angabe](../apps/api/kontakt.mjs). Ein Link zu einem Netzwerk muss auf dessen eigene Domain und auf ein Profil führen. Aus einem Namen wie `@kim` wird die vollständige Adresse. Websites sind nur mit `http` oder `https` möglich. Das Konto ergibt sich immer aus der Anmeldung. Ein Mitglied kann daher nur das eigene Profil ändern.
 
@@ -146,7 +146,7 @@ Der [Prüflauf](../.github/workflows/pruefen.yml) startet für Pull Requests und
 
 Für die Geräteübersicht vor dem ersten Start die Ergänzungen zu `mitte.sitzung` im [Schema](../apps/staging/schema.sql) anwenden. Die neue Nummer ist unabhängig vom Sitzungscookie. Der Dienst speichert nur eine grobe Gerätebezeichnung und die letzte Verlängerung. Der vorherige Programmstand kann die ergänzte Tabelle weiter nutzen.
 
-Für [Passkeys](passkeys.md#veröffentlichen) vor dem ersten Start die Tabelle `mitte.passkey` sowie ihre Rechte und Richtlinie einspielen. Ohne die Tabelle startet der Dienst nicht. Das gilt für beide Dienste.
+Für [Passkeys](passkeys.md#veröffentlichen) vor dem Start beider Dienste die Sitzungsspalten `passkey_bis` und `passkey_abfrage` ergänzen. Bei der Ersteinrichtung außerdem die Tabelle `mitte.passkey` sowie ihre Rechte und Richtlinie einspielen. Ohne die Tabelle startet der Dienst nicht. Das gilt für beide Dienste.
 
 ## Freigabe für Kontomails
 

@@ -66,6 +66,6 @@ export async function abmelden(ursprung,ablage) {
   if (!sitzung) return false
   const antwort=await fetch(ursprung+'/abmelden',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(30000),
     headers:{origin:ursprung,cookie:sitzung.keks},body:new URLSearchParams()}).catch(()=>null)
-  if (!antwort || antwort.status>=400) throw new Hinweis('Die Sitzung ist auf diesem Gerät gelöscht, konnte aber bei MITTE OS nicht beendet werden. Dort läuft sie 31 Tage nach der letzten Nutzung ab. Im Browser kannst du sie unter „Mein Konto“ sofort beenden.')
+  if (!antwort || antwort.status>=400) throw new Hinweis('Die Sitzung ist auf diesem Gerät gelöscht, konnte aber bei MITTE OS nicht beendet werden. Dort läuft sie 31 Tage nach der letzten Nutzung ab. Im Browser kannst du sie unter „Sicherheit“ sofort beenden.')
   return true
 }

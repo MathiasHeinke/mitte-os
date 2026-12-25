@@ -6,7 +6,7 @@ Passkeys sind freiwillig. Mit einem Passkey meldest du dich per Fingerabdruck, G
 
 ## Für Mitglieder
 
-**Einrichten.** Öffne [Mein Konto](https://mitte.de/os/konto/sicherheit) und wähle **Passkey hinzufügen**. Bestätige zuerst, dass du es bist: mit Passwort und App-Code oder mit einem vorhandenen Passkey. Wähle danach **Passkey jetzt einrichten**. Der neue Eintrag trägt den Namen deines Browsers und Systems. Du kannst ihn umbenennen. Möglich sind bis zu zehn Passkeys.
+**Einrichten.** Öffne [Sicherheit](https://mitte.de/os/konto/sicherheit) und wähle **Passkey hinzufügen**. Bestätige zuerst, dass du es bist: mit Passwort und App-Code oder mit einem vorhandenen Passkey. Wähle danach **Passkey jetzt einrichten** und bestätige im Dialog deiner Passwortverwaltung. Warte, bis MITTE OS den neuen Passkey in der Liste anzeigt. Der neue Eintrag trägt den Namen deines Browsers und Systems. Du kannst ihn umbenennen. Möglich sind bis zu zehn Passkeys.
 
 **Anmelden.** Geeignete Browser bieten den Passkey im Feld für die E-Mail-Adresse an. Alternativ wählst du **Mit Passkey anmelden**. E-Mail-Adresse, Passwort und App-Code sind dafür nicht nötig. Der Weg mit Passwort und Code bleibt jederzeit offen.
 
@@ -56,7 +56,7 @@ Die [Kontowiederherstellung](../apps/staging/rueckweg.mjs) orientiert sich an [O
 1. Im Konto lassen sich nach erneuter Bestätigung acht Wiederherstellungscodes erstellen. Speichere sie getrennt vom Handy. Der Dienst legt nur Prüfwerte ab. Jeder Code funktioniert einmal. Neue Codes ersetzen den gesamten bisherigen Satz.
 2. Beim geplanten Wechsel bestätigst du Passwort und bisherigen App-Code. Erst nach gültigem Code aus der neuen App wird die alte entfernt. Du kannst bis dahin abbrechen.
 3. Bei Verlust bestätigt ein angemeldetes Mitglied Passwort und Passkey. Alternativ führt die Passwortanmeldung über **Kein Zugriff auf die App?** zum Wiederherstellungs- oder Freigabecode. Die bisherige App kann in diesen Fällen sofort entfernt werden. Wir sperren die normale Passwortanmeldung vor dem Eingriff bei [Supabase](https://supabase.com/docs/reference/javascript/auth-mfa-enroll) und beenden die Sitzungen. Bei einem Abbruch mit einem weiteren Nachweis erneut beginnen.
-4. Wer keinen Code hat, kann nach der Passwortprüfung die Verwaltung um Hilfe bitten. Der Hinweis per E-Mail führt zur geschützten Prüfung unter **Mein Konto**. Identität über einen bereits bekannten unabhängigen Kontaktweg prüfen. Bei Unsicherheit ablehnen. Niemand darf sich selbst freigeben. Ein Mitglied braucht eine andere Verwaltungsperson, ein Verwaltungskonto zwei verschiedene andere. Gibt es zu wenige, bleibt der Weg gesperrt. Vor dem Start ausreichend unabhängige Personen und getrennte Ersatzcodes sicherstellen.
+4. Wer keinen Code hat, kann nach der Passwortprüfung die Verwaltung um Hilfe bitten. Der Hinweis per E-Mail führt zur geschützten Prüfung unter **Sicherheit**. Identität über einen bereits bekannten unabhängigen Kontaktweg prüfen. Bei Unsicherheit ablehnen. Niemand darf sich selbst freigeben. Ein Mitglied braucht eine andere Verwaltungsperson, ein Verwaltungskonto zwei verschiedene andere. Gibt es zu wenige, bleibt der Weg gesperrt. Vor dem Start ausreichend unabhängige Personen und getrennte Ersatzcodes sicherstellen.
 5. Die Verwaltung muss sich vor der Entscheidung erneut bestätigen. Die Anfrage gilt 24 Stunden. Erst nach der letzten Freigabe geht ein einmaliger Code für 15 Minuten an die bisherige E-Mail-Adresse. Die Verwaltung erhält diesen Code nie. Ein Direktnachrichtenverlauf gibt keinen Zugang frei.
 6. Den neuen App-Code bestätigen und erneut anmelden. Frühere Sitzungen und Wiederherstellungscodes sind ungültig. Bei Ersatz über einen Wiederherstellungs- oder Freigabecode werden zusätzlich die Passkeys entfernt. Wer die bisherige App oder den Passkey selbst bestätigt hat, behält die Passkeys. Anschließend neue Codes erstellen. Das Protokoll enthält Vorgänge und Beteiligte, keine Codes.
 
@@ -73,11 +73,21 @@ Die Prüfung steht in [passkeys.mjs](../apps/staging/passkeys.mjs) und verwendet
 - **Einrichten und Entfernen:** Beides verlangt eine frische Bestätigung. Umbenennen geht ohne sie.
 - **Versuche:** Für Bestätigungen gilt dieselbe Begrenzung wie für die Anmeldung mit Passwort.
 
+Die Bestätigung für die Verwaltung und die offene Abfrage liegen in der jeweiligen Sitzung. Beide gelten höchstens fünf Minuten und überstehen einen Neustart des Dienstes. Der Dienst verbraucht eine Abfrage vor der Prüfung. Die Anmeldedaten selbst werden dabei nicht in der Sitzung abgelegt.
+
 Die Tabelle `mitte.passkey` enthält den öffentlichen Schlüssel mit Kennung und Zähler, den Namen, die Zeitpunkte und technische Angaben zum Gerät. Biometrische Daten und private Schlüssel verlassen das Gerät nicht. Programme, die sich mit Passwort und App-Code anmelden, funktionieren unverändert.
 
 ## Veröffentlichen
 
 Vor dem Update die Weiterleitungen für beide Domains aktualisieren. Sie müssen zusätzlich den jeweiligen Cookie für die Passkey-Abfrage weiterreichen. So verdrängt eine Hintergrundabfrage den laufenden zweiten Faktor einer Passwortanmeldung nicht.
+
+Vor dem Start der neuen Version in beiden Umgebungen einmal die beiden optionalen Felder an der gemeinsamen Sitzungstabelle ergänzen. Sie benötigen keine neuen Zugriffsrechte. Die bisherige Version funktioniert damit weiter.
+
+```sql
+ALTER TABLE mitte.sitzung
+  ADD COLUMN IF NOT EXISTS passkey_bis timestamptz,
+  ADD COLUMN IF NOT EXISTS passkey_abfrage jsonb;
+```
 
 1. **Tabelle anlegen.** Vor dem ersten Start die Ergänzungen zu `mitte.passkey` und `mitte.rueckweg` aus [schema.sql](../apps/staging/schema.sql) einspielen, danach die Rechte und die Richtlinie aus [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql). Ohne die Tabelle startet der Dienst nicht.
 2. **Beide Dienste aktualisieren.** Die Testversion nimmt Passkeys zur Anmeldung an. Einrichten, Umbenennen und Entfernen geht nur auf mitte.de.

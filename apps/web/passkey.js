@@ -1,4 +1,4 @@
-// Dieselbe Datei dient der Anmeldeseite und „Mein Konto“. Geprüft wird ausschließlich im Dienst.
+// Dieselbe Datei dient der Anmeldeseite und „Sicherheit“. Geprüft wird ausschließlich im Dienst.
 const passkeygeraet=(() => {
   const verfuegbar=!!window.PublicKeyCredential && !!navigator.credentials
   const bytes=wert=>Uint8Array.from(atob(wert.replace(/-/g,'+').replace(/_/g,'/')),z=>z.charCodeAt(0))

@@ -23,20 +23,30 @@ const bezeichnung=z.string().trim().min(1).max(60)
 const kontokennung=uid=>createHash('sha256').update('passkey:'+uid).digest()
 
 export function passkeyVerwaltung(pool,anbieter,{ursprung,domain},begrenzen) {
-  // Je Sitzung gibt es höchstens eine offene Abfrage und eine frische Bestätigung.
-  const abfragen=new Map(),bestaetigt=new Map()
-  function merken(liste,kennung,wert) {
-    const jetzt=Date.now()
-    for (const eine of [abfragen,bestaetigt]) for (const [k,v] of eine) if (jetzt>=v.bis) eine.delete(k)
-    liste.set(kennung,{...wert,bis:jetzt+frist})
+  // Bestätigung und Abfrage gehören zur Sitzung und überstehen einen Dienstwechsel.
+  async function merken(profil,art,challenge) {
+    const r=await pool.query(`UPDATE mitte.sitzung SET passkey_abfrage=$3
+      WHERE kennung=$1 AND konto=$2 AND bis>clock_timestamp()`,
+    [profil.kennung,profil.id,{art,challenge,bis:Date.now()+frist}])
+    pruefe(r.rowCount,401)
   }
-  // Jede Abfrage wird vor der Prüfung verbraucht, auch wenn die Prüfung scheitert.
-  function einloesen(profil,art) {
-    const a=abfragen.get(profil.kennung)
-    abfragen.delete(profil.kennung)
-    return a?.art===art && a.bis>Date.now()?a.challenge:null
+  // Sperren und Entnehmen in einem Schritt. Auch bei zwei Fenstern zählt nur der erste Versuch.
+  async function einloesen(profil,art) {
+    const {rows:[vorher]}=await pool.query(`WITH vorher AS (
+      SELECT kennung,passkey_abfrage FROM mitte.sitzung
+      WHERE kennung=$1 AND konto=$2 AND bis>clock_timestamp() AND passkey_abfrage IS NOT NULL FOR UPDATE
+    ) UPDATE mitte.sitzung s SET passkey_abfrage=NULL FROM vorher WHERE s.kennung=vorher.kennung
+      RETURNING vorher.passkey_abfrage AS abfrage`,[profil.kennung,profil.id])
+    const abfrage=vorher?.abfrage
+    return abfrage?.art===art && abfrage.bis>Date.now()?abfrage.challenge:null
   }
-  const frisch=profil=>pruefe(bestaetigt.get(profil.kennung)?.bis>Date.now(),403)
+  async function frisch(profil) {
+    const {rows:[sitzung]}=await pool.query(`SELECT passkey_bis FROM mitte.sitzung
+      WHERE kennung=$1 AND konto=$2 AND bis>clock_timestamp() AND passkey_bis>$3`,
+    [profil.kennung,profil.id,new Date(Date.now())])
+    pruefe(sitzung,403)
+    return sitzung.passkey_bis.getTime()
+  }
   const vorhandene=async(db,id)=>(await db.query(
     'SELECT kennung AS id,wege AS transports FROM mitte.passkey WHERE konto=$1',[id])).rows
 
@@ -88,7 +98,7 @@ export function passkeyVerwaltung(pool,anbieter,{ursprung,domain},begrenzen) {
     const erlaubt=await vorhandene(pool,profil.id)
     pruefe(erlaubt.length,404)
     const optionen=await anmeldeabfrage(erlaubt)
-    merken(abfragen,profil.kennung,{art:'bestaetigen',challenge:optionen.challenge})
+    await merken(profil,'bestaetigen',optionen.challenge)
     return optionen
   }
   async function mitPasswort(profil,felder) {
@@ -109,13 +119,18 @@ export function passkeyVerwaltung(pool,anbieter,{ursprung,domain},begrenzen) {
   }
   async function bestaetigen(profil,felder,merkenFuerPasskey=true) {
     if (felder?.passkey) {
-      const p=await anmeldungPruefen(felder.passkey,einloesen(profil,'bestaetigen'),profil.id)
+      const p=await anmeldungPruefen(felder.passkey,await einloesen(profil,'bestaetigen'),profil.id)
       pruefe(p && await geschuetzt(profil,db=>verwenden(db,p)),403)
     } else pruefe(await mitPasswort(profil,felder??{}),403)
-    if (merkenFuerPasskey) merken(bestaetigt,profil.kennung,{})
+    if (merkenFuerPasskey) {
+      const r=await pool.query(`UPDATE mitte.sitzung SET passkey_bis=$3,passkey_abfrage=NULL
+        WHERE kennung=$1 AND konto=$2 AND bis>clock_timestamp()`,
+      [profil.kennung,profil.id,new Date(Date.now()+frist)])
+      pruefe(r.rowCount,401)
+    }
   }
   async function vorbereiten(profil) {
-    frisch(profil)
+    const bis=await frisch(profil)
     const [{rows:[k]},bisher]=await Promise.all([
       pool.query('SELECT uid FROM mitte.konto WHERE id=$1',[profil.id]),vorhandene(pool,profil.id)])
     pruefe(bisher.length<hoechstzahl,409)
@@ -123,12 +138,14 @@ export function passkeyVerwaltung(pool,anbieter,{ursprung,domain},begrenzen) {
       supportedAlgorithmIDs:verfahren,userID:new Uint8Array(kontokennung(k.uid)),userName:profil.mail,
       userDisplayName:profil.name||profil.mail,attestationType:'none',excludeCredentials:bisher,timeout:frist,
       authenticatorSelection:{residentKey:'required',userVerification:'required'}})
-    merken(abfragen,profil.kennung,{art:'einrichten',challenge:optionen.challenge})
+    await merken(profil,'einrichten',optionen.challenge)
+    optionen.timeout=bis-Date.now()
+    pruefe(optionen.timeout>0,403)
     return optionen
   }
   async function einrichten(profil,wert) {
-    frisch(profil)
-    const challenge=einloesen(profil,'einrichten')
+    await frisch(profil)
+    const challenge=await einloesen(profil,'einrichten')
     const antwort=einrichtungsantwort.parse(wert)
     pruefe(challenge)
     let neu
@@ -160,7 +177,7 @@ export function passkeyVerwaltung(pool,anbieter,{ursprung,domain},begrenzen) {
     })
   }
   async function entfernen(profil,nummer) {
-    frisch(profil)
+    await frisch(profil)
     await geschuetzt(profil,async db=>{
       const r=await db.query('DELETE FROM mitte.passkey WHERE konto=$1 AND nummer=$2',[profil.id,nummer])
       pruefe(r.rowCount,404)
