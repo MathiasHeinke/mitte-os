@@ -6,6 +6,7 @@ const {setTimeout: warten} = require('node:timers/promises')
 const {_electron} = require('playwright-core')
 
 async function pruefen() {
+  const windows = process.platform === 'win32'
   const {pruefumgebung} = await import('../../../tests/pruefumgebung.mjs')
   const schluss = []
   const profil = await mkdtemp(join(tmpdir(), 'mitte-passkey-'))
@@ -31,13 +32,14 @@ async function pruefen() {
     seite.setDefaultTimeout(8000)
     await seite.waitForURL(u.ort + '/anmelden**')
     // Vor der Simulation prüfen, ob Electron den macOS-Anbieter wirklich aktiviert.
-    assert.equal(await seite.evaluate(() => PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()), true)
+    if (windows) assert.equal(await seite.evaluate(() => PublicKeyCredential.isConditionalMediationAvailable()), false)
+    else assert.equal(await seite.evaluate(() => PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()), true)
     const cdp = await seite.context().newCDPSession(seite)
     await cdp.send('WebAuthn.enable')
     await cdp.send('WebAuthn.addVirtualAuthenticator', {options: {protocol: 'ctap2', transport: 'internal',
       hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true}})
     // Auch wenn Electron Vorschläge anbietet, darf erst der Klick die Systemauswahl starten.
-    await seite.addInitScript(() => {
+    if (!windows) await seite.addInitScript(() => {
       PublicKeyCredential.isConditionalMediationAvailable = async () => true
     })
     let anfragen = 0
@@ -47,7 +49,7 @@ async function pruefen() {
     await seite.reload()
     const knopf = seite.locator('#passkey-anmelden')
     await seite.focus('[name=mail]')
-    assert.equal(anfragen, 0, 'Kein automatischer Passkey-Vorschlag in der Mac-App')
+    assert.equal(anfragen, 0, 'Kein automatischer Passkey-Vorschlag in der Desktop-App')
     await knopf.click()
     await seite.getByText('Es wurde kein Passkey verwendet.', {exact: false}).waitFor()
     assert.equal(anfragen, 1)
@@ -77,20 +79,23 @@ async function pruefen() {
         return {response: globalThis.auswahl.length === 1 ? cancelId : 0}
       }
     })
-    await knopf.click()
-    await seite.getByText('Es wurde kein Passkey verwendet.', {exact: false}).waitFor()
-    assert.ok(await knopf.isEnabled())
+    // Windows übernimmt den einzelnen bestätigten Treffer ohne weitere Auswahl.
+    if (!windows) {
+      await knopf.click()
+      await seite.getByText('Es wurde kein Passkey verwendet.', {exact: false}).waitFor()
+      assert.ok(await knopf.isEnabled())
+    }
     assert.equal((await u.pool.query('SELECT 1 FROM mitte.passkey WHERE benutzt IS NOT NULL')).rowCount, 0)
     await knopf.press('Enter')
     await seite.waitForURL(u.ort + '/os/aufgaben')
-    assert.deepEqual(await programm.evaluate(() => globalThis.auswahl), Array(2).fill(['kim@example.org', 'Abbrechen']))
+    assert.deepEqual(await programm.evaluate(() => globalThis.auswahl), windows ? [] : Array(2).fill(['kim@example.org', 'Abbrechen']))
     await seite.getByRole('heading', {name: 'Aufgaben', exact: true, level: 1}).waitFor()
     assert.equal((await u.pool.query('SELECT 1 FROM mitte.passkey WHERE benutzt IS NOT NULL')).rowCount, 1)
-    console.log('macOS-Anbieter aktiviert. Abbruch, Passwort, Einrichtung und Anmeldung mit virtuellem Passkey geprüft.')
+    console.log('Passwort, Einrichtung und Anmeldung mit virtuellem Passkey in der Desktop-App geprüft.')
   } finally {
     await programm?.close()
     for (const ende of schluss.reverse()) await ende()
-    await rm(profil, {recursive: true, force: true, maxRetries: 3})
+    await rm(profil, {recursive: true, force: true, maxRetries: 8, retryDelay: 150})
   }
 }
 pruefen().catch(fehler => { console.error(fehler); process.exitCode = 1 })

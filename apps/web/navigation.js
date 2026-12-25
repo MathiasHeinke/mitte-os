@@ -171,22 +171,33 @@ function profilSchliessen() {
   $('#profilknopf').ariaExpanded='false'
 }
 
-function macLaden() {
-  const version='0.2.0.2'
-  const basis='https://github.com/christianreber/mitte-os/releases/download/mac-v'+version+'/Mitte-'+version+'-'
-  const link=(chip,titel)=>`<a href="${basis}${chip}.dmg" target="_blank" rel="noopener noreferrer">${titel}${icon('herunterladen',18)}</a>`
+function appLaden() {
+  const bisher=$('#app-laden')
+  if (bisher?.open) return
+  bisher?.remove()
+  const macVersion='0.2.0.2'
+  const windowsVersion='0.2.0.2'
+  const basis='https://github.com/christianreber/mitte-os/releases/download/'
+  const link=(datei,titel)=>`<a href="${basis}${datei}" target="_blank" rel="noopener noreferrer">${titel}${icon('herunterladen',18)}</a>`
+  const mac='mac-v'+macVersion+'/Mitte-'+macVersion+'-'
+  const windows='windows-v'+windowsVersion+'-beta.1/Mitte-'+windowsVersion+'-'
   const dialog=document.createElement('dialog')
-  dialog.id='mac-laden'
-  dialog.setAttribute('aria-labelledby','mac-titel')
-  dialog.setAttribute('aria-describedby','mac-hilfe')
+  dialog.id='app-laden'
+  dialog.setAttribute('aria-labelledby','app-titel')
   dialog.innerHTML=`<div class="verteilt">
-    <h2 id="mac-titel">Mitte für Mac</h2>
+    <h2 id="app-titel">Mitte App laden</h2>
     <button class="symbol" type="button" aria-label="Schließen">${icon('schliessen',16)}</button>
   </div>
-  <p id="mac-hilfe">Öffne im Apple-Menü „Über diesen Mac“. Dort siehst du, welchen Chip dein Mac hat.</p>
-  ${link('arm64','Mac mit Apple-Chip')}
-  ${link('x64','Mac mit Intel-Prozessor')}
-  <small>Version ${version} · Ab macOS 13</small>`
+  <h3>Windows · Beta</h3>
+  <p>Diese Beta ist unsigniert. Windows kann vor einem unbekannten Herausgeber warnen. Updates installierst du von Hand.</p>
+  ${link(windows+'x64.exe','Windows mit Intel oder AMD')}
+  ${link(windows+'arm64.exe','Windows mit ARM64')}
+  <small>Version ${windowsVersion} · Den Systemtyp findest du unter „Einstellungen → System → Info“.</small>
+  <h3>Mac</h3>
+  <p>Unter „Über diesen Mac“ im Apple-Menü siehst du, welchen Chip dein Mac hat.</p>
+  ${link(mac+'arm64.dmg','Mac mit Apple-Chip')}
+  ${link(mac+'x64.dmg','Mac mit Intel-Prozessor')}
+  <small>Version ${macVersion} · Ab macOS 13</small>`
   document.body.append(dialog)
   dialog.addEventListener('click',e=>{
     if (e.target.closest('button,a')) dialog.close()
@@ -210,7 +221,7 @@ function profilmenue(konto) {
       ${punkt('konto-benachrichtigungen','post','Benachrichtigungen')}
       ${konto.verwaltung && !konto.testbetrieb?punkt('konto-verwaltung','einstellungen','Verwaltung'):''}
       ${navigator.userAgent.includes('Electron/') || $('#mac-verlauf') ? '' :
-        `<button type="button" class="menuepunkt" data-aktion="mac-laden" aria-haspopup="dialog">${icon('herunterladen',16)}Mitte für Mac laden</button>`}
+        `<button type="button" class="menuepunkt" data-aktion="app-laden" aria-haspopup="dialog">${icon('herunterladen',16)}Mitte App laden</button>`}
       ${punkt('info','info','Über MITTE OS')}
       ${punkt('konto-abmelden','aus','Abmelden')}
     </div>

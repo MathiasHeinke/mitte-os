@@ -8,11 +8,17 @@
   "private": true,
   "main": "hauptprozess.cjs",
   "scripts": {
+    "prestart": "node -e \"if (process.platform === 'win32') require('../windows/symbole.cjs').erstellen('ausgabe/windows/symbole')\"",
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
     "test:app": "node tests/app.cjs",
     "test:passkey-domain": "node tests/passkey-domain.cjs",
     "paket": "node paket.cjs",
+    "paket:windows": "node windows-paket.cjs",
+    "paket:windows-signiert": "node windows-paket.cjs --signiert && node tests/windows-paket.cjs --signiert && node windows-freigabe.cjs",
+    "test:windows-paket": "node tests/windows-paket.cjs",
+    "test:windows-update": "node --test tests/windows-update.cjs",
+    "symbole:windows": "node ../windows/symbole.cjs",
     "test:wechsel": "node tests/wechsel.cjs",
     "test:kompatibilitaet": "bash tests/kompatibilitaet.sh",
     "test:paket": "node tests/paket.cjs"
@@ -20,6 +26,7 @@
   "devDependencies": {
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
+    "js-yaml": "4.3.3",
     "plist": "3.1.0"
   },
   "overrides": {

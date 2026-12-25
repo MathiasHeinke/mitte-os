@@ -169,36 +169,55 @@ try {
   assert.equal(await a.locator('#navigation .zahl:visible, .reiter .zahl:visible').count(),0)
   console.log('Startseite, Menü und Dashboard ok')
   await a.click('#profilknopf')
-  await a.getByRole('button',{name:'Mitte für Mac laden'}).click()
-  const mac=a.getByRole('dialog',{name:'Mitte für Mac'})
-  await mac.waitFor()
+  const laden=a.getByRole('button',{name:'Mitte App laden',exact:true})
+  await laden.press('Enter')
+  const app=a.getByRole('dialog',{name:'Mitte App laden'})
+  await app.waitFor()
+  await app.getByRole('heading',{name:'Windows · Beta'}).waitFor()
+  await app.getByRole('heading',{name:'Mac'}).waitFor()
+  await app.getByText(/unsigniert.*unbekannten Herausgeber.*Updates installierst du von Hand/).waitFor()
+  const windowsBasis='https://github.com/christianreber/mitte-os/releases/download/windows-v0.2.0.2-beta.1/Mitte-0.2.0.2-'
+  assert.equal(await app.getByRole('link').count(),4)
+  for (const [chip,name] of [['x64','Windows mit Intel oder AMD'],['arm64','Windows mit ARM64']]) {
+    const link=app.getByRole('link',{name})
+    assert.equal(await link.getAttribute('href'),windowsBasis+chip+'.exe')
+    assert.equal(await link.getAttribute('rel'),'noopener noreferrer')
+  }
   const macBasis='https://github.com/christianreber/mitte-os/releases/download/mac-v0.2.0.2/Mitte-0.2.0.2-'
   for (const [chip,name] of [['arm64','Mac mit Apple-Chip'],['x64','Mac mit Intel-Prozessor']]) {
-    const link=mac.getByRole('link',{name})
+    const link=app.getByRole('link',{name})
     assert.equal(await link.getAttribute('href'),macBasis+chip+'.dmg')
     assert.equal(await link.getAttribute('rel'),'noopener noreferrer')
   }
   await a.keyboard.press('Escape')
-  await mac.waitFor({state:'hidden'})
+  await app.waitFor({state:'hidden'})
   assert.equal(await a.evaluate(()=>document.activeElement.id),'profilknopf')
+  await a.evaluate(()=>{appLaden();appLaden()})
+  assert.equal(await app.count(),1)
+  const windows=app.getByRole('link',{name:'Windows mit Intel oder AMD'})
+  await a.context().route('https://github.com/**',r=>r.fulfill({status:200,body:'Test'}),{times:1})
+  const [testseite]=await Promise.all([a.context().waitForEvent('page',{timeout:4500}),windows.press('Enter')])
+  assert.equal(testseite.url(),windowsBasis+'x64.exe')
+  await testseite.close()
+  await app.waitFor({state:'hidden'})
   // Die Installationsdatei im Test vollständig lokal abfangen.
   const bildschirm=a.viewportSize()
   await a.setViewportSize({width:320,height:620})
   await a.click('header [data-aktion=menue]')
   await a.click('#profilknopf')
-  await a.getByRole('button',{name:'Mitte für Mac laden'}).click()
-  assert.ok(await mac.evaluate(el=>el.scrollWidth<=el.clientWidth && el.offsetWidth<=innerWidth))
+  await laden.click()
+  assert.ok(await app.evaluate(el=>el.scrollWidth<=el.clientWidth && el.offsetWidth<=innerWidth))
   const download=macBasis+'arm64.dmg'
   await a.context().route('https://github.com/**',r=>r.fulfill({status:200,body:'Test'}),{times:1})
   const [zielseite]=await Promise.all([
     a.context().waitForEvent('page',{timeout:4500}),
-    mac.getByRole('link',{name:'Mac mit Apple-Chip'}).click()
+    app.getByRole('link',{name:'Mac mit Apple-Chip'}).click()
   ])
   assert.equal(zielseite.url(),download)
   await zielseite.close()
-  await mac.waitFor({state:'hidden'})
+  await app.waitFor({state:'hidden'})
   await a.setViewportSize(bildschirm)
-  console.log('Mac-Downloads im Profilmenü geprüft')
+  console.log('Windows- und Mac-Downloads im Profilmenü geprüft')
   await a.click('#profilknopf')
   await a.getByRole('button',{name:'Über MITTE OS'}).click()
   await a.waitForURL(ort+'/os/info')
@@ -874,15 +893,19 @@ try {
   const aufnahme=await b.evaluate(async()=>{
     const flaeche=document.createElement('canvas')
     const stift=flaeche.getContext('2d')
-    const strom=flaeche.captureStream(10)
-    const film=new MediaRecorder(strom,{mimeType:'video/webm'})
+    const strom=flaeche.captureStream(0)
+    const film=new MediaRecorder(strom,{mimeType:'video/webm;codecs=vp8'})
     const teile=[]
     film.ondataavailable=e=>teile.push(e.data)
     const fertig=new Promise(f=>{film.onstop=f})
-    film.start()
-    for (const farbe of ['#ffcc42','#ac3025','#222']) {
-      stift.fillStyle=farbe
+    // Beim ersten Start kann der Encoder länger als die drei Testbilder brauchen.
+    // Solange Bilder anfordern, bis die Aufnahme tatsächlich Videodaten enthält.
+    film.start(100)
+    const farben=['#ffcc42','#ac3025','#222']
+    for (let i=0;i<30 && (i<3 || teile.length<2);i++) {
+      stift.fillStyle=farben[i%farben.length]
       stift.fillRect(0,0,300,150)
+      strom.getVideoTracks()[0].requestFrame()
       await new Promise(f=>setTimeout(f,120))
     }
     film.stop()

@@ -603,7 +603,7 @@ function menue() {
 }
 document.addEventListener('keydown',e=>{
   if (!daten || !angemeldet()) return
-  if ($('#mac-laden')?.open) return
+  if ($('#app-laden')?.open) return
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k' && !e.isComposing) {
     e.preventDefault()
     if (!e.repeat) befehlspalette.umschalten()
@@ -638,7 +638,7 @@ document.addEventListener('click',e=>{
     case 'einstieg-fertig': einstiegSchliessen(); break
     case 'post-lesen': void persoenlichSpeichern({art:'post',nummern:neuePost().map(h=>h.id)}); break
     case 'info': navigieren('info'); break
-    case 'mac-laden': macLaden(); break
+    case 'app-laden': appLaden(); break
     case 'mcp-kopieren': void mcpAdresseKopieren(ziel.querySelector('span')); break
     case 'suche': befehlspalette.umschalten(); break
     case 'menue': menue(); break
