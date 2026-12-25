@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -36,16 +37,16 @@ test('Keine nachträglichen Rückblicke beim Start von v0.2 oder im ersten Woche
   assert.equal(await planen('2026-12-23T15:00:00Z'),0)
   assert.equal(await planen('2026-12-24T06:59:59Z'),0)
   assert.equal(await planen('2026-12-24T07:00:00Z'),1)
-  assert.equal(await planen('2026-12-28T07:00:00Z'),1)
+  assert.equal(await planen('2026-12-28T07:00:00Z'),2)
   await ausgang()
-  assert.equal(post.length,2)
+  assert.equal(post.length,3)
   for (const brief of post) {
     assert.match(brief.text,/Erster Tag/)
     assert.doesNotMatch(brief.text,/Vor dem Start/)
   }
 })
 
-test('Berliner Montag, beide Rückblicke als Standard, getrennte Rubriken und parallele Starts',async t=>{
+test('Berliner Montag, beide Rückblicke als Standard, vollständige Woche und parallele Starts',async t=>{
   const {pool,post,versand,ausgang,ursprung,konto,eintrag,planen}=await umgebung(t)
   await konto('kim')
   const ida=await konto('ida',{tag:false})
@@ -80,9 +81,10 @@ test('Berliner Montag, beide Rückblicke als Standard, getrennte Rubriken und pa
   assert.doesNotMatch(tag.text,/Nur wöchentlich|Übersetzung gesucht|Neu dabei/)
   const woche=post.filter(b=>b.titel==='Diese Woche bei MITTE')
   assert.equal(woche.length,2)
-  assert.match(woche.find(b=>b.mail==='ida@example.org').text,/Nur wöchentlich/)
-  assert.doesNotMatch(woche.find(b=>b.mail==='kim@example.org').text,/Erst mobil testen|Wieder aktiv/)
   for (const brief of woche) {
+    assert.match(brief.text,/Erst mobil testen/)
+    assert.match(brief.text,/Wieder aktiv/)
+    assert.match(brief.text,/Nur wöchentlich/)
     assert.match(brief.text,/Übersetzung gesucht/)
     assert.match(brief.html,/jonas/)
     assert.match(brief.text,/\/os\/neuigkeiten/)
@@ -117,7 +119,7 @@ test('Nur fehlende Einstellungen erben den Standard, ungültige Werte sperren di
 test('Keine leeren Briefe und keine Zustellung nach Abbestellung, auch bei erneutem Versandversuch',async t=>{
   const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
   versand.produktiv=()=>true
-  await konto('kim',{tag:true,woche:true})
+  await konto('kim',{tag:true,woche:false})
   await konto('ida',{tag:false,woche:true})
   await eintrag('nachrichten','Direktnachricht',sonntag,{},2)
   assert.equal(await planen(),0)
@@ -139,7 +141,7 @@ test('Keine leeren Briefe und keine Zustellung nach Abbestellung, auch bei erneu
 test('Vor dem Versand gelten die aktuelle Freigabe und die aktuelle Einstellung',async t=>{
   const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
   versand.produktiv=()=>true
-  await konto('kim')
+  await konto('kim',{woche:false})
   await eintrag('projekte','Projekt',sonntag)
   assert.equal(await planen(),1)
   await pool.query('UPDATE mitte.konto SET persoenlich=$1',[{mail:{tag:'true'}}])
@@ -168,7 +170,7 @@ test('Auch eine bereits vorgemerkte Sofortmail berücksichtigt die aktuelle Ausw
 test('Der lange Sonntag zählt mit beiden Randstunden, werktags entfällt der Wochenbrief',async t=>{
   const {post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
   versand.produktiv=()=>true
-  await konto('kim',{tag:true})
+  await konto('kim',{tag:true,woche:false})
   await konto('ida',{tag:false,woche:true})
   await eintrag('projekte','Erste Stunde','2026-10-24T22:10:00Z')
   await eintrag('projekte','Letzte Stunde','2026-10-25T22:50:00Z')
@@ -186,7 +188,7 @@ test('Der lange Sonntag zählt mit beiden Randstunden, werktags entfällt der Wo
 test('Nur ein echter Abschluss erscheint im Rückblick, eine erneute Öffnung hebt ihn auf',async t=>{
   const {pool,post,versand,ausgang,konto,planen}=await umgebung(t)
   versand.produktiv=()=>true
-  const id=await konto('kim',{tag:true})
+  const id=await konto('kim',{tag:true,woche:false})
   const profil={id,name:'kim',generation:0,verwaltung:false,kennung:'pruefsitzung'}
   await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[profil.kennung,id])
   const a={id:randomUUID(),titel:'Handbuch',nummer:1,inhalt:'',erstelltVon:'kim',kommentare:[],
@@ -237,11 +239,117 @@ test('Der freiwillige Morgenüberblick bündelt vier Rubriken und ersetzt die Ta
 test('Mitglieder nur einmal melden, widerrufene Erweiterung und leere Tage überspringen',async t=>{
   const {pool,post,versand,ausgang,konto,planen}=await umgebung(t)
   versand.produktiv=()=>true
-  await konto('kim',{morgen:true})
+  await konto('kim',{morgen:true,woche:false})
   await konto('kai',{tag:false,woche:false},sonntag)
   assert.equal(await planen(),1)
   assert.equal(await planen(new Date(+montag+86400000)),0)
   await pool.query("UPDATE mitte.konto SET persoenlich=$1 WHERE name='kim'",[{mail:{morgen:false}}])
   await ausgang()
   assert.equal(post.length,0)
+})
+
+test('Der Wochenbrief verlinkt Vorstellungen vor Profilen und bindet Fotos nur beim Versand ein',async t=>{
+  const {pool,post,versand,ursprung,konto,eintrag,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  await konto('kim',{tag:false},alt)
+  await konto('ida',{morgen:true},alt)
+  const still={tag:false,woche:false}
+  const kai=await konto('kai',still,sonntag)
+  const lea=await konto('lea',still,alt)
+  const max=await konto('max',still,sonntag)
+  const eva=await konto('eva',still,sonntag)
+  const tom=await konto('tom',still,sonntag,false)
+  const vorstellung=async(autor,datum,antwort=false)=>{
+    const id=randomUUID()
+    await pool.query(`INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt,angelegt,zusatz)
+      VALUES('fragen',$1,1,$2,$3,$4,'{"vorstellung":true}')`,[id,autor,
+      {titel:'Persönlicher Titel',grund:'Persönliche Angaben',beitraege:antwort?[{zeit:Date.parse(sonntag)}]:[]},datum])
+    return id
+  }
+  const doppelt=await vorstellung(kai,'2026-03-26T14:00:00Z')
+  const ohne=await vorstellung(kai,'2026-03-27T14:00:00Z')
+  const mit=await vorstellung(lea,sonntag,true)
+  await vorstellung(tom,sonntag)
+  await vorstellung(eva,sonntag)
+  const profil=randomUUID()
+  await pool.query(`INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt)
+    VALUES('profil',$1,1,$2,'{"foto":"bild"}')`,[profil,kai])
+  await pool.query(`INSERT INTO mitte.bild VALUES('bild','profil',$1,'image/jpeg','privater-pfad')`,[profil])
+  for (let i=0;i<6;i++) await eintrag('fragen','Frage '+i,sonntag)
+  await eintrag('fragen','Beteiligung',alt,{beitraege:[{zeit:Date.parse(sonntag)-1}]})
+  await planen()
+  const {rows:[auftrag]}=await pool.query("SELECT kontext FROM mitte.hinweis WHERE art='wochenrueckblick'")
+  assert.doesNotMatch(JSON.stringify(auftrag),/privater-pfad|Persönlich|kai/)
+  await pool.query('UPDATE mitte.konto SET aktiv=false WHERE id=$1',[eva])
+  await pool.query('UPDATE mitte.konto SET name=$1 WHERE id=$2',['Kai & Co',kai])
+  let abrufe=0
+  const speicher={lesen:async pfad=>{
+    assert.equal(pfad,'privater-pfad')
+    abrufe++
+    return sharp({create:{width:160,height:120,channels:3,background:'red'}}).png().toBuffer()
+  }}
+  await postausgang(pool,versand,ursprung,speicher)()
+  assert.equal(abrufe,1)
+  const woche=post.filter(p=>p.titel==='Diese Woche bei MITTE')
+  assert.equal(woche.length,2)
+  for (const {html,text,optionen} of woche) {
+    assert.match(html,/Kai &amp; Co/)
+    assert.match(html,/cid:profil-1@mitte.de/)
+    assert.equal(optionen.fotos.length,1)
+    assert.equal((await sharp(optionen.fotos[0]).metadata()).width,88)
+    assert.match(text,/Neu dabei · Noch ohne Antwort/)
+    assert.match(text,/lea · Vorstellung lesen/)
+    assert.ok(text.indexOf('Kai & Co')<text.indexOf('lea'))
+    assert.match(text,/Beteiligung/)
+    assert.ok(text.includes('/os/mitglieder/'+max))
+    assert.ok(!text.includes('/os/mitglieder/'+kai))
+    for (const teil of [text,html]) {
+      assert.ok(teil.includes('/os/frage/'+ohne+'/vorstellungen'))
+      assert.ok(teil.includes('/os/frage/'+mit+'/vorstellungen'))
+      assert.ok(!teil.includes(doppelt))
+      assert.doesNotMatch(teil,/privater-pfad|Persönlich|tom|eva/)
+    }
+  }
+})
+
+test('Eine Vorschau bleibt beim Verwaltungskonto und lässt den Montag frei',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag}=await umgebung(t)
+  versand.produktiv=()=>true
+  const admin=await konto('kim',{tag:false},alt)
+  const anderes=await konto('ida',{tag:false},alt)
+  await pool.query('UPDATE mitte.konto SET verwaltung=true WHERE id=$1',[admin])
+  await eintrag('projekte','Vor der Woche','2026-12-22T11:00:00Z')
+  await eintrag('projekte','Schon da','2026-12-24T11:00:00Z')
+  await eintrag('projekte','Später','2026-12-27T11:00:00Z')
+  const anfordern=()=>pool.query(`INSERT INTO mitte.hinweis(konto,art,ziel,zeit,status,kontext)
+    SELECT id,'wochenrueckblick','','2026-12-25T12:00:00Z','offen','{"wochenvorschau":true}'
+    FROM mitte.konto WHERE id=ANY($1::int[]) ON CONFLICT DO NOTHING`,[[admin,anderes]])
+  await Promise.all([anfordern(),anfordern()])
+  await ausgang()
+  assert.equal(post.length,1)
+  assert.equal(post[0].mail,'kim@example.org')
+  assert.equal(post[0].titel,'[Vorschau] Diese Woche bei MITTE')
+  assert.match(post[0].text,/Schon da/)
+  assert.doesNotMatch(post[0].text,/Vor der Woche|Später/)
+  assert.equal(await rueckblickPlanen(pool,versand,new Date('2026-12-28T07:00:00Z')),2)
+  await ausgang()
+  assert.equal(post.length,3)
+  for (const b of post.slice(1)) assert.match(b.text,/Später/)
+})
+
+test('Bei unklarem Versandstatus wird die Vorschau nicht erneut verschickt',async t=>{
+  const {pool,versand,ausgang,konto,eintrag}=await umgebung(t)
+  versand.produktiv=()=>true
+  const id=await konto('kim',{tag:false},alt)
+  await pool.query('UPDATE mitte.konto SET verwaltung=true WHERE id=$1',[id])
+  await eintrag('projekte','Projekt','2026-12-24T11:00:00Z')
+  await pool.query(`INSERT INTO mitte.hinweis(konto,art,ziel,zeit,status,kontext)
+    VALUES($1,'wochenrueckblick','','2026-12-25T15:00:00Z','offen','{"wochenvorschau":true}')`,[id])
+  let versuche=0
+  versand.senden=async()=>{versuche++;throw new Error('Verbindung abgebrochen')}
+  await ausgang()
+  await pool.query('UPDATE mitte.hinweis SET ab=now()')
+  await ausgang()
+  assert.equal(versuche,1)
+  assert.equal((await pool.query('SELECT status FROM mitte.hinweis')).rows[0].status,'fehlgeschlagen')
 })

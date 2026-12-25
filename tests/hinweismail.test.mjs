@@ -89,3 +89,16 @@ test('SES bettet nur das kleine Profilbild ein und trennt Antworten von der pers
   assert.equal(post[1].Content.Simple.Attachments,undefined)
   assert.notDeepEqual(post[0].ReplyToAddresses,post[1].ReplyToAddresses)
 })
+
+test('Der Wochenbrief ordnet mehrere Profilbilder den richtigen Namen zu',async()=>{
+  const post=[]
+  const v=sesVersand({MITTE_SES_ID:'test',MITTE_SES_SCHLUESSEL:'test',MITTE_SES_TESTADRESSEN:'ida@example.org'},
+    ()=>({send:async cmd=>post.push(cmd.input)}))
+  const fotos=[Buffer.from('Kai'),Buffer.from('Kim')]
+  await v.senden('ida@example.org','Woche','Text','Vorschau',{hinweis:true,fotos})
+  const bilder=post[0].Content.Simple.Attachments
+  assert.deepEqual(bilder.map(b=>b.ContentId),['profil-1@mitte.de','profil-2@mitte.de'])
+  assert.deepEqual(bilder.map(b=>b.RawContent),fotos)
+  assert.ok(bilder.every(b=>b.ContentDisposition==='INLINE'))
+  assert.deepEqual(post[0].Destination,{ToAddresses:['ida@example.org']})
+})

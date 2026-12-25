@@ -9,11 +9,11 @@ import { sofortmail } from '../api/persoenlich.mjs'
 // Für aufeinanderfolgende Empfänger reicht eine Verkleinerung pro Bild.
 async function portraet(speicher,pfad,cache) {
   if (!pfad || !speicher) return
-  if (cache.pfad===pfad) return cache.bild
+  if (cache.has(pfad)) return cache.get(pfad)
   try {
     const bild=await sharp(await speicher.lesen(pfad)).rotate().resize(88,88).jpeg({quality:82}).toBuffer()
-    cache.pfad=pfad
-    cache.bild=bild
+    if (cache.size>=24) cache.delete(cache.keys().next().value)
+    cache.set(pfad,bild)
     return bild
   } catch {
     // Bei einem fehlenden Bild zeigt die Mail die Initialen.
@@ -23,7 +23,9 @@ async function portraet(speicher,pfad,cache) {
 
 async function zustellen(pool,versand,ursprung,speicher,h,cache) {
   if (!h.mail || !versand.erlaubt(h.mail)) return 'gesperrt'
-  if (h.art==='tagesrueckblick' || h.art==='wochenrueckblick') return rueckblickZustellen(pool,versand,ursprung,h)
+  if (h.art==='tagesrueckblick' || h.art==='wochenrueckblick') {
+    return rueckblickZustellen(pool,versand,ursprung,h,pfad=>portraet(speicher,pfad,cache))
+  }
   const kontext=h.kontext
   let brief,foto
   if (kontext) {
@@ -62,7 +64,7 @@ async function zustellen(pool,versand,ursprung,speicher,h,cache) {
 export function postausgang(pool,versand,ursprung,speicher) {
   let lauf,erneut
   async function leeren() {
-    const cache={}
+    const cache=new Map()
     do {
       erneut=false
       const {rows}=await pool.query(`UPDATE mitte.hinweis h SET versuche=versuche+1, ab=now()+interval '3 minutes'
@@ -76,7 +78,7 @@ export function postausgang(pool,versand,ursprung,speicher) {
       try {
         status=await zustellen(pool,versand,ursprung,speicher,h,cache)
       } catch {
-        status=h.versuche>=5?'fehlgeschlagen':'offen'
+        status=h.kontext?.wochenvorschau || h.versuche>=5?'fehlgeschlagen':'offen'
         console.error('E-Mail-Versuch fehlgeschlagen',h.id,h.versuche)
       }
       await pool.query(`UPDATE mitte.hinweis SET status=$2,ab=now()+interval '30 seconds'*versuche,
