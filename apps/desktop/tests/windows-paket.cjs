@@ -9,11 +9,12 @@ const {getCurrentFuseWire, FuseV1Options} = require('@electron/fuses')
 const {NtExecutable, NtExecutableResource} = require('resedit')
 const {extractFile, getRawHeader, listPackage} = require('@electron/asar')
 const {groessen} = require('../../windows/symbole.cjs')
-const {mitteVersion, version} = require('../package.json')
+const {mitteVersion, version} = require('../../windows/package.json')
 const {electronFuses} = require('../paketbasis.cjs')
 
 const signiert = process.argv.includes('--signiert')
-const basis = resolve(__dirname, '../ausgabe/windows', signiert ? 'Signiert' : '')
+const beta = process.argv.includes('--beta')
+const basis = resolve(__dirname, '../ausgabe/windows', beta ? 'Beta' : signiert ? 'Signiert' : '')
 const lesen = pfad => readFileSync(pfad)
 
 function bilder(ico) {
@@ -54,7 +55,7 @@ function programm(datei, prozessor) {
   const manifest = entries.find(e => e.type === 24)
   assert.match(Buffer.from(manifest.bin).toString(), /requestedExecutionLevel level="asInvoker"/)
   const motive = entries.filter(e => e.type === 3).map(e => Buffer.from(e.bin))
-  for (const bild of bilder(lesen(join(basis, 'symbole/6.ico')))) {
+  for (const bild of bilder(lesen(join(__dirname, '../ausgabe/windows/symbole/6.ico')))) {
     assert.ok(motive.some(b => b.equals(bild)), 'Falsches Programmsymbol in ' + datei)
   }
   return entries
@@ -95,11 +96,16 @@ async function pruefen(chip) {
     assert.equal(metadaten.productName, 'Mitte')
     assert.equal(metadaten.version, version)
     assert.equal(metadaten.mitteVersion, mitteVersion)
-    assert.equal(metadaten.windowsUpdates, signiert)
-    assert.equal(metadaten.windowsUpdates, existsSync(join(test, 'resources/app-update.yml')))
+    assert.equal(metadaten.windowsUpdates, beta ? 'beta' : signiert)
+    assert.equal(beta || signiert, existsSync(join(test, 'resources/app-update.yml')))
+    if (beta) {
+      assert.equal(metadaten.pruefschluessel, lesen(join(__dirname, '../../windows/update-pruefschluessel.txt')).toString().trim())
+      assert.deepEqual(lesen(join(test, 'resources/app-update.yml')), lesen(join(__dirname, '../../windows/beta.yml')))
+    }
     if (signiert) require('../windows-freigabe.cjs').kanalPruefen(
       lesen(join(test, 'resources/app-update.yml')).toString(), chip, process.env.MITTE_WINDOWS_HERAUSGEBER?.trim())
     const dateien = listPackage(inhalt).map(p => p.replaceAll('\\', '/').slice(1))
+    assert.equal(dateien.includes('windows-beta.cjs'), beta)
     for (const datei of ['hauptprozess.cjs', 'windows.cjs', 'arbeitsbereich.cjs', 'fenster.js', 'node_modules/electron-updater/package.json']) {
       assert.ok(dateien.includes(datei), datei)
     }
@@ -116,11 +122,13 @@ async function pruefen(chip) {
 }
 
 async function alle() {
-  const chips = process.argv.slice(2).filter(wert => wert !== '--signiert')
+  const chips = process.argv.slice(2).filter(wert => wert !== '--signiert' && wert !== '--beta')
   if (chips.length === 0) {
-    const starter = join(basis, 'Mitte-Installieren.exe')
-    programm(starter, 0x14c)
-    assert.ok(statSync(starter).size < 1024 * 1024)
+    if (!beta) {
+      const starter = join(basis, 'Mitte-Installieren.exe')
+      programm(starter, 0x14c)
+      assert.ok(statSync(starter).size < 1024 * 1024)
+    }
     chips.push('x64', 'arm64')
   }
   for (const chip of chips) await pruefen(chip)

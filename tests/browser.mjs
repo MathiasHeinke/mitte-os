@@ -175,8 +175,9 @@ try {
   await app.waitFor()
   await app.getByRole('heading',{name:'Windows · Beta'}).waitFor()
   await app.getByRole('heading',{name:'Mac'}).waitFor()
-  await app.getByText(/unsigniert.*unbekannten Herausgeber.*Updates installierst du von Hand/).waitFor()
-  const windowsBasis='https://github.com/christianreber/mitte-os/releases/download/windows-v0.2.0.2-beta.1/Mitte-0.2.0.2-'
+  await app.getByText(/unsigniert.*unbekannten Herausgeber/).waitFor()
+  assert.doesNotMatch(await app.innerText(),/Updates installierst du von Hand/)
+  const windowsBasis='https://github.com/christianreber/mitte-os/releases/download/windows-v0.2.0.3-beta.2/Mitte-0.2.0.3-'
   assert.equal(await app.getByRole('link').count(),4)
   for (const [chip,name] of [['x64','Windows mit Intel oder AMD'],['arm64','Windows mit ARM64']]) {
     const link=app.getByRole('link',{name})

@@ -3,7 +3,7 @@ const {createHash} = require('node:crypto')
 const {readFileSync, copyFileSync, mkdirSync} = require('node:fs')
 const {dirname, join} = require('node:path')
 const {getMakeNsisPath} = require('app-builder-lib/out/toolsets/windows')
-const {mitteVersion} = require('./package.json')
+const {mitteVersion} = require('../windows/package.json')
 const nsisVersion = '1.2.1'
 
 async function werkzeugEinrichten() {

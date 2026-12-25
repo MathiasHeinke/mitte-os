@@ -15,7 +15,7 @@ if ((Test-Path $protokoll) -or (Test-Path $menue) -or (Test-Path -LiteralPath $p
 $einstellungen = Join-Path $profil 'einstellungen.json'
 $auswahl = Join-Path $profil 'symbol-auswaehlen'
 $chip = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
-$version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\desktop\package.json') -Raw | ConvertFrom-Json).mitteVersion
+$version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Raw | ConvertFrom-Json).mitteVersion
 $paket = Get-Item -LiteralPath (Join-Path $pakete "$chip\Mitte-$version-$chip.exe")
 $ziel = Join-Path $test.FullName $paket.Name
 Copy-Item -LiteralPath (Join-Path $pakete 'Mitte-Installieren.exe') -Destination $starter
@@ -67,6 +67,11 @@ function Teste-MitteDeinstallation {
 
 $werte = '{"symbol":"3","hinweise":false}'
 Set-Content -LiteralPath $einstellungen -Value $werte -NoNewline -Encoding utf8
+node (Join-Path $PSScriptRoot '..\desktop\tests\windows-wechsel.cjs')
+if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $programm) -or (Test-Path -LiteralPath $auswahl) -or
+    (Get-Content -LiteralPath $einstellungen -Raw) -ne $werte) {
+  throw 'Das Update muss die App und die Symbolwahl erhalten.'
+}
 if ((Teste-MitteInstallation) -ne 0 -or (Test-Path -LiteralPath $auswahl)) {
   throw 'Die Installation über die bestehende App muss die Symbolwahl behalten.'
 }

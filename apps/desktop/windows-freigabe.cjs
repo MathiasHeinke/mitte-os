@@ -3,7 +3,7 @@ const {execFileSync} = require('node:child_process')
 const {readFileSync, writeFileSync, copyFileSync, mkdirSync, mkdtempSync, renameSync} = require('node:fs')
 const {join} = require('node:path')
 const {load} = require('js-yaml')
-const {version, mitteVersion} = require('./package.json')
+const {version, mitteVersion} = require('../windows/package.json')
 
 const quelle = 'https://github.com/christianreber/mitte-os/releases/download/'
 const marke = 'windows-v' + mitteVersion

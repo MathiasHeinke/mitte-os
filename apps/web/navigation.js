@@ -176,11 +176,11 @@ function appLaden() {
   if (bisher?.open) return
   bisher?.remove()
   const macVersion='0.2.0.2'
-  const windowsVersion='0.2.0.2'
+  const windowsVersion='0.2.0.3'
   const basis='https://github.com/christianreber/mitte-os/releases/download/'
   const link=(datei,titel)=>`<a href="${basis}${datei}" target="_blank" rel="noopener noreferrer">${titel}${icon('herunterladen',18)}</a>`
   const mac='mac-v'+macVersion+'/Mitte-'+macVersion+'-'
-  const windows='windows-v'+windowsVersion+'-beta.1/Mitte-'+windowsVersion+'-'
+  const windows='windows-v'+windowsVersion+'-beta.2/Mitte-'+windowsVersion+'-'
   const dialog=document.createElement('dialog')
   dialog.id='app-laden'
   dialog.setAttribute('aria-labelledby','app-titel')
@@ -189,7 +189,7 @@ function appLaden() {
     <button class="symbol" type="button" aria-label="Schließen">${icon('schliessen',16)}</button>
   </div>
   <h3>Windows · Beta</h3>
-  <p>Diese Beta ist unsigniert. Windows kann vor einem unbekannten Herausgeber warnen. Updates installierst du von Hand.</p>
+  <p>Diese Beta ist unsigniert. Windows kann vor einem unbekannten Herausgeber warnen.</p>
   ${link(windows+'x64.exe','Windows mit Intel oder AMD')}
   ${link(windows+'arm64.exe','Windows mit ARM64')}
   <small>Version ${windowsVersion} · Den Systemtyp findest du unter „Einstellungen → System → Info“.</small>

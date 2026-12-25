@@ -2,7 +2,9 @@ const {build, Platform, Arch} = require('electron-builder')
 const {resolve, join} = require('node:path')
 const {dateien, electronFuses} = require('./paketbasis.cjs')
 const {erstellen} = require('../windows/symbole.cjs')
-const {productName, version, mitteVersion, main, description, author, devDependencies} = require('./package.json')
+const {productName, main, description, author, devDependencies} = require('./package.json')
+const {version, mitteVersion} = require('../windows/package.json')
+const {readFileSync} = require('node:fs')
 const {kennung} = require('./windows.cjs')
 const {starter, werkzeugEinrichten, nsisVersion} = require('./windows-starter.cjs')
 const {basis, signatur} = require('./windows-freigabe.cjs')
@@ -10,10 +12,12 @@ const {basis, signatur} = require('./windows-freigabe.cjs')
 const ausgabe = resolve(__dirname, 'ausgabe/windows')
 const symbole = join(ausgabe, 'symbole')
 
-function einstellungen(chip, herausgeber, umgebung = process.env) {
+function einstellungen(chip, herausgeber, umgebung = process.env, beta = false) {
   if (!['x64', 'arm64'].includes(chip)) throw new Error('Unbekannter Windows-Prozessor.')
   const icon = join(symbole, '6.ico')
   const ausliefern = !!herausgeber
+  if (beta && ausliefern) throw new Error('Zwei Updatekanäle gleichzeitig sind nicht zulässig.')
+  const pruefschluessel = beta && readFileSync(join(__dirname, '../windows/update-pruefschluessel.txt'), 'utf8').trim()
   return {
     projectDir: __dirname,
     targets: Platform.WINDOWS.createTarget(['nsis'], Arch[chip]),
@@ -21,12 +25,14 @@ function einstellungen(chip, herausgeber, umgebung = process.env) {
     config: {
       appId: kennung, productName,
       electronVersion: devDependencies.electron,
-      extraMetadata: {productName, version, mitteVersion, main, description, author, windowsUpdates: ausliefern},
-      directories: {app: resolve(__dirname, '../windows'), output: join(ausgabe, ausliefern ? 'Signiert' : '', chip)},
+      extraMetadata: {productName, version, mitteVersion, main, description, author,
+        windowsUpdates: beta ? 'beta' : ausliefern, ...(beta ? {pruefschluessel} : {})},
+      directories: {app: resolve(__dirname, '../windows'), output: join(ausgabe, beta ? 'Beta' : ausliefern ? 'Signiert' : '', chip)},
       toolsets: {nsis: nsisVersion},
       files: ['package.json', {from: __dirname, to: '.', filter: [...dateien, 'windows.cjs',
-        'medien/Wortmarke.svg', 'medien/Tal.webp']}],
-      extraResources: [{from: symbole, to: 'symbole', filter: ['*.ico', 'neu-*.png']}],
+        ...(beta ? ['windows-beta.cjs'] : []), 'medien/Wortmarke.svg', 'medien/Tal.webp']}],
+      extraResources: [{from: symbole, to: 'symbole', filter: ['*.ico', 'neu-*.png']},
+        ...(beta ? [{from: join(__dirname, '../windows/beta.yml'), to: 'app-update.yml'}] : [])],
       electronFuses: {...electronFuses},
       npmRebuild: false,
       forceCodeSigning: ausliefern,
@@ -52,7 +58,9 @@ function einstellungen(chip, herausgeber, umgebung = process.env) {
 
 async function paket(argumente) {
   const signiert = argumente.includes('--signiert')
-  const chips = argumente.filter(wert => wert !== '--signiert')
+  const beta = argumente.includes('--beta')
+  if (beta && signiert) throw new Error('Bitte nur einen Updatekanal wählen.')
+  const chips = argumente.filter(wert => wert !== '--signiert' && wert !== '--beta')
   if (!chips.length) chips.push('x64', 'arm64')
   const herausgeber = signiert && process.env.MITTE_WINDOWS_HERAUSGEBER?.trim()
   if (signiert) {
@@ -65,13 +73,13 @@ async function paket(argumente) {
   await werkzeugEinrichten()
   let signieren
   for (const chip of chips) {
-    const auftrag = einstellungen(chip, herausgeber)
+    const auftrag = einstellungen(chip, herausgeber, process.env, beta)
     if (herausgeber) auftrag.config.afterSign = async ({packager}) => {
       signieren = datei => packager.signIf(datei)
     }
     await build(auftrag)
   }
-  if (chips.includes('x64') && chips.includes('arm64')) {
+  if (!beta && chips.includes('x64') && chips.includes('arm64')) {
     if (herausgeber && !signieren) throw new Error('Der Windows-Starter benötigt eine Signatur.')
     const ziel = signiert ? join(ausgabe, 'Signiert') : ausgabe
     await starter(ziel, signieren)
