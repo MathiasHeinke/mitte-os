@@ -124,10 +124,13 @@ function taskleiste(fenster, zeigen, melden) {
   }
 }
 
-// Nur signierte Fassungen enthalten die Build-Konfiguration für den Updatekanal.
 function updatedienst() {
-  const {NsisUpdater} = require('electron-updater')
+  const {NsisUpdater, Provider} = require('electron-updater')
+  const {windowsUpdates, pruefschluessel} = require('./package.json')
   const dienst = new NsisUpdater()
+  if (windowsUpdates === 'beta') {
+    return require('./windows-beta.cjs').betadienst(dienst, Provider, process.arch, pruefschluessel)
+  }
   dienst.autoInstallOnAppQuit = false
   dienst.disableWebInstaller = true
   // Öffentliche Dateinamen und technische Versionsnummern sind verschieden.

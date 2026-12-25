@@ -15,6 +15,7 @@
     "test:passkey-domain": "node tests/passkey-domain.cjs",
     "paket": "node paket.cjs",
     "paket:windows": "node windows-paket.cjs",
+    "paket:windows-beta": "node windows-paket.cjs --beta && node tests/windows-paket.cjs --beta && node windows-beta-freigabe.cjs",
     "paket:windows-signiert": "node windows-paket.cjs --signiert && node tests/windows-paket.cjs --signiert && node windows-freigabe.cjs",
     "test:windows-paket": "node tests/windows-paket.cjs",
     "test:windows-update": "node --test tests/windows-update.cjs",

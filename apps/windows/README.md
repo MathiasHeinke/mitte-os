@@ -4,9 +4,26 @@ Die App verwendet den [gemeinsamen Electron-Code](../desktop/) und lädt [mitte.
 
 ## Öffentliche Beta
 
-Im Browser führt „Mitte App laden“ im Kontomenü zu den [beiden vollständigen Windows-Installern](https://github.com/christianreber/mitte-os/releases/tag/windows-v0.2.0.2-beta.1). Für Intel und AMD wähle x64, für ARM64 die ARM64-Datei. Unter „Einstellungen → System → Info“ findest du den Systemtyp.
+Im Browser führt „Mitte App laden“ im Kontomenü zu den [beiden vollständigen Windows-Installern](https://github.com/christianreber/mitte-os/releases/tag/windows-v0.2.0.3-beta.2). Für Intel und AMD wähle x64, für ARM64 die ARM64-Datei. Unter „Einstellungen → System → Info“ findest du den Systemtyp.
 
-Die Beta ist unsigniert. Windows kann vor einem unbekannten Herausgeber warnen. Lass den Windows-Schutz eingeschaltet. Die Prüfsummen stehen bei der Veröffentlichung. Updates installierst du von Hand über die vorhandene App. Bei der Beta bleiben automatische Updates deaktiviert.
+Die Installer haben noch keine Windows-Codesignatur. Windows kann vor einem unbekannten Herausgeber warnen. Lass den Windows-Schutz eingeschaltet. Die Prüfsummen stehen bei der Veröffentlichung.
+
+Wer die erste Beta nutzt, beendet Mitte mit Strg + Q und installiert die neue Fassung einmal über die vorhandene App. Ab Beta 2 sucht Mitte kurz nach dem Start und anschließend etwa alle vier Stunden nach Updates. Im Menü kannst du jederzeit „Nach Updates suchen …“ wählen. Mitte lädt das passende Paket im Hintergrund. Erst „Neu starten“ installiert es. Ungespeicherte Eingaben können den Neustart aufhalten.
+
+### Beta-Updates veröffentlichen
+
+Die App prüft die ECDSA-Signatur der [Versionsliste](https://github.com/christianreber/mitte-os/releases/download/windows-beta-aktuell/mitte-windows.json) mit dem eingebauten [öffentlichen Prüfschlüssel](update-pruefschluessel.txt). Aus der signierten Version und dem Prozessor ergibt sich eine feste GitHub-Adresse. Die App prüft Größe und SHA-512-Prüfsumme nach dem Download und unmittelbar vor der Installation. Eine gleich alte oder ältere Fassung wird nicht installiert.
+
+1. In [package.json](package.json) die technische `version` und die öffentliche `mitteVersion` erhöhen und die Beta-Nummer `beta` setzen. Den Lockfile-Eintrag angleichen. Die Mac-Version bleibt unabhängig.
+2. Auf dem Windows-Signierrechner im vorgesehenen Benutzerkonto mit PowerShell ab 7.3 in `apps/desktop` den Befehl `npm run paket:windows-beta` ausführen. Er baut und prüft beide Pakete, signiert ausschließlich die Versionsliste und veröffentlicht nichts.
+3. Beide EXE-Dateien aus `ausgabe/windows/Beta/x64` und `arm64` sowie `SHA256SUMS.txt` unter `windows-v<mitteVersion>-beta.<beta>` als Vorabversion veröffentlichen und die Downloads gegen die lokalen Prüfsummen vergleichen.
+4. Erst dann `mitte-windows.json` aus dem Beta-Ordner unter der festen Vorabversion `windows-beta-aktuell` bereitstellen. Die Liste enthält beide Prozessoren. Die Links in [navigation.js](../web/navigation.js) und [browser.mjs](../../tests/browser.mjs) gemeinsam aktualisieren. Bei Problemen die letzte funktionierende Liste wiederherstellen und eine korrigierte, höhere Version ausliefern.
+
+### Signierrechner wechseln
+
+Der private Schlüssel `Mitte.Windows.Beta.1` liegt nicht exportierbar im Windows-Schlüsselspeicher des Benutzerkontos. Nur der öffentliche Schlüssel gehört ins Repository. Der Parameter `-Einrichten` von [update-signieren.ps1](update-signieren.ps1) dient der Ersteinrichtung ohne vorhandenen Prüfschlüssel. Er ersetzt keinen vorhandenen Schlüssel.
+
+Vor einem Wechsel des Rechners oder des Windows-Kontos eine Übergangsversion mit dem neuen öffentlichen Schlüssel bauen. Ihre Liste noch mit dem bisherigen Schlüssel autorisieren und für ältere Installationen erreichbar halten. Die neue Fassung braucht dafür eine eigene Kanaladresse. Ohne Zugriff auf den alten Schlüssel bleibt die einmalige Neuinstallation über das vorhandene Programm.
 
 ## Lokale Testversion
 
@@ -68,7 +85,7 @@ Der normale Paketbau bleibt auch auf einem eingerichteten Signierrechner unsigni
 - Für [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) die Identität des Herausgebers bestätigen, ein öffentlich vertrauenswürdiges Zertifikatsprofil einrichten und der Build-Identität das Signieren für dieses Profil erlauben. Die authentifizierte Build-Umgebung stellt `MITTE_SIGNATUR_ENDPUNKT`, `MITTE_SIGNATUR_KONTO` und `MITTE_SIGNATUR_PROFIL` bereit. Electron Builder verwendet dafür sein Azure-Signaturmodul.
 - Für ein lokales Zertifikat die drei Dienstvariablen weglassen. Der Paketbau sucht den Herausgeber im Windows-Zertifikatsspeicher. Alternativ unterstützt Electron Builder `WIN_CSC_LINK` mit `WIN_CSC_KEY_PASSWORD`. Geheimnisse gehören ausschließlich in die geschützte Build-Umgebung.
 
-Vor dem Bau in [package.json](../desktop/package.json) die dreiteilige technische `version` und die öffentliche `mitteVersion` kontrollieren. Für jedes Update muss die technische Version steigen. In `apps/desktop` mit `npm run paket:windows-signiert` beide Architekturen zusammen bauen. Dieser Befehl startet die Signierung. Er veröffentlicht nichts. Der Paketbau verlangt signierte Apps, Deinstallationsprogramme, beide NSIS-Installer und den Starter. Anschließend prüft er Paketinhalt, Updatekanal, Herausgeber, Signaturen und Zeitstempel von Apps, Installern und Starter. Das Ergebnis liegt unter `ausgabe/windows/Signiert/Freigabe-<Version>`.
+Vor dem Bau in [package.json](package.json) die dreiteilige technische `version` und die öffentliche `mitteVersion` kontrollieren. Für jedes Update muss die technische Version steigen. In `apps/desktop` mit `npm run paket:windows-signiert` beide Architekturen zusammen bauen. Dieser Befehl startet die Signierung. Er veröffentlicht nichts. Der Paketbau verlangt signierte Apps, Deinstallationsprogramme, beide NSIS-Installer und den Starter. Anschließend prüft er Paketinhalt, Updatekanal, Herausgeber, Signaturen und Zeitstempel von Apps, Installern und Starter. Das Ergebnis liegt unter `ausgabe/windows/Signiert/Freigabe-<Version>`.
 
 Für die Abnahme zwei signierte Versionen in einer isolierten Prüfung verwenden. Auf x64 und ARM64 mit einem Testkonto Installation, Versionswechsel, Downloadabbruch, Wiederholung, Deinstallation und erneute Installation prüfen. Auch den Herausgeber der installierten `Uninstall Mitte.exe` prüfen. Bei minimierter App und nach Klick auf das X müssen Benachrichtigungen ohne Nachrichteninhalt eintreffen. Der Klick soll das richtige Gespräch öffnen. Die lokalen Update-Tests verwenden einen HTTP-Dienst auf 127.0.0.1 und simulieren die Zertifikatsprüfung. Sie führen keine heruntergeladene Datei aus.
 

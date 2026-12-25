@@ -6,14 +6,18 @@ const {mkdtemp, writeFile, readFile, rm} = require('node:fs/promises')
 const {tmpdir} = require('node:os')
 const {join} = require('node:path')
 const {createRequire} = require('node:module')
+const {createHash, generateKeyPairSync, sign} = require('node:crypto')
 const ausWindows = createRequire(require.resolve('../../windows/package.json'))
 const {NsisUpdater} = ausWindows('electron-updater')
+const {Provider} = ausWindows('electron-updater')
+const {angebot, kanal, liste, betadienst} = require('../windows-beta.cjs')
+const {aktualisierung} = require('../aktualisierung.cjs')
 const {ElectronHttpExecutor} = ausWindows('electron-updater/out/electronHttpExecutor')
 const {basis, signatur, kanalPruefen, updateDatei} = require('../windows-freigabe.cjs')
 const {einstellungen} = require('../windows-paket.cjs')
-const {version, mitteVersion} = require('../package.json')
+const {version, mitteVersion} = require('../../windows/package.json')
 
-test('Nur signierte Builds bekommen Updates und einen festgelegten Herausgeber', () => {
+test('Lokale Tests, Beta und Windows mit Herausgeber verwenden getrennte Update-Einstellungen', () => {
   const name = 'Testverlag'
   const cloud = {MITTE_SIGNATUR_ENDPUNKT: 'https://weu.codesigning.azure.net',
     MITTE_SIGNATUR_KONTO: 'beispiel', MITTE_SIGNATUR_PROFIL: 'test'}
@@ -25,6 +29,11 @@ test('Nur signierte Builds bekommen Updates und einen festgelegten Herausgeber',
     assert.equal(lokal.config.extraMetadata.windowsUpdates, false)
     assert.equal(lokal.config.publish, null)
     assert.equal(lokal.config.win.signExecutable, false)
+    const beta = einstellungen(chip, undefined, {}, true).config
+    assert.equal(beta.extraMetadata.windowsUpdates, 'beta')
+    assert.ok(beta.extraMetadata.pruefschluessel)
+    assert.equal(beta.win.signExecutable, false)
+    assert.throws(() => einstellungen(chip, name, {}, true), /Updatekanäle/)
     const auftrag = einstellungen(chip, name, cloud)
     const {config} = auftrag
     assert.equal(auftrag.publish, 'never')
@@ -39,6 +48,105 @@ test('Nur signierte Builds bekommen Updates und einen festgelegten Herausgeber',
       assert.throws(() => kanalPruefen(JSON.stringify({...korrekt, ...falsch}), chip, name))
     }
   }
+})
+
+// Dieser einmalige Schlüssel gilt nur für die erfundenen Testpakete.
+const paar = generateKeyPairSync('ec', {namedCurve: 'prime256v1'})
+const offen = paar.publicKey.export({format: 'der', type: 'spki'}).toString('base64')
+const pakete = {x64: Buffer.from('Beispiel für Intel und AMD'), arm64: Buffer.from('Beispiel für ARM64')}
+function beispiel(felder = {}) {
+  const daten = {kanal, version: '0.2.4', mitteVersion: '0.2.0.4', beta: 3}
+  for (const [chip, paket] of Object.entries(pakete)) {
+    daten[chip] = {size: paket.length, sha512: createHash('sha512').update(paket).digest('base64')}
+  }
+  const inhalt = JSON.stringify({...daten, ...felder})
+  const signatur = sign('sha256', Buffer.from(inhalt), paar.privateKey).toString('base64')
+  return JSON.stringify({inhalt, signatur})
+}
+
+test('Die Beta akzeptiert nur ihre signierte Versionsliste und bildet die festen Downloadadressen selbst', () => {
+  const text = beispiel()
+  const echt = einstellungen('x64', undefined, {}, true).config.extraMetadata.pruefschluessel
+  assert.throws(() => angebot(text, 'x64', echt), /Signatur/)
+  assert.throws(() => angebot(text.replace('0.2.4', '9.9.9'), 'x64', offen), /Signatur/)
+  assert.throws(() => angebot(text, 'ia32', offen))
+  for (const falsch of [{kanal: 'fremd'}, {beta: -1}, {mitteVersion: '../'}, {version: '1'}, {x64: {size: 0}}]) {
+    assert.throws(() => angebot(beispiel(falsch), 'x64', offen))
+  }
+  const info = angebot(beispiel({path: 'https://example.org/', files: [], packages: {}}), 'arm64', offen)
+  assert.equal(info.path, 'https://github.com/christianreber/mitte-os/releases/download/windows-v0.2.0.4-beta.3/Mitte-0.2.0.4-arm64.exe')
+  assert.equal(info.packages, undefined)
+})
+
+for (const chip of ['x64', 'arm64']) test('Beta für ' + chip + ' prüft Version, Download und Cache vor dem Neustart', async t => {
+  const ordner = await mkdtemp(join(tmpdir(), 'mitte-beta-'))
+  const appUpdateConfigPath = join(ordner, 'app-update.yml')
+  await writeFile(appUpdateConfigPath, await readFile(join(__dirname, '../../windows/beta.yml')))
+  let text = beispiel({version: '0.2.2'}), versuch = 0, neustarts = 0, bereit = 0
+  const paket = pakete[chip]
+  const server = createServer((anfrage, antwort) => {
+    if (anfrage.url === '/liste') return antwort.end(text)
+    versuch++
+    if (versuch === 1) return antwort.destroy()
+    antwort.writeHead(200, {'Content-Length': paket.length})
+    antwort.end(versuch === 2 ? Buffer.alloc(paket.length) : paket)
+  })
+  t.after(async () => {
+    server.closeAllConnections()
+    await new Promise(fertig => server.close(fertig))
+    await rm(ordner, {recursive: true, force: true, maxRetries: 5})
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const dienst = new NsisUpdater(null, {isPackaged: true, version: '0.2.3', name: 'Test',
+    userDataPath: ordner, baseCachePath: ordner, appUpdateConfigPath, whenReady: async () => {}})
+  dienst.logger = null
+  dienst.httpExecutor = new ElectronHttpExecutor()
+  dienst.httpExecutor.createRequest = (optionen, antwort) => {
+    assert.equal(optionen.hostname, 'github.com')
+    const weg = optionen.path.split('?')[0]
+    const abfrage = weg === new URL(liste).pathname
+    if (!abfrage) assert.equal(weg, '/christianreber/mitte-os/releases/download/windows-v0.2.0.4-beta.3/Mitte-0.2.0.4-' + chip + '.exe')
+    return request({hostname: '127.0.0.1', port: server.address().port, path: abfrage ? '/liste' : '/paket'}, antwort)
+  }
+  dienst.quitAndInstall = (...werte) => {
+    assert.deepEqual(werte, [true, true])
+    neustarts++
+  }
+  const beta = betadienst(dienst, Provider, chip, offen)
+  beta.on('error', () => {})
+  beta.on('update-downloaded', () => bereit++)
+  await beta.checkForUpdates()
+  text = beispiel({version: '0.2.3'})
+  await beta.checkForUpdates()
+  text = beispiel().replace('0.2.4', '0.2.9')
+  await assert.rejects(beta.checkForUpdates(), /Signatur/)
+  assert.equal(versuch, 0)
+  text = beispiel()
+  await assert.rejects(beta.checkForUpdates(), /socket hang up|ECONNRESET/)
+  await assert.rejects(beta.checkForUpdates(), /checksum|sha512/i)
+  assert.equal(bereit, 0)
+  assert.throws(() => beta.quitAndInstall())
+  await beta.checkForUpdates()
+  assert.equal(bereit, 1)
+  assert.equal(neustarts, 0)
+  assert.equal(dienst.autoInstallOnAppQuit, false)
+  await writeFile(dienst.installerPath, Buffer.alloc(paket.length))
+  assert.throws(() => beta.quitAndInstall(), /Prüfsumme/)
+  assert.equal(neustarts, 0)
+  await writeFile(dienst.installerPath, paket)
+  let stand
+  const updates = aktualisierung(beta, wert => { stand = wert }, true, true)
+  const fertig = once(beta, 'update-downloaded')
+  updates.pruefen()
+  updates.pruefen()
+  await fertig
+  assert.equal(stand.version, '0.2.0.4')
+  assert.equal(stand.bereit, true)
+  assert.equal(neustarts, 0)
+  updates.installieren()
+  updates.installieren()
+  assert.equal(neustarts, 1)
 })
 
 // Der echte NSIS-Updater bekommt nur lokale Testdaten. Keine EXE wird ausgeführt.
