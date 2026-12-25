@@ -5,6 +5,17 @@ import { anpassen, persoenlicherBefehl } from '../apps/api/persoenlich.mjs'
 import { validieren } from '../apps/staging/regeln.mjs'
 import { randomUUID } from 'node:crypto'
 
+test('Bild und Name führen nur bei aktiven Mitgliedern mit Konto zum Profil',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren("daten.konten.push({name:'Sam & Jo',status:'aktiv',konto:22,foto:'1234567890abcdef'})")
+  const verweis=()=>ausfuehren("profilverweis('Sam & Jo')")
+  assert.match(verweis(),/<a [^>]*href="\/os\/mitglieder\/22"[^>]*>.*<img .*Sam &amp; Jo.*<\/a>/)
+  ausfuehren("mitgliedskonto('Sam & Jo').status='gesperrt'")
+  assert.doesNotMatch(verweis(),/<a |<img /)
+  assert.match(verweis(),/Sam &amp; Jo/)
+  assert.doesNotMatch(ausfuehren("profilverweis('Unbekannt')"),/<a /)
+})
+
 test('Das zugeordnete Beitragskonto hat auch nach Umbenennung Vorrang vor einem gleichnamigen Profil',()=>{
   const {ausfuehren}=arbeitsbereich()
   ausfuehren(`mitwirkende.beispiel={name:'Kim Beispiel'}

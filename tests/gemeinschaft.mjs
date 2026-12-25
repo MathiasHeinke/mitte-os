@@ -140,6 +140,20 @@ async function antwortenPruefen(a,b) {
   const antwort=erstes.getByText('Antworten',{exact:true})
   const entwurf='Ich bin dabei!'
   await feld.fill(entwurf)
+  // Foto, Name und Tastatur öffnen dasselbe Profil. Zurück erhält den Entwurf.
+  const verweis=erstes.getByRole('link',{name:'Mira',exact:true})
+  const ursprung=a.url()
+  assert.equal(await a.locator('.urheber a:has(.person)').getAttribute('href'),'/os/mitglieder/2')
+  assert.equal(await verweis.getAttribute('href'),'/os/mitglieder/2')
+  await foto(a,'profilverweis')
+  for (const oeffnen of [()=>verweis.locator('.person').click(),()=>verweis.getByText('Mira').click(),()=>verweis.press('Enter')]) {
+    await oeffnen()
+    await a.waitForURL(u.ort+'/os/mitglieder/2')
+    await a.getByRole('heading',{name:'Mira',level:1}).waitFor()
+    await a.goBack()
+    await a.waitForURL(ursprung)
+    assert.equal(await feld.inputValue(),entwurf)
+  }
   await antwort.click()
   const vorschau=a.locator('#beitrag .zitat')
   assert.match(await vorschau.innerText(),/Antwort an Mira/)

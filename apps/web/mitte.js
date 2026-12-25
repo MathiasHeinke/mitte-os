@@ -43,6 +43,13 @@ function bild(name) {
   const initialen=name?.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
   return `<span class="person" aria-hidden="true" data-profil="${person?.[0] || ''}">${text(initialen || '?')}</span>`
 }
+// Ein gemeinsames Linkziel für Bild und Name, auch bei der Tastaturnavigation.
+function profilverweis(name,beschriftung=text(name)) {
+  const konto=mitgliedskonto(name)?.konto
+  const inhalt=bild(name)+'<span class="anzeigename">'+beschriftung+'</span>'
+  return konto?`<a class="profilverweis" href="/os/mitglieder/${text(konto)}">${inhalt}</a>`
+    :`<span class="profilverweis">${inhalt}</span>`
+}
 function datum(zeit) {
   return new Date(zeit).toLocaleDateString('de-DE',{day:'numeric', month:'short',year:'numeric'})
 }
@@ -174,7 +181,7 @@ function projektseite() {
     `<p class="projektbeschreibung">${beitraege.mitLinks(projekt.ziel)}</p><div class="metadaten">
       <span>${standSymbol(projekt.phase)}${phasentitel[projekt.phase]}</span>
       ${team?`<a href="/os/teams/${team.id}">${teambild(team,16)} ${text(team.name)}</a>`:`<span>${icon('team',16)} Team noch offen</span>`}
-      <span>${projekt.person?bild(projekt.person)+text(projekt.person):icon('person',16)+' Verantwortung noch offen'}</span>
+      ${projekt.person?profilverweis(projekt.person):`<span>${icon('person',16)} Verantwortung noch offen</span>`}
     </div>
     ${projekt.frage?`<a class="weiter" href="/os/entscheidung/${projekt.frage}">Zur Begründung ${icon('rechts',16)}</a>`:''}
     <div class="reiter">${Object.entries(teile).map(([teil,titel])=>`<a href="/os/${mitEinstieg(basis+'/'+teil)}" ${teil===aktuell?'aria-current="page"':''}>${titel}</a>`).join('')}</div>${inhalt}`
@@ -200,7 +207,7 @@ function umsetzung(f) {
 }
 function entscheidungsseite() {
   const b=beschluss(frage)
-  return kopf(beitraege.mitLinks(b.ergebnis))+`<div class="autor">${bild(b.person)}${text(b.person)} ${punkt} ${datum(b.zeit)}</div>
+  return kopf(beitraege.mitLinks(b.ergebnis))+`<div class="autor">${profilverweis(b.person)} ${punkt} ${datum(b.zeit)}</div>
     ${abschnitt('Begründung')}<p>${beitraege.mitLinks(b.grund)}</p>
     <a class="weiter ursprung" href="/os/${ausListe('frage/'+frage.id)}">${icon('diskussion',16)}${text(frage.titel)} ${icon('rechts',15)}</a>
     ${umsetzung(frage)}
@@ -221,13 +228,11 @@ function gespraech() {
   const alt=fertig?f.verlauf.slice(0,-1):f.verlauf
   const naechste=fertig && offene().find(zumThema(reiter))
   const status=fertig&&!b?frageVerlauf(f.verlauf.at(-1)):''
-  const autor=mitgliedskonto(f.person)
   const aktion=(art,titel,motiv,stil='sekundaer')=>`<button type="button" class="${stil}" data-aktion="${art}" title="${titel}" aria-label="${titel}">
     ${icon(motiv,16)}<span>${titel}</span></button>`
-  const name=autor?.konto?`<a href="/os/mitglieder/${autor.konto}">${text(f.person)}</a>`:text(f.person)
   return `${kopf(text(f.titel))}
     <div class="autor fragenkopf">
-      <span class="urheber">${bild(f.person)}<span>${name} ${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span></span>
+      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span></span>
       ${frageMerken(f)}
     </div>
     ${f.grund?beitraege.lesen(f.grund):''}
@@ -310,10 +315,9 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     `:''
     // Stimmen und Antworten stehen unter dem Beitrag, der Stift bleibt in der Kopfzeile.
     const aktionen=stift?`<div class="reaktionen">${stift}</div>`:''
-    const angaben=folge?'':`<strong>${text(a.person)}</strong>${zeit}`
+    const angaben=folge?'':profilverweis(a.person,`<strong>${text(a.person)}</strong>`)+zeit
     const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
     return `${linie}<article data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
-      ${folge?'':bild(a.person)}
       <div class="wortlaut">
         ${angaben || markierung || aktionen?`<div class="beitragskopf">${angaben}${markierung}${aktionen}</div>`:''}
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}

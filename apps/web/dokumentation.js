@@ -84,7 +84,7 @@ const dokumentation = (() => {
     return `<article class="doku-artikel">
       ${kopf(text(fassung.titel),aktion)}
       <div class="doku-angaben">
-        ${autor(fassung)}${punkt}${zeitpunkt(fassung.zeit)}
+        ${profilverweis(fassung.person)}${punkt}${zeitpunkt(fassung.zeit)}
         ${fassung.id === 'vorlage' ? '<span class="markierung">Beispiel</span>' : ''}
         <div class="doku-verweise">
           ${istAktuell ? `<a class="weiter" href="/os/${mitEinstieg(ziel+'/kommentare')}">

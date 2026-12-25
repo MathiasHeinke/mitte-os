@@ -22,7 +22,7 @@ function feedbackSeite() {
     if (!t) return kopf('Ticket nicht gefunden')+'<a href="/os/feedback">Zum Feedback</a>'
     const aktion=darfAbschliessen(t)?knopf('ticket-status',t.erledigt?'Wieder öffnen':'Abschließen'):''
     return kopf(text(t.titel),aktion)+`
-      <div class="autor">${bild(t.person)}${text(t.person)} ${punkt} ${abstand(t.zeit)}</div>
+      <div class="autor">${profilverweis(t.person)} ${punkt} ${abstand(t.zeit)}</div>
       <p class="leise">${ticketart(t)} ${punkt} ${t.erledigt?'Abgeschlossen':'Offen'} ${punkt} Für alle Mitglieder sichtbar</p>
       ${beitraege.lesen(t.inhalt)}
       ${diskussionsverlauf(t.kommentare)}`

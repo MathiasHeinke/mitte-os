@@ -111,7 +111,7 @@ const gemeinsam = (() => {
       const anzeige = text(name) + (ich ? ' <span class="leise">(du)</span>' : '')
       const schreiben = !konto ? '' : ich ? (zuordnung ? profilBearbeiten(icon('stift',16),'schreiben') : '') : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}" title="Nachricht an ${text(name)}">${icon('post',16)}</a>`
       return `<tr class="personenreihe">
-        <th scope="row"><div class="zeile">${bild(name)}${konto?.konto ? `<a class="anzeigename" href="/os/mitglieder/${konto.konto}">${anzeige}</a>` : `<span class="anzeigename">${anzeige}</span>`}
+        <th scope="row"><div class="zeile">${profilverweis(name,anzeige)}
           <button type="button" class="angaben" aria-label="Alle Angaben zu ${text(name)}" title="Alle Angaben zu ${text(name)}" aria-expanded="false" hidden>${icon('unten',16)}</button>
         </div></th>
         ${felder.map((wert,i) => `<td><span class="feldname" aria-hidden="true">${spalten[i]}</span><div>${wert}</div></td>`).join('')}
@@ -332,8 +332,8 @@ const gemeinsam = (() => {
     const tag = zeit.toDateString() === new Date().toDateString() ? '' : datum(m.zeit) + ' · '
     const uhr = zeit.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
     return `<div class="nachricht" data-nachricht="${text(m.id||'')}">
-      ${bild(m.von)}<div>
-        <strong>${m.von === profil().name ? 'Du' : text(m.von)}</strong> <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>
+      <div>
+        ${profilverweis(m.von,m.von === profil().name ? 'Du' : text(m.von))} <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>
         ${beitraege.lesen(m.inhalt)}
       </div>
     </div>`

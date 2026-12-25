@@ -89,10 +89,9 @@
   flex:1; min-height:120px; overflow:auto; padding:6px 0;
   border-top:1px solid var(--linie); scrollbar-width:thin; scrollbar-color:var(--linie) transparent;
 }
-.nachricht {display:flex; gap:9px; align-items:flex-start; padding:7px 4px 7px 0}
+.nachricht {--einzug:36px;padding:7px 4px 7px var(--einzug)}
 .nachricht .person {width:26px; height:26px}
 .nachricht>div {min-width:0; overflow-wrap:anywhere; max-width:74ch}
-.nachricht>div>strong {font-size:1rem}
 .nachricht time {color:var(--leise); font-size:12px; margin-left:6px}
 .empfaenger {display:flex;gap:10px;align-items:flex-start;margin:0 0 16px}
 .empfaenger label {flex:none;white-space:nowrap;color:var(--leise);margin:0;line-height:30px;font-size:1rem}

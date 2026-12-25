@@ -144,7 +144,7 @@ function aufgabenseite() {
   const a=aufgaben.find(a=>a.id===id)
   const ursprung=findeFrage(a.frage)
   const autor=a.erstelltVon
-    ? `<div class="autor">${bild(a.erstelltVon)}<span>Erstellt von <strong>${text(a.erstelltVon)}</strong></span></div>`
+    ? `<div class="autor">${profilverweis(a.erstelltVon,`Erstellt von <strong>${text(a.erstelltVon)}</strong>`)}</div>`
     : ''
   return kopf(text(a.titel),taste('aufgabe','stift','Aufgabe bearbeiten',a.id))+
     autor+

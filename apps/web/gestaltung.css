@@ -78,6 +78,8 @@ small {font-size:12px;display:block;margin-top:3px}
 .sekundaer:hover,.symbol:hover,.menuepunkt:hover,.profil:hover,.dezent:hover,.suche:hover {background:var(--linie)}
 .symbol {width:30px;height:30px;border-radius:6px;flex:none}
 .person {width:30px;height:30px;border-radius:50%;flex:none;object-fit:cover;background:var(--feld);font-size:.86rem;display:grid;place-items:center}
+.profilverweis {display:inline-flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere;border-radius:5px}
+a.profilverweis:is(:hover,:focus-visible) .anzeigename {text-decoration:underline;text-underline-offset:3px}
 .weiter {display:inline-flex;align-items:center;gap:4px;color:var(--leise);font-size:1rem;flex:none;min-height:34px}
 .weiter:hover {color:var(--schrift)}
 .liste>*+* {border-top:1px solid var(--linie)}
@@ -404,7 +406,7 @@ body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 
 /* Am Desktop stehen die Aktionen gegenüber der Bewertung. */
 .autor.fragenkopf {flex-wrap:nowrap;justify-content:space-between}
-.urheber {display:flex;align-items:center;min-width:0;gap:7px}
+.urheber {display:flex;align-items:center;min-width:0;gap:3px;flex-wrap:wrap;overflow-wrap:anywhere}
 .fragenaktionen {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .fragenaktionen .optionen {margin:0 0 0 auto;justify-content:flex-end}
 .fragenaktionen :is(.motiv-beschluss,.motiv-verlauf) {display:none}
@@ -430,9 +432,10 @@ a.zitat:hover {background:var(--aktiv)}
 .antwortziel button {width:44px;height:44px;flex:none;justify-content:center}
 .zum-antworttext {color:var(--blau);font-size:12px;gap:5px;min-height:28px;text-align:left}
 .zum-antworttext:hover {text-decoration:underline}
-.beitragszeile {display:grid;grid-template-columns:25px minmax(0,1fr);gap:10px;padding:8px 0}
-.beitragszeile .person {width:25px;height:25px;margin-top:1px;font-size:11px}
-.beitragszeile .wortlaut {grid-column:2;min-width:0}
+.beitragszeile {--einzug:35px;padding:8px 0 8px var(--einzug)}
+.beitragszeile .person {width:25px;height:25px;font-size:11px}
+/* Das Bild bleibt neben dem Text, die ganze Kopfzeile bis zum Namen ist anklickbar. */
+:is(.beitragskopf,.nachricht) .profilverweis {margin-left:calc(-1 * var(--einzug));gap:10px;margin-block:-2px}
 .beitragszeile.fortsetzung {padding-top:0;margin-top:-5px}
 .beitragszeile .lesefassung {font-size:1rem;line-height:20px;font-weight:400;max-width:82ch}
 .beitragskopf {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px;line-height:20px;margin-bottom:1px}
@@ -557,7 +560,8 @@ body.gast :is(header,#navigation) {display:none}
   .eigenschaften {margin:11px 0 18px;gap:6px}
   #projekt-editor .eigenschaften {display:grid;grid-template-columns:100%;gap:7px}
   #projekt-editor .eigenschaften label {justify-content:space-between}
-  .beitragszeile {gap:8px;grid-template-columns:22px minmax(0,1fr)}
+  .beitragszeile {--einzug:30px}
+  .beitragskopf .profilverweis {gap:8px;margin-block:-1px}
   .beitragszeile .person {width:22px;height:22px}
   .beitragskopf {gap:2px 6px}
   .reaktionen {gap:3px}

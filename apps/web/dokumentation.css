@@ -12,7 +12,7 @@
 .doku-titel {gap:12px;min-height:48px}
 .doku-titel>svg {color:var(--leise)}
 .doku-anzahl {display:inline-flex;align-items:center;gap:6px;margin-left:auto;color:var(--leise);font-size:13px}
-.doku-autor .person {width:22px;height:22px}
+.doku-autor .person,.doku-angaben .person {width:22px;height:22px}
 .doku-artikel {max-width:760px;margin:auto}
 .doku-artikel .kopf {margin-bottom:10px}
 .doku-angaben {flex-wrap:wrap;gap:4px 8px}
