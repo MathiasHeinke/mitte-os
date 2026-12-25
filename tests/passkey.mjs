@@ -70,6 +70,7 @@ async function sicherheit(p) {
   await p.goto(u.ort+'/os/konto/sicherheit')
   await p.waitForSelector('#seite:not([aria-busy])')
   await p.locator('#passkey-neu').waitFor()
+  assert.equal(await p.title(),'Sicherheit · MITTE OS')
 }
 const meldung=(p,wert)=>p.locator('#passkeyinfo',{hasText:wert}).waitFor()
 async function bestaetigen(p,taste=false) {

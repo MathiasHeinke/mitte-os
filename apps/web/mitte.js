@@ -444,7 +444,7 @@ function zeichnen(abgleich=false) {
   auswahlGestalten()
   eingabenPruefen(hauptteil)
   if (seite==='konto') profilVerbinden()
-  const h1=$('#seite>.kopf h1, #seite>form>.kopf h1, .doku-artikel>.kopf h1')
+  const h1=$('#seite>.kopf h1, #seite>:is(form,.kontosicherheit)>.kopf h1, .doku-artikel>.kopf h1')
   const ersatz=id==='neu'?{projekt:'Neues Projekt',teams:'Neues Team'}[seite]:null
   document.title=(h1?.textContent || navigationspfad().at(-1)?.[0] || ersatz || 'Aufgaben')+' · MITTE OS'
   gemeinsam.nachher()
