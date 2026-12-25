@@ -91,7 +91,7 @@ test('Die Website bietet je nach Sitzung den Zugang oder das Dashboard an',async
   const {a,browser}=await starten(t)
   const gast=browser()
   assert.match(await (await a('/verwaltung')).text(),/id="freigabe"[^>]+autocomplete="off" data-1p-ignore/)
-  for (const weg of ['/','/bibliothek/','/datenschutz/','/impressum/','/statistik/']) {
+  for (const weg of ['/','/bibliothek/','/updates/','/datenschutz/','/impressum/','/statistik/']) {
     const antwort=await gast(weg)
     assert.equal(antwort.status,200,weg)
     assert.match(antwort.headers.get('cache-control'),/no-store/)
@@ -100,6 +100,10 @@ test('Die Website bietet je nach Sitzung den Zugang oder das Dashboard an',async
     assert.match(html,/href="\/anmelden">Anmelden/)
     assert.match(html,/href="\/registrieren">Bewerben/)
     assert.doesNotMatch(html,/Dashboard|\/abmelden/)
+    if (weg==='/updates/') {
+      assert.match(html,/id="v0-3"[\s\S]*In Entwicklung[\s\S]*id="v0-2"/)
+      assert.match(antwort.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube-nocookie\.com/)
+    }
     if (weg==='/') {
       assert.match(html,/Demokratie neu denken/)
       assert.match(antwort.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube-nocookie\.com/)
@@ -109,6 +113,13 @@ test('Die Website bietet je nach Sitzung den Zugang oder das Dashboard an',async
     assert.match(intern,/method="post" action="\/abmelden"/)
     assert.doesNotMatch(intern.split('</header>')[0],/href="\/registrieren"|href="\/anmelden"/)
   }
+  const stand=await gast('/updates/stand.json')
+  assert.equal(stand.status,200)
+  assert.equal(stand.headers.has('set-cookie'),false)
+  const daten=await stand.json()
+  assert.deepEqual(daten,await (await a('/updates/stand.json')).json())
+  assert.doesNotMatch(JSON.stringify(daten),/profilname|@example|<|\/os\/|\/api\//)
+  assert.equal((await gast('/updates?test=1')).headers.get('location'),'/updates/?test=1')
   assert.equal((await gast('/bibliothek?test=1')).headers.get('location'),'/bibliothek/?test=1')
   for (const weg of ['/konto.js','/gestaltung.css','/medien/geist.woff2','/bibliothek/bibliothek.js',
       '/medien/zeichen.webp','/statistik/aufrufe.csv']) assert.equal((await gast(weg)).status,200,weg)

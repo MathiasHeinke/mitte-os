@@ -1,4 +1,4 @@
-import versionsbeitraege from '../web/neuerungen.js'
+import { versionsbeitraege } from '../web/neuerungen.js'
 import { rueckblickmail } from '../api/rueckblickmail.mjs'
 
 // Beide Rückblicke sind voreingestellt. Nur fehlende Felder erben den Standard.

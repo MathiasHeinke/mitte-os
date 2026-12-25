@@ -80,19 +80,6 @@ function startseite() {
     </div>`
 }
 
-// Nur veröffentlichte Videos eintragen.
-const versionsfilme=new Map([
-  ['0.2',{id:'OHd31crdyTs',titel:'5 neue Features für eine agentische Zukunft'}],
-  ['0.1',{id:'zm8bHanrgQ0',titel:'Das Betriebssystem für moderne Demokratie'}]
-])
-
-// Die Zuordnung folgt dem ursprünglichen Beitrag auf GitHub, auch bei späterer Übernahme.
-const mitwirkende={
-  christianreber:{name:'Christian Reber'},
-  peerrich:{name:'Peer Richelsen',profilname:'Peer',gitNameAnzeigen:true},
-  shayansal:{name:'Schayan Salehi',profilname:'Shayan Salehi'}
-}
-
 function beitragsbild(kennung) {
   const zuordnung=mitwirkende[kennung]
   if (!zuordnung) return '<span class="vorschauzeichen"><img src="/os/medien/zeichen.webp" alt="MITTE OS · Vorschau"></span>'
@@ -127,7 +114,12 @@ function neuigkeiten() {
   const vergleich=/^[a-f0-9]{40}$/.test(stand) && stand!==vorher
     ?link('compare/'+vorher+'...'+stand,'Commits auf GitHub','Alle Änderungen seit v0.1 auf GitHub'):''
   function punkte(eintraege) {
-    return eintraege.map(([inhalt,commit,kennung])=>{
+    return eintraege.map(([satz,commit,kennung,{pr,zusatz}={}])=>{
+      let inhalt=text(satz)
+      if (zusatz==='mcp') inhalt+=' <button type="button" data-aktion="mcp-kopieren" title="MCP-Adresse kopieren"><span>https://mitte.de/mcp</span> kopieren</button> · <a href="/os/verbindungen" target="_self">Zugriff verwalten</a>'
+      if (zusatz==='anleitung') inhalt+=' <a href="'+basis+anleitungMcp+'" target="_blank" rel="noopener noreferrer">Anleitung</a>'
+      if (zusatz==='morgen') inhalt=inhalt.replace('Morgenüberblick','<a href="/os/konto/benachrichtigungen">Morgenüberblick</a>')
+      if (pr) inhalt+=' '+link('pull/'+pr,'PR #'+pr,'Pull Request #'+pr+' auf GitHub')
       const commits=Array.isArray(commit)?commit:[commit]
       const verweise=commits.filter(Boolean).map(id=>{
         const kurz=id.slice(0,7)
@@ -146,26 +138,11 @@ function neuigkeiten() {
       referrerpolicy="strict-origin-when-cross-origin"></iframe>`:''
     return `<section><h2>${titel}${verweis}${youtube}</h2>${player}<ul role="list">${punkte(eintraege)}</ul></section>`
   }
-  // Einzelne Änderungen sind bereits verfügbar. Die Versionsmeldung bleibt bis zur Freigabe bei v0.2.
-  const beitrag=nummer=>link('pull/'+nummer,'PR #'+nummer,'Pull Request #'+nummer+' auf GitHub')
-  const liste=nummer=>versionsbeitraege(beitrag).filter(e=>e.version===nummer).flatMap(e=>e.eintraege)
-  const ausblick=`<section class="ausblick">
-    <h2>v0.3 <span>In Entwicklung</span></h2>
-    <ul role="list">${punkte(liste('0.3'))}</ul>
-  </section>`
-  return kopf('Changelog')+'<div class="versionsliste">'+ausblick+
-    version(aktuelleVersion,liste(aktuelleVersion),vergleich)+
-    version('0.1',[
-      ['Andere Geräte unter „Mein Konto“ abmelden.','5791b8617f434d62cda3cb1c879a878b25b8cf67','christianreber'],
-      ['Nach jeder Nutzung bleibst du 31 Tage angemeldet.','7d570f8ed611bec8f8ed037f64b7fc9091358c60','christianreber'],
-      ['Likes sind in der Diskussionsliste sichtbar.','86676ff0f897bc6088a426fa9e88c9db61ddb5fd','christianreber'],
-      ['Auch den ersten Beitrag einer Diskussion liken.','2a9cc62b774e645e94daa8edfd67c31c0c1c1b74','shayansal'],
-      ['Mitgliederprofile mit freiwilligen Kontaktangaben.','c2095e1b794bc3258a93cd9c34d1c1a8e2c14bb3','shayansal'],
-      ['Mit @ Mitglieder und Seiten verlinken.','8f7daa4aa7af017a47fecec3a54df14fca89f119','shayansal'],
-      ['E-Mail-Benachrichtigungen mit Vorschau und Link zum Beitrag.','f583cd8843c9f9fbdc60b1627d064e1e8478663c','christianreber'],
-      ['Alle Mitglieder können per Link oder E-Mail einladen.','71a346ee4c888ea24f92e82512f208c784cc4bb7','christianreber'],
-      ['Artikel in der Dokumentation kommentieren.','7b4b06b7da2c63a97f2f97331c7e9303822668b7','christianreber'],
-      ['Fehler und Wünsche mit Bildern oder Videos melden.','3b68d009f0ee9dc41b78a520051f7c830c677b28','christianreber'],
-      ['Projekte, Aufgaben und Diskussionen sind an einem Ort.','b02724910dc451467ad4681886905004dc51e5dc','christianreber']
-    ])+'</div>'
+  const gruppen=versionsbeitraege()
+  const abschnitte=versionsfolge.map(({nummer,vorschau})=>{
+    const liste=gruppen.filter(e=>e.version===nummer).flatMap(e=>e.eintraege)
+    if (vorschau) return '<section class="ausblick"><h2>v'+nummer+' <span>In Entwicklung</span></h2><ul role="list">'+punkte(liste)+'</ul></section>'
+    return version(nummer,liste,nummer===aktuelleVersion?vergleich:'')
+  })
+  return kopf('Changelog')+'<div class="versionsliste">'+abschnitte.join('')+'</div>'
 }

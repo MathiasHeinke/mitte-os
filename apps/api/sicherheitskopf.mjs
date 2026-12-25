@@ -10,7 +10,7 @@ export function sicherheitskopf(antwort,pfad,https=false) {
   antwort.setHeader('X-Frame-Options','DENY')
   antwort.setHeader('X-Content-Type-Options','nosniff')
   antwort.setHeader('Referrer-Policy','same-origin')
-  if (pfad==='/' || pfad==='/index.html') videoseite(antwort,pfad==='/')
+  if (['/','/index.html','/updates/','/updates/index.html'].includes(pfad)) videoseite(antwort,pfad==='/')
   else antwort.setHeader('Content-Security-Policy',regeln+"; style-src 'self'")
 }
 

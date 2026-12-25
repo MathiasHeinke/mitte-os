@@ -1,33 +1,88 @@
-// Ein gemeinsamer Eintrag für Changelog und Morgenüberblick. Erst am Tag der
-// Veröffentlichung (Berliner Zeit) einen Tag setzen. Ein Ausblick bleibt undatiert.
-function versionsbeitraege(beitrag=()=> '') {
+// Die Zuordnung folgt dem ursprünglichen Beitrag auf GitHub, auch bei späterer Übernahme.
+const mitwirkende={
+  christianreber:{name:'Christian Reber'},
+  peerrich:{name:'Peer Richelsen',profilname:'Peer',gitNameAnzeigen:true},
+  shayansal:{name:'Schayan Salehi',profilname:'Shayan Salehi'}
+}
+
+// Nur veröffentlichte Videos eintragen.
+const versionsfilme=new Map([
+  ['0.2',{id:'OHd31crdyTs',titel:'5 neue Features für eine agentische Zukunft'}],
+  ['0.1',{id:'zm8bHanrgQ0',titel:'Das Betriebssystem für moderne Demokratie'}]
+])
+
+// Die Freigabe für die Website gilt unabhängig von der Versionsmeldung im OS.
+const aktuelleVersion='0.2'
+const versionsfolge=[
+  {nummer:'0.3',oeffentlich:true,vorschau:true,auswahl:['rechner','schloss','code']},
+  {nummer:'0.2',oeffentlich:true,auswahl:['start','team','lesezeichen']},
+  {nummer:'0.1',oeffentlich:true,auswahl:['aufgaben','person','diskussion']}
+]
+const anleitungMcp='tree/main/apps/mcp#lokal-mit-codex-oder-claude-code-einrichten'
+
+// Im Morgenüberblick erscheinen nur Gruppen mit Datum und Kurzfassung.
+// Pro Zeile stehen Text, Commit(s), GitHub-Name und optional Verweise oder Symbol.
+function versionsbeitraege() {
   const ersteFassung02=['e99b409ec1841648fa650ca8c19eccc351c84578','christianreber']
   return [
     {version:'0.3',tag:'2026-12-24',kurz:'Passkeys, Ersatzcodes, Bewerbungen, Abstimmungen, Karma, KI-Apps per MCP und Morgenüberblick',eintraege:[
-      ['Mit MCP können KI-Apps Aufgaben verwalten, Diskussionen kommentieren und Artikel bearbeiten. <button type="button" data-aktion="mcp-kopieren" title="MCP-Adresse kopieren"><span>https://mitte.de/mcp</span> kopieren</button> · <a href="/os/verbindungen" target="_self">Zugriff verwalten</a>','7e8560f12d7daa57bf4629f3fab2b2b2f1e531a5','christianreber'],
-      ['Codex und Claude Code auch lokal per MCP verbinden. <a href="https://github.com/christianreber/mitte-os/tree/main/apps/mcp#lokal-mit-codex-oder-claude-code-einrichten" target="_blank" rel="noopener noreferrer">Anleitung</a> '+beitrag(2),'77ac712d24ec07cd2b1d6f1712dfe693025890ad','shayansal'],
-      ['<a href="/os/konto/benachrichtigungen">Morgenüberblick</a> per E-Mail ab 8 Uhr mit neuen Mitgliedern, Themen und Funktionen.','7e8560f12d7daa57bf4629f3fab2b2b2f1e531a5','christianreber'],
-      ['Anmeldung per Passkey oder wie bisher mit Passwort und App-Code. '+beitrag(9),'1f6a2568033b09493bcdd6b03446c89566393e16','shayansal'],
+      ['Mit MCP können KI-Apps Aufgaben verwalten, Diskussionen kommentieren und Artikel bearbeiten.','7e8560f12d7daa57bf4629f3fab2b2b2f1e531a5','christianreber',{zusatz:'mcp',symbol:'code'}],
+      ['Codex und Claude Code auch lokal per MCP verbinden.','77ac712d24ec07cd2b1d6f1712dfe693025890ad','shayansal',{pr:2,zusatz:'anleitung'}],
+      ['Morgenüberblick per E-Mail ab 8 Uhr mit neuen Mitgliedern, Themen und Funktionen.','7e8560f12d7daa57bf4629f3fab2b2b2f1e531a5','christianreber',{zusatz:'morgen'}],
+      ['Anmeldung per Passkey oder wie bisher mit Passwort und App-Code.','1f6a2568033b09493bcdd6b03446c89566393e16','shayansal',{pr:9,symbol:'schloss'}],
       ['Ersatzcodes unter „Mein Konto“ sichern und bei Verlust der Anmelde-App nutzen.','7457fa2802b25ff6d8daf18a03804d78eb47e2c8','christianreber'],
-      ['Die Verwaltung kann Bewerbungen prüfen, annehmen oder ablehnen. '+beitrag(8),'0c3bd453a83718a80c239dab90ccfe2a945ee117','shayansal'],
+      ['Die Verwaltung kann Bewerbungen prüfen, annehmen oder ablehnen.','0c3bd453a83718a80c239dab90ccfe2a945ee117','shayansal',{pr:8}],
       ['Foto und Profillinks sind bei der Bewerbung freiwillig. Rückfragen lassen sich per Link in der E-Mail beantworten.','7457fa2802b25ff6d8daf18a03804d78eb47e2c8','christianreber'],
-      ['Diskussionen und Antworten auf- oder abwerten. Das Karma im Profil zeigt, wie andere deine Beiträge bewerten. '+beitrag(10),null,'peerrich'],
-      ['Neue Übersicht auf GitHub zu Rollen und Rechten bei MITTE. '+beitrag(7),'b93a632bdcb2b856112d03de69487d18932d558b','shayansal'],
+      ['Diskussionen und Antworten auf- oder abwerten. Das Karma im Profil zeigt, wie andere deine Beiträge bewerten.',null,'peerrich',{pr:10}],
+      ['Neue Übersicht auf GitHub zu Rollen und Rechten bei MITTE.','b93a632bdcb2b856112d03de69487d18932d558b','shayansal',{pr:7}],
     ]},
     {version:'0.3',tag:'2026-12-23',kurz:'Mac-App mit automatischen Updates und Benachrichtigungen',eintraege:[
-      ['Neue Mac-App für mitte.de mit Mitteilungen. Updates lädt sie automatisch.',['3b52dd03867028d8b21ba801282d51941759bdf5','498b495cb08001776dc07b44c4a6db25cddfc7b1'],'christianreber'],
+      ['Neue Mac-App für mitte.de mit Mitteilungen. Updates lädt sie automatisch.',['3b52dd03867028d8b21ba801282d51941759bdf5','498b495cb08001776dc07b44c4a6db25cddfc7b1'],'christianreber',{symbol:'rechner'}],
     ]},
     {version:'0.2',tag:'2026-12-23',kurz:'Gruppenchat, Startseite, Vorstellungsrunde und Mithelfen',eintraege:[
-      ['Deine Aufgaben und ungelesenen Hinweise stehen auf der Startseite.',...ersteFassung02],
+      ['Deine Aufgaben und ungelesenen Hinweise stehen auf der Startseite.',...ersteFassung02,{symbol:'start'}],
       ['Die Diskussionsliste zeigt, wer zuletzt geantwortet hat. Ein Klick führt zur ersten ungelesenen Antwort.',...ersteFassung02],
-      ['Diskussionen speichern und abonnieren.',...ersteFassung02],
+      ['Diskussionen speichern und abonnieren.',...ersteFassung02,{symbol:'lesezeichen'}],
       ['Eigene Kommentare nachträglich bearbeiten.',...ersteFassung02],
-      ['Gruppenchats mit mehreren Mitgliedern starten.',...ersteFassung02],
+      ['Gruppenchats mit mehreren Mitgliedern starten.',...ersteFassung02,{symbol:'team'}],
       ['Neue Vorstellungsrunde mit Fragen zum Einstieg.',...ersteFassung02],
       ['„Mithelfen“ zeigt offene Aufgaben mit Zeitaufwand und Ansprechperson.',...ersteFassung02],
       ['Tages- und Wochenrückblick per E-Mail. Die Einstellungen sind in jeder Mail verlinkt.',...ersteFassung02],
       ['Rote Hinweise für ungelesene Nachrichten und neue Versionen.',...ersteFassung02],
+    ]},
+    {version:'0.1',eintraege:[
+      ['Andere Geräte unter „Mein Konto“ abmelden.','5791b8617f434d62cda3cb1c879a878b25b8cf67','christianreber'],
+      ['Nach jeder Nutzung bleibst du 31 Tage angemeldet.','7d570f8ed611bec8f8ed037f64b7fc9091358c60','christianreber'],
+      ['Likes sind in der Diskussionsliste sichtbar.','86676ff0f897bc6088a426fa9e88c9db61ddb5fd','christianreber'],
+      ['Auch den ersten Beitrag einer Diskussion liken.','2a9cc62b774e645e94daa8edfd67c31c0c1c1b74','shayansal'],
+      ['Mitgliederprofile mit freiwilligen Kontaktangaben.','c2095e1b794bc3258a93cd9c34d1c1a8e2c14bb3','shayansal',{symbol:'person'}],
+      ['Mit @ Mitglieder und Seiten verlinken.','8f7daa4aa7af017a47fecec3a54df14fca89f119','shayansal',{symbol:'diskussion'}],
+      ['E-Mail-Benachrichtigungen mit Vorschau und Link zum Beitrag.','f583cd8843c9f9fbdc60b1627d064e1e8478663c','christianreber'],
+      ['Alle Mitglieder können per Link oder E-Mail einladen.','71a346ee4c888ea24f92e82512f208c784cc4bb7','christianreber'],
+      ['Artikel in der Dokumentation kommentieren.','7b4b06b7da2c63a97f2f97331c7e9303822668b7','christianreber'],
+      ['Fehler und Wünsche mit Bildern oder Videos melden.','3b68d009f0ee9dc41b78a520051f7c830c677b28','christianreber'],
+      ['Projekte, Aufgaben und Diskussionen sind an einem Ort.','b02724910dc451467ad4681886905004dc51e5dc','christianreber',{symbol:'aufgaben'}]
     ]}
   ]
 }
-if (typeof module!=='undefined') module.exports=versionsbeitraege
+// Nur öffentliche Angaben übernehmen. Konten, Profilfotos und interne Aktionen bleiben im OS.
+function oeffentlicheUpdates() {
+  const namen={}
+  const gruppen=versionsbeitraege()
+  const versionen=versionsfolge.filter(v=>v.oeffentlich===true).map(({nummer,vorschau=false,auswahl})=>{
+    const teile=gruppen.filter(g=>g.version===nummer)
+    const eintraege=teile.flatMap(g=>g.eintraege).map(([text,commit,konto,{pr,zusatz,symbol}={}])=>{
+      namen[konto]=mitwirkende[konto].name
+      const quellen=[]
+      if (zusatz==='anleitung') quellen.push(anleitungMcp)
+      if (pr) quellen.push('pull/'+pr)
+      for (const id of [commit].flat()) if (id) quellen.push('commit/'+id)
+      return {text,konto,quellen,symbol}
+    })
+    return {nummer,aktuell:nummer===aktuelleVersion,vorschau,auswahl,eintraege,
+      tag:teile.map(t=>t.tag).filter(Boolean).sort().at(-1),film:versionsfilme.get(nummer)}
+  })
+  return {versionen,namen}
+}
+
+if (typeof module!=='undefined') module.exports={versionsbeitraege,oeffentlicheUpdates}

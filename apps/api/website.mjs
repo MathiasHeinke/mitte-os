@@ -1,3 +1,4 @@
+import { oeffentlicheUpdates } from '../web/neuerungen.js'
 import { profilFelder } from './profil.mjs'
 import { readFile, realpath } from 'node:fs/promises'
 import { extname, sep } from 'node:path'
@@ -86,5 +87,13 @@ export async function dateiLesen(pfad,website) {
   const basis=await realpath(intern?oberflaeche:website)
   const ziel=await realpath(basis+sep+datei)
   if (!ziel.startsWith(basis+sep)) return
-  return {format,inhalt:await readFile(ziel),oeffentlich:!intern && datei.endsWith('.html')}
+  let inhalt=await readFile(ziel)
+  if (!intern && datei==='updates/index.html' && website===stagingseite) {
+    // Das fest eingebundene Website-Repository enthält dieselbe Vorlage wie der Livebetrieb.
+    const {versionenHtml}=await import('../../quellen/mitte.de/website/updates/ausgabe.mjs')
+    const liste=versionenHtml(oeffentlicheUpdates())
+    inhalt=Buffer.from(inhalt.toString().replace(/<div id="versionen">[\s\S]*?<\/main>/,
+      ()=>'<div id="versionen">'+liste+'</div>\n  </main>'))
+  }
+  return {format,inhalt,oeffentlich:!intern && datei.endsWith('.html')}
 }

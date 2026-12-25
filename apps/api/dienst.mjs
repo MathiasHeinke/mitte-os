@@ -5,6 +5,7 @@ import { projektstatusGueltig } from './projektstatus.mjs'
 import { zustimmungenGueltig } from './zustimmung.mjs'
 import { lokaleKommentareGueltig } from './kommentare.mjs'
 import { einladung } from './einladung.mjs'
+import { oeffentlicheUpdates } from '../web/neuerungen.js'
 import { sicherheitskopf, mailvorschau, videoseite } from './sicherheitskopf.mjs'
 import { profilAenderung, profilFormular, profilPasst } from './profil.mjs'
 import { kontaktErgaenzen } from './kontakt.mjs'
@@ -210,6 +211,9 @@ export function lokalerDienst(datei,website=nachbarseite) {
     try {
       const url=new URL(anfrage.url,'http://'+host)
       const pfad=url.pathname
+      if (pfad==='/updates/stand.json') {
+        return ['GET','HEAD'].includes(anfrage.method)?json(oeffentlicheUpdates()):senden(405)
+      }
       const sitzung=konten.sitzung(anfrage,antwort)
       const {profil}=sitzung
       if (anfrage.method!=='GET' && origin!=='http://'+host) return senden(403)
@@ -316,7 +320,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (eintrag?.beteiligte && !JSON.parse(eintrag.beteiligte).includes(profil.name)) return senden(404)
         return eintrag?mediumSenden(anfrage,antwort,eintrag.format,eintrag.inhalt):senden(404)
       }
-      if (['/bibliothek','/datenschutz','/impressum','/statistik'].includes(pfad)) return weiter(pfad+'/')
+      if (['/bibliothek','/updates','/datenschutz','/impressum','/statistik'].includes(pfad)) return weiter(pfad+'/')
       const datei=await dateiLesen(pfad,website).catch(fehler=>{
         if (fehler.code==='ENOENT' && pfad==='/') return null
         throw fehler

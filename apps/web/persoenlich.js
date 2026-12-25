@@ -17,7 +17,6 @@ function istNeu(h) {
   return true
 }
 const neuePost=()=>imPosteingang().filter(istNeu)
-const aktuelleVersion='0.2'
 let ausstehend=0
 async function persoenlichSpeichern(befehl) {
   const konto=profil().id

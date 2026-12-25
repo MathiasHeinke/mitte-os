@@ -2,6 +2,7 @@ import { mcpZugang, maschinenwege } from './mcp-zugang.mjs'
 import { mcpAnfrage } from './mcp.mjs'
 import { morgenueberblick } from './rueckblick.mjs'
 import { einladung } from '../api/einladung.mjs'
+import { oeffentlicheUpdates } from '../web/neuerungen.js'
 import { sicherheitskopf, mailvorschau, videoseite } from '../api/sicherheitskopf.mjs'
 import { profilAenderung, profilFormular } from '../api/profil.mjs'
 import { mediumSenden } from '../api/medien.mjs'
@@ -30,7 +31,7 @@ async function lesen(req,grenze) {
   return Buffer.concat(stuecke).toString('utf8')
 }
 
-const unterseiten=new Set(['/bibliothek','/datenschutz','/impressum','/statistik'])
+const unterseiten=new Set(['/bibliothek','/updates','/datenschutz','/impressum','/statistik'])
 const meldungen={
   400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
   403:'Der Zugriff wurde verweigert.',404:'Die Seite wurde nicht gefunden.',
@@ -89,6 +90,10 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
         return antwort(200,process.env.RENDER_GIT_COMMIT || 'lokal')
       }
       if (sicher) pruefe(headers.host===new URL(ursprung).host,403)
+      if (pfad==='/updates/stand.json') {
+        pruefe(lesenAnfrage,405)
+        return json(oeffentlicheUpdates())
+      }
       if (testbetrieb && /^\/(?:passwort|einladung|verwaltung)(?:\/|$)/.test(pfad)) {
         pruefe(lesenAnfrage,403)
         return html(seite('Testversion','<p>Konten, Einladungen und Passwörter verwaltest du auf <a href="https://mitte.de/anmelden">mitte.de</a>.</p>'))
