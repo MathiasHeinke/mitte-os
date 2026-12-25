@@ -64,7 +64,7 @@ function ergaenzen(inhalt,zusatz,gegenstimmen) {
 const mitNachrichten=profil=>!profil.freigabe || profil.rechte.includes('mitte.nachrichten')
 
 async function datenLesen(db,profil) {
-  const {rows:konten}=await db.query(`SELECT k.id AS konto,k.name,k.ort,k.verwaltung,'aktiv' AS status,
+  const {rows:konten}=await db.query(`SELECT k.id AS konto,k.name,k.ort,k.verwaltung,k.beitragskonto,'aktiv' AS status,
     p.inhalt->>'foto' AS foto,p.inhalt->>'beitrag' AS beitrag,NULLIF(p.inhalt->'kontakt','{}') AS kontakt FROM mitte.konto k
     LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
     WHERE k.aktiv AND k.uid IS NOT NULL ORDER BY k.id`)

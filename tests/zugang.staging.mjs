@@ -1,4 +1,5 @@
 import { registrierung } from './profil.mjs'
+import sharp from 'sharp'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -60,6 +61,46 @@ async function starten(t) {
   u.post.length=0
   return {...u,a,b,c}
 }
+test('Nur verknüpfte Mitwirkende mit öffentlichem Beitrag haben ein aktuelles kleines Porträt',async t=>{
+  const {a,browser,pool,speicher}=await starten(t)
+  const gast=browser()
+  const daten=await (await gast('/updates/stand.json')).json()
+  const kennung=Object.keys(daten.namen)[0].toLowerCase()
+  const weg='/updates/mitwirkende/'+kennung+'.webp'
+  const vorher=(await lesen(a)).daten.konten[0]
+  assert.equal((await gast(weg)).status,404)
+  assert.equal((await gast('/api/bilder/'+vorher.foto)).status,401)
+  assert.equal((await gast(weg,{})).status,405)
+  await pool.query("UPDATE mitte.konto SET beitragskonto='nur-intern' WHERE id=2")
+  assert.equal((await gast('/updates/mitwirkende/nur-intern.webp')).status,404)
+  await pool.query('UPDATE mitte.konto SET beitragskonto=$1 WHERE id=1',[kennung])
+  await assert.rejects(pool.query('UPDATE mitte.konto SET beitragskonto=$1 WHERE id=2',[kennung]),{code:'23505'})
+  const abruf=t.mock.method(speicher,'lesen')
+  const bild=async besuch=>{
+    const r=await besuch(weg)
+    assert.equal(r.status,200)
+    assert.equal(r.headers.get('content-type'),'image/webp')
+    assert.equal(r.headers.has('set-cookie'),false)
+    return Buffer.from(await r.arrayBuffer())
+  }
+  const [alt,zweit]=await Promise.all([bild(gast),bild(a)])
+  assert.deepEqual(alt,zweit)
+  assert.equal(abruf.mock.callCount(),1)
+  const meta=await sharp(alt).metadata()
+  assert.deepEqual([meta.width,meta.height,meta.format,meta.exif],[96,96,'webp',undefined])
+  const neu=await sharp({create:{width:128,height:128,channels:3,background:'red'}}).png().toBuffer()
+  const formular=registrierung({ort:null,altesFoto:vorher.foto,foto:new Blob([neu],{type:'image/png'})})
+  assert.equal((await a('/api/profil',formular,1)).status,200)
+  assert.notDeepEqual(await bild(gast),alt)
+  assert.equal(abruf.mock.callCount(),2)
+  await pool.query("UPDATE mitte.konto SET name='Neuer Name' WHERE id=1")
+  assert.equal((await gast(weg)).status,200)
+  await pool.query('UPDATE mitte.konto SET aktiv=false WHERE id=1')
+  assert.equal((await gast(weg)).status,404)
+  await pool.query('UPDATE mitte.konto SET aktiv=true,beitragskonto=NULL WHERE id=1')
+  assert.equal((await gast(weg)).status,404)
+})
+
 test('Nur ein aktiver Arbeitsbereich verlängert die eigene gültige Sitzung auf 31 Tage',async t=>{
   const {a,b,pool,browser}=await starten(t)
   const rest=async()=>Number((await pool.query('SELECT extract(epoch FROM bis-now()) AS rest FROM mitte.sitzung WHERE konto=1')).rows[0]?.rest)

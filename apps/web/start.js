@@ -84,11 +84,11 @@ function beitragsbild(kennung) {
   const zuordnung=mitwirkende[kennung]
   if (!zuordnung) return '<span class="vorschauzeichen"><img src="/os/medien/zeichen.webp" alt="MITTE OS · Vorschau"></span>'
   const github='https://github.com/'+kennung
-  // Git und MITTE können unterschiedliche Schreibweisen verwenden. Nur ausdrücklich
-  // zugeordnete Namen berücksichtigen, nie ähnlich klingende oder beliebige Profillinks.
-  const person=(zuordnung.profilname && mitgliedskonto(zuordnung.profilname)) || mitgliedskonto(zuordnung.name)
+  // Eine geprüfte Zuordnung bleibt auch nach einer Umbenennung erhalten.
+  const fest=daten?.konten?.find(k=>k.status==='aktiv' && k.beitragskonto===kennung.toLowerCase())
+  const person=fest || (zuordnung.profilname && mitgliedskonto(zuordnung.profilname)) || mitgliedskonto(zuordnung.name)
   const profil=person?.kontakt?.github?.toLowerCase().replace(/\/$/,'')
-  const passt=person && (!profil || profil===github)
+  const passt=person && (person===fest || (!person.beitragskonto && (!profil || profil===github)))
   const name=passt && !zuordnung.gitNameAnzeigen?person.name:zuordnung.name
   const foto=passt && person.foto
   const motiv=foto?bild(person.name):`<span class="person" aria-hidden="true">${text(name[0])}</span>`

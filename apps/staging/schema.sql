@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS mitte.konto (
   CHECK ((name IS NULL) = (uid IS NULL))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS anzeigename ON mitte.konto(lower(name));
+-- Einmal geprüfte Zuordnung für das öffentliche Beitragsbild, unabhängig von frei bearbeitbaren Profillinks.
+ALTER TABLE mitte.konto ADD COLUMN IF NOT EXISTS beitragskonto text
+  CHECK (beitragskonto ~ '^[a-z0-9-]{1,39}$');
+CREATE UNIQUE INDEX IF NOT EXISTS beitragskonto_eindeutig ON mitte.konto(beitragskonto) WHERE beitragskonto IS NOT NULL;
 CREATE TABLE IF NOT EXISTS mitte.sitzung (
   kennung text PRIMARY KEY, konto integer NOT NULL REFERENCES mitte.konto, bis timestamptz NOT NULL
 );

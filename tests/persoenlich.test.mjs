@@ -5,6 +5,13 @@ import { anpassen, persoenlicherBefehl } from '../apps/api/persoenlich.mjs'
 import { validieren } from '../apps/staging/regeln.mjs'
 import { randomUUID } from 'node:crypto'
 
+test('Das zugeordnete Beitragskonto hat auch nach Umbenennung Vorrang vor einem gleichnamigen Profil',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`mitwirkende.beispiel={name:'Kim Beispiel'}
+    daten.konten.push({name:'Neuer Name',status:'aktiv',beitragskonto:'beispiel',foto:'aaaaaaaaaaaaaaaa'})`)
+  assert.match(ausfuehren("beitragsbild('beispiel')"),/\/api\/bilder\/aaaaaaaaaaaaaaaa/)
+})
+
 test('Im Changelog bleibt der Name auch ohne passendes Mitgliedsfoto sichtbar',()=>{
   const {ausfuehren}=arbeitsbereich()
   const eintrag=()=>ausfuehren("beitragsbild('shayansal')")

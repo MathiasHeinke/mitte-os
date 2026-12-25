@@ -3,6 +3,7 @@ import { mcpAnfrage } from './mcp.mjs'
 import { morgenueberblick } from './rueckblick.mjs'
 import { einladung } from '../api/einladung.mjs'
 import { oeffentlicheUpdates } from '../web/neuerungen.js'
+import { beitragsbilder } from './beitragsbilder.mjs'
 import { sicherheitskopf, mailvorschau, videoseite } from '../api/sicherheitskopf.mjs'
 import { profilAenderung, profilFormular } from '../api/profil.mjs'
 import { mediumSenden } from '../api/medien.mjs'
@@ -48,6 +49,7 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
   const abgleichen=abgleichErstellen()
+  const beitragsbild=beitragsbilder(pool,speicher)
   const post=bewerbungspost(pool,versand,links,postschluessel,konto.begrenzen)
   const bewerbung=bewerbungen(pool,konto.einladen,post)
   const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
@@ -93,6 +95,14 @@ export function dienst({pool,postschluessel,anbieter,speicher,versand,anschrift,
       if (pfad==='/updates/stand.json') {
         pruefe(lesenAnfrage,405)
         return json(oeffentlicheUpdates())
+      }
+      if (pfad.startsWith('/updates/mitwirkende/')) {
+        pruefe(lesenAnfrage,405)
+        const treffer=/^\/updates\/mitwirkende\/([a-z0-9-]{1,39})\.webp$/.exec(pfad)
+        const bild=treffer && anbieter && await beitragsbild(treffer[1])
+        if (!bild) return antwort(404,'')
+        res.setHeader('Cache-Control','public, max-age=300')
+        return antwort(200,bild,'image/webp')
       }
       if (testbetrieb && /^\/(?:passwort|einladung|verwaltung)(?:\/|$)/.test(pfad)) {
         pruefe(lesenAnfrage,403)
