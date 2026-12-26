@@ -662,7 +662,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{
   if(!e.target.closest('#profilknopf') && $('#profilmenue') && !$('#profilmenue').hidden) profilSchliessen()
   if(e.target.closest('#navigation a')) document.body.classList.remove('offen')
-  if (internerLink(e)) return
+  if (gemeinsam.profilvorschau(e) || internerLink(e)) return
   const ziel=e.target.closest('[data-aktion], [data-teil]')
   if (!ziel) return
   if (ziel.dataset.teil) return navigieren('entwurf/0/'+ziel.dataset.teil)

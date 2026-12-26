@@ -82,6 +82,31 @@ const gemeinsam = (() => {
 
   const karmaAnzeige = zahl => `<span class="karma" title="Punkte aus Stimmen anderer Mitglieder für Diskussionen und Antworten">${icon('hoch',15)}${punktzahl(zahl)}</span>`
 
+  function profilvorschau(e) {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false
+    const link=e.target.closest('.urheber a.profilverweis, .beitragskopf a.profilverweis, .nachricht a.profilverweis')
+    const konto=link && mitglied(link.pathname.split('/').pop())
+    if (!konto) return false
+    e.preventDefault()
+    const fenster=document.createElement('dialog')
+    fenster.className='profilvorschau'
+    fenster.setAttribute('aria-labelledby','profilname')
+    fenster.innerHTML=`<button type="button" aria-label="Profilvorschau schließen" autofocus>${icon('schliessen',18)}</button>
+      <h2 class="zeile mitgliedsname" id="profilname">${bild(konto.name)}<span>${text(konto.name)}</span></h2>
+      <p>${[konto.verwaltung?'Admin':'Mitglied',text(konto.ort||''),karmaAnzeige(karma(konto.name))].filter(Boolean).join(' · ')}</p>
+      ${konto.beitrag?`<p class="unterstuetzung">${text(konto.beitrag)}</p>`:''}
+      <a class="textlink" href="${text(link.pathname)}">Vollständiges Profil öffnen →</a>`
+    fenster.onclick=ereignis=>{
+      const r=fenster.getBoundingClientRect()
+      const aussen=ereignis.clientX<r.left || ereignis.clientX>r.right || ereignis.clientY<r.top || ereignis.clientY>r.bottom
+      if (ereignis.target.closest('button, a') || aussen) fenster.close()
+    }
+    fenster.onclose=()=>fenster.remove()
+    document.body.append(fenster)
+    fenster.showModal()
+    return true
+  }
+
   function mitgliedsprofil(konto) {
     const angaben = [['Rolle', konto.verwaltung ? 'Admin' : 'Mitglied'], ['Karma', karmaAnzeige(karma(konto.name))], ['Ort', text(konto.ort || '')],
       ['Teams', teamlinks(konto.name)], ['Unterstützung', konto.beitrag ? beitraege.mitLinks(konto.beitrag) : '']].filter(([,wert]) => wert)
@@ -543,5 +568,5 @@ const gemeinsam = (() => {
     return true
   }
   const hatEntwurf=()=>teamentwuerfe.size>0 || [...nachrichtentwuerfe.values()].some(e=>e.an.length || e.inhalt)
-  return {hatEntwurf,initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied}
+  return {hatEntwurf,initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied,profilvorschau}
 })()
