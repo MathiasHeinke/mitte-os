@@ -9,7 +9,7 @@ import {konferenzZugang} from '../apps/api/konferenz.mjs'
 const video=konferenzZugang()
 if (video && !video.lokal) throw new Error('Die gemeinsame Vorschau erlaubt nur lokales LiveKit.')
 const ende=[]
-const u=await pruefumgebung({after:fn=>ende.push(fn)},Number(process.argv[2]||4328),false,false,'127.0.0.1',undefined,video,false,true)
+const u=await pruefumgebung({after:fn=>ende.push(fn)},Number(process.argv[2]||4328),false,false,'127.0.0.1',undefined,video,true,true)
 const passwort='Mitte-Roadmap-2026!'
 const id='04abcde0-1234-41bc-beef-001122334456'
 async function beenden() {
@@ -58,7 +58,7 @@ for (const [konto,auswahl] of [[2,[0,1]],[3,[0,2]],[4,[0]]]) {
   assert.equal((await personen[konto]('/api/umfragen/'+frageId,{vorher:[],auswahl},konto)).status,200)
 }
 const anlegen=async(pfad,konto,befehl)=>{
-  const r=await personen[konto]('/api/termine'+pfad,befehl,konto)
+  const r=await personen[konto]('/api/termine'+pfad,{...befehl,...(befehl.fest || befehl.aktion==='festlegen') && {perMail:true}},konto)
   assert.ok(r.ok,'Termin '+r.status)
   return r.json()
 }

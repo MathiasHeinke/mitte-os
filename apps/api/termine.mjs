@@ -27,6 +27,8 @@ const stand={version:z.number().int().nonnegative()}
 const antworten=z.array(z.enum(['ja','vielleicht','nein']).nullable()).min(1).max(12)
 const aenderung=z.discriminatedUnion('aktion',[
   z.strictObject({aktion:z.literal('antwort'),...stand,werte:antworten,vorher:antworten.nullable().optional()}),
+  z.strictObject({aktion:z.literal('teilnahme'),...stand,folge:z.number().int().nonnegative(),
+    wahl:z.enum(['ja','vielleicht','nein']),vorher:zeit.nullable()}),
   z.strictObject({aktion:z.literal('festlegen'),...stand,zeit:zeit,ort}),
   z.strictObject({aktion:z.literal('absagen'),...stand})
 ])
@@ -58,11 +60,27 @@ export function neuerTermin(eingabe,ich,daten,mitglieder,jetzt=Date.now()) {
     ...p.data.fest && {zeit:zeiten[0]},von:ich.id,kreis:[ich.id,...gaeste],antworten:{},version:0,folge:0,erstellt:jetzt,geaendert:jetzt}
 }
 
+// Verfügbarkeit bei der Terminfindung und verbindliche Teilnahme sind getrennte Entscheidungen.
+export function teilnahmeSetzen(t,konto,wahl,folge,jetzt=Date.now(),stempel=jetzt) {
+  pruefe(t.kreis.includes(konto),404)
+  pruefe(konto!==t.von,403)
+  pruefe(t.zeit && !t.abgesagt && t.zeit+t.dauer*60000>jetzt && t.folge===folge,409)
+  const alt=t.teilnahmen?.[konto]
+  if (alt && stempel<=alt.stand) return t
+  return {...t,version:t.version+1,teilnahmen:{...t.teilnahmen,[konto]:{wahl,stand:stempel}}}
+}
+
 export function terminAendern(t,eingabe,konto,jetzt=Date.now()) {
   pruefe(t.kreis.includes(konto),404)
   const befehl=aenderung.safeParse(eingabe)
   pruefe(befehl.success)
   const b=befehl.data
+  if (b.aktion==='teilnahme') {
+    const alt=t.teilnahmen?.[konto]
+    pruefe(b.version<=t.version && (b.vorher===(alt?.stand??null) || alt?.wahl===b.wahl),409)
+    const aktualisiert=teilnahmeSetzen(t,konto,b.wahl,b.folge,jetzt,Math.max(jetzt,(alt?.stand??0)+1))
+    return alt?.wahl===b.wahl?t:aktualisiert
+  }
   // Verschiedene Personen dürfen gleichzeitig antworten. Beim Festlegen zählen alle Antworten.
   const eigene=t.antworten[konto]??null
   const unveraendert=b.aktion==='antwort' && JSON.stringify(b.vorher)===JSON.stringify(eigene)
@@ -82,6 +100,7 @@ export function terminAendern(t,eingabe,konto,jetzt=Date.now()) {
     pruefe(b.zeit>jetzt && b.zeit%60000===0)
     pruefe(t.zeit || t.zeiten.includes(b.zeit))
     pruefe(b.zeit!==t.zeit || JSON.stringify(b.ort)!==JSON.stringify(t.ort),409)
+    if (t.zeit!==b.zeit) delete neu.teilnahmen
     neu.zeit=b.zeit
     neu.ort=b.ort
   }
@@ -125,28 +144,33 @@ export function lokaleTermine(db) {
   }
 }
 
-export function terminbrief(t,basis,organisator,vorschau=false) {
-  const titel=t.abgesagt?'Abgesagt':!t.zeit?'Termin finden':t.folge?'Termin geändert':'Termin bestätigt'
+export function terminbrief(t,basis,organisator,vorschau=false,eigen=false) {
+  const titel=t.abgesagt?'Abgesagt':!t.zeit?'Termin finden':t.folge?'Termin geändert':eigen?'Dein Termin':'Einladung'
   const video=t.zeit && !t.abgesagt && t.ort.art==='livekit'
-  const ziel=basis+(video?'/os/konferenz/':'/os/termine/')+t.id
+  const ziel=basis+'/os/termine/'+t.id
+  const antwort=t.zeit && !eigen && !t.abgesagt
   const zeit=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'full',timeStyle:'short',timeZone:'Europe/Berlin'})
-  const einleitung=t.abgesagt?organisator+' hat das Treffen abgesagt.':t.zeit
-    ?organisator+' hat den Termin festgelegt.':organisator+' möchte wissen, wann du Zeit hast.'
+  const wer=eigen?'Du hast':organisator+' hat'
+  const einleitung=t.abgesagt?wer+' das Treffen abgesagt.':t.zeit
+    ?wer+(t.folge?' den Termin geändert.':' den Termin festgelegt.'):organisator+' möchte wissen, wann du Zeit hast.'
   const absaetze=t.abgesagt?[]:[
     ...t.zeit?[zeit(t.zeit)]:t.zeiten.map(zeit),
     t.dauer+' Minuten · Berliner Zeit',
-    t.ort.art==='livekit'?'MITTE Video · Der Raum öffnet 15 Minuten vor Beginn.':t.ort.wert
+    t.ort.art==='livekit'?'MITTE Video · Der Raum öffnet 15 Minuten vor Beginn.':t.ort.wert,
+    ...antwort?['Alle Eingeladenen sehen deine Antwort in MITTE OS.']:[]
   ]
-  const label=video?'Zum Videoanruf':t.zeit||t.abgesagt?'Termin ansehen':'Verfügbarkeit angeben'
+  const label=antwort?'Zu- oder absagen':t.zeit||t.abgesagt?'Termin ansehen':'Verfügbarkeit angeben'
+  const zusatz=video?{ziel:basis+'/os/konferenz/'+t.id,label:'Zum Videoanruf'}:null
   const ende=fusszeile(basis,vorschau?'Vorschau. Diese E-Mail wurde nicht versendet.':
+    eigen?'Du erhältst diese Nachricht, weil du das Treffen in MITTE OS organisierst.':
     'Du erhältst diese Nachricht als Gast eines Treffens in MITTE OS.')
   return {titel:titel+' · '+t.titel,
-    text:[t.titel,einleitung,...absaetze,label+' → '+ziel,ende.text].join('\n\n'),
-    html:mailvorlage({titel,rubrik:titel,ueberschrift:t.titel,einleitung,absaetze,aktion:{ziel,label},ende})}
+    text:[t.titel,einleitung,...absaetze,label+' → '+ziel,...zusatz?[zusatz.label+' → '+zusatz.ziel]:[],ende.text].join('\n\n'),
+    html:mailvorlage({titel,rubrik:titel,ueberschrift:t.titel,einleitung,absaetze,aktion:{ziel,label},zusatz,ende})}
 }
 
-export function terminVorschau(t,basis,organisator) {
-  return terminbrief(t,basis,organisator,true).html
+export function terminVorschau(t,basis,organisator,konto) {
+  return terminbrief(t,basis,organisator,true,t.von===konto && !!t.zeit).html
 }
 
 const datum=ms=>new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g,'')
@@ -160,17 +184,21 @@ function falten(s) {
   }
   return fertig+zeile
 }
-export function kalender(t,basis,mail) {
+export function kalender(t,basis,mail,konto,antwortadresse) {
   pruefe(t.zeit,409)
   const ziel=basis+'/os/termine/'+t.id
   const ort=t.ort.art==='livekit'?basis+'/os/konferenz/'+t.id:t.ort.wert
   const absage=t.abgesagt
-  pruefe(!/[\r\n]/.test(mail))
+  pruefe(z.email().safeParse(mail).success && (!antwortadresse || z.email().safeParse(antwortadresse).success))
+  const eigen=t.von===konto
+  const zustand=eigen?'ACCEPTED':({ja:'ACCEPTED',nein:'DECLINED',vielleicht:'TENTATIVE'})[t.teilnahmen?.[konto]?.wahl]??'NEEDS-ACTION'
+  const anfordern=!absage && !eigen && antwortadresse && zustand==='NEEDS-ACTION'
+  const teilnehmer='ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT='+zustand+';RSVP='+(anfordern?'TRUE':'FALSE')+':mailto:'+mail
   return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MITTE//Termine//DE',
     'METHOD:'+(absage?'CANCEL':'REQUEST'),'BEGIN:VEVENT','UID:'+t.id+'@mitte.de',
     'SEQUENCE:'+t.folge,'DTSTAMP:'+datum(t.geaendert),'DTSTART:'+datum(t.zeit),
     'DTEND:'+datum(t.zeit+t.dauer*60000),'SUMMARY:'+wert(t.titel),
-    'ORGANIZER:mailto:updates@mitte.de','ATTENDEE;RSVP=FALSE:mailto:'+mail,
+    'ORGANIZER;CN=MITTE:mailto:'+(antwortadresse??'updates@mitte.de'),teilnehmer,
     'STATUS:'+(absage?'CANCELLED':'CONFIRMED'),'URL:'+ziel,
     ...absage?[]:['LOCATION:'+wert(ort),'DESCRIPTION:'+wert(ort+'\n'+ziel)],
     'END:VEVENT','END:VCALENDAR',''].map(falten).join('\r\n')

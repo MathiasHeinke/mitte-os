@@ -45,7 +45,7 @@ export function terminverwaltung(pool) {
           const alt=await terminLesen(db,profil.id,id,true)
           await sitzungPruefen(db,profil)
           const neu=terminAendern(alt,befehl,profil.id)
-          if (befehl.aktion!=='antwort') planeTerminpost(neu,perMail)
+          if (befehl.aktion!=='antwort' && befehl.aktion!=='teilnahme') planeTerminpost(neu,perMail)
           await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[id,neu])
           return ohnePost(neu)
         }

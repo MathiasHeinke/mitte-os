@@ -55,6 +55,25 @@
 .termin-datum {margin-top:9px;line-height:1.55}
 .termin-teilnehmer {display:grid;gap:6px;list-style:none;padding:0;margin:16px 0}
 .termin-teilnehmer li {flex-wrap:wrap;gap:0 10px}
+.termin-zusage {margin:18px 0}
+.termin-zusage strong {margin-right:4px}
+.termin-zusage small {margin-top:5px}
+.termin-zusage button {padding:6px 12px;border-radius:10px;border:1px solid var(--linie);min-height:34px;background:var(--eingabe);color:var(--schrift)}
+.termin-zusage button:is(:hover,:focus-visible) {background:var(--hover)}
+.termin-zusage button[aria-pressed=true] {background:var(--gruen);color:#fff;border-color:transparent}
+.termin-zusage button[data-teilnahme=nein][aria-pressed=true] {background:var(--schrift);color:var(--rechts)}
+.termin-zusage[aria-busy=true] button {opacity:.6;cursor:progress}
+.termin-teilnahme {color:var(--leise);font-size:12px}
+.termin-teilnahme:before {content:"·";margin-right:10px;color:var(--leise)}
+.termin-teilnahme[data-wahl=ja] {color:var(--gruen)}
+.termin-teilnahme[data-wahl=nein] {color:var(--orange)}
+@media (max-width:620px) {
+  .termin-zusage strong {width:100%}
+  .termin-zusage button {min-height:40px;padding:5px 9px}
+  .termin-teilnehmer li:has(.termin-teilnahme) {display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .termin-teilnehmer li:has(.termin-teilnahme) small {grid-area:2/1/3/3;padding-left:31px}
+  .termin-teilnahme:before {display:none}
+}
 .termin-teilnehmer .person {width:23px;height:23px;flex:none;font-size:11px}
 .termin-links {padding-top:10px;border-top:1px solid var(--linie);flex-wrap:wrap;gap:6px 20px}
 .termin-links:not(:has(>*)) {display:none}

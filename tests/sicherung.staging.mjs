@@ -60,7 +60,7 @@ test('Tagesstand mit Historie, Medien und Konten ist vollständig und nur getren
   const artikel={id,fassungen:['Alt','Neu'].map(titel=>({titel,inhalt:'![Foto](bild:'+bild+')'}))}
   await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('ada@example.org','Ada',$1)",[randomUUID()])
   await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('dokumente',$1,2,1,$2)",[id,artikel])
-  const termin={id:randomUUID(),kreis:[1],titel:'Testtermin',antworten:{1:['ja']}}
+  const termin={id:randomUUID(),kreis:[1,2],titel:'Testtermin',antworten:{1:['ja']},teilnahmen:{2:{wahl:'vielleicht',stand:Date.now()}}}
   await u.pool.query('INSERT INTO mitte.termin VALUES ($1,$2)',[termin.id,termin])
   const gegenstimmen={0:['Ada'],1:['Ada']}
   const umfrage={vorgabe:{optionen:['Ja','Nein'],mehrfach:false,ohneNamen:true,frist:null},stimmen:{1:[0]}}

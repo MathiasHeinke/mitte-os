@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
+import PostalMime from 'postal-mime'
 import { benachrichtigungen, betreff } from '../apps/api/benachrichtigungen.mjs'
 import { benachrichtigungsmail, codemail } from '../apps/api/kontomails.mjs'
 import { einladung } from '../apps/api/einladung.mjs'
@@ -240,11 +241,14 @@ test('Staging kennzeichnet die Einladung und versendet die persönliche Kalender
   for (const art of ['REQUEST','CANCEL']) {
     const kalender='BEGIN:VCALENDAR\r\nMETHOD:'+art+'\r\nEND:VCALENDAR\r\n'
     await v.senden('ada@example.org','Treffen','Termin','<p>Termin</p>',{kalender})
-    const mail=post.at(-1).Content.Simple
-    assert.match(mail.Subject.Data,/^\[MITTE Staging\]/)
-    const anhang=mail.Attachments.at(-1)
-    assert.equal(anhang.FileName,'mitte.ics')
-    assert.ok(anhang.ContentType.endsWith('method='+art))
-    assert.equal(anhang.RawContent.toString(),kalender)
+    const roh=post.at(-1).Content.Raw.Data
+    const mail=await PostalMime.parse(roh)
+    assert.match(mail.subject,/^\[MITTE Staging\]/)
+    assert.match(roh.toString(),/multipart\/alternative/i)
+    assert.equal(mail.to[0].address,'ada@example.org')
+    assert.equal(mail.attachments.find(a=>a.mimeType==='application/ics').filename,'mitte.ics')
+    const anhang=mail.attachments.find(a=>a.mimeType==='text/calendar')
+    assert.equal(anhang.method,art)
+    assert.equal(Buffer.from(anhang.content).toString().trim().replaceAll('\r',''),kalender.trim().replaceAll('\r',''))
   }
 })

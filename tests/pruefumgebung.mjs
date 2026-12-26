@@ -63,8 +63,13 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
   const ursprung='http://'+rechner+':'+port
   // Wie im Betrieb unterscheidet sich die Adresse im Browser von der des Dienstes.
   const passkeys=port?undefined:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}
+  const terminschluessel=testversand?randomUUID():undefined
   if (testversand) versand.produktiv=()=>true
-  server=dienst({lokaleVorschau,postschluessel,video,testversand,pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
+  if (lokaleVorschau && testversand) {
+    const {terminpostfach}=await import('./terminpostfach.mjs')
+    versand.testpost=terminpostfach(post,terminschluessel,()=>ort)
+  }
+  server=dienst({lokaleVorschau,terminschluessel,postschluessel,video,testversand,pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>server.close(resolve)))
@@ -97,5 +102,5 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
       return r
     }
   }
-  return {pool,ort,versand,post,speicher,dateien,browser,ursprung,anbieter,name,faktoren,ausgang:server.postausgang,konten}
+  return {pool,ort,versand,post,terminschluessel,speicher,dateien,browser,ursprung,anbieter,name,faktoren,ausgang:server.postausgang,konten}
 }

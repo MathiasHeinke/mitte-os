@@ -268,11 +268,11 @@ export function lokalerDienst(datei,website=nachbarseite) {
           if (teil==='vorschau') {
             mailvorschau(antwort)
             const person=konten.mitglieder().find(p=>p.konto===t.von)
-            return html(terminVorschau(t,'http://'+host,person?.name??'Ein Mitglied'))
+            return html(terminVorschau(t,'http://'+host,person?.name??'Ein Mitglied',profil.id))
           }
           if (teil==='kalender.ics') {
             antwort.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
-            return senden(200,kalender(t,'http://'+host,profil.mail),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
+            return senden(200,kalender(t,'http://'+host,profil.mail,profil.id),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
           }
           if (teil) return senden(405)
           const personen=db.prepare('SELECT id,mail FROM zugang WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(t.kreis))

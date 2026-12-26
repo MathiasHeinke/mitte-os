@@ -28,6 +28,12 @@ Für einen separaten Test ohne PostgreSQL starte `node tests/roadmap-vorschau.mj
 
 Die Tests `node --test tests/termine.test.mjs` und `node tests/termine-browser.mjs` prüfen die Regeln und das Zusammenspiel dreier Browserfenster ohne Cloud-Zugang. Die Terminverwaltung verwendet die lokale Datenbank. Die gemeinsame Datenbank und der Versanddienst bleiben unverändert.
 
+### Kalendereinladungen und Antworten
+
+1. Öffne in der gemeinsamen Vorschau unter **Termine** das **Testpostfach**. Kim organisiert die beiden festen Beispieltermine. Kim und Max erhalten jeweils eine eigene Mail. Du kannst sie im Browser öffnen oder im Originalformat `.eml` herunterladen. Die Adressen unter `example.org` sind erfunden.
+2. Wähle im Testpostfach von Max eine Kalenderantwort. Die Vorschau erzeugt eine Antwortmail und verarbeitet sie lokal wie eine eingegangene Kalenderantwort mit simulierten Zustellprüfungen. In Kims geöffnetem Termin erscheint das Ergebnis innerhalb von etwa 15 Sekunden. Vergleiche es mit der direkten Antwort von Max über **Zu- oder absagen** in der Mail. Der bloße Aufruf des Links ändert nichts.
+3. Ändere als Kim die Uhrzeit. Max muss wieder als **Offen** erscheinen. Frühere Kalendereinladungen dürfen keine neue Antwort mehr auslösen. Bei einer reinen Ortsänderung bleibt der Status erhalten. Nach einer Absage bekommen beide eine Kalenderabsage. Prüfe auch das Abschalten der Terminmails unter **Benachrichtigungen**. Aus der Vorschau wird keine Nachricht ins Internet verschickt.
+
 ### LiveKit Cloud mit zwei Browserfenstern ausprobieren
 
 Lege für den Test ein eigenes [LiveKit-Projekt](https://cloud.livekit.io/projects/new) an. Falls angeboten, wähle für die Projektdaten beim Anlegen **European Union (Frankfurt)**. Hinterlege die drei Werte aus dem Projekt in einer lokalen Datei außerhalb des Repositories, die nur dein Benutzerkonto lesen darf. Verwende pro Zeile einen Namen, ein Gleichheitszeichen und den Wert. Teile die Datei und das API-Geheimnis mit niemandem.

@@ -72,6 +72,23 @@ test('Gleichzeitige Antworten bleiben erhalten. Nur die einladende Person darf d
   assert.throws(()=>terminAendern(fest,{aktion:'absagen',version:3},3),{status:404})
 })
 
+test('Feste Termine trennen Teilnahme von der Umfrage und behalten Zusagen nur bei gleicher Zeit',()=>{
+  const t=terminAendern(anlegen(),festlegen,1)
+  const ja={aktion:'teilnahme',wahl:'ja',vorher:null,version:1,folge:0}
+  assert.throws(()=>terminAendern(t,ja,1),{status:403})
+  assert.throws(()=>terminAendern(t,ja,3),{status:404})
+  assert.throws(()=>terminAendern(t,{...ja,konto:1},2),{status:400})
+  assert.throws(()=>terminAendern(t,ja,2,t.zeit+t.dauer*60000),{status:409})
+  const zugesagt=terminAendern(t,ja,2)
+  assert.equal(terminAendern(zugesagt,ja,2).version,2)
+  assert.throws(()=>terminAendern(zugesagt,{...ja,wahl:'nein'},2),{status:409})
+  const verlegt=terminAendern(zugesagt,{...festlegen,version:2,ort:{art:'adresse',wert:'Forum'}},1)
+  assert.equal(verlegt.teilnahmen[2].wahl,'ja')
+  const verschoben=terminAendern(verlegt,{...festlegen,version:3,zeit:zeit+60000},1)
+  assert.equal(verschoben.teilnahmen,undefined)
+  assert.throws(()=>terminAendern(verschoben,ja,2),{status:409})
+})
+
 test('Einladungen behalten die Kennung bei Änderung und Absage. Der Link enthält keinen Zugangsschlüssel',()=>{
   const t=terminAendern(anlegen({titel:'Änderung, '+'ü'.repeat(80)}),festlegen,1)
   const a=terminAendern(t,{...festlegen,zeit:zeit+60000,version:1},1)

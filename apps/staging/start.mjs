@@ -82,7 +82,9 @@ try {
     await pool.query('SELECT e.umfrage,t.inhalt FROM mitte.eintrag e,mitte.termin t LIMIT 0')
     if (Object.keys(env).some(k=>k.startsWith('LIVEKIT_')) && (!video || video.lokal)) throw new Error('Videozugang prüfen.')
   }
-  const server=dienst({pool,video,weiterleitung:env.MITTE_WEITERLEITUNG,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,testversand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
+  const terminschluessel=testversand?env.MITTE_TERMINPOST_GEHEIMNIS:undefined
+  if (terminschluessel && terminschluessel.length<32) throw new Error('Empfangsschlüssel für Kalenderantworten prüfen.')
+  const server=dienst({pool,video,terminschluessel,weiterleitung:env.MITTE_WEITERLEITUNG,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,testversand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
     // Der Browser sieht die eigene Domain, nicht die Adresse des Dienstes hinter Cloudflare.
     passkeys:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}})
   const stoppen=!testbetrieb && supabase?rueckblickStarten(pool,versand,server.postausgang):null
