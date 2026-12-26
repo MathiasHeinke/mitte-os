@@ -9,7 +9,8 @@ const termine=(()=>{
   const abgelaufen=t=>t.abgesagt || (t.zeit?t.zeit+(t.dauer+(t.ort.art==='livekit'?15:0))*60000<=Date.now():t.zeiten.at(-1)<=Date.now())
   const einlassAb=t=>t.zeit-15*60000
   const eintritt=t=>t.zeit && !t.abgesagt && Date.now()>=einlassAb(t) && Date.now()<t.zeit+(t.dauer+15)*60000
-  const kennung=t=>t.abgesagt?'Abgesagt':abgelaufen(t)?'Vorbei':t.zeit?'Bestätigt':t.antworten[profil().id]?'Geantwortet':'Terminfindung'
+  const absagestatus=t=>t.zeit?'Abgesagt':'Abgebrochen'
+  const kennung=t=>t.abgesagt?absagestatus(t):abgelaufen(t)?'Vorbei':t.zeit?'Bestätigt':t.antworten[profil().id]?'Geantwortet':'Terminfindung'
   const host=()=>profil().konferenz
   const versandhinweis=()=>profil().terminversand?'Die Gäste erhalten je nach Einstellung eine E-Mail.':'Es wird keine E-Mail verschickt.'
   const rahmen=(art='',quelle='')=>`<div data-termine="${art}" data-quelle="${text(quelle)}"></div>`
@@ -29,7 +30,7 @@ const termine=(()=>{
     const beendet=abgelaufen(t)
     const aktion=beendet || t.zeit?'Termin ansehen':t.antworten[profil().id]?'Antwort ändern':'Verfügbarkeit angeben'
     const wann=t.zeit?datum(t.zeit):t.zeiten.length===1?'Vorschlag für '+datum(t.zeiten[0]):t.zeiten.length+' Terminvorschläge'
-    const status=t.abgesagt?'Abgesagt':beendet?'Vorbei':t.zeit?'Fester Termin':'Terminfindung'
+    const status=t.abgesagt?absagestatus(t):beendet?'Vorbei':t.zeit?'Fester Termin':'Terminfindung'
     const erstellt=erstelltAm(t)
     return `<article class="termin-beitrag" data-terminbeitrag="${t.id}">
       <div class="beitragskopf">${profilverweis(von,`<strong>${text(von)}</strong>`)}
@@ -177,7 +178,7 @@ const termine=(()=>{
       <ul class="termin-teilnehmer" role="list" aria-label="Teilnehmende">${teilnehmer}</ul>
       <div class="termin-links">${kalender}
         ${planen?`<button class="${t.zeit?'weiter':'primaer'}" data-bestaetigen>${t.zeit?'Termin ändern':'Termin festlegen'}</button>
-          <button class="weiter" data-absagen>${t.zeit?'Termin absagen':'Terminfindung beenden'}</button>`:''}
+          <button class="weiter" data-absagen>${t.zeit?'Termin absagen':'Terminfindung abbrechen'}</button>`:''}
         ${quelle(t)}</div>
       ${t.zeit || t.abgesagt?'':verfuegbarkeit(t)}
       </article>`
@@ -270,7 +271,7 @@ const termine=(()=>{
       if (weg()==='termine/'+ziel.id) {
         liste=[{...ziel,teilnehmerMails:t?.teilnehmerMails}]
         zeichne($('[data-termine="liste"]'))
-        hinweis(befehl.aktion==='antwort'?'Deine Antwort ist gespeichert.':ziel.abgesagt?'Abgesagt.':'Termin gespeichert.')
+        hinweis(befehl.aktion==='antwort'?'Deine Antwort ist gespeichert.':ziel.abgesagt?absagestatus(ziel)+'.':'Termin gespeichert.')
       } else if (!t && befehl.quelle && form.dataset.ausKommentar) {
         liste=[...liste.filter(t=>t.id!==ziel.id),ziel]
         const feld=alle('[data-termine]').find(f=>f.dataset.termine===ziel.quelle.art && f.dataset.quelle===ziel.quelle.id)
@@ -298,13 +299,13 @@ const termine=(()=>{
       status.textContent=e instanceof TypeError?'Verbindung unterbrochen. Versuche es erneut.':e.message
     } finally { taste.disabled=false }
   }
-  function dialog(titel,inhalt,aktion) {
+  function dialog(titel,inhalt,aktion,schliessen='Abbrechen') {
     const fenster=document.createElement('dialog')
     fenster.className='termin-dialog'
     fenster.setAttribute('aria-labelledby','termin-kopf')
     fenster.innerHTML=`<form><div class="termin-inhalt"><h2 id="termin-kopf">${titel}</h2>${inhalt}</div>
       <p class="termin-fehler" role="alert"></p>
-      <div class="termin-aktionen"><button type="button" class="weiter">Abbrechen</button><button type="submit" class="primaer">${aktion}</button></div></form>`
+      <div class="termin-aktionen"><button type="button" class="weiter">${schliessen}</button><button type="submit" class="primaer">${aktion}</button></div></form>`
     document.body.append(fenster)
     const form=fenster.querySelector('form')
     form.querySelector('.termin-aktionen .weiter').onclick=()=>fenster.close()
@@ -504,7 +505,11 @@ const termine=(()=>{
     }
   }
   function festlegen(t,absage=false) {
-    const titel=absage?'Wirklich absagen?':t.zeit?'Termin ändern':'Termin festlegen'
+    const abbruch=absage && !t.zeit
+    const titel=abbruch?'Terminfindung abbrechen?':absage?'Wirklich absagen?':t.zeit?'Termin ändern':'Termin festlegen'
+    const folge=abbruch?'Die Terminfindung wird für alle Eingeladenen abgebrochen. Es wird kein Termin festgelegt.':
+      absage?'Die Absage gilt für alle Eingeladenen.':'Auch wer mit Nein geantwortet hat, sieht den endgültigen Termin.'
+    const aktion=abbruch?'Jetzt abbrechen':absage?'Jetzt absagen':t.zeit?'Änderung bestätigen':'Termin bestätigen'
     const form=dialog(titel,`<p>${text(t.titel)} · ${t.dauer} Min.</p>
       ${absage?'':t.zeit?`<label>Beginn · ${zone}<input type="datetime-local" name="zeit" required value="${lokal(t.zeit)}"></label>`:
         `<fieldset><legend>Wähle eine Zeit · ${zone}</legend>${t.zeiten.map((zeit,i)=>{
@@ -514,7 +519,7 @@ const termine=(()=>{
         }).join('')}</fieldset>`}
       ${absage?'':ortFeld(t.ort)}
       <p>Für ${t.kreis.length} Personen · ${alleNamen(t)}</p>
-      <small>${absage?'Die Absage gilt für alle Eingeladenen.':'Auch wer mit Nein geantwortet hat, sieht den endgültigen Termin.'} ${versandhinweis()}</small>`,absage?'Jetzt absagen':t.zeit?'Änderung bestätigen':'Termin bestätigen')
+      <small>${folge} ${versandhinweis()}</small>`,aktion,abbruch?'Zurück':undefined)
     const ort=absage?null:ortVerbinden(form)
     form.onsubmit=e=>{
       e.preventDefault()
