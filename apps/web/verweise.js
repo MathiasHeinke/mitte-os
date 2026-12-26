@@ -53,9 +53,13 @@ const verweise = (() => {
 
   // Position eines Zeichens im Textfeld. Ein unsichtbares Abbild bricht die Zeilen an denselben Stellen um.
   function stelle(feld,index) {
-    if (feld.editor && document.activeElement===feld.editor.ansicht && getSelection().rangeCount) {
-      const ort=getSelection().getRangeAt(0).getBoundingClientRect()
-      if (ort.height) return {oben:ort.top,unten:ort.bottom,links:ort.left}
+    const flaeche=eingabeflaeche(feld)
+    if (flaeche!==feld) {
+      const rahmen=flaeche.getBoundingClientRect()
+      const zeichen=feld.editor.zeichenPosition(index)
+      // Auch während des Neuzeichnens nur die sichtbare Schreibfläche als Bezug verwenden.
+      const ort=zeichen?.height && zeichen.bottom>rahmen.top && zeichen.top<rahmen.bottom?zeichen:rahmen
+      return {oben:ort.top,unten:ort.bottom,links:ort.left}
     }
     const stil = getComputedStyle(feld)
     const abbild = document.createElement('div')

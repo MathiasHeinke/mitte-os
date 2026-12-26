@@ -100,6 +100,19 @@ const schreibansicht = (() => {
       if (pos===t.von) return [ansicht,i]
       return [element.firstChild,Math.max(0,Math.min(t.inhalt.length,pos-t.von-t.rand))]
     }
+    // Eine leere Auswahl am Ende eines Abschnitts hat nicht immer eine messbare Position.
+    // Den Buchstaben selbst messen, ohne Auswahl oder Eingabefokus zu verändern.
+    function zeichenPosition(index) {
+      const i=teile.findIndex(t=>index<t.bis)
+      const knoten=ansicht.childNodes[i]?.firstChild
+      if (knoten?.nodeType!==Node.TEXT_NODE) return
+      const offset=index-teile[i].von-teile[i].rand
+      if (knoten.data[offset]!==feld.value[index]) return
+      const bereich=document.createRange()
+      bereich.setStart(knoten,offset)
+      bereich.setEnd(knoten,offset+1)
+      return bereich.getBoundingClientRect()
+    }
     function fokus(optionen) {
       if (!aktiv()) return feld.focus(optionen)
       const a=punkt(feld.selectionStart),b=punkt(feld.selectionEnd),rueckwaerts=feld.selectionDirection==='backward'
@@ -249,7 +262,7 @@ const schreibansicht = (() => {
       weiterschreiben=null
       return passt
     }
-    return {ansicht,fokus,zeichnen,formatBeenden,wechsel(){roh=!roh;zeichnen(true)}}
+    return {ansicht,fokus,zeichnen,zeichenPosition,formatBeenden,wechsel(){roh=!roh;zeichnen(true)}}
   }
   function fokussieren(feld,optionen) {
     if (feld?.editor) feld.editor.fokus(optionen)

@@ -686,16 +686,37 @@ try {
   assert.match(await verweisfeld.inputValue(),/^Hallo \[@Kai\]\(\/os\/mitglieder\/\d+\) $/)
   const formatiert=a.locator('#kommentar .schreibansicht')
   assert.equal(await formatiert.innerText(),'Hallo @Kai ')
-  await formatiert.pressSequentially('siehe @anlei')
+  // Nach der ersten Erwähnung ist das ursprüngliche Textfeld ausgeblendet.
+  // Die Liste soll am zweiten @ bleiben, auch wenn der Cursor weiterwandert.
+  async function amZeichen() {
+    const abstand=await formatiert.evaluate(feld=>{
+      const knoten=feld.lastElementChild.firstChild
+      const index=knoten.data.lastIndexOf('@')
+      const r=document.createRange()
+      r.setStart(knoten,index)
+      r.setEnd(knoten,index+1)
+      const ort=r.getBoundingClientRect()
+      const liste=document.querySelector('#verweissuche').getBoundingClientRect()
+      const links=Math.min(ort.left,innerWidth-liste.width-8)
+      return {seitlich:Math.abs(liste.left-links),senkrecht:Math.min(Math.abs(liste.top-ort.bottom),Math.abs(ort.top-liste.bottom))}
+    })
+    assert.ok(abstand.seitlich<=2 && abstand.senkrecht<=8,JSON.stringify(abstand))
+  }
+  await formatiert.pressSequentially('siehe @')
+  await amZeichen()
+  await formatiert.pressSequentially('anlei')
+  await amZeichen()
   // Neue Daten vom Server dürfen die offene Suche nicht schließen.
   await a.evaluate(()=>uebernehmen({},{...profil()}))
   await verweissuche.getByRole('option',{name:'Anleitung'}).first().waitFor()
+  await amZeichen()
   await a.setViewportSize({width:375,height:812})
   // Die Liste richtet sich erst mit dem Ereignis zur neuen Fenstergröße aus.
   await a.waitForFunction(()=>{
     const rahmen=document.querySelector('#verweissuche').getBoundingClientRect()
     return rahmen.left>=0 && rahmen.right<=375 && rahmen.top>=0 && rahmen.bottom<=812 && rahmen.height>40
   })
+  await amZeichen()
   await verweissuche.getByRole('option',{name:'Anleitung'}).first().click()
   await a.setViewportSize({width:1280,height:800})
   assert.match(await verweisfeld.inputValue(),/\[@Anleitung\]\(\/os\/wissen\/[^)]+\) $/)
