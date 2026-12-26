@@ -59,11 +59,14 @@
 .termin-links {padding-top:10px;border-top:1px solid var(--linie);flex-wrap:wrap;gap:6px 20px}
 .termin-links:not(:has(>*)) {display:none}
 .termin-links [data-absagen] {color:var(--orange)}
-.termin-zeile-liste a.termin-beitritt,.termin-detail a.termin-beitritt {display:block;flex:none;white-space:nowrap;line-height:22px}
+.termin-einlass {display:grid;justify-items:start;gap:4px}
+.termin-einlass .termin-beitritt:disabled {background:var(--feld);color:var(--leise);opacity:1}
+.termin-einlass small span {display:block}
+.termin-beitritt:is(a,button) {display:block;flex:none;white-space:nowrap;line-height:22px}
 @media (max-width:620px) {
   .termin-zeile-liste .termin-beitritt span {display:none}
   .termin-zeile-liste .termin-beitritt::first-letter {text-transform:uppercase}
-  .termin-zeile-liste a.termin-beitritt,.termin-detail a.termin-beitritt {padding:11px 10px}
+  .termin-beitritt:is(a,button) {padding:11px 10px}
 }
 .termin-detail a.primaer,body[data-seite=abstimmungen] a.primaer,body[data-seite=entscheidungen] a.primaer {display:inline-flex;align-items:center;gap:6px}
 @media (max-width:620px) {

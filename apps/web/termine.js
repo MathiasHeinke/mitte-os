@@ -7,7 +7,8 @@ const termine=(()=>{
   const ortText=ort=>ort.art==='livekit'?'MITTE Video · LiveKit':ort.art==='adresse'?text(ort.wert):'Externer Videolink'
   const auswahl={ja:'Ja',vielleicht:'Vielleicht',nein:'Nein'}
   const abgelaufen=t=>t.abgesagt || (t.zeit?t.zeit+(t.dauer+(t.ort.art==='livekit'?15:0))*60000<=Date.now():t.zeiten.at(-1)<=Date.now())
-  const eintritt=t=>t.zeit && !t.abgesagt && Date.now()>=t.zeit-900000 && Date.now()<t.zeit+(t.dauer+15)*60000
+  const einlassAb=t=>t.zeit-15*60000
+  const eintritt=t=>t.zeit && !t.abgesagt && Date.now()>=einlassAb(t) && Date.now()<t.zeit+(t.dauer+15)*60000
   const kennung=t=>t.abgesagt?'Abgesagt':abgelaufen(t)?'Vorbei':t.zeit?'Bestätigt':t.antworten[profil().id]?'Geantwortet':'Terminfindung'
   const host=()=>profil().konferenz
   const versandhinweis=()=>profil().terminversand?'Die Gäste erhalten je nach Einstellung eine E-Mail.':'Es wird keine E-Mail verschickt.'
@@ -135,13 +136,22 @@ const termine=(()=>{
     const uhrzeit=beginn.toLocaleTimeString('de-DE',{timeStyle:'short'}).replace(/^0/,'').replace(/:00$/,'')
     return tag+' · '+uhrzeit+' Uhr'
   }
+  function gesperrterBeitritt(t) {
+    if (!t.zeit || t.ort.art!=='livekit' || abgelaufen(t)) return ''
+    const vorher=Date.now()<einlassAb(t)
+    const fehlt=host()==='fehlt'
+    if (!vorher && !fehlt) return ''
+    return `<div class="termin-einlass">
+      <button type="button" class="primaer termin-beitritt" disabled aria-describedby="termin-einlass-hinweis">Videoanruf beitreten ↗</button>
+      <small id="termin-einlass-hinweis">${vorher?`Einlass ab ${terminbeginn(einlassAb(t))} (15 Min vor Beginn)`:''}
+        ${fehlt?'<span>MITTE Video ist hier noch nicht eingerichtet.</span>':''}</small>
+    </div>`
+  }
   function treffpunkt(t,direkt) {
     if (t.abgesagt || abgelaufen(t)) return ''
     if (t.ort.art==='adresse') return text(t.ort.wert)
     if (t.ort.art==='link') return direkt?'':`<a class="weiter" target="_blank" rel="noopener noreferrer" href="${text(t.ort.wert)}">Videolink öffnen ↗</a>`
-    if (host()==='fehlt') return 'MITTE Video ist hier noch nicht eingerichtet.'
-    if (!eintritt(t)) return 'MITTE Video · Einlass ab '+datum(t.zeit-900000)
-    if (inDesktopApp()) return 'Im Browser öffnen · '+text(location.origin+'/os/konferenz/'+t.id)
+    if (host()!=='fehlt' && eintritt(t) && inDesktopApp()) return 'Im Browser öffnen · '+text(location.origin+'/os/konferenz/'+t.id)
     return ''
   }
   function details(t) {
@@ -163,7 +173,7 @@ const termine=(()=>{
         <h1>${text(t.titel)}</h1>
         <div class="termin-datum">${status?`<span class="termin-status">${status}</span> · `:''}${zeit?zeit+' · ':''}${t.dauer} Min</div>
         ${ort?`<div class="leise">${ort}</div>`:''}
-      </div>${direkt}</div>
+      </div>${direkt || gesperrterBeitritt(t)}</div>
       <ul class="termin-teilnehmer" role="list" aria-label="Teilnehmende">${teilnehmer}</ul>
       <div class="termin-links">${kalender}
         ${planen?`<button class="${t.zeit?'weiter':'primaer'}" data-bestaetigen>${t.zeit?'Termin ändern':'Termin festlegen'}</button>

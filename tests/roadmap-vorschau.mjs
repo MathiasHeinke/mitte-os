@@ -105,5 +105,8 @@ if (termine) {
   const sofort=await anlegen('',antwort,1,{titel:'Videoraum ausprobieren',dauer:240,zeiten:[basis+300000],gaeste:[2],ort:plan.ort})
   await anlegen('/'+sofort.id,antwort,1,{aktion:'festlegen',version:0,zeit:sofort.zeiten[0],ort:plan.ort})
   console.log(ort+'/os/termine/'+sofort.id)
+  const spaeter=await anlegen('',antwort,1,{...plan,quelle:undefined,titel:'Videoanruf heute Abend',
+    fest:true,zeiten:[basis+60*60000],gaeste:[2]})
+  console.log(ort+'/os/termine/'+spaeter.id)
 }
 console.log(ort+'/os/'+(umfrage?'frage/'+frageId:'aufgaben/roadmap'))
