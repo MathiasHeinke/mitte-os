@@ -164,9 +164,11 @@ Die [Auswahl](../.github/pruefumfang.mjs) berücksichtigt alle geänderten, vers
 
 | Umfang | Beispiele | Prüfungen |
 | --- | --- | --- |
-| Klein | Dokumentation, ausgewählte Stile und Symbole | Programm, Sicherheit, Datenbank, Chrome und aktuelle App mit Passkeys auf beiden Mac- und beiden Windows-Plattformen |
-| Standard | Aufgaben, Diskussionen, Darstellung und Fachfunktionen von MCP | Zusätzlich die früher veröffentlichten Desktop-Versionen mit dem aktuellen Dienst |
-| Vollständig | Anmeldung, Rechte, Datenbank, Desktop, Abhängigkeiten, Prüflogik und alles Unbekannte | Zusätzlich Windows-Pakete bauen, prüfen, installieren und deinstallieren |
+| Klein | Dokumentation, ausgewählte Stile und Symbole | Programm, Sicherheit, Datenbank und Chrome |
+| Standard | Aufgaben, Diskussionen, Terminoberfläche und Fachfunktionen von MCP | Zusätzlich die aktuelle App mit Passkeys auf Apple Silicon und Windows x64 |
+| Vollständig | Anmeldung, Rechte, Datenbank, Desktop, Abhängigkeiten, Prüflogik und alles Unbekannte | Zusätzlich Intel-Mac und Windows ARM64, frühere Desktop-Versionen sowie Bau, Installation und Deinstallation der Windows-Pakete |
+
+Die Desktop-Aufträge auf GitHub bestätigen den vorgesehenen Umfang auch dann, wenn ihr Plattformtest erst im vollständigen Lauf folgt. Neue Commits in einem Pull Request brechen dessen älteren Prüflauf ab.
 
 Die Zusammenfassung in GitHub zeigt den Umfang oder verlinkt den übernommenen Lauf. Bei einem internen Pull Request für `staging` müssen Ausgangsstand und eingereichter Commit zum tatsächlichen Merge passen. Für `main` zählt nur der erfolgreich veröffentlichte Stand des Testzweigs. In beiden Fällen müssen alle fünf Prüfungen, der gesamte Dateibaum samt Website, die Desktop-Markierungen und der Umfang übereinstimmen. Ein Nachweis gilt höchstens 24 Stunden. Ohne passenden Nachweis laufen die Tests erneut. Bei einem Fehler im Vergleich gilt der vollständige Umfang.
 
