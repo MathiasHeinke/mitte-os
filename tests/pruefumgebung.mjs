@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { dienst } from '../apps/staging/dienst.mjs'
 
-export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1',postschluessel,video,testversand=false) {
+export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1',postschluessel,video,testversand=false,lokaleVorschau=false) {
   const host=process.env.MITTE_TEST_SOCKET
   const windows=process.platform==='win32'
   const portTest=Number(process.env.MITTE_TEST_PORT||5432)
@@ -64,7 +64,7 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
   // Wie im Betrieb unterscheidet sich die Adresse im Browser von der des Dienstes.
   const passkeys=port?undefined:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}
   if (testversand) versand.produktiv=()=>true
-  server=dienst({postschluessel,video,testversand,pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
+  server=dienst({lokaleVorschau,postschluessel,video,testversand,pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>server.close(resolve)))
@@ -75,13 +75,13 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
       const headers={cookie:[...cookies].map(([k,v])=>k+'='+v).join('; '),origin}
       let method='GET',body
       if (profil) {
-        method=['/api/einladung','/api/einladungslink'].includes(weg)?'POST':'PUT'
+        method=['/api/termine','/api/einladung','/api/einladungslink'].includes(weg)?'POST':'PUT'
         headers['content-type']='application/json'
         headers['x-mitte-profil']=String(profil)
         if (felder instanceof FormData) {
           delete headers['content-type']
           body=felder
-        } else if (method==='POST') {
+        } else if (method==='POST' && weg!=='/api/termine') {
           delete headers['content-type']
           body=new URLSearchParams(felder)
         } else body=JSON.stringify(felder)

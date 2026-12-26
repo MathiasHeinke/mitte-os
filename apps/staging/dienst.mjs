@@ -50,14 +50,15 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,
+export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,lokaleVorschau=false,
   passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
   // Gemeinsame Hinweise verschickt nur der Hauptdienst. Termine haben einen eigenen Ausgang.
   const testpost=testbetrieb && testversand
   if (testbetrieb && !testpost) versand={erlaubt:()=>false}
-  const termine=testbetrieb?terminverwaltung(pool):null
+  const vorschau=lokaleVorschau && !testbetrieb && /^http:\/\/127\.0\.0\.1:\d+$/.test(ursprung)
+  const termine=testbetrieb || vorschau?terminverwaltung(pool):null
   const terminSenden=testpost?terminpost(pool,versand,passkeys.ursprung):null
-  const konferenz=testbetrieb && video && !video.lokal?{...video,raumPraefix:'staging-'}:null
+  const konferenz=vorschau && video?.lokal?video:testbetrieb && video && !video.lokal?{...video,raumPraefix:'staging-'}:null
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
   const abgleichen=abgleichErstellen()
@@ -386,6 +387,7 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
             const stand=await laden(pool,profil,geaendert?null:seit,versand,nurPost)
             if (nurPost) return stand?json(stand):antwort(204)
             if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
+            if (stand && vorschau) stand.profil.konferenz=konferenz?'lokal':'fehlt'
             if (stand && testbetrieb) Object.assign(stand.profil,{testbetrieb:true,terminversand:testpost && versand.produktiv(),konferenz:konferenz?'cloud':'fehlt'})
             return stand?json(stand):antwort(204)
           }

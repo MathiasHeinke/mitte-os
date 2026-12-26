@@ -3,8 +3,13 @@ import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
 import assert from 'node:assert/strict'
 
+import {beispiele,beispieltermine} from './vorschaudaten.mjs'
+import {konferenzZugang} from '../apps/api/konferenz.mjs'
+
+const video=konferenzZugang()
+if (video && !video.lokal) throw new Error('Die gemeinsame Vorschau erlaubt nur lokales LiveKit.')
 const ende=[]
-const u=await pruefumgebung({after:fn=>ende.push(fn)},Number(process.argv[2]||4324))
+const u=await pruefumgebung({after:fn=>ende.push(fn)},Number(process.argv[2]||4328),false,false,'127.0.0.1',undefined,video,false,true)
 const passwort='Mitte-Roadmap-2026!'
 const id='04abcde0-1234-41bc-beef-001122334456'
 async function beenden() {
@@ -13,12 +18,12 @@ async function beenden() {
 process.once('SIGINT',beenden)
 process.once('SIGTERM',beenden)
 
-for (const name of ['Kim','Max','Lea']) {
+for (const name of ['Kim','Max','Lea','Jonas']) {
   const uid=randomUUID()
   u.konten.set(uid,passwort)
   u.faktoren.add(uid)
   await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung,ort) VALUES($1,$2,$3,$4,$5)',
-    [name.toLowerCase()+'@example.org',name+' Beispiel',uid,name==='Kim',{Kim:'Berlin',Max:'Bremen',Lea:'Hamburg'}[name]])
+    [name.toLowerCase()+'@example.org',name+' Beispiel',uid,name==='Kim',{Kim:'Berlin',Max:'Bremen',Lea:'Hamburg',Jonas:'Köln'}[name]])
 }
 
 const jetzt=Date.now()-60000
@@ -29,9 +34,36 @@ const frage={id,titel:'Was brauchen wir für unser nächstes Treffen?',person:'M
 await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('fragen',$1,1,2,$2)",[id,frage])
 await u.pool.query('UPDATE mitte.stand SET version=version+1')
 
-const b=u.browser()
-await b('/anmelden',{mail:'kim@example.org',passwort})
-assert.equal((await b('/zweiter-faktor',{code:'123456'})).status,303)
+const personen=[null]
+for (const mail of ['kim','max','lea','jonas']) {
+  const person=u.browser()
+  await person('/anmelden',{mail:mail+'@example.org',passwort})
+  assert.equal((await person('/zweiter-faktor',{code:'123456'})).status,303)
+  personen.push(person)
+}
+const b=personen[1]
+const frageId=randomUUID()
+const daten={teams:[{id:'technik',name:'Technik',mitglieder:['Kim Beispiel']}],projekte:[],fragen:[]}
+beispiele(daten,frageId,true,true)
+for (const team of daten.teams) {
+  team.id=randomUUID()
+  if (team.name==='Technik') daten.projekte[0].team=team.id
+}
+for (const bereich of ['teams','projekte','aufgaben','fragen']) {
+  const aenderungen=daten[bereich].map(wert=>({bereich,wert,fassung:0}))
+  const r=await b('/api/stand',{bilder:[],aenderungen},1)
+  assert.equal(r.status,200,bereich+' '+r.status+' '+await r.text())
+}
+for (const [konto,auswahl] of [[2,[0,1]],[3,[0,2]],[4,[0]]]) {
+  assert.equal((await personen[konto]('/api/umfragen/'+frageId,{vorher:[],auswahl},konto)).status,200)
+}
+const anlegen=async(pfad,konto,befehl)=>{
+  const r=await personen[konto]('/api/termine'+pfad,befehl,konto)
+  assert.ok(r.ok,'Termin '+r.status)
+  return r.json()
+}
+const ort=video?{art:'livekit'}:{art:'link',wert:'https://example.org/treffen'}
+for (const termin of await beispieltermine(anlegen,frageId,ort)) console.log(u.ort+'/os/termine/'+termin)
 for (const [name,art,nachricht] of [
   ['Nora','frage','Bei welchem Thema möchtest du als Erstes mitarbeiten?'],
   ['Luca','zusage','Wir freuen uns, dass du unser Team verstärkst. Die Einladung zur Registrierung folgt separat.'],

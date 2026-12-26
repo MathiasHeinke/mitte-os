@@ -9,8 +9,8 @@ const ort={art:'livekit'}
 const zeit=Math.ceil(Date.now()/60000)*60000+300000
 const plan={titel:'Offene Runde',zeiten:[zeit],dauer:45,gaeste:[2],ort}
 
-async function umgebung(t,testbetrieb=true,zugang=video,testversand=false) {
-  const u=await pruefumgebung(t,0,false,testbetrieb,'127.0.0.1',undefined,zugang,testversand)
+async function umgebung(t,testbetrieb=true,zugang=video,testversand=false,lokaleVorschau=false) {
+  const u=await pruefumgebung(t,0,false,testbetrieb,'127.0.0.1',undefined,zugang,testversand,lokaleVorschau)
   async function anmelden(name) {
     const mail=name.toLowerCase()+'@example.org',uid=randomUUID(),passwort=randomUUID()
     u.konten.set(uid,passwort)
@@ -106,7 +106,19 @@ test('Einladungen aus Chats hängen an festen Konten. KI-Apps erhalten keinen Sc
   assert.throws(()=>terminverwaltung(pool).schreiben(null,plan,{id:1,freigabe:'App'}),{status:403})
 })
 
-test('Die Terminvorschau bleibt auf den Testbetrieb beschränkt, ohne Videozugang sind Treffen vor Ort möglich',async t=>{
+test('Die lokale Vorschau verbindet Termine und Mitgliederverwaltung ohne Cloud oder Terminversand',async t=>{
+  const lokal={...video,url:'ws://127.0.0.1:7880',lokal:true}
+  const {kim}=await umgebung(t,false,lokal,false,true)
+  const {profil}=await (await kim('/api/stand')).json()
+  assert.equal(profil.konferenz,'lokal')
+  assert.ok(!profil.testbetrieb)
+  assert.equal((await kim('/api/termine','POST',plan)).status,200)
+  assert.equal((await kim('/api/termine','POST',{...plan,perMail:true})).status,409)
+  const ohne=await umgebung(t,false,video,false,true)
+  assert.equal((await ohne.kim('/api/termine','POST',plan)).status,409)
+})
+
+test('Der Hauptdienst bleibt ohne Terminvorschau, ohne Videozugang sind Treffen vor Ort möglich',async t=>{
   const {kim}=await umgebung(t,false)
   assert.equal((await kim('/api/termine')).status,404)
   assert.equal((await kim('/os/livekit.js')).status,404)
