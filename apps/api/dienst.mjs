@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { lokaleTermine, kalender, terminVorschau } from './termine.mjs'
-import { konferenzZugang, konferenzKopf, einlass } from './konferenz.mjs'
+import { konferenzZugang, konferenzKopf, raumseite, einlass } from './konferenz.mjs'
 import { auswerten, lokaleUmfragen, umfrageOrt } from './umfragen.mjs'
 import { appDownloads } from './app-download.mjs'
 import nachrichtenregeln from '../web/lesestand.js'
@@ -369,7 +369,8 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (!t.zeit || t.ort.art!=='livekit') return senden(404)
         konferenzKopf(antwort,zugang)
         const datei=await dateiLesen('/os/konferenz.html',website)
-        return html(datei.inhalt.toString().replace('data-konto=""','data-konto="'+profil.id+'"'))
+        const kreis=new Set(t.kreis)
+        return html(raumseite(datei.inhalt,profil.id,konten.mitglieder().filter(p=>kreis.has(p.konto))))
       }
       const unterseite=osSeite.test(pfad)
       if (unterseite || ['/os','/os/','/os/index.html'].includes(pfad)) {

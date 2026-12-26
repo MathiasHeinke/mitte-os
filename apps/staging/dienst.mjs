@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { terminverwaltung } from './termine.mjs'
 import { terminpost } from './terminpost.mjs'
 import { kalender, terminVorschau } from '../api/termine.mjs'
-import { konferenzKopf, einlass } from '../api/konferenz.mjs'
+import { konferenzKopf, raumseite, einlass } from '../api/konferenz.mjs'
 import { besucher, protokoll } from './anfrageschutz.mjs'
 import { appDownloads } from '../api/app-download.mjs'
 import { mcpZugang, maschinenwege } from './mcp-zugang.mjs'
@@ -416,7 +416,10 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
           pruefe(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
           const datei=await dateiLesen('/os/konferenz.html',stagingseite)
           konferenzKopf(res,konferenz)
-          return html(datei.inhalt.toString().replace('data-konto=""','data-konto="'+profil.id+'"'))
+          const {rows}=await pool.query(`SELECT k.id AS konto,k.name,p.inhalt->>'foto' AS foto
+            FROM mitte.konto k LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
+            WHERE k.id=ANY($1::int[]) AND k.aktiv AND k.uid IS NOT NULL`,[t.kreis])
+          return html(raumseite(datei.inhalt,profil.id,rows))
         }
         videoseite(res)
         return html(oberflaeche)

@@ -64,23 +64,58 @@ try {
   // Nur die Verbindung ersetzen. Die echte Raumseite verarbeitet die Ereignisse und den Vollbildwechsel.
   await anruf.route('**/os/livekit.js',r=>r.fulfill({contentType:'text/javascript',body:`
     class Room {
-      localParticipant={identity:'1',name:'Kim'}
+      localParticipant={identity:'mitglied-1',name:'Kim',publishTrack:async spur=>{
+        window.geteilt=spur
+        this.localParticipant.isCameraEnabled=true
+        this.ereignisse.LocalTrackPublished({track:spur})
+      }}
       remoteParticipants=new Map([['2',{identity:'2',name:'Max'}]])
       ereignisse={}
       on(name,f){this.ereignisse[name]=f;return this}
       connect(){window.testRaum=this}
       disconnect(){}
     }
-    window.LivekitClient={Room,RoomEvent:new Proxy({},{get:(_,name)=>name}),Track:{Kind:{Audio:'audio'},Source:{ScreenShare:'teilen'}}}
+    const createLocalTracks=async({audio})=>{
+      if (audio) throw Error('Kein Zugriff')
+      window.probe={mediaStreamTrack:{getSettings:()=>({}),addEventListener(){}},kind:'video',source:'kamera',
+        attach:el=>el||document.createElement('video'),detach(){},stop(){this.beendet=true}}
+      return [window.probe]
+    }
+    window.LivekitClient={Room,createLocalTracks,RoomEvent:new Proxy({},{get:(_,name)=>name}),Track:{Kind:{Audio:'audio'},Source:{ScreenShare:'teilen'}}}
   `}))
   await anruf.goto(basis+raum)
+  await anruf.waitForSelector('#einstieg')
+  assert.deepEqual(await anruf.locator('#personen li').allTextContents().then(l=>l.map(t=>t.replace(/^(KB|MB)/,''))),
+    ['Kim Beispiel(du)','Max Beispiel'])
+  assert.equal(await anruf.locator('#personen img').count(),2)
+  assert.ok(await anruf.locator('#vorschau img').evaluate(img=>img.complete && img.naturalWidth>0))
+  assert.equal(await anruf.locator('#geraete [aria-pressed=false]').count(),2)
+  assert.ok(await anruf.evaluate(()=>!window.probe && !window.testRaum))
+  await anruf.setViewportSize({width:375,height:667})
+  assert.ok(await anruf.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+    document.querySelector('#beitreten').getBoundingClientRect().bottom<=innerHeight))
+  await anruf.click('#tonprobe')
+  await anruf.getByText(/Mikrofon nicht verfügbar/).waitFor()
+  await anruf.click('#bildprobe')
+  await anruf.waitForSelector('#eigenbild')
+  await anruf.click('#bildprobe')
+  assert.ok(await anruf.evaluate(()=>window.probe.beendet && !window.testRaum))
+  await anruf.click('#bildprobe')
+  await anruf.route('**/einlass',r=>r.abort(),{times:1})
   await anruf.click('#beitreten')
+  await anruf.getByText(/Verbindung fehlgeschlagen/).waitFor()
+  assert.ok(await anruf.evaluate(()=>!window.geteilt && !window.testRaum))
+  await anruf.press('#beitreten','Enter')
   await anruf.waitForSelector('#werkzeuge')
+  assert.ok(await anruf.evaluate(()=>window.geteilt===window.probe))
+  await anruf.evaluate(()=>window.testRaum.ereignisse.ActiveSpeakersChanged([window.testRaum.localParticipant]))
+  assert.equal(await anruf.locator('.eigen.spricht').count(),1)
+  await anruf.evaluate(()=>window.testRaum.ereignisse.ActiveSpeakersChanged([]))
+  assert.equal(await anruf.locator('.spricht').count(),0)
   await anruf.evaluate(()=>{
     const r=window.testRaum
     const spur=source=>({source,kind:'video',attach:()=>document.createElement('video'),detach(){}})
     r.ereignisse.TrackSubscribed(spur('kamera'),{},r.remoteParticipants.get('2'))
-    r.ereignisse.LocalTrackPublished({track:spur('kamera')})
     r.anteil=spur('teilen')
     r.ereignisse.TrackSubscribed(r.anteil,{},r.remoteParticipants.get('2'))
   })
@@ -112,6 +147,8 @@ try {
   await passt()
   await anruf.click('#verlassen')
   assert.equal(await anruf.locator('.kachel').count(),0)
+  await anruf.getByText('Das Gespräch ist beendet.').waitFor()
+  assert.equal(await anruf.locator('#termin').getAttribute('href'),raum.replace('/konferenz/','/termine/'))
   await anruf.close()
   await kim.goto(basis+'/os/')
   const zentral=kim.locator('section').filter({hasText:'Aktive Abstimmungen'})

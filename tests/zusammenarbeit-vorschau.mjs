@@ -63,7 +63,7 @@ const anlegen=async(pfad,konto,befehl)=>{
   return r.json()
 }
 const ort=video?{art:'livekit'}:{art:'link',wert:'https://example.org/treffen'}
-for (const termin of await beispieltermine(anlegen,frageId,ort)) console.log(u.ort+'/os/termine/'+termin)
+for (const termin of await beispieltermine(anlegen,frageId,ort,{art:'frage',id})) console.log(u.ort+'/os/termine/'+termin)
 for (const [name,art,nachricht] of [
   ['Nora','frage','Bei welchem Thema möchtest du als Erstes mitarbeiten?'],
   ['Luca','zusage','Wir freuen uns, dass du unser Team verstärkst. Die Einladung zur Registrierung folgt separat.'],

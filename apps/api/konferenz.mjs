@@ -21,6 +21,13 @@ export async function einlass(t,profil,zugang,jetzt=Date.now()) {
   return {url:zugang.url,token:await karte.toJwt()}
 }
 
+// Der Raum braucht weder die E-Mail-Adressen noch die übrigen Profildaten.
+export function raumseite(vorlage,konto,personen) {
+  const profile=personen.map(({konto,name,foto})=>({konto,name,foto}))
+  return vorlage.toString().replace('data-konto=""',()=>
+    'data-konto="'+konto+'" data-profile="'+encodeURIComponent(JSON.stringify(profile))+'"')
+}
+
 export function konferenzKopf(antwort,zugang) {
   const ziel=zugang?.url
   const quellen=ziel?[ziel,ziel.replace(/^ws/,'http')]:[]

@@ -55,7 +55,12 @@ test('Staging trennt Termine und Video vom allgemeinen Stand und von nicht einge
   assert.equal((await lea(weg,'PUT',wahl)).status,404)
   const seite=await max(raum)
   assert.match(seite.headers.get('permissions-policy'),/camera=\(self\), microphone=\(self\)/)
-  assert.match(await seite.text(),/data-konto="2"/)
+  const html=await seite.text()
+  assert.match(html,/data-konto="2"/)
+  const personen=JSON.parse(decodeURIComponent(html.match(/data-profile="([^"]+)"/)[1]))
+  assert.deepEqual(personen.sort((a,b)=>a.konto-b.konto),[
+    {konto:1,name:'Kim',foto:null},{konto:2,name:'Max',foto:null}
+  ])
   assert.match((await max('/os/termine')).headers.get('permissions-policy'),/camera=\(\)/)
   assert.match((await max('/os/livekit.js')).headers.get('content-type'),/javascript/)
   const karte=await (await max(weg+'/einlass','POST')).json()

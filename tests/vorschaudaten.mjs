@@ -50,13 +50,13 @@ export function beispiele(daten,frageId,umfrage,termine) {
   }
 }
 
-export async function beispieltermine(anlegen,frageId,ort) {
+export async function beispieltermine(anlegen,frageId,ort,diskussion) {
   const basis=Math.ceil(Date.now()/60000)*60000
   const plan={titel:'Offene Runde zur Bürgerbeteiligung',zeiten:[basis+86400000,basis+172800000],
     dauer:45,gaeste:[2,3],ort,quelle:{art:'frage',id:frageId}}
   const t=await anlegen('',1,plan)
   await anlegen('/'+t.id,2,{aktion:'antwort',version:0,werte:['ja','vielleicht']})
-  const sofort=await anlegen('',1,{titel:'Videoraum ausprobieren',dauer:240,zeiten:[basis+300000],gaeste:[2],ort:plan.ort})
+  const sofort=await anlegen('',1,{titel:'Videoraum ausprobieren',quelle:diskussion,dauer:240,zeiten:[basis+300000],gaeste:[2],ort:plan.ort})
   await anlegen('/'+sofort.id,1,{aktion:'festlegen',version:0,zeit:sofort.zeiten[0],ort:plan.ort})
   const spaeter=await anlegen('',1,{...plan,quelle:undefined,titel:'Videoanruf heute Abend',
     fest:true,zeiten:[basis+60*60000],gaeste:[2]})
