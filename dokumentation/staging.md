@@ -78,6 +78,12 @@ Unter **Mitglieder → Bewerbungen** sieht nur die Verwaltung die Liste und den 
 - Beim Eingang einer Bewerbung oder Antwort erhalten aktive Verwaltungskonten einen Hinweis ohne Bewerbungstext. Über **Verlauf → Aktualisieren** den aktuellen Stand laden. Der Verlauf unterscheidet interne Handlungen, versendete Nachrichten und Antworten. Der Dienst prüft den Stand beim Senden und erkennt wiederholte Übermittlungen desselben Auftrags. Bei unklarer Versandbestätigung zuerst Verlauf und Status beim Maildienst prüfen. Die Datenbank und der externe Versand können unabhängig voneinander ausfallen.
 - **Bewerbung löschen** entfernt auch Foto, Verlauf und Antwortwege. Versendete Einladungen bleiben erhalten. Sicherungen können die Angaben noch rund 31 Tage enthalten. Vor dem Echtbetrieb Aufbewahrungsfrist und Datenschutzhinweis prüfen. Bis zur Entscheidung löscht die Verwaltung von Hand.
 
+### Entwürfe aus KI-Apps in v0.4
+
+Die [lokale Vorschau](lokaler-test.md#profile-texte-und-bewerbungen) benötigt die [Migration 006](../apps/staging/migrationen/006_bewerbungsentwurf.sql). Auf der gemeinsamen Datenbank nur nach separater Freigabe und Sicherung anwenden. Ohne diese Migration funktioniert die bisherige manuelle Bearbeitung weiter. Staging sperrt Bewerbungen auch für KI-Apps.
+
+Die Tabelle `mitte.bewerbungsentwurf` bindet den Text an Bewerbung, Mitglied, Sitzung und gegebenenfalls die Webfreigabe. Der Dienst prüft beim Bestätigen den Empfänger und den Stand unter einer Datenbanksperre. Entwürfe laufen nach 30 Minuten ab. Beim nächsten Vorbereiten entfernt der Dienst abgelaufene Einträge. Das Löschen der Bewerbung, Sitzung oder Freigabe entfernt zugehörige Entwürfe sofort. Die Tagessicherung enthält den bestätigten Verlauf, offene Entwürfe bleiben ausgenommen. Der Nachweis von Lesezugriffen und Entwürfen im Protokoll enthält keine Nachrichtentexte.
+
 ### Posteingang für Bewerbungen
 
 Der [Antwortlink](../apps/staging/bewerbungspost.mjs) gilt 30 Tage. Er erlaubt ausschließlich eine Nachricht an das Team. Wer den Link hat, kann schreiben. Der Link gibt keine Auskunft über Bewerbungsdetails. Ohne gesondert eingerichteten Empfang gehen direkte Antworten aus dem Mailprogramm an das bisherige Postfach. Der Text der Oberfläche und der E-Mail nennt den jeweils verfügbaren Weg.

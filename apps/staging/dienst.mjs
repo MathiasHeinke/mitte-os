@@ -138,7 +138,7 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
         pruefe(anbieter,403)
         const profil=maschine?null:await konto.sitzung(keks)
         return await mcpRoute({req,res,url,profil,lesen,weiter,html,mcp:async(profil,ursprung)=>
-          mcpAnfrage(req,res,await lesen(req,1024*1024),{profil,ursprung,pool,versand,senden,speicher})})
+          mcpAnfrage(req,res,await lesen(req,1024*1024),{profil,ursprung,pool,versand,senden,speicher,bewerbung:!testbetrieb && bewerbung})})
       }
       if (lesenAnfrage && pfad==='/robots.txt') return antwort(200,'User-agent: *\nDisallow: /\n')
       if (lesenAnfrage && pfad==='/os/livekit.js') {
@@ -355,6 +355,15 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
           const vorschau=await post.senden(profil,daten,true)
           mailvorschau(res)
           return html(vorschau)
+        }
+        if (pfad==='/api/bewerbungen/mcp') {
+          pruefe(!testbetrieb && headers['x-mitte-profil']===String(profil.id),403)
+          let daten
+          if (!lesenAnfrage) {
+            pruefe(method==='PUT' && headers['content-type']==='application/json')
+            try { daten=JSON.parse(await lesen(req,128*1024)) } catch (fehler) { pruefe(false,fehler.status||400) }
+          }
+          return json(await bewerbung.mcp(profil,url.searchParams.get('id'),daten,url.searchParams.get('app')))
         }
         if (pfad==='/api/bewerbungen') {
           pruefe(!testbetrieb,403)

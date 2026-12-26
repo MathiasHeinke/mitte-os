@@ -74,6 +74,7 @@ Die Anmeldung gilt 31 Tage und verlängert sich, wenn dein Agent auf MITTE OS zu
 | Automationen und Rückblick | `automationen`, `morgenueberblick` |
 | Lesen und suchen | `ueberblick`, `suchen`, `auflisten`, `lesen`, `medium_lesen` |
 | Roadmap | `roadmap`, `release_erstellen`, `release_bearbeiten` |
+| Bewerbungen in der lokalen Vorschau | `bewerbungen_auflisten`, `bewerbung_lesen`, mit Schreibrecht auch `bewerbung_vorbereiten` |
 | Umfragen | `umfragen_auflisten`, `umfrage_lesen`. Neue Umfragen werden direkt an Beiträge, Aufgaben oder Nachrichten angehängt. |
 | Aufgaben und Projekte | `aufgabe_erstellen`, `aufgabe_bearbeiten`, `projekt_erstellen`, `projekt_bearbeiten` |
 | Diskussionen | `diskussion_starten`, `beitrag_schreiben`, `stimme_setzen`, `diskussion_verfolgen`, `diskussion_umschalten` |
@@ -97,6 +98,18 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 - **Gruppengespräche.** Nenne alle anderen Personen der Gruppe. Eine andere Zusammensetzung ist ein eigenes Gespräch. Der Agent kann Gruppennachrichten lesen, schreiben und als gelesen markieren.
 - **Bilder und Videos.** Nenne dem Agenten den vollständigen Pfad der Datei. Bilder kannst du in Aufgaben, Diskussionen, Artikeln, Kommentaren, Nachrichten und Feedback verwenden, Videos nur im Feedback.
 - **Quellen für die Bibliothek.** `quelle_vorschlagen` bereitet einen Link zu GitHub vor. Den Vorschlag reichst du dort selbst ein.
+
+### Bewerbungen
+
+Die lokale Vorschau für v0.4 setzt ein Verwaltungskonto und den Dienst mit PostgreSQL voraus. Im gemeinsamen Testbetrieb bleiben Bewerbungen gesperrt.
+
+- Im Browser beim Verbinden **Bewerbungen einbeziehen** ausdrücklich auswählen. Das Recht `mitte.bewerbungen` gilt nur für diese Verbindung. Bereits erteilte Freigaben bleiben unverändert. Für Entwürfe zusätzlich **In meinem Namen schreiben** wählen.
+- Für den lokalen MCP-Server nur in der gewünschten App `MITTE_BEWERBUNGEN=1` setzen. Zum Vorbereiten auch `MITTE_SCHREIBEN=1` setzen. Abmelden beendet die lokale Sitzung.
+- Die App kann Namen, Kontakt, Bewerbungstext und den Verlauf einschließlich interner Notizen an ihren Anbieter übertragen. Die Übersicht enthält nur Nummer, Name, Datum, Stand und Link. MITTE hält das Mitglied und im Web die Rücksprungdomain mit der Verbindungskennung fest. Lokal wird der von der App gemeldete Name verwendet.
+
+Lass dir zum Beispiel eine Bewerbung anzeigen und beginne die Prüfung in MITTE OS. Die App übernimmt `id` und `stand` aus `bewerbung_lesen`. Für `bewerbung_vorbereiten` benötigt sie außerdem `art` (`frage`, `zusage` oder `absage`) und `nachricht` ohne Anrede und Gruß. Pro Mitglied und Bewerbung gilt der letzte Entwurf für 30 Minuten. Eine neue Antwort, eine andere Entscheidung oder ein Widerruf macht ihn ungültig.
+
+Öffne den zurückgegebenen Link. Prüfe App, Empfänger, Wortlaut und Folge. Nur du kannst diesen Entwurf in MITTE OS verwerfen oder ausdrücklich bestätigen und senden. Eine Zusage verschickt noch keine Einladung zur Registrierung.
 
 ### Umfragen
 

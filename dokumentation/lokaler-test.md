@@ -2,6 +2,13 @@
 
 Starte im Projektordner `npm start` und öffne [die lokale Website](http://127.0.0.1:4322/). MITTE OS liest die öffentliche Website aus dem benachbarten Ordner `../mitte/website`. Mit der Umgebungsvariable `MITTE_WEBSITE` kannst du einen anderen lokalen Website-Ordner angeben. Ohne diese Dateien erscheint eine einfache Startseite mit den Kontofunktionen. Das Testen ändert die öffentliche Website nicht.
 
+## Profile, Texte und Bewerbungen
+
+Starte mit der [isolierten PostgreSQL-Testinstanz](staging.md#qualitätssicherung) und gesetztem `MITTE_TEST_SOCKET` den Befehl `node tests/zusammenarbeit-vorschau.mjs 4324`. Die erfundenen Testkonten `kim@example.org` (Verwaltung), `max@example.org` und `lea@example.org` verwenden das lokale Testpasswort `Mitte-Roadmap-2026!` und den App-Code `123456`. E-Mails bleiben im Arbeitsspeicher. Beim Beenden mit Strg+C wird die Prüfdatenbank entfernt.
+
+- Öffne die [Diskussion](http://127.0.0.1:4324/os/frage/04abcde0-1234-41bc-beef-001122334456), beginne eine Antwort und wähle ein Profilbild. Schließe die Vorschau mit Escape. Bearbeite als Kim den eigenen Beitrag mit Liste, Link und Erwähnung. Über **Markdown** kannst du den gespeicherten Text kontrollieren.
+- Als Kim siehst du in den [Bewerbungen](http://127.0.0.1:4324/os/mitglieder/bewerbungen) je einen Entwurf für Rückfrage, Zusage und Absage. Bestätige oder verwirf einen davon. Die Entwürfe sind ab dem Start 30 Minuten lang gültig. Als Max darfst du sie nicht sehen. Für weitere Entwürfe kannst du [MCP](../apps/mcp/README.md#bewerbungen) mit der lokalen Adresse verwenden.
+
 ## Abstimmungen, Terminfindung und Video lokal testen
 
 Starte `node tests/roadmap-vorschau.mjs 4319 --termine` und öffne die [Startseite](http://127.0.0.1:4319/os/). Die Testkonten `kim@example.org`, `max@example.org`, `lea@example.org` und `jonas@example.org` verwenden das lokale Testpasswort `Mitte-Roadmap-2026!`. Die Vorschau läuft nur auf diesem Computer. Beim Beenden entfallen alle Testdaten.
