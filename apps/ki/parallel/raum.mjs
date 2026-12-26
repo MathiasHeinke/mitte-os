@@ -20,7 +20,7 @@ const kopf=z.strictObject({id,autor:id,name:anzeigename,titel:zeile,kennung:abdr
 export const fassung=kopf.extend({patch:z.string().max(40000)})
 const wahl=z.strictObject({id,kennung:abdruck,zeit:z.int(),pruefer:zeile,grund:z.string().max(280)})
 export const uebersicht=z.strictObject({
-  raum:id,basis:abdruck,stand:abdruck,ansicht:z.enum(Object.keys(ansichten)),ich:id,
+  raum:id,runde:z.int().positive(),basis:abdruck,stand:abdruck,ansicht:z.enum(Object.keys(ansichten)),ich:id,
   aufgabe,mitglieder:z.array(person).max(32),fassungen:z.array(kopf).max(100),wahl:wahl.nullable()
 })
 export const teilen=z.strictObject({stand:abdruck,basis:abdruck,titel:zeile,kennung:abdruck,familien,patch:z.string().min(1).max(40000),von:id.nullable()})
@@ -57,7 +57,6 @@ export function raeume(db,lesen) {
     id TEXT PRIMARY KEY,aufgabe TEXT NOT NULL,stand TEXT NOT NULL,basis TEXT NOT NULL,ansicht TEXT NOT NULL,
     wahl TEXT
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS ki_offene_runde ON ki_raum(aufgabe,stand,basis,ansicht) WHERE wahl IS NULL;
   CREATE TABLE IF NOT EXISTS ki_mitglied(
     id TEXT PRIMARY KEY,raum TEXT NOT NULL,name TEXT NOT NULL,leitung INTEGER NOT NULL,
     ticket TEXT UNIQUE,bis INTEGER,zugang TEXT UNIQUE,aktiv INTEGER NOT NULL
@@ -70,7 +69,7 @@ export function raeume(db,lesen) {
     kennung TEXT NOT NULL,patch TEXT NOT NULL,von TEXT,zeit INTEGER NOT NULL,familien TEXT NOT NULL,
     UNIQUE(raum,autor,kennung)
   );`)
-  const laden=r=>db.prepare('SELECT * FROM ki_raum WHERE id=?').get(r)
+  const laden=r=>db.prepare('SELECT rowid AS runde,* FROM ki_raum WHERE id=?').get(r)
   const person=p=>db.prepare('SELECT * FROM ki_mitglied WHERE id=?').get(p)
   const mitglieder=r=>db.prepare('SELECT * FROM ki_mitglied WHERE raum=? AND aktiv=1 AND (bis IS NULL OR bis>?)').all(r,Date.now())
   const finde=(r,f)=>db.prepare('SELECT * FROM ki_fassung WHERE raum=? AND id=?').get(r,f)
@@ -105,7 +104,7 @@ export function raeume(db,lesen) {
     const args=werkzeuge[aktion].eingabe.parse(werte)
     if(aktion==='aufgabe_lesen') {
       const liste=db.prepare('SELECT id,autor,name,titel,kennung,von,zeit,familien FROM ki_fassung WHERE raum=? ORDER BY zeit DESC,rowid DESC').all(r.id)
-      return {raum:r.id,basis,stand:r.stand,ansicht:r.ansicht,ich:m.id,aufgabe:a,
+      return {raum:r.id,runde:r.runde,basis,stand:r.stand,ansicht:r.ansicht,ich:m.id,aufgabe:a,
         mitglieder:mitglieder(r.id).filter(k=>!k.ticket).map(sichtbar),fassungen:liste.map(meta),wahl:JSON.parse(r.wahl)}
     }
     if(aktion==='fassung_lesen') {
@@ -135,8 +134,7 @@ export function raeume(db,lesen) {
       aktuell()
       const a=oeffentlicherText(lesen(),kennung)
       pruefe(stand===standVon(a),'Die Aufgabe wurde inzwischen geändert.',409)
-      const alt=db.prepare('SELECT id FROM ki_raum WHERE aufgabe=? AND stand=? AND basis=? AND ansicht=? AND wahl IS NULL').get(kennung,stand,basis,ansicht)
-      if(alt) return mitglieder(alt.id).find(p=>p.leitung).id
+      // Eine ausdrücklich neue Runde erbt weder Personen noch Einladungen.
       const r=randomUUID()
       db.exec('BEGIN IMMEDIATE')
       try {

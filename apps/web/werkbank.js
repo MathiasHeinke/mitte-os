@@ -286,6 +286,7 @@ globalThis.werkbank=(()=>{
     async function zeigen(v) {
       if(!da()) return
       if(runde?.platz && v.runde) runde.abgleichen(v.runde)
+      if(runde?.platz) runde.aktualisierePrivat(v)
       const neu=v.entwurf?.kennung!==s?.entwurf?.kennung
       if(neu) {bilder=null;vorher=false;bearbeiten=false;notiz().grund=''}
       if(v.gesperrt) {details=false;archiv=false;versand=null;bilder=null}

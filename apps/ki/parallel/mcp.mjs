@@ -40,8 +40,11 @@ function zertifikat(ordner) {
     cfg={dir,port:0}
   } else cfg=JSON.parse(readFileSync(datei,'utf8'))
   const cert=readFileSync(join(cfg.dir,'lokal.crt')),key=readFileSync(join(cfg.dir,'privat.key'))
-  return {cert,key,port:cfg.port,speichern:port=>{
-    if(!cfg.port) writeFileSync(datei,JSON.stringify({...cfg,port}),{flag:'wx',mode:0o600})
+  const altePorts=cfg.altePorts??[]
+  return {cert,key,port:cfg.port,altePorts,speichern:port=>{
+    if(port===cfg.port) return
+    if(cfg.port) altePorts.push(cfg.port)
+    writeFileSync(datei,JSON.stringify({...cfg,port,altePorts}),{flag:cfg.port?'w':'wx',mode:0o600})
   }}
 }
 
@@ -82,7 +85,7 @@ export async function anbieten(ordner,raeume) {
       res.end(JSON.stringify(obj))
     }
     try {
-      if(req.headers.host!==rechner+':'+server.address().port || req.headers.origin) return antwort(403,{})
+      if(req.headers.origin || ![server.address().port,...tls.altePorts].some(port=>req.headers.host===rechner+':'+port)) return antwort(403,{})
       if(!['/mcp','/beitreten'].includes(req.url)) return antwort(404,{})
       if(req.method!=='POST') return antwort(405,{})
       if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) return antwort(415,{})
@@ -109,13 +112,20 @@ export async function anbieten(ordner,raeume) {
     } catch(e) {if(!res.headersSent) antwort(e instanceof Hinweis?e.status:400,{})}
   })
   server.on('tlsClientError',()=>{})
-  server.listen(tls.port,rechner)
-  try {
+  const starten=async port=>{
+    server.listen(port,rechner)
     await once(server,'listening')
+  }
+  try {
+    try {await starten(tls.port)}
+    catch(e) {
+      if(e.code!=='EADDRINUSE'||!tls.port) throw e
+      await starten(0)
+    }
     const port=server.address().port
     tls.speichern(port)
     const zert=new X509Certificate(tls.cert).raw.toString('base64url')
-    return {port,einladung:ticket=>['MITTE1',port,zert,ticket].join('.'),schliessen:()=>{
+    return {port,vorher:tls.port!==port?tls.port:0,einladung:ticket=>['MITTE1',port,zert,ticket].join('.'),schliessen:()=>{
       server.close()
       server.closeAllConnections()
     }}

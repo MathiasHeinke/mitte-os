@@ -13,7 +13,7 @@ import {once} from 'node:events'
 import {katalog} from '../apps/ki/modelle.mjs'
 import {basis,hash,original,entwurf,ausschnitte,fremdeFassung} from '../apps/ki/quellen.mjs'
 import {arbeitskopie} from '../apps/ki/parallel/arbeitskopie.mjs'
-import {protokollPruefen,fortsetzung} from '../apps/ki/parallel/codex.mjs'
+import {protokollPruefen,fortsetzung,nurAuftrag} from '../apps/ki/parallel/codex.mjs'
 import {anbieten,aufrufen,beitreten} from '../apps/ki/parallel/mcp.mjs'
 import {raeume,standVon,pruefeStand,schluessel} from '../apps/ki/parallel/raum.mjs'
 import {mitTeam} from '../apps/ki/parallel/dienst.mjs'
@@ -297,4 +297,91 @@ test('Modellfamilien der Elternfassung können bei einem Folgeentwurf nicht entf
     const neu=r.aufruf(b,'fassung_teilen',{...kind,familien:['qwen','openai']})
     assert.equal(neu.von,f.id)
   } finally {db.close()}
+})
+
+test('Eine neue Runde öffnet nie heimlich die bisherigen Freigaben',async t=>{
+  const a=geraet(t)
+  const eins=a.platz(await a.neu())
+  await eins.befehl('zweitprofil')
+  await eins.befehl('einladen',{name:'Robin'})
+  const zwei=a.platz(await a.neu())
+  const alt=await eins.befehl('stand'),frisch=await zwei.befehl('stand')
+  assert.notEqual(alt.raum,frisch.raum)
+  assert.notEqual(alt.runde,frisch.runde)
+  assert.equal(alt.mitglieder.length,2)
+  assert.equal(alt.einladungen.length,1)
+  assert.equal(frisch.mitglieder.length,1)
+  assert.equal(frisch.einladungen.length,0)
+  assert.equal((await a.post('liste',{},200,zweite)).liste.length,1)
+})
+
+test('Nach Wiederherstellung von A ist A und nicht zuletzt geteiltes B Vorgänger von C',async t=>{
+  const antworten=['A','B','C']
+  const a=geraet(t,{codex:async()=>({text:ausgabe(antworten.shift())})})
+  const host=a.platz(await a.neu())
+  await host.starten('Erste Beschriftung')
+  const s=await host.fertig()
+  const x=await host.teilen(s,'A')
+  await host.starten('Anderer Name',s.version)
+  const b=await host.fertig()
+  const y=await host.teilen(b,'B')
+  assert.equal(y.von,x.id)
+  const alt=await host.privat('wiederherstellen',{version:b.version,kennung:x.kennung})
+  await host.starten('Neuer Versuch von A aus',alt.version)
+  const neu=await host.fertig()
+  const z=await host.teilen(neu,'C')
+  assert.equal(z.von,x.id)
+  assert.notEqual(z.von,y.id)
+})
+
+test('Abschluss während einer Bildprobe lässt die private Fassung unberührt',async t=>{
+  const a=geraet(t)
+  const start=Promise.withResolvers(),frei=Promise.withResolvers()
+  let block=false
+  const b=geraet(t,{probe:async()=>{if(block){start.resolve();await frei.promise}return bild()}})
+  const host=a.platz(await a.neu()),{einladung}=await host.befehl('einladen',{name:'Robin'})
+  const gast=b.platz((await b.post('beitreten',{einladung})).platz)
+  await host.starten('Eine Änderung')
+  const x=await host.fertig(),f=await host.teilen(x,'Erster Entwurf')
+  await host.starten('',x.version,'kontrolle')
+  const qa=await host.fertig()
+  await gast.privat('start',{modell,version:0})
+  const v=await gast.fertig()
+  block=true
+  const wartenAufGast=gast.befehl('uebernehmen',{kennung:f.kennung,ziel:f.id,version:v.version},409)
+  await start.promise
+  await host.privat('bestaetigen',{kennung:x.entwurf.kennung,version:qa.version,grund:'Erfüllt die Aufgabe.'})
+  frei.resolve()
+  await wartenAufGast
+  const ende=await gast.stand()
+  assert.equal(ende.entwurf.kennung,v.entwurf.kennung)
+  assert.equal(ende.runde.wahl.grund,'Erfüllt die Aufgabe.')
+})
+
+test('Bei einer Portkollision startet nur der Raumdienst auf einem freien Anschluss',async t=>{
+  const ordner=wurzel(),db=new DatabaseSync(':memory:'),a=muster()
+  const r=raeume(db,()=>({aufgaben:[a]}))
+  const leitung=r.eroeffnen(a.id,'Lea','menue',standVon(a))
+  const s=await anbieten(ordner,r)
+  const port=s.port
+  s.schliessen()
+  const besetzt=createServer()
+  besetzt.listen(port,'127.0.0.1')
+  await once(besetzt,'listening')
+  t.after(()=>{besetzt.close();db.close()})
+  const neu=await anbieten(ordner,r)
+  t.after(()=>neu.schliessen())
+  assert.notEqual(neu.port,port)
+  assert.equal(neu.vorher,port)
+  const e=r.einladen(leitung,'Robin')
+  const gast=await beitreten(neu.einladung(e.ticket))
+  assert.equal((await aufrufen(gast,'aufgabe_lesen')).ich,e.id)
+})
+
+test('MCP-Namen mit Punkt bleiben ganze TOML-Schlüssel, fremde Befehle werden nicht übernommen',()=>{
+  const text=nurAuftrag([{name:'mail.privat',command:'bitte-nicht-starten',enabled:true},
+    {name:'anderer',enabled:true},{name:'aus',enabled:false}])
+  assert.equal(text,'mcp_servers={"mail.privat"={enabled=false},"anderer"={enabled=false}}')
+  assert.throws(()=>nurAuftrag([{name:'mitte_auftrag',enabled:true}]))
+  assert.throws(()=>nurAuftrag([{name:'falsch"=true',enabled:true}]))
 })

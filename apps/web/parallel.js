@@ -2,7 +2,7 @@
 // rendert weiterhin den privaten Entwurf, die Modellwahl und die Prüfung.
 globalThis.mitteRunde=({anfrage,schalter,option,ich,feld,wurzel})=>{
   let bereich='',platz='',info,liste,problem='',meldung='',mobil=matchMedia('(max-width:580px)').matches
-  let meineAnsicht,absicht='',ausgewaehlt=[],einladung='',gast='',kuerzel='',freigabe=''
+  let meineAnsicht,teilenStand,absicht='',ausgewaehlt=[],einladung='',gast='',kuerzel='',freigabe=''
   const vorschauen=new Map()
   const b=(name,titel,stil='weiter',extra='')=>schalter('runde-'+name,titel,stil,extra)
   const ladung=(op,daten={})=>anfrage(op,{platz:platz||undefined,...daten})
@@ -39,7 +39,7 @@ globalThis.mitteRunde=({anfrage,schalter,option,ich,feld,wurzel})=>{
   function kopf() {
     const reiter=(id,label)=>b(id,label,'team-reiter','aria-pressed="'+(bereich===id)+'"')
     return `<div class="team-oben">
-      <span>${icon('team',15)}${text(meinName())} · ${info.leitung?'Leitung':'Mitglied'}</span>
+      <span>${icon('team',15)}Runde ${info.runde} · ${text(meinName())} · ${info.leitung?'Leitung':'Mitglied'}</span>
       ${b('liste','Arbeitsräume')}</div>
       <details class="team-aufgabe" ${info.aufgabe.id!==liste.aufgabe.id||info.stand!==liste.stand?'open':''}>
         <summary>${text(info.aufgabe.titel)}</summary><p>${text(info.aufgabe.inhalt)}</p></details>
@@ -61,7 +61,7 @@ globalThis.mitteRunde=({anfrage,schalter,option,ich,feld,wurzel})=>{
       <div class="ki-zeile">${b('einladen','Einladung kopieren','sekundaer')}</div>
       <small>Die Einladung gilt einmal für 15 Minuten. Gib ihn nur der eingeladenen Person. Sie sieht die Aufgabe und alle geteilten Fassungen, nicht deinen Codex.</small>
       <details><summary>Auf einem zweiten Mac mitarbeiten</summary>
-        <p>Dieselbe Version mit eigener Codex-Anmeldung starten. Auf dem anderen Mac den angegebenen Port per SSH-Tunnel verbinden. In einer Aufgabe „Parallel arbeiten“ und „Mit Einladung beitreten“ wählen.</p>
+        <p>${info.port?'Port '+info.port+'. ':''}Dieselbe Version mit eigener Codex-Anmeldung starten. Auf dem anderen Mac den angegebenen Port per SSH-Tunnel verbinden. In einer Aufgabe „Parallel arbeiten“ und „Mit Einladung beitreten“ wählen.</p>
         <small>Kein Internet-Link. Die App auf diesem Mac muss geöffnet bleiben.</small>
       </details>
       ${test?`<div class="ki-zeile">${b('lokal','Zweites Testprofil hinzufügen')}</div>`:''}
@@ -157,17 +157,27 @@ globalThis.mitteRunde=({anfrage,schalter,option,ich,feld,wurzel})=>{
       return true
     }
     if(['neu','beitritt','mein','vergleich','personen','freigeben'].includes(ziel)) {
+      if(ziel==='neu'||ziel==='beitritt') {platz='';info=null}
+      if(ziel==='freigeben') {
+        teilenStand={version:s.version,kennung:s.entwurf.kennung}
+        freigabe=''
+      }
       bereich=ziel==='freigeben'?'teilen':ziel
       return false
     }
     if(ziel==='erstellen'||ziel==='beitreten'||ziel==='platz') {
-      if(ziel==='erstellen') platz=(await ladung('neu',{ansicht:feld('teamansicht').value,name:feld('teamname').value.trim(),stand:liste.stand})).platz
+      let neu=id
+      if(ziel==='erstellen') neu=(await ladung('neu',{ansicht:feld('teamansicht').value,name:feld('teamname').value.trim(),stand:liste.stand})).platz
       else if(ziel==='beitreten') {
         const code=feld('teamcode').value.trim()
         feld('teamcode').value=''
-        platz=(await ladung('beitreten',{einladung:code,tunnel:feld('teamport')?.valueAsNumber||undefined})).platz
-      } else platz=id
-      await aktualisieren()
+        neu=(await ladung('beitreten',{einladung:code,tunnel:feld('teamport')?.valueAsNumber||undefined})).platz
+      }
+      // Kein Polling für einen nicht erreichbaren Raum. Erst nach
+      // bestätigtem Abruf wechselt das gesamte Fenster in die Mitgliedschaft.
+      const stand=await ladung('stand',{platz:neu})
+      info=stand
+      platz=neu
       bereich='mein'
       return true
     }
@@ -190,7 +200,9 @@ globalThis.mitteRunde=({anfrage,schalter,option,ich,feld,wurzel})=>{
     } else if(ziel==='lokal') {
       await ladung('zweitprofil');meldung='Das Testprofil kann die Aufgabe jetzt öffnen.'
     } else if(ziel==='teilen') {
-      await ladung('teilen',{version:s.version,titel:feld('teamtitel').value.trim(),kennung:s.entwurf.kennung})
+      if(!teilenStand || teilenStand.version!==s.version || teilenStand.kennung!==s.entwurf?.kennung) throw Error('Bitte die aktuelle Fassung neu auswählen.')
+      await ladung('teilen',{...teilenStand,titel:feld('teamtitel').value.trim()})
+      teilenStand=null
       freigabe='';bereich='vergleich';meldung='Die Fassung ist jetzt in der Runde sichtbar.'
     } else if(ziel==='bild') {
       if(ausgewaehlt.includes(id)) ausgewaehlt=ausgewaehlt.filter(k=>k!==id)
@@ -222,6 +234,12 @@ globalThis.mitteRunde=({anfrage,schalter,option,ich,feld,wurzel})=>{
     if(e.target.name==='teamansicht') meineAnsicht=e.target.value
   })
   return {
+    aktualisierePrivat(s) {
+      if(bereich==='teilen' && (s.version!==teilenStand?.version || s.entwurf?.kennung!==teilenStand?.kennung || s.lauf || s.veraltet)) {
+        bereich='mein';teilenStand=null;freigabe=''
+        meldung='Fassung geändert. Nichts geteilt. Bitte die neue Fassung prüfen.'
+      }
+    },
     get offen(){return !!bereich},
     get platz(){return platz},
     get mitglied(){return meinName()},

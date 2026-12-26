@@ -32,8 +32,12 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
   const pfad=join(ordner,'parallel')
   mkdirSync(pfad,{recursive:true,mode:0o700})
   const plaetze=new Map()
-  let netz,geschlossen=false,netzfehler=''
-  const netzStart=()=>netz??=anbieten(pfad,raum).then(n=>{netzfehler='';return n}).catch(e=>{
+  let netz,port,geschlossen=false,netzfehler=''
+  const netzStart=()=>netz??=anbieten(pfad,raum).then(n=>{
+    port=n.port
+    netzfehler=n.vorher?'Neuer Port '+n.port+' statt '+n.vorher+'. Bitte bestehende Tunnel auf das neue Ziel umstellen.':''
+    return n
+  }).catch(e=>{
     netz=null;netzfehler='Der bisherige Anschluss ist nicht verfügbar. Lokales Arbeiten bleibt möglich.'
     throw e
   })
@@ -47,8 +51,9 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
   )`)
   const merke=(info,profil,anker,verbindung=null)=>{
     const leitung=info.mitglieder.find(p=>p.id===info.ich)?.leitung && !verbindung
-    db.prepare('INSERT OR IGNORE INTO ki_platz VALUES(?,?,?,?,?,?,?)').run(
-      info.ich,profil,anker,info.raum,info.aufgabe.titel,verbindung?JSON.stringify({...verbindung,stand:info.stand,ansicht:info.ansicht}):null,Number(!!leitung))
+    const gespeichert=db.prepare('INSERT OR IGNORE INTO ki_platz VALUES(?,?,?,?,?,?,?)').run(
+      info.ich,profil,anker,info.raum,'Runde '+info.runde+' · '+info.aufgabe.titel,verbindung?JSON.stringify({...verbindung,stand:info.stand,ansicht:info.ansicht}):null,Number(!!leitung))
+    pruefe(gespeichert.changes===1,'Diese Mitgliedschaft gehört bereits zu einem anderen Arbeitsplatz.',409)
     return {platz:info.ich}
   }
   const finde=(z,profil)=>{
@@ -74,7 +79,7 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
   }
 
   function rundenbild(p,u,profil) {
-    return {...u,leitung:!!p.leitung,netzfehler:p.leitung?netzfehler:'',
+    return {...u,leitung:!!p.leitung,port:p.leitung?port:undefined,netzfehler:p.leitung?netzfehler:'',
       einladungen:p.leitung?raum.einladungen(p.id):[],zweitprofil:p.leitung && konten.size>1?
         mitglieder().find(m=>konten.has(m.konto)&&m.konto!==profil.id)?.name:null}
   }
@@ -229,9 +234,11 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
     if(z.op==='teilen') {
       const e=s.entwurf
       pruefe(e && s.version===z.version && !s.veraltet && !s.lauf && z.kennung===e.kennung && !e.quelle,zustand,409)
-      const vorher=u.fassungen.find(f=>f.autor===p.id && f.familien.every(k=>e.familien.includes(k)))
+      // Nur tatsächliche Vorgänger, nicht zufällig dieselbe Modellfamilie.
+      const eigene=new Map(u.fassungen.filter(f=>f.autor===p.id).map(f=>[f.kennung,f.id]))
+      const vorher=e.vorgaenger?.find(k=>eigene.has(k))
       return gemeinsam(p,'fassung_teilen',{stand:u.stand,basis,titel:z.titel,patch:e.patch,kennung:e.kennung,
-        familien:e.familien,von:e.von??vorher?.id??null})
+        familien:e.familien,von:eigene.get(vorher)??e.von??null})
     }
     pruefe(['uebernehmen','ansehen','einzelarbeit'].includes(z.op) && !s.lauf && (!u.wahl||z.op==='ansehen'),zustand,409)
     let f
@@ -257,9 +264,10 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
       if(platz.bilder.size>=4) platz.bilder.delete(platz.bilder.keys().next().value)
       platz.bilder.set(f.kennung,fotos)
     }
-    await status(p)
+    const danach=await status(p)
     gueltig()
     if(z.op==='ansehen') return {fotos,patch:paket.patch}
+    pruefe(!danach.wahl,'Die Runde wurde während der Prüfung abgeschlossen. Dein Entwurf bleibt erhalten.',409)
     await platz.arbeit.uebernehmen({...platz.ziel,version:z.version},platz.ich,sitzung,
       {paket,fotos,quelle:f.id,familien:f.familien,titel:f.titel,autor:f.name,ansicht:u.ansicht})
     return {}

@@ -20,6 +20,15 @@ const ausgabe={type:'object',additionalProperties:false,required:['art','text','
     edits:{type:'array',items:{type:'object',additionalProperties:false,required:['datei','von','bis','inhalt'],
       properties:{datei:{type:'string'},von:{type:'integer'},bis:{type:'integer'},inhalt:{type:'string'}}}}}}
 
+// Als eigene TOML-Tabelle, da -c den Punkt in einem Schlüssel sonst
+// als Abschnittsgrenze interpretiert. Keine fremden Argumente übernehmen.
+export function nurAuftrag(liste) {
+  const aktiv=liste.filter(s=>s.enabled)
+  pruefe(!liste.some(s=>s.name===name) && aktiv.every(s=>/^[\w.-]+$/.test(s.name)),
+    'Dieser MCP-Server lässt sich nicht sicher für den Auftrag isolieren.')
+  return 'mcp_servers={'+aktiv.map(s=>JSON.stringify(s.name)+'={enabled=false}').join(',')+'}'
+}
+
 async function startdaten(ort,marken,signal) {
   const datei=pfade.map(p=>join(p,'codex')).find(p=>existsSync(p))
   pruefe(datei,'Codex ist auf diesem Gerät nicht installiert.',503)
@@ -32,15 +41,10 @@ async function startdaten(ort,marken,signal) {
   const login=await prozess(datei,['login','status'],opts)
   pruefe(login.angemeldet,'Auf diesem Gerät fehlt die ChatGPT-Anmeldung in Codex.',403)
   const liste=JSON.parse((await prozess(datei,[...abschalten,'mcp','list','--json'],opts)).aus)
-  const aus=[]
-  for(const server of liste) {
-    pruefe(server.name!==name && (!server.enabled || /^[\w-]+$/.test(server.name)),
-      'Dieser MCP-Server lässt sich nicht sicher für den Auftrag isolieren.')
-    if(server.enabled) aus.push('-c','mcp_servers.'+server.name+'.enabled=false')
-  }
+  const aus=nurAuftrag(liste)
   const mcp='mcp_servers.'+name+'={command='+JSON.stringify(process.execPath)+',args=['+JSON.stringify(leser)+','+
     JSON.stringify(ort)+','+JSON.stringify(marken)+'],enabled=true,required=true,enabled_tools=["quelltext_lesen"],default_tools_approval_mode="approve"}'
-  const args=['app-server','--stdio','--forced-login-method','chatgpt',...abschalten,...aus,
+  const args=['app-server','--stdio','--forced-login-method','chatgpt',...abschalten,'-c',aus,
     '-c','model_provider="openai"','-c','web_search="disabled"','-c','approval_policy="on-request"',
     '-c','sandbox_mode="read-only"','-c','memories.use_memories=false','-c','memories.generate_memories=false',
     '-c','features.hooks=false','-c',mcp]

@@ -98,6 +98,27 @@ try {
   await runde(b,'beitreten')
   await b.waitForSelector('[name=wunsch]')
   await breite(b)
+  // Eine nicht erreichbare Runde darf kein späteres Beitrittsformular
+  // durch einen verwaisten Hintergrundabruf verdrängen.
+  await runde(b,'liste')
+  let versuche=0
+  await b.route('**/api/ki',async route=>{
+    const daten=route.request().postDataJSON()
+    if(daten.op!=='stand') return route.continue()
+    versuche++
+    return route.fulfill({status:503,json:{fehler:'Test: Gegenstelle offline'}})
+  })
+  await b.locator('[data-ki^="runde-platz:"]').first().click()
+  await b.getByText('Test: Gegenstelle offline').waitFor()
+  await runde(b,'beitritt')
+  await b.locator('[name=teamcode]').fill('Neuer Versuch')
+  await b.unroute('**/api/ki')
+  await b.waitForTimeout(4300)
+  assert.equal(versuche,1)
+  assert.equal(await b.locator('[name=teamcode]').inputValue(),'Neuer Versuch')
+  await runde(b,'liste')
+  await b.locator('[data-ki^="runde-platz:"]').first().click()
+  await b.waitForSelector('[name=wunsch]')
   await runde(a,'mein')
   await Promise.all([senden(a,'Lea'),senden(b,'Robin')])
   assert.equal(aktiv.size,2)
@@ -106,6 +127,21 @@ try {
     await button(p,'gross').waitFor({timeout:110000})
     await breite(p)
   }
+  // Gleiche Identität in zwei Fenstern: eine ausgetauschte Fassung
+  // darf nie per bereits geöffnetem Freigabedialog geteilt werden.
+  const zweites=await fenster(links,1280)
+  await runde(zweites,'liste')
+  await zweites.locator('[data-ki^="runde-platz:"]').first().click()
+  await button(zweites,'gross').waitFor()
+  await runde(a,'freigeben')
+  await a.locator('[name=teamtitel]').fill('Nicht teilen')
+  await zweites.locator('.ki-verlauf summary').click()
+  await klick(zweites,'zuruecklegen')
+  await a.getByText(/Fassung geändert. Nichts geteilt/).waitFor()
+  assert.equal(await button(a,'runde-teilen').count(),0)
+  await zweites.locator('[data-ki^="zurueck:"]').first().click()
+  await button(a,'gross').waitFor()
+  await zweites.context().close()
   await teilen(a,'Kurz')
   await runde(b,'vergleich')
   await b.waitForSelector('.team-option')
