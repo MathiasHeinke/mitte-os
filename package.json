@@ -6,10 +6,12 @@
     "node": ">=24"
   },
   "scripts": {
+    "mitte:ki": "node apps/ki/start.mjs",
     "start": "node apps/api/start.mjs",
     "staging": "node apps/staging/start.mjs",
     "sicherung:pruefen": "node apps/staging/wiederherstellen.mjs",
     "test:staging": "node --test tests/*.staging.mjs",
+    "test:ki": "node tests/auftragski-browser.mjs",
     "test:browser": "node tests/browser.mjs && node tests/gemeinschaft.mjs && node tests/bewerbungen.mjs && node tests/dialog.mjs && node tests/passkey.mjs && node tests/mcp-browser.mjs",
     "test": "node --test tests/*.test.mjs"
   },
@@ -28,6 +30,10 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",
-    "playwright-core": "1.66.1"
+    "diff": "10.0.1",
+    "parse5": "8.0.0",
+    "playwright-core": "1.66.1",
+    "postcss": "8.5.35",
+    "quickjs-emscripten": "0.32.0"
   }
 }

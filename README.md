@@ -101,6 +101,8 @@ Die [Betriebsanleitung](dokumentation/staging.md) beschreibt Einrichtung, Mailve
 
 Die [Anleitung zum lokalen Test](dokumentation/lokaler-test.md) beschreibt typische Wege, Speicherort und Grenzen der Version. Mit `npm test` prüfst du Anmeldung, Navigation und Speicherung unabhängig von deinem Arbeitsbereich.
 
+**Optional im lokalen Desktop-Client:** Mit `npm run mitte:ki` lässt sich eine Aufgabe direkt am Quelltext bearbeiten, zu zweit prüfen und als Patch übergeben. [Einrichtung, Modelle und Grenzen](dokumentation/auftragski.md). Keine Verbindung zum Arbeitsbereich auf mitte.de.
+
 ## Gestaltung von Auswahlfeldern
 
 Für jede Einfachauswahl im Arbeitsbereich gilt derselbe Standard wie für „Team“ im Projekt. Abweichungen stimmen wir ausdrücklich ab.

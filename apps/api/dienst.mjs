@@ -55,7 +55,7 @@ async function lesen(anfrage,grenze) {
   return Buffer.concat(teile).toString()
 }
 
-export function lokalerDienst(datei,website=nachbarseite) {
+export function lokalerDienst(datei,website=nachbarseite,erweiterung) {
   const db=new DatabaseSync(datei)
   db.exec(`
     CREATE TABLE IF NOT EXISTS arbeitsbereich (
@@ -195,6 +195,9 @@ export function lokalerDienst(datei,website=nachbarseite) {
     }
   }
 
+  // Nur im ausdrücklich gestarteten lokalen Arbeitsbereich. Keine KI im
+  // normalen Dienst, im Staging oder auf dem gemeinsamen MCP-Zugang.
+  const werkbank=erweiterung?.({db,lesen:()=>JSON.parse(stand.get().inhalt),mitglieder:konten.mitglieder})
   const download=appDownloads()
   const dienst=createServer(async (anfrage,antwort)=>{
     const senden=(status,inhalt='',format='text/plain; charset=utf-8')=>{
@@ -243,6 +246,16 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
       if (pfad.startsWith('/api/') && !profil) return senden(401)
+      if (werkbank && pfad==='/api/ki') {
+        if (anfrage.method!=='POST') return senden(405)
+        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
+        if (anfrage.headers['content-type']!=='application/json') return senden(415)
+        const auftrag=JSON.parse(await lesen(anfrage,24000))
+        if (!sitzung.gueltig()) return senden(401)
+        const ergebnis=await werkbank.befehl(auftrag,profil,sitzung.gueltig)
+        if (!sitzung.gueltig()) return senden(401)
+        return senden(ergebnis.status,JSON.stringify(ergebnis.wert),'application/json')
+      }
       if (pfad==='/api/sitzungen' || abmeldepfad.test(pfad)) {
         const id=anfrage.headers['x-mitte-profil']
         if ((id || anfrage.method==='PUT') && id!==String(profil.id)) return senden(401)
@@ -301,7 +314,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (pfad!=='/os/' && !unterseite) return weiter('/os/'+url.search)
         const seite=await dateiLesen('/os/index.html',website)
         videoseite(antwort)
-        return html(seite.inhalt)
+        return html(werkbank?.erlaubt(profil.id)?werkbank.seite(seite.inhalt.toString()):seite.inhalt)
       }
       if (pfad==='/api/stand') {
         if (anfrage.headers['x-mitte-profil'] && anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
@@ -342,6 +355,6 @@ export function lokalerDienst(datei,website=nachbarseite) {
       senden(500)
     }
   })
-  dienst.on('close',()=>db.close())
+  dienst.on('close',()=>{werkbank?.schliessen();db.close()})
   return dienst
 }

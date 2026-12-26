@@ -13,6 +13,7 @@ const windows = process.platform === 'win32' ? require('./windows.cjs') : null
 const mac = process.platform === 'darwin' ? require('./profil-mac.cjs') : null
 
 const ort = ursprung(app.isPackaged, process.env.MITTE_TEST_ORT)
+const lokalesProfil = !app.isPackaged && process.env.MITTE_TEST_ORT && process.env.MITTE_LOKAL_KI === '1' ? require('../ki/desktop.cjs') : null
 const rahmen = 'mitte-app://lokal/fenster.html'
 protocol.registerSchemesAsPrivileged([{scheme: 'mitte-app', privileges: {standard: true, secure: true}}])
 const gueltig = wert => typeof wert === 'string' && /^[2-6]$/.test(wert)
@@ -50,7 +51,13 @@ else {
     if (aufrufen) aufrufen(ziel)
     else if (ziel) startziel = ziel
   })
-  app.whenReady().then(start)
+  if (lokalesProfil) {
+    // Im lokalen KI-Profil erst nach der Anmeldung das erste Fenster öffnen.
+    app.whenReady().then(() => lokalesProfil.einrichten(ort)).then(ziel => {
+      startziel = ziel
+      start()
+    }).catch(() => { console.error('Die lokale Anmeldung ist fehlgeschlagen.'); app.exit(1) })
+  } else app.whenReady().then(start)
 }
 
 function start() {
@@ -611,6 +618,7 @@ function start() {
     },
     zoom(delta) { web.zoomLevel = delta ? Math.min(4, Math.max(-3, web.zoomLevel + delta)) : 0; anordnung() }
   })
+  lokalesProfil?.zusammen(ort, web)
   web.loadURL('about:blank').then(() => lokal.loadURL(rahmen))
   if (aktiv) {
     setTimeout(() => {

@@ -1,0 +1,76 @@
+/* Wie in der Aufgabe: eine ruhige Spalte, dieselben Felder und Tasten. */
+header .ki-ort {font-size:12px;color:var(--leise);white-space:nowrap;max-width:28vw;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:520px) {header .ki-ort {max-width:92px}}
+.werkbank {margin:14px 0 22px;max-width:100%;font-size:1rem;line-height:20px;letter-spacing:normal}
+.werkbank>.weiter {gap:7px;color:var(--blau)}
+.werkbank>.weiter:hover {text-decoration:underline;text-underline-offset:3px}
+.werkbank .ki-innen {padding:15px 18px 10px;border:1px solid var(--linie);border-radius:14px;background:color-mix(in srgb,var(--eingabe) 52%,transparent)}
+.werkbank .ki-zeile {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.werkbank .ki-kopf {margin-bottom:10px;gap:16px;min-height:30px}
+.werkbank .ki-kopf strong {display:flex;align-items:center;gap:8px;font-size:14px;font-weight:545;margin-right:auto}
+.werkbank .ki-kopf .weiter {min-height:28px}
+.werkbank .ki-kopf .symbol {width:28px;height:28px;color:var(--leise)}
+.werkbank .ki-eingabe textarea {
+  width:100%;display:block;min-height:68px;padding:10px 12px;color:var(--schrift);margin:0 0 10px;
+  background:var(--eingabe);border:1px solid var(--kontur);border-radius:10px;line-height:1.55
+}
+.werkbank textarea:focus {outline:none;border-color:var(--fokus)}
+.werkbank textarea::placeholder {color:var(--leise)}
+.werkbank select {max-width:100%}
+.werkbank .auswahlmotiv {display:none}
+.werkbank .ki-eingabe .primaer,.werkbank .ki-vorversand .primaer {margin-left:auto}
+.werkbank .ki-hinweise {gap:3px 14px;min-height:33px}
+.werkbank .ki-hinweise small {margin-top:0}
+.werkbank .ki-hinweise .weiter {font-size:12px;color:var(--blau);min-height:30px}
+.werkbank .ki-kommentare {display:flex;flex-direction:row;align-items:center;gap:8px;margin:4px 0;font-size:13px;font-weight:400}
+.werkbank .ki-kommentare input {margin:0}
+.werkbank .ki-meldung {margin:6px 0 12px;color:var(--orange)}
+.werkbank .ki-lauf {justify-content:space-between;margin:10px 0;color:var(--blau)}
+.werkbank .ki-lauf [data-dauer] {font-variant-numeric:tabular-nums;white-space:nowrap}
+.werkbank .ki-fuss {display:flex;gap:0 20px;flex-wrap:wrap;border-top:1px solid var(--linie);padding-top:5px;margin-top:8px}
+.werkbank .ki-fuss details[open] {flex-basis:100%}
+.werkbank .ki-fuss details,.werkbank .ki-fuss .weiter {font-size:12px}
+.werkbank details {max-width:100%;min-width:0}
+.werkbank summary {cursor:pointer;color:var(--leise);padding:6px 0}
+.werkbank summary:hover,.werkbank summary:focus-visible {color:var(--schrift)}
+.werkbank details[open] summary {font-weight:500;color:var(--schrift)}
+.werkbank .ki-teilen .sekundaer {margin:8px 0}
+.werkbank .ki-verlauf ol {display:grid;list-style:none;padding:0;gap:6px;max-height:210px;overflow:auto}
+.werkbank .ki-verlauf small {margin:0}
+.werkbank .ki-verlauf label {display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;font:inherit}
+.werkbank .ki-verlauf input {padding:3px 6px;border:1px solid var(--linie);border-radius:8px;max-width:70px;margin:0;background:var(--eingabe)}
+.werkbank .ki-vorversand,.werkbank .ki-entwurf,.werkbank .ki-antwort {padding:10px 0 14px;border-top:1px solid var(--linie)}
+.werkbank .ki-antwort strong,.werkbank .ki-entwurf strong {font-weight:540}
+.werkbank .ki-innen p {margin:6px 0 10px;line-height:1.6;white-space:pre-line}
+.werkbank pre {background:var(--karte);max-height:35vh;overflow:auto;padding:12px;tab-size:2;font:12px/1.6 ui-monospace,monospace;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.werkbank .ki-diff .plus {color:var(--gruen)}
+.werkbank .ki-diff .minus {color:var(--orange)}
+.werkbank .ki-vorversand .ki-zeile {margin-top:12px}
+.werkbank .ki-vorversand>p {max-height:160px;overflow:auto}
+.werkbank .ki-vorversand summary {color:var(--blau)}
+.werkbank .ki-vergleich {margin:12px 0}
+.werkbank .ki-vergleich .ki-zeile {justify-content:space-between}
+.werkbank .ki-paar {display:inline-flex;gap:2px;background:var(--hover);padding:3px;border-radius:9px}
+.werkbank .ki-wahl {border-radius:7px;color:var(--leise);padding:4px 10px;font-size:12px}
+.werkbank .ki-wahl[aria-pressed=true] {color:var(--schrift);background:var(--eingabe);box-shadow:0 1px 3px var(--linie)}
+.werkbank .ki-bild {width:100%;margin:8px 0 3px;padding:0;overflow:hidden;border:1px solid var(--linie);background:var(--links);border-radius:10px;cursor:zoom-in}
+.werkbank .ki-bild img {max-height:446px;max-width:100%;object-fit:contain}
+.werkbank .ki-gross {border:none;border-radius:14px;padding:0;background:var(--rechts);max-width:94vw;max-height:94dvh;cursor:zoom-out;overflow:auto}
+.werkbank .ki-gross::backdrop {background:#19191990}
+.werkbank .ki-gross img {width:auto;max-width:none;max-height:none;object-fit:contain}
+@container (max-width:540px) {
+  .werkbank .ki-innen {padding:12px}
+  .werkbank .ki-eingabe .primaer {flex:1 1 155px}
+  .werkbank select {flex:1 1 auto}
+  .werkbank .ki-kopf {gap:6px}
+  .werkbank .ki-zeile {row-gap:6px}
+  .werkbank .ki-fuss {gap:0 14px}
+  .werkbank .ki-wahl {padding:4px 7px}
+}
+@media (pointer:coarse) {
+  .werkbank textarea {font-size:16px}
+  .werkbank :is(.weiter,.primaer,.sekundaer,summary,.ki-wahl) {min-height:36px}
+}
+@media (forced-colors:active) {
+  .werkbank .ki-wahl[aria-pressed=true] {outline:1px solid Highlight}
+}
