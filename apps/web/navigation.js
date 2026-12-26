@@ -289,14 +289,14 @@ function profilmenue(konto) {
     </div>
   </div>`
 }
-// Eingeklappte Bereiche bleiben pro Profil auch beim Seitenwechsel geschlossen.
-const gefaltet = new Set()
+// Geöffnete Bereiche bleiben pro Profil auch beim Seitenwechsel geöffnet.
+const offeneRubriken = new Set()
 function rubrikSchluessel(ziel) {
   return JSON.stringify([profil().name,ziel])
 }
 function rubrik(ziel,aktion,titel) {
   const name=bereiche[ziel][0]
-  const offen=!gefaltet.has(rubrikSchluessel(ziel))
+  const offen=offeneRubriken.has(rubrikSchluessel(ziel))
   return `<div class="rubrik">
     <button class="aufklappen" data-aktion="rubrik" aria-expanded="${offen}" aria-controls="liste-${ziel}" data-wert="${ziel}">${name}${icon('rechts',14)}</button>
     <a class="symbol" href="/os/${ziel}" aria-label="Alle ${name}" title="Alle ${name}">${icon('liste',16)}</a>
@@ -309,12 +309,12 @@ function rubrikUmschalten(knopf) {
   const liste=document.getElementById(knopf.getAttribute('aria-controls'))
   liste.hidden=!liste.hidden
   knopf.setAttribute('aria-expanded',String(!liste.hidden))
-  if (liste.hidden) gefaltet.add(key)
-  else gefaltet.delete(key)
-  try { sessionStorage.setItem('mitte-navigation',JSON.stringify([...gefaltet])) } catch {}
+  if (liste.hidden) offeneRubriken.delete(key)
+  else offeneRubriken.add(key)
+  try { sessionStorage.setItem('mitte-navigation-offen',JSON.stringify([...offeneRubriken])) } catch {}
 }
 try {
-  for (const key of JSON.parse(sessionStorage.getItem('mitte-navigation') || '[]')) gefaltet.add(key)
+  for (const key of JSON.parse(sessionStorage.getItem('mitte-navigation-offen') || '[]')) offeneRubriken.add(key)
 } catch {}
 
 function menueZiel() {
