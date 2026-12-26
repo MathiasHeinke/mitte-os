@@ -144,7 +144,17 @@ async function antwortenPruefen(a,b) {
   assert.equal(await editor.locator('strong').innerText(),'Erstes Treffen')
   await editor.press('Control+b')
   assert.equal(await feld.inputValue(),'**Erstes Treffen**')
+  // Die letzte Leerzeile muss auch für die Pfeiltasten erreichbar sein.
+  const knopfpositionen=()=>editor.evaluate(el=>[...el.parentElement.querySelectorAll('button')]
+    .map(taste=>taste.getBoundingClientRect().top-el.getBoundingClientRect().top))
+  const vorher=await knopfpositionen()
   await editor.press('Enter')
+  assert.deepEqual(await knopfpositionen(),vorher)
+  await editor.press('ArrowUp')
+  await editor.press('ArrowDown')
+  await editor.press('Shift+Enter')
+  assert.equal(await feld.inputValue(),'**Erstes Treffen**\n\n')
+  await editor.press('Backspace')
   await a.keyboard.insertText('- Eins')
   await editor.press('Enter')
   await a.keyboard.insertText('Zwei')
@@ -164,6 +174,11 @@ async function antwortenPruefen(a,b) {
   await feld.fill('')
   await markdown.click()
   await a.locator('#beitrag .formatwahl').click()
+  await feld.fill('**Titel**\n'+'Zeile\n'.repeat(36)+'Ende')
+  await editor.press('Enter')
+  assert.ok(await editor.evaluate(el=>el.scrollHeight>el.clientHeight &&
+    el.scrollHeight-el.scrollTop-el.clientHeight<=1))
+  await editor.fill('')
   const antwort=erstes.getByText('Antworten',{exact:true})
   const entwurf='Ich bin dabei!'
   await feld.fill(entwurf)

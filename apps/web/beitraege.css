@@ -75,7 +75,6 @@
 .schreibansicht strong {font-weight:600}
 .schreibansicht :is(.link,.adresse,.erwaehnung) {color:var(--blau);text-decoration:underline;text-underline-offset:3px}
 .schreibansicht .punkt {font-weight:550;padding-left:.55em}
-.schreibansicht:after {content:"\200b"}
 .objekt-editor>.schreibfeld .schreibansicht {min-height:145px;max-height:52dvh}
 #artikel-editor .schreibansicht {min-height:44vh;max-height:65dvh;padding:15px}
 .linkeingabe {margin:auto;padding:22px;border-radius:16px;width:min(400px,92vw);border:1px solid var(--linie);background:#faf7ef;color:var(--schrift)}
@@ -126,7 +125,7 @@
   display:grid;
   grid-template-columns:var(--taste) minmax(0,1fr) auto var(--taste);
   gap:9px;
-  align-items:end;
+  align-items:start;
   padding:var(--abstand) 9px;
 }
 .eingabezeile textarea,.eingabezeile .schreibansicht,.eingabezeile .schreibvorschau {

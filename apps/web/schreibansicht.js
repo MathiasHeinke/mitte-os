@@ -96,7 +96,7 @@ const schreibansicht = (() => {
       const i=teile.findIndex(t=>pos<=t.bis)
       if (i<0) return [ansicht,ansicht.childNodes.length]
       const t=teile[i],element=ansicht.childNodes[i]
-      if (pos===t.bis) return [ansicht,i+1]
+      if (pos===t.bis) return [element.firstChild,t.inhalt.length]
       if (pos===t.von) return [ansicht,i]
       return [element.firstChild,Math.max(0,Math.min(t.inhalt.length,pos-t.von-t.rand))]
     }
@@ -121,6 +121,10 @@ const schreibansicht = (() => {
       if (rueckwaerts) s.setBaseAndExtent(...b,...a)
       else s.setBaseAndExtent(...a,...b)
       if (s.isCollapsed && s.rangeCount) {
+        if (feld.selectionEnd===feld.value.length && ansicht.lastChild?.nodeName==='BR') {
+          ansicht.scrollTop=ansicht.scrollHeight
+          return
+        }
         const ort=s.getRangeAt(0).getBoundingClientRect(),rahmen=ansicht.getBoundingClientRect()
         if (ort.height && ort.bottom>rahmen.bottom) ansicht.scrollTop+=ort.bottom-rahmen.bottom+5
         if (ort.height && ort.top<rahmen.top) ansicht.scrollTop-=rahmen.top-ort.top+5
@@ -142,6 +146,9 @@ const schreibansicht = (() => {
           el.textContent=t.inhalt
           inhalt.append(el)
         }
+        // Die letzte Leerzeile braucht ein echtes Ziel für den Cursor. Das br
+        // ändert weder textContent noch die Zeichenpositionen im Markdown.
+        if (feld.value.endsWith('\n')) inhalt.append(document.createElement('br'))
         ansicht.replaceChildren(inhalt)
       }
       if (hatteFokus && !feld.hidden && (sichtbar || document.activeElement!==feld)) fokus({preventScroll:true})
