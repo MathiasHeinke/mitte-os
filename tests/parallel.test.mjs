@@ -427,3 +427,27 @@ test('Identischer Inhalt ist keine Abstammung: A → B, zurück zu A, B neu erst
   assert.equal(z.von,x.id)
   assert.deepEqual(z.familien,['openai'])
 })
+
+test('Ein privater Vorabstand mit mehrdeutigem Vorgänger wird nicht als neue Wurzel geteilt',async t=>{
+  const a=geraet(t)
+  const host=a.platz(await a.neu())
+  await host.starten('Erste Beschriftung')
+  const s=await host.fertig()
+  const x=await host.teilen(s,'A')
+  await host.privat('start',{version:s.version,wunsch:'Andere Familie',modell})
+  const b=await host.fertig()
+  // Ausschließlich die eigene Testdatenbank in das alte Format versetzen.
+  const alt=new DatabaseSync(join(host.ordner,'privat.sqlite'))
+  try {
+    alt.prepare("UPDATE ki_arbeit SET inhalt=json_set(inhalt,'$.entwurf.vorgaenger',json_array(?)) WHERE schluessel=?")
+      .run(x.kennung,'aufgabe:menue')
+  } finally {alt.close()}
+  await a.neustart()
+  await host.befehl('teilen',{version:b.version,kennung:b.entwurf.kennung,titel:'B'},409)
+  const u=await host.befehl('stand')
+  assert.equal(u.fassungen.length,1)
+  await host.befehl('uebernehmen',{version:b.version,ziel:x.id,kennung:x.kennung})
+  const neu=await host.stand()
+  assert.equal(neu.entwurf.quelle,x.id)
+  assert.equal(neu.frueher[0].kennung,b.entwurf.kennung)
+})

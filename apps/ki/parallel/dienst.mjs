@@ -246,8 +246,11 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
       // denselben Ursprung zu haben. Deshalb nach privater Nummer zuordnen.
       const eigene=new Map(u.fassungen.filter(f=>f.autor===p.id).map(f=>[f.id,f]))
       let von=e.von??null
+      // Vorabstände enthielten nur den Inhaltshash. Damit lässt sich
+      // die konkrete Herkunft nicht sicher rekonstruieren.
+      pruefe(!e.vorgaenger?.some(n=>!Number.isSafeInteger(n)),
+        'Älterer Entwurf ohne eindeutige Herkunft. Bitte im Vergleich eine Grundlage wählen oder neu ansetzen.',409)
       for(const nr of e.vorgaenger??[]) {
-        if(!Number.isSafeInteger(nr)) continue
         const alt=abgabe.get(p.id,nr)
         if(alt && eigene.get(alt.verweis)?.kennung===alt.kennung) {von=alt.verweis;break}
       }
