@@ -1,3 +1,6 @@
+import {raumchat} from './raumchat.js'
+import {raumgeraete} from './raumgeraete.js'
+
 ;(async()=>{
   const holen=id=>document.getElementById(id)
   const id=location.pathname.split('/').at(-1)
@@ -81,33 +84,76 @@
   const ich=raum.localParticipant
   const runde=holen('runde')
   const kacheln=new Map(),spuren=new Map()
-  let fokus=null,seite=0,ersatz=null
+  const miniaturen=holen('miniaturen'),ansicht=holen('ansicht')
+  const raster=symbol('M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z')
+  const links=symbol('M3 4h18v16H3z M9 4v16 M3 12h6')
+  let fixiert=null,sprecher=null,galerie=false,seite=0,ersatz=null,wechsel,kandidat
   function anordnen() {
-    const quer=innerWidth>innerHeight
-    const andere=[...kacheln.values()].filter(k=>k!==fokus)
-    const proSeite=fokus?(quer?Math.max(1,Math.min(4,Math.floor(runde.clientHeight/130))):innerWidth<500?2:3):
-      (innerWidth<680 || innerHeight<500?4:9)
-    const seiten=Math.max(1,Math.ceil(andere.length/proSeite))
+    if (ersatz || document.fullscreenElement) return
+    const verdeckt=matchMedia('(max-width:540px)').matches && !!document.querySelector('aside:not([hidden])')
+    runde.inert=verdeckt
+    const alle=[...kacheln.values()]
+    const bildschirm=alle.findLast(k=>k.classList.contains('freigabe'))
+    const gross=galerie?null:fixiert || bildschirm || sprecher || alle.find(k=>!k.classList.contains('eigen')) || alle[0]
+    const klein=alle.filter(k=>k!==gross)
+    const quer=runde.clientWidth>runde.clientHeight
+    const proSeite=runde.clientWidth<680 || runde.clientHeight<400?4:9
+    const seiten=galerie?Math.max(1,Math.ceil(klein.length/proSeite)):1
     seite=Math.max(0,Math.min(seite,seiten-1))
-    const sichtbar=andere.slice(seite*proSeite,(seite+1)*proSeite)
-    holen('seiten').hidden=seiten===1
+    const sichtbar=galerie?klein.slice(seite*proSeite,(seite+1)*proSeite):klein
+    holen('seiten').hidden=verdeckt || seiten===1
     holen('seiten').querySelector('span').textContent=(seite+1)+' von '+seiten
     holen('vorher').disabled=seite===0
     holen('nachher').disabled=seite>=seiten-1
-    runde.classList.toggle('fokus',!!fokus && sichtbar.length>0)
+    ansicht.hidden=alle.length<2
+    ansicht.innerHTML=galerie?links+'Sprecher':raster+'Galerie'
+    runde.classList.toggle('fokus',!galerie && klein.length>0)
+    miniaturen.hidden=!klein.length
     const n=sichtbar.length
     const spalten=n<2?1:n===2?(quer?2:1):n<=4?2:quer?3:n<=6?2:3
-    runde.style.setProperty('--spalten',fokus?1:spalten)
-    runde.style.setProperty('--anzahl',Math.max(1,n))
-    for (const k of kacheln.values()) {
-      const gross=k===fokus
-      k.hidden=!gross && !sichtbar.includes(k)
-      k.classList.toggle('gross',gross)
+    miniaturen.style.setProperty('--spalten',spalten)
+    // Nur die beiden wechselnden Kacheln versetzen. Die übrigen behalten Video und Leseposition.
+    if (gross && gross.parentElement!==runde) versetzen(gross,runde)
+    klein.forEach((k,i)=>{
+      if (k.parentElement!==miniaturen) versetzen(k,miniaturen,miniaturen.children[i])
+    })
+    for (const k of alle) {
+      k.hidden=galerie && !sichtbar.includes(k)
+      k.classList.toggle('gross',k===gross)
       const taste=k.querySelector('[data-fokus]')
-      taste.hidden=kacheln.size<2
-      taste.setAttribute('aria-pressed',String(gross))
-      benennen(taste,gross?'Galerie anzeigen':'In den Fokus nehmen',k)
+      taste.hidden=alle.length<2
+      taste.setAttribute('aria-pressed',String(k===fixiert))
+      benennen(taste,k===fixiert?'Anheften lösen':'Anheften',k)
     }
+  }
+  function versetzen(k,ziel,vor=null) {
+    if (k.isConnected && ziel.moveBefore) ziel.moveBefore(k,vor)
+    else {
+      ziel.insertBefore(k,vor)
+      const video=k.querySelector('video')
+      if (video) video.play().catch(()=>{})
+    }
+  }
+  function sprechen(aktive) {
+    const ids=new Set(aktive.map(p=>'kamera:'+p.identity))
+    for (const [id,k] of kacheln) k.classList.toggle('spricht',ids.has(id))
+    const neu=kacheln.get(ids.values().next().value)
+    // Bei kurzen Geräuschen und Sprechpausen das Bild ruhig halten.
+    if (neu===kandidat) return
+    clearTimeout(wechsel)
+    kandidat=neu
+    if (!neu || neu===sprecher) return
+    wechsel=setTimeout(()=>{
+      if (!neu.isConnected) return
+      sprecher=neu
+      if (!galerie && !fixiert) anordnen()
+    },350)
+  }
+  ansicht.onclick=()=>{
+    galerie=!galerie
+    fixiert=null
+    seite=0
+    anordnen()
   }
   holen('vorher').onclick=()=>{seite--;anordnen()}
   holen('nachher').onclick=()=>{seite++;anordnen()}
@@ -124,10 +170,46 @@
       taste.setAttribute('aria-pressed',String(voll))
       benennen(taste,voll?'Vollbild verlassen':'Vollbild',k)
     }
+    if (!ersatz && !document.fullscreenElement) anordnen()
   }
   document.addEventListener('fullscreenchange',vollbildAktualisieren)
+  const chat=raumchat(raum,profile)
+  const geraeteLaden=raumgeraete(raum)
+  const schalter=[holen('chat'),holen('einstellungen')]
+  const schliessen=symbol('M6 6l12 12M6 18L18 6')
+  schalter[0].insertAdjacentHTML('afterbegin',symbol('M7 18l-4 3V6a3 3 0 013-3h12a3 3 0 013 3v9a3 3 0 01-3 3H7z M7 8h10M7 12h6'))
+  schalter[1].innerHTML=symbol('M3 6h3m5 0h10 M3 12h10m5 0h3 M3 18h3m5 0h10 M6 6a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0 M13 12a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0 M6 18a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0')
+  holen('senden').innerHTML=symbol('M12 20V4m-7 7 7-7 7 7')
+  function einblenden(taste) {
+    for (const t of schalter) {
+      holen(t.getAttribute('aria-controls')).hidden=t!==taste
+      t.setAttribute('aria-expanded',String(t===taste))
+    }
+    void geraeteLaden()
+    if (taste===schalter[0]) chat.oeffnen()
+    if (taste===schalter[1]) holen('auswahl').querySelector('button').focus()
+    anordnen()
+  }
+  for (const t of schalter) {
+    const feld=holen(t.getAttribute('aria-controls'))
+    t.onclick=()=>einblenden(feld.hidden?t:null)
+    const x=feld.querySelector('[data-schliessen]')
+    x.innerHTML=schliessen
+    x.onclick=()=>{einblenden(null);t.focus()}
+  }
+  const kombi=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ ⇧ ':'Strg + Umschalt + '
+  holen('kuerzel').textContent='Mikrofon  '+kombi+'A\nKamera  '+kombi+'V'
   addEventListener('keydown',e=>{
-    if (e.key==='Escape' && ersatz) {ersatz=null;vollbildAktualisieren()}
+    if (ende || !einstieg.hidden || e.defaultPrevented) return
+    if (e.key==='Escape') {
+      if (ersatz) {ersatz=null;vollbildAktualisieren()}
+      else if (!document.fullscreenElement) document.querySelector('aside:not([hidden]) [data-schliessen]')?.click()
+      return
+    }
+    if (e.repeat || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return
+    if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return
+    const taste={KeyA:'mikrofon',KeyV:'kamera'}[e.code]
+    if (taste) {e.preventDefault();holen(taste).click()}
   })
   async function vollbild(k) {
     if (ersatz) ersatz=null
@@ -145,31 +227,52 @@
     const nr=Number(p.identity.replace(/^mitglied-/,''))
     const name=profile.get(nr)?.name||p.name||'Mitglied'
     k.className=freigabe?'kachel freigabe':'kachel'
-    k.innerHTML=`<footer class="name"><span class="stumm">${freigabe?teilen:lautlos}</span><span class="text"></span></footer>
-      <div class="aktionen"><button data-fokus>${symbol('M4 5h16v14H4z M14 5v14 M14 12h6')}</button>
+    k.innerHTML=`<footer class="name"><span class="netz" hidden></span><span class="stumm">${freigabe?teilen:lautlos}</span><span class="text"></span></footer>
+      <div class="aktionen"><button data-fokus>${symbol('M9 3h6m-5 0-1 7-3 3v2h12v-2l-3-3-1-7 M12 15v6')}</button>
       <button data-vollbild>${symbol('M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5')}</button></div>`
     if (!freigabe) k.prepend(bild(nr,name))
     if (p===ich && !freigabe) k.classList.add('eigen')
     const label=(freigabe?'Bildschirm · ':'')+name+(p===ich?' (du)':'')
     k.querySelector('footer .text').textContent=label
     k.setAttribute('aria-label',label)
-    k.querySelector('[data-fokus]').onclick=()=>{fokus=fokus===k?null:k;seite=0;anordnen()}
+    const pin=k.querySelector('[data-fokus]')
+    pin.onclick=()=>{
+      fixiert=fixiert===k?null:k
+      galerie=false
+      anordnen()
+      pin.focus({preventScroll:true})
+    }
+    k.onclick=e=>{
+      if (!galerie && !k.classList.contains('gross') && !e.target.closest('button')) pin.click()
+    }
     k.querySelector('[data-vollbild]').onclick=()=>vollbild(k)
     k.ondblclick=e=>{if (!e.target.closest('button')) void vollbild(k)}
     kacheln.set(id,k)
-    runde.append(k)
-    if (freigabe) {fokus=k;seite=0}
-    anordnen()
+    miniaturen.append(k)
+    if (freigabe) {fixiert=null;galerie=false}
     vollbildAktualisieren()
     return k
   }
-  function person(p) { if (!ende) { kachel(p); beschriften() } }
+  function netz(qualitaet,p) {
+    const feld=kacheln.get('kamera:'+p.identity)?.querySelector('.netz')
+    if (!feld) return
+    feld.hidden=qualitaet!=='poor' && qualitaet!=='lost'
+    feld.textContent=qualitaet==='lost'?'Getrennt':'Schwaches Netz'
+  }
+  function person(p) {
+    if (ende) return
+    kachel(p)
+    netz(p.connectionQuality,p)
+    beschriften()
+  }
   function loeschen(k) {
     if (!k) return
     if (ersatz===k) ersatz=null
     for (const [id,el] of kacheln) if (el===k) kacheln.delete(id)
     k.remove()
-    if (fokus===k) fokus=[...kacheln.values()].find(el=>el.classList.contains('freigabe'))??null
+    if (sprecher===k) sprecher=null
+    if (kandidat===k) {kandidat=null;clearTimeout(wechsel)}
+    if (fixiert===k) fixiert=null
     anordnen()
   }
   function zeigen(spur,p) {
@@ -302,9 +405,10 @@
       const taste=holen(id)
       taste.setAttribute('aria-pressed',String(!!aktiv))
       taste.innerHTML=aktiv?an:aus
-      taste.title=aktion
+      taste.title=aktion+(id==='teilen'?'':' ('+kombi+(id==='mikrofon'?'A':'V')+')')
       taste.setAttribute('aria-label',aktion)
     }
+    void geraeteLaden()
     for (const p of [ich,...raum.remoteParticipants.values()]) {
       const ton=kacheln.get('kamera:'+p.identity)?.querySelector('.stumm')
       if (ton) ton.hidden=!!p.isMicrophoneEnabled
@@ -314,12 +418,16 @@
   function beenden(meldung) {
     if (ende) return
     ende=true
+    clearTimeout(wechsel)
+    chat.beenden()
     for (const g of geraete) probeStoppen(g)
     raum.disconnect()
     for (const spur of spuren.keys()) entfernen(spur)
     runde.replaceChildren()
     kacheln.clear()
-    fokus=ersatz=null
+    fixiert=sprecher=ersatz=null
+    holen('bereich').hidden=ansicht.hidden=holen('aufnahme').hidden=true
+    void geraeteLaden()
     holen('seiten').hidden=true
     holen('werkzeuge').hidden=holen('ton').hidden=beitreten.hidden=true
     einstieg.hidden=holen('raumtitel').hidden=holen('status').hidden=holen('zurueck').hidden=true
@@ -330,10 +438,9 @@
   }
   raum.on(RoomEvent.ParticipantConnected,person)
     .on(RoomEvent.ParticipantDisconnected,weg)
-    .on(RoomEvent.ActiveSpeakersChanged,aktive=>{
-      const sprecher=new Set(aktive.map(p=>'kamera:'+p.identity))
-      for (const [id,k] of kacheln) k.classList.toggle('spricht',sprecher.has(id))
-    })
+    .on(RoomEvent.ActiveSpeakersChanged,sprechen)
+    .on(RoomEvent.ConnectionQualityChanged,netz)
+    .on(RoomEvent.RecordingStatusChanged,aktiv=>{holen('aufnahme').hidden=ende || !aktiv})
     .on(RoomEvent.TrackPublished,beschriften)
     .on(RoomEvent.TrackUnpublished,beschriften)
     .on(RoomEvent.TrackMuted,stumm)
@@ -343,8 +450,15 @@
     .on(RoomEvent.LocalTrackPublished,info=>{zeigen(info.track,ich);beschriften()})
     .on(RoomEvent.LocalTrackUnpublished,info=>{entfernen(info.track);beschriften()})
     .on(RoomEvent.AudioPlaybackStatusChanged,()=>{holen('ton').hidden=raum.canPlaybackAudio})
-    .on(RoomEvent.Reconnecting,()=>melden('Die Verbindung wird wiederhergestellt …'))
-    .on(RoomEvent.Reconnected,()=>melden('Wieder verbunden'))
+    .on(RoomEvent.Reconnecting,()=>{
+      chat.pausieren(true)
+      melden('Die Verbindung wird wiederhergestellt …')
+    })
+    .on(RoomEvent.Reconnected,()=>{
+      chat.pausieren(false)
+      melden('Wieder verbunden')
+      beschriften()
+    })
     .on(RoomEvent.Disconnected,()=>{
       if (einstieg.hidden) beenden('Verbindung beendet. Über den Termin kannst du erneut beitreten.')
     })
@@ -396,7 +510,8 @@
       if (ende) return raum.disconnect()
       einstieg.hidden=true
       document.body.classList.add('gespraech')
-      holen('raumtitel').hidden=false
+      holen('raumtitel').hidden=holen('bereich').hidden=false
+      holen('aufnahme').hidden=!raum.isRecording
       person(ich)
       raum.remoteParticipants.forEach(person)
       beitreten.hidden=true

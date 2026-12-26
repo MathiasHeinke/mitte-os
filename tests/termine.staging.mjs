@@ -67,6 +67,8 @@ test('Staging trennt Termine und Video vom allgemeinen Stand und von nicht einge
   const token=JSON.parse(Buffer.from(karte.token.split('.')[1],'base64url'))
   assert.equal(token.video.room,'staging-termin-'+neu.vorgang+'-0')
   assert.equal(token.sub,'mitglied-2')
+  assert.equal(token.video.canPublishData,true)
+  assert.ok(!token.video.roomAdmin)
   const ics=(await (await max(weg+'/kalender.ics')).text()).replaceAll('\r\n ','')
   assert.ok(ics.includes('https://staging.mitte.de'+raum))
   assert.doesNotMatch(ics,/kim@|\.livekit\.cloud|token=/)

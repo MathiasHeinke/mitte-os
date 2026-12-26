@@ -64,7 +64,11 @@ try {
   // Nur die Verbindung ersetzen. Die echte Raumseite verarbeitet die Ereignisse und den Vollbildwechsel.
   await anruf.route('**/os/livekit.js',r=>r.fulfill({contentType:'text/javascript',body:`
     class Room {
-      localParticipant={identity:'mitglied-1',name:'Kim',publishTrack:async spur=>{
+      localParticipant={identity:'mitglied-1',name:'Kim',getTrackPublication:()=>null,
+        sendText:async(text,{topic})=>{
+          if (this.getrennt) throw Error()
+          this.nachricht={text,topic}
+        },publishTrack:async spur=>{
         window.geteilt=spur
         this.localParticipant.isCameraEnabled=true
         this.ereignisse.LocalTrackPublished({track:spur})
@@ -72,6 +76,10 @@ try {
       remoteParticipants=new Map([['2',{identity:'2',name:'Max'}]])
       ereignisse={}
       on(name,f){this.ereignisse[name]=f;return this}
+      getActiveDevice(art){return this[art]}
+      async switchActiveDevice(art,id){this[art]=id;return true}
+      registerTextStreamHandler(thema,empfang){this.empfang=empfang}
+      unregisterTextStreamHandler(){this.empfang=null}
       connect(){window.testRaum=this}
       disconnect(){}
     }
@@ -110,6 +118,9 @@ try {
   assert.ok(await anruf.evaluate(()=>window.geteilt===window.probe))
   await anruf.evaluate(()=>window.testRaum.ereignisse.ActiveSpeakersChanged([window.testRaum.localParticipant]))
   assert.equal(await anruf.locator('.eigen.spricht').count(),1)
+  await anruf.waitForSelector('.eigen.gross')
+  await anruf.evaluate(()=>window.testRaum.ereignisse.ActiveSpeakersChanged([window.testRaum.remoteParticipants.get('2')]))
+  await anruf.waitForSelector('.gross:not(.eigen)')
   await anruf.evaluate(()=>window.testRaum.ereignisse.ActiveSpeakersChanged([]))
   assert.equal(await anruf.locator('.spricht').count(),0)
   await anruf.evaluate(()=>{
@@ -129,6 +140,7 @@ try {
     await anruf.setViewportSize({width,height})
     await passt()
   }
+  await anruf.evaluate(()=>window.testRaum.ereignisse.ActiveSpeakersChanged([window.testRaum.localParticipant]))
   await anruf.click('.freigabe [data-vollbild]')
   await anruf.waitForFunction(()=>!!document.fullscreenElement)
   await anruf.click('[data-vollbild][aria-pressed=true]')
@@ -136,17 +148,83 @@ try {
   await anruf.locator('.kachel:not(.freigabe) [data-fokus]').first().click()
   assert.equal(await anruf.locator('.kachel.gross:not(.freigabe)').count(),1)
   await anruf.click('.gross [data-fokus]')
+  await anruf.waitForSelector('.freigabe.gross')
+  await anruf.evaluate(async()=>{
+    const r=window.testRaum
+    await r.empfang(['Fremd'],{identity:'mitglied-999'})
+    await r.empfang(['a'.repeat(2001)],{identity:'mitglied-2'})
+    await r.empfang(['Hallo ','<img src=x>'],{identity:'mitglied-2'})
+  })
+  assert.equal(await anruf.innerText('#ungelesen'),'1')
+  await anruf.click('#chat')
+  assert.ok(await anruf.isHidden('#ungelesen'))
+  assert.equal(await anruf.locator('#verlauf img').count(),0)
+  assert.equal(await anruf.innerText('#verlauf b'),'Max Beispiel')
+  assert.equal(await anruf.innerText('#verlauf p'),'Hallo <img src=x>')
+  await anruf.fill('#nachricht','Antwort')
+  await anruf.press('#nachricht','Shift+Enter')
+  await anruf.keyboard.type('von Kim')
+  await anruf.evaluate(()=>window.testRaum.ereignisse.Reconnecting())
+  assert.ok(await anruf.isDisabled('#senden'))
+  await anruf.evaluate(()=>window.testRaum.ereignisse.Reconnected())
+  assert.ok(await anruf.isEnabled('#senden'))
+  await anruf.evaluate(()=>window.testRaum.getrennt=true)
+  await anruf.press('#nachricht','Enter')
+  await anruf.waitForSelector('#chatfehler')
+  await anruf.press('#nachricht','Escape')
+  await anruf.evaluate(()=>{
+    const geraete=[{deviceId:'a',kind:'audioinput'},{deviceId:'b',kind:'audioinput'},{deviceId:'c',kind:'videoinput'}]
+    navigator.mediaDevices.enumerateDevices=async()=>window.probeGestoppt?geraete:[]
+    navigator.mediaDevices.getUserMedia=async()=>({getTracks:()=>[{stop(){window.probeGestoppt=true}}]})
+    window.testRaum.ereignisse.RecordingStatusChanged(true)
+  })
+  await anruf.waitForSelector('#aufnahme')
+  await anruf.evaluate(()=>window.testRaum.ereignisse.RecordingStatusChanged(false))
+  await anruf.click('#einstellungen')
+  await anruf.waitForSelector('#tonzugriff')
+  assert.ok(await anruf.evaluate(()=>!window.probeGestoppt))
+  await anruf.click('#tonzugriff')
+  await anruf.selectOption('#audioinput','b')
+  await anruf.waitForFunction(()=>window.testRaum.audioinput==='b')
+  assert.equal(await anruf.getAttribute('#mikrofon','aria-pressed'),'false')
+  await anruf.click('#chat')
+  assert.equal(await anruf.inputValue('#nachricht'),'Antwort\nvon Kim')
+  await anruf.evaluate(()=>window.testRaum.getrennt=false)
+  await anruf.click('#senden')
+  assert.deepEqual(await anruf.evaluate(()=>window.testRaum.nachricht),{topic:'lk.chat',text:'Antwort\nvon Kim'})
+  assert.equal(await anruf.inputValue('#nachricht'),'')
+  await anruf.evaluate(()=>window.testRaum.empfang(['https://example.org/'],{identity:'mitglied-2'}))
+  assert.equal(await anruf.getAttribute('#verlauf a','rel'),'noopener noreferrer')
+  await anruf.press('#nachricht','Escape')
   await anruf.evaluate(()=>{
     const r=window.testRaum
     r.ereignisse.TrackUnsubscribed(r.anteil)
     for (let i=3;i<15;i++) r.ereignisse.ParticipantConnected({identity:String(i),name:'Gast '+i})
   })
   assert.equal(await anruf.locator('.freigabe').count(),0)
+  assert.ok(await anruf.isHidden('#seiten'))
+  assert.equal(await anruf.locator('#miniaturen .kachel:visible').count(),13)
+  assert.ok(await anruf.locator('#miniaturen').evaluate(el=>el.scrollHeight>el.clientHeight &&
+    el.getBoundingClientRect().right<=document.querySelector('.gross').getBoundingClientRect().left))
+  await anruf.getByText('Gast 14',{exact:true}).scrollIntoViewIfNeeded()
+  await passt()
+  await anruf.setViewportSize({width:375,height:667})
+  assert.ok(await anruf.locator('#miniaturen').evaluate(el=>el.scrollWidth>el.clientWidth))
+  await anruf.click('#chat')
+  assert.ok(await anruf.evaluate(()=>document.querySelector('#runde').inert))
+  await passt()
+  await anruf.click('#einstellungen')
+  await passt()
+  await anruf.keyboard.press('Escape')
+  await anruf.setViewportSize({width:1024,height:640})
+  await anruf.click('#ansicht')
   await anruf.click('#nachher')
   await anruf.getByText('Gast 14',{exact:true}).waitFor()
   await passt()
   await anruf.click('#verlassen')
   assert.equal(await anruf.locator('.kachel').count(),0)
+  assert.equal(await anruf.locator('#verlauf>*').count(),0)
+  assert.ok(await anruf.evaluate(()=>!window.testRaum.empfang))
   await anruf.getByText('Das Gespräch ist beendet.').waitFor()
   assert.equal(await anruf.locator('#termin').getAttribute('href'),raum.replace('/konferenz/','/termine/'))
   await anruf.close()

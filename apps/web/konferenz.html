@@ -8,7 +8,7 @@
   <link rel="icon" href="/os/medien/favicon.png">
   <link rel="stylesheet" href="/os/konferenz.css">
   <script defer src="/os/livekit.js"></script>
-  <script defer src="/os/konferenz.js"></script>
+  <script type="module" src="/os/konferenz.js"></script>
 </head>
 <body data-konto="">
   <main>
@@ -16,6 +16,8 @@
       <a id="zurueck" href="/os/termine">← Zum Termin</a>
       <div id="marke"><img src="/os/medien/zeichen.webp" alt="">Mitte <span>Video</span></div>
       <h1 id="raumtitel" hidden></h1>
+      <span id="aufnahme" role="alert" hidden>Aufnahme läuft</span>
+      <button id="ansicht" hidden></button>
       <p id="status" role="status">Zugang wird geprüft …</p>
     </header>
     <div id="einstieg" hidden>
@@ -45,7 +47,41 @@
         <p id="einlass" role="status"></p>
       </section>
     </div>
-    <div id="runde"></div>
+    <div id="bereich" hidden>
+      <div id="runde">
+        <div id="miniaturen"></div>
+      </div>
+      <aside id="raumchat" aria-labelledby="chattitel" hidden>
+        <div class="kopf">
+          <h2 id="chattitel">Chat</h2>
+          <button data-schliessen aria-label="Chat schließen"></button>
+        </div>
+        <p>Nur für die gerade Anwesenden. Beim Verlassen verschwindet dein Verlauf.</p>
+        <div id="verlauf" role="log" aria-label="Chatnachrichten" tabindex="0"></div>
+        <form id="schreiben">
+          <textarea id="nachricht" rows="2" maxlength="2000" placeholder="Nachricht an alle …" aria-label="Nachricht an alle"></textarea>
+          <button id="senden" title="Senden" aria-label="Senden" disabled></button>
+        </form>
+        <p id="chatfehler" role="status"></p>
+      </aside>
+      <aside id="auswahl" aria-labelledby="geraetetitel" hidden>
+        <div class="kopf">
+          <h2 id="geraetetitel">Geräte</h2>
+          <button data-schliessen aria-label="Geräteeinstellungen schließen"></button>
+        </div>
+        <video id="kontrolle" aria-label="Dein Kamerabild" muted autoplay playsinline hidden></video>
+        <label>Mikrofon<select id="audioinput" disabled></select></label>
+        <button id="tonzugriff" hidden>Mikrofone erkennen</button>
+        <label id="filter" hidden><input type="checkbox" id="rauschen"> Hintergrundgeräusche reduzieren</label>
+        <label>Lautsprecher<select id="audiooutput" disabled></select></label>
+        <label>Kamera<select id="videoinput" disabled></select></label>
+        <button id="bildzugriff" hidden>Kameras erkennen</button>
+        <label id="weich" hidden><input type="checkbox" id="unscharf"> Hintergrund weichzeichnen</label>
+        <p id="rechte"></p>
+        <p id="geraetefehler" role="status"></p>
+        <p id="kuerzel"></p>
+      </aside>
+    </div>
     <nav id="seiten" aria-label="Weitere Teilnehmende" hidden>
       <button id="vorher" aria-label="Vorherige Seite">←</button>
       <span aria-live="polite"></span>
@@ -57,6 +93,10 @@
       <button id="mikrofon"></button>
       <button id="kamera"></button>
       <button id="teilen"></button>
+      <button id="chat" aria-label="Chat" title="Chat" aria-controls="raumchat" aria-expanded="false">
+        <span id="ungelesen" aria-live="polite" hidden></span>
+      </button>
+      <button id="einstellungen" aria-label="Geräteeinstellungen" title="Geräteeinstellungen" aria-controls="auswahl" aria-expanded="false"></button>
       <button id="verlassen" aria-label="Auflegen" title="Auflegen"></button>
     </div>
     <section id="abschluss" hidden>

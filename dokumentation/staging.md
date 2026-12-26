@@ -21,6 +21,8 @@ Nur der Dienst für `staging` bietet die [Terminfindung](https://staging.mitte.d
 
 „Termin finden“ öffnen, Personen und Zeiten wählen und anschließend einen Vorschlag bestätigen. Die Eingeladenen sehen ihn unter „Termine“. Der Raum öffnet 15 Minuten vor Beginn. Die Kalenderdatei enthält einen Link zu Staging, keine Zugangsdaten. Bei aktiviertem Versand erhalten die Gäste nach dem Speichern echte Mails. Die bisherige Sicherung auf `main` erfasst die neue Termintabelle erst nach Übernahme des Sicherungscodes. Für den Test nur entbehrliche Termine verwenden. Beiträge mit Umfragen sind auch auf mitte.de als gewöhnliche Beiträge sichtbar.
 
+Vor der Freigabe des Raumchats die [lokale Anleitung](lokaler-test.md#abstimmungen-terminfindung-und-video-lokal-testen) mit zwei Testkonten prüfen. Für den Chat erlaubt der Videozugang auch das Senden von Daten im jeweiligen Raum (`canPublishData`). Nur Anwesende erhalten die Nachrichten. MITTE OS legt dafür weder Gesprächseinträge noch Datenbanktabellen an. Die beiden MCP-Zugänge erhalten keine zusätzlichen Rechte.
+
 ### Einstellungen bei Render
 
 Render ergänzt bei diesem Bauplan die Dienstnamen um `-4ghk`. In der Datei stehen die Namen ohne diesen Zusatz, auch bei den sechs Verweisen über `fromService`. Vergleiche vor einem Abgleich die Namen im Dashboard, die Dienstkennungen, beide festen Adressen und die Tarife. Brich ab, wenn die Vorschau bei einer Umbenennung Dienste anlegen, ersetzen oder entfernen würde.

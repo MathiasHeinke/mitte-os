@@ -112,7 +112,7 @@ body:not(.gespraech) #status {flex-basis:100%}
 .gespraech header {min-height:42px;padding-top:12px;flex-wrap:nowrap}
 .gespraech #zurueck,.gespraech #marke {display:none}
 #raumtitel {font-size:18px;letter-spacing:-.012em;min-width:0}
-.gespraech #status {margin-left:auto;color:#cccfc6;max-width:55%}
+.gespraech #status {margin-left:auto;color:#cccfc6;max-width:45%}
 .gespraech #status:before {content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#96cbb1;margin-right:8px;vertical-align:2px}
 .gespraech button {background:#41423e}
 .gespraech button:hover {background:#545650}
@@ -124,13 +124,23 @@ body:not(.gespraech) #status {flex-basis:100%}
 #werkzeuge #verlassen {background:#d64739;color:white;width:66px;margin-left:6px}
 #werkzeuge #verlassen:hover {background:#b93327}
 #werkzeuge #verlassen svg {width:24px;height:24px}
-#werkzeuge button[aria-pressed=true],.kachel button[aria-pressed=true],.kachel button:hover {background:var(--papier);color:var(--schrift)}
+#werkzeuge button[aria-expanded=true],#werkzeuge button[aria-pressed=true],.kachel button[aria-pressed=true],.kachel button:hover {background:var(--papier);color:var(--schrift)}
 #werkzeuge #teilen[aria-pressed=true] {background:#9cd8b7}
 #seiten {font-size:13px}
 #seiten button {min-height:34px;padding:4px 12px}
-#runde {flex:1;display:grid;min-height:0;gap:12px;grid-template-columns:repeat(var(--spalten,1),minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
-#runde.fokus {grid-template-columns:minmax(0,1fr) clamp(150px,21vw,320px)}
-.fokus .gross {grid-row:1 / span var(--anzahl);grid-column:1}
+#ansicht {margin-left:auto;order:2;font-size:13px;border-radius:10px;padding:0 12px;min-height:34px;flex-shrink:0}
+#ansicht:not([hidden])+#status {margin-left:0}
+#ansicht svg {width:16px;height:16px}
+#bereich {position:relative;display:flex;flex:1;min-height:0;gap:12px}
+#runde,#miniaturen {display:grid;min-width:0;min-height:0;gap:10px;grid-template-columns:repeat(var(--spalten,1),minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+#runde {flex:1}
+#runde.fokus {grid-template-columns:clamp(136px,14vw,208px) minmax(0,1fr)}
+.fokus #miniaturen {display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#60635b transparent}
+.fokus #miniaturen .kachel:not(:fullscreen,.fuellend) {flex:none;width:100%;aspect-ratio:16/9;cursor:pointer;border-radius:12px}
+@media (hover:hover) {
+  .kachel:not(:hover,:focus-within) .aktionen button:not([aria-pressed=true]) {opacity:0}
+  .kachel .aktionen button {transition:opacity .15s,background .15s,color .15s}
+}
 .kachel {border-radius:18px;min-width:0;min-height:0;background:#30332e}
 .kachel:nth-child(even) {background:#333231}
 .kachel.spricht:after {content:"";position:absolute;inset:0;border:3px solid #86c89f;border-radius:inherit;pointer-events:none}
@@ -146,7 +156,9 @@ body:not(.gespraech) #status {flex-basis:100%}
   .kachel button {width:30px;min-height:30px;border-radius:8px}
 }
 @media (max-aspect-ratio:1/1) {
-  #runde.fokus {grid-template-columns:repeat(var(--anzahl),minmax(0,1fr));grid-template-rows:minmax(0,1fr) clamp(105px,19vh,200px)}
+  #runde.fokus {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(76px,13vh,124px)}
+  .fokus #miniaturen {flex-direction:row;grid-row:2}
+  .fokus #miniaturen .kachel:not(:fullscreen,.fuellend) {width:auto;height:100%}
   .fokus .gross {grid-column:1/-1;grid-row:1}
 }
 @media (max-width:680px),(max-height:490px) {
@@ -161,4 +173,53 @@ body:not(.gespraech) #status {flex-basis:100%}
   #werkzeuge #ton {position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:1}
   .kachel {border-radius:14px}
   .name {left:8px;bottom:8px;font-size:12px;padding:4px 6px;max-width:calc(100% - 16px)}
+}
+
+#ungelesen {position:absolute;top:-5px;right:-5px;border-radius:12px;background:#aee3c3;color:#132b20;min-width:19px;padding:0 5px;font:600 11px/19px system-ui}
+#bereich aside {display:flex;flex-direction:column;gap:14px;width:clamp(290px,24vw,368px);background:#2c2d29;border:1px solid #ffffff0f;border-radius:18px;padding:16px;min-height:0}
+.kopf {display:flex;align-items:center;justify-content:space-between}
+.kopf h2 {margin:0;font-size:18px;font-weight:550;letter-spacing:-.012em}
+.kopf button {width:32px;min-height:32px;border-radius:10px}
+.kopf svg {width:16px;height:16px}
+aside>p {font-size:13px;color:#c0c5bc}
+#bereich :is(#geraetefehler,#chatfehler) {color:#ffa995}
+#verlauf {min-height:0;flex:1;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain;scrollbar-width:thin}
+#verlauf>div {padding:8px 0}
+#verlauf b {color:#a7dcbc;font-size:13px;font-weight:550}
+#verlauf time {font-size:11px;color:#b1b5ad;margin-left:8px}
+#verlauf a {color:#b4e5cf;text-decoration:underline;text-underline-offset:2px}
+#verlauf p {white-space:pre-wrap;margin-top:3px}
+#schreiben {display:flex;align-items:flex-end;gap:6px;border:1px solid #ffffff25;border-radius:14px;background:#393a36;padding:8px}
+#schreiben:focus-within {border-color:#9cd8b7}
+#nachricht {font:inherit;flex:1;resize:none;background:none;border:0;outline:0;min-width:0;color:inherit;padding:2px 4px;max-height:28vh}
+#nachricht::placeholder {color:#c1c4be}
+#senden {min-height:32px;width:32px;background:#a7dcbc;color:#173124;border-radius:10px}
+#senden:hover:not(:disabled) {background:#c9f3da}
+#auswahl {overflow:auto;overscroll-behavior:contain}
+#auswahl label {font-size:13px;font-weight:500;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+#auswahl select {width:100%;min-width:0;max-width:100%;font-size:14px;font-weight:400;border-radius:10px;min-height:40px;padding:0 10px;color:inherit;background:#40413c;border:1px solid #ffffff19;text-overflow:ellipsis}
+#auswahl select:disabled {opacity:.72}
+#kontrolle {width:100%;aspect-ratio:16/9;object-fit:cover;transform:scaleX(-1);border-radius:10px;flex:none}
+#aufnahme {color:#ffd4ce;background:#6c322d;padding:4px 8px;border-radius:8px;font-size:12px;flex:none}
+.netz {color:#ffd69c}
+#auswahl :is(#filter,#weich) {display:flex;align-items:center;font-weight:400;margin-top:-4px;cursor:pointer}
+#rauschen,#unscharf {accent-color:#a7dcbc;width:16px;height:16px;margin:0}
+#kuerzel {white-space:pre-wrap;border-top:1px solid #ffffff1a;padding-top:12px;margin-top:auto;line-height:1.75}
+@media (max-width:900px) {
+  #bereich aside {position:absolute;right:0;inset-block:0;z-index:1;box-shadow:-10px 0 30px #0003}
+}
+@media (max-width:680px),(max-height:490px) {
+  #ansicht {font-size:12px;min-height:30px;padding:0 8px;gap:5px}
+  .gespraech #status {max-width:34%}
+  #bereich aside {padding:12px;gap:10px;border-radius:14px}
+  #kuerzel {display:none}
+  #nachricht {font-size:16px}
+}
+@media (max-width:540px) {
+  #bereich aside {width:100%}
+  .gespraech #status {max-width:32%}
+  #aufnahme:not([hidden])~#status {display:none}
+  #werkzeuge {gap:4px;padding:5px}
+  #werkzeuge button {min-width:clamp(39px,12vw,44px)}
+  #werkzeuge #verlassen {margin-left:2px;width:48px}
 }

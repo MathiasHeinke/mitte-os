@@ -103,6 +103,7 @@ test('Der LiveKit-Zugang gilt nur für die Person, den Raum und eine kurze Beitr
   assert.equal(daten.video.room,'termin-'+t.id+'-0')
   assert.equal(daten.video.roomJoin,true)
   assert.ok(!daten.video.roomAdmin)
+  assert.equal(daten.video.canPublishData,true)
   assert.equal(daten.sub,'mitglied-1')
   assert.ok(daten.exp*1000<=Date.now()+120000)
 })

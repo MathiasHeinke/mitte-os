@@ -17,7 +17,7 @@ export async function einlass(t,profil,zugang,jetzt=Date.now()) {
     identity:'mitglied-'+profil.id,name:profil.name,ttl:120
   })
   karte.addGrant({roomJoin:true,room:(zugang.raumPraefix??'')+'termin-'+t.id+'-'+t.folge,canPublish:true,
-    canSubscribe:true,canPublishData:false,canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE,TrackSource.SCREEN_SHARE,TrackSource.SCREEN_SHARE_AUDIO]})
+    canSubscribe:true,canPublishData:true,canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE,TrackSource.SCREEN_SHARE,TrackSource.SCREEN_SHARE_AUDIO]})
   return {url:zugang.url,token:await karte.toJwt()}
 }
 
