@@ -145,7 +145,7 @@ test('Nur lesen bietet keine schreibenden Werkzeuge an',async t=>{
 test('Jedes lokale MCP-Werkzeug hat einen Eintrag in der öffentlichen Anleitung',async t=>{
   const konfiguration=await ordner(t)
   const {client}=await mcp(t,'http://127.0.0.1:9',konfiguration,{
-    MITTE_SCHREIBEN:'1',MITTE_RELEASES:'1',MITTE_UMFRAGEN:'1',MITTE_PRIVATE_UMFRAGEN:'1'
+    MITTE_SCHREIBEN:'1',MITTE_RELEASES:'1',MITTE_UMFRAGEN:'1',MITTE_PRIVATE_UMFRAGEN:'1',MITTE_BEWERBUNGEN:'1'
   })
   const text=await readFile(new URL('../apps/mcp/README.md',import.meta.url),'utf8')
   const tabelle=text.split('## Was der lokale Agent kann')[1].split('Du musst dir')[0]
