@@ -53,6 +53,10 @@ const verweise = (() => {
 
   // Position eines Zeichens im Textfeld. Ein unsichtbares Abbild bricht die Zeilen an denselben Stellen um.
   function stelle(feld,index) {
+    if (feld.editor && document.activeElement===feld.editor.ansicht && getSelection().rangeCount) {
+      const ort=getSelection().getRangeAt(0).getBoundingClientRect()
+      if (ort.height) return {oben:ort.top,unten:ort.bottom,links:ort.left}
+    }
     const stil = getComputedStyle(feld)
     const abbild = document.createElement('div')
     for (const name of ['font','letterSpacing','wordSpacing','lineHeight','tabSize','textIndent','padding','borderWidth','borderStyle']) {
@@ -74,13 +78,16 @@ const verweise = (() => {
 
   // Höchstens eine Suche ist offen. Beim Neuzeichnen der Seite verschwindet die Liste mit ihrem Textfeld.
   let suche = null
+  const eingabeflaeche=feld=>feld.editor && !feld.editor.ansicht.hidden?feld.editor.ansicht:feld
   function schliessen() {
     if (!suche) return
     const {feld,liste,ende} = suche
     suche = null
     ende.abort()
     liste.remove()
-    for (const name of ['aria-controls','aria-activedescendant','aria-autocomplete']) feld.removeAttribute(name)
+    for (const el of [feld,feld.editor?.ansicht]) {
+      for (const name of ['aria-controls','aria-activedescendant','aria-autocomplete']) el?.removeAttribute(name)
+    }
   }
   function ausrichten() {
     if (!suche) return
@@ -107,14 +114,14 @@ const verweise = (() => {
     liste.querySelector('[aria-selected="true"]')?.setAttribute('aria-selected','false')
     const eintrag = $('#verweis-'+suche.marke)
     eintrag.setAttribute('aria-selected','true')
-    feld.setAttribute('aria-activedescendant',eintrag.id)
+    eingabeflaeche(feld).setAttribute('aria-activedescendant',eintrag.id)
     eintrag.scrollIntoView({block:'nearest'})
   }
   function uebernehmen(index) {
     const {feld,einfuegen,anfang,position,eintraege} = suche
     schliessen()
     // Eine offene Texteingabe des Telefons würde den Suchtext sonst noch einmal einsetzen.
-    if (feld.dataset.eingabe) feld.blur()
+    if (feld.dataset.eingabe) eingabeflaeche(feld).blur()
     feld.setSelectionRange(anfang,position)
     const abstand = /^[\s.,;:!?)]/.test(feld.value.slice(position)) ? '' : ' '
     einfuegen(alsMarkdown(eintraege[index])+abstand)
@@ -148,8 +155,8 @@ const verweise = (() => {
       window.addEventListener('scroll',e => { if (e.target!==liste) ausrichten() },{capture:true,signal})
       for (const ereignis of ['resize','scroll']) window.visualViewport?.addEventListener(ereignis,ausrichten,{signal})
       suche = {feld,einfuegen,liste,ende}
-      feld.setAttribute('aria-autocomplete','list')
-      feld.setAttribute('aria-controls',liste.id)
+      eingabeflaeche(feld).setAttribute('aria-autocomplete','list')
+      eingabeflaeche(feld).setAttribute('aria-controls',liste.id)
     }
     Object.assign(suche,{anfang:fund.anfang, position:fund.ende, eintraege})
     const nummern = new Map(eintraege.map((e,i) => [e,i]))
@@ -162,34 +169,36 @@ const verweise = (() => {
     markieren(Math.max(0,eintraege.findIndex(e => e.ziel===ziel)))
   }
 
-  function verbinden(feld,einfuegen) {
-    feld.addEventListener('compositionstart',() => feld.dataset.eingabe='offen')
-    feld.addEventListener('compositionend',() => delete feld.dataset.eingabe)
-    // Telefone melden fast jeden Buchstaben als laufende Texteingabe. Deshalb zählt hier auch isComposing.
-    feld.addEventListener('input',e => { if (e.isTrusted) oeffnen(feld,einfuegen) })
-    feld.addEventListener('verweissuche',e => oeffnen(feld,einfuegen,e.detail))
-    feld.addEventListener('blur',schliessen)
-    feld.addEventListener('click',() => { if (suche) oeffnen(feld,einfuegen) })
-    feld.addEventListener('keyup',e => {
-      if (suche && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) oeffnen(feld,einfuegen)
-    })
-    feld.addEventListener('keydown',e => {
-      if (suche?.feld!==feld || e.isComposing) return
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) {
-        if (e.key==='Enter') schliessen()
-        return
-      }
-      const schritt = {ArrowDown:1,ArrowUp:-1}[e.key]
-      if (!schritt && !['Enter','Tab','Escape'].includes(e.key)) return
-      e.preventDefault()
-      e.stopPropagation()
-      if (schritt) markieren(suche.marke+schritt)
-      else if (e.key==='Escape') {
-        // Nach Escape bleibt die Suche für dieses @ geschlossen.
-        feld.dataset.verworfen = suche.anfang
-        schliessen()
-      } else uebernehmen(suche.marke)
-    })
+  function verbinden(feld,einfuegen,ansicht) {
+    for (const ziel of [feld,ansicht].filter(Boolean)) {
+      ziel.addEventListener('compositionstart',() => feld.dataset.eingabe='offen')
+      ziel.addEventListener('compositionend',() => delete feld.dataset.eingabe)
+      // Telefone melden fast jeden Buchstaben als laufende Texteingabe. Deshalb zählt hier auch isComposing.
+      ziel.addEventListener('input',e => { if (e.isTrusted) oeffnen(feld,einfuegen) })
+      ziel.addEventListener('verweissuche',e => oeffnen(feld,einfuegen,e.detail))
+      ziel.addEventListener('blur',schliessen)
+      ziel.addEventListener('click',() => { if (suche) oeffnen(feld,einfuegen) })
+      ziel.addEventListener('keyup',e => {
+        if (suche && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) oeffnen(feld,einfuegen)
+      })
+      ziel.addEventListener('keydown',e => {
+        if (suche?.feld!==feld || e.isComposing) return
+        if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) {
+          if (e.key==='Enter') schliessen()
+          return
+        }
+        const schritt = {ArrowDown:1,ArrowUp:-1}[e.key]
+        if (!schritt && !['Enter','Tab','Escape'].includes(e.key)) return
+        e.preventDefault()
+        e.stopPropagation()
+        if (schritt) markieren(suche.marke+schritt)
+        else if (e.key==='Escape') {
+          // Nach Escape bleibt die Suche für dieses @ geschlossen.
+          feld.dataset.verworfen = suche.anfang
+          schliessen()
+        } else uebernehmen(suche.marke)
+      })
+    }
   }
   // Neue Daten zeichnen die Seite neu. Eine offene Suche geht danach an derselben Stelle weiter.
   const offen = () => suche && suche.eintraege[suche.marke].ziel

@@ -515,7 +515,7 @@ function wechselSeite(zurueck=false) {
   else if (seite==='wissen' && reiter==='kommentare') {
     const feld=$('.doku-artikel #kommentar textarea')
     if (feld) {
-      if (!$('.doku-artikel .beitragszeile')) feld.focus({preventScroll:true})
+      if (!$('.doku-artikel .beitragszeile')) schreibansicht.fokussieren(feld,{preventScroll:true})
       hauptteil.scrollTop=hauptteil.scrollHeight
     }
   }
@@ -650,7 +650,7 @@ document.addEventListener('keydown',e=>{
   if (befehlspalette.offen()) return
   if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.isComposing && e.target.closest('.austausch form')) {
     e.preventDefault()
-    return e.target.form.requestSubmit()
+    return e.target.closest('form').requestSubmit()
   }
   if (e.key==='Escape') {
     if (!$('#profilmenue').hidden) {
@@ -759,7 +759,7 @@ document.addEventListener('click',e=>{
       const antwortAuf=aktion==='antwort'?Number(wert)+1:undefined
       notizen.set(notizSchluessel(),{wert:feld.value,antwortAuf})
       $('#beitrag .antwortziel').innerHTML=antwortVorschau(antwortAuf)
-      feld.focus({preventScroll:true})
+      feld.editor.fokus({preventScroll:true})
       break
     }
   }
@@ -778,10 +778,11 @@ function abgleichen(alt,neu) {
 }
 function uebernehmen(stand,konto) {
   kontenLaden(stand,konto)
-  const fokus=document.activeElement
+  const aktiv=document.activeElement
+  const fokus=aktiv.matches('.schreibansicht')?aktiv.closest('.schreibfeld').querySelector('textarea'):aktiv
   const feld=fokus.closest('main form')?.id
   const position=fokus.selectionStart, ende=fokus.selectionEnd, richtung=fokus.selectionDirection
-  const feldposition=fokus.scrollTop
+  const feldposition=aktiv.scrollTop
   const verweis=verweise.offen()
   const details=$('.gruppenmitglieder, .mithelfenhinweis')
   for(const key of ['aufgaben','projekte','fragen','teams','dokumente','feedback']) if(stand[key]) stand[key]=abgleichen(daten[key],stand[key])
@@ -804,7 +805,10 @@ function uebernehmen(stand,konto) {
     } else eingabe?.focus({preventScroll:true})
     if (position!=null && eingabe) {
       eingabe.setSelectionRange(position,ende,richtung)
-      eingabe.scrollTop=feldposition
+      if (eingabe.editor && !eingabe.editor.ansicht.hidden) {
+        eingabe.editor.fokus({preventScroll:true})
+        eingabe.editor.ansicht.scrollTop=feldposition
+      } else eingabe.scrollTop=feldposition
     }
     if (verweis) verweise.fortsetzen(eingabe,verweis)
   }

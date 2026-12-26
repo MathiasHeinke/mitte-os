@@ -424,7 +424,7 @@ const gemeinsam = (() => {
 
   function fokusBeiEinstieg(feld) {
     queueMicrotask(() => {
-      if (feld.isConnected && [document.body,hauptteil].includes(document.activeElement)) feld.focus({preventScroll:true})
+      if (feld.isConnected && [document.body,hauptteil].includes(document.activeElement)) schreibansicht.fokussieren(feld,{preventScroll:true})
     })
   }
 
@@ -508,7 +508,7 @@ const gemeinsam = (() => {
         auswahl.add(an.value)
         darstellen()
         merken()
-        if (an.hidden) inhalt.focus()
+        if (an.hidden) schreibansicht.fokussieren(inhalt)
       }
       zeile.onclick=e=>{
         const taste=e.target.closest('button')
@@ -546,7 +546,7 @@ const gemeinsam = (() => {
       sichern()
       if (an) ersetzeSeite(gespraeche().find(g=>g.verlauf.includes(m)).ziel)
       else zeichnen()
-      $('#direktnachricht textarea')?.focus()
+      schreibansicht.fokussieren($('#direktnachricht textarea'))
     }
   }
 

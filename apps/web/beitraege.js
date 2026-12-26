@@ -138,6 +138,7 @@ const beitraege = (() => {
           ${icon(name,16)}
           ${name==='vorschau'?'<span>Vorschau</span>':''}
         </button>`).join('')}
+        <button type="button" data-format="markdown" aria-pressed="false" title="Markdown-Quelltext anzeigen" aria-label="Markdown-Quelltext anzeigen">${icon('code',16)}<span>Markdown</span></button>
       </div>`
     const vorschau = '<div class="schreibvorschau" hidden></div>'
     const anhaenge = '<div class="anhaenge"></div>'
@@ -167,6 +168,8 @@ const beitraege = (() => {
     const anhaenge = rahmen.querySelector('.anhaenge')
     const vorschau = rahmen.querySelector('.schreibvorschau')
     const vorschauKnopf = rahmen.querySelector('[data-format=vorschau]')
+    const editor=schreibansicht.verbinden(feld,markdown)
+    feld.editor=editor
     umfrageanhaenge.verbinden(rahmen,feld)
     const formatierung = rahmen.querySelectorAll('[data-format]:not([data-format=vorschau])')
     const formatwahl = rahmen.querySelector('.formatwahl')
@@ -179,12 +182,40 @@ const beitraege = (() => {
     }
     function einfuegen(inhalt,auswahl) {
       const anfang = feld.selectionStart
-      feld.focus()
       feld.setRangeText(inhalt,anfang,feld.selectionEnd,'end')
       if (auswahl) feld.setSelectionRange(anfang+auswahl[0],anfang+auswahl[1])
       feld.dispatchEvent(new Event('input',{bubbles:true}))
+      editor.fokus()
+    }
+    function linkEinfuegen(auswahl) {
+      const dialog=document.createElement('dialog')
+      dialog.className='linkeingabe'
+      dialog.setAttribute('aria-label','Link einfügen')
+      dialog.innerHTML=`<form method="dialog">
+        <label>Linktext<input name="titel" value="${text(auswahl)}" placeholder="Wie soll der Link heißen?"></label>
+        <label>Adresse<input name="adresse" placeholder="https://" autofocus required></label>
+        <div class="aktionen"><button type="button" class="sekundaer">Abbrechen</button><button type="submit" class="primaer">Link einfügen</button></div></form>`
+      const form=dialog.firstElementChild
+      const {adresse,titel}=form.elements
+      form.querySelector('button').onclick=()=>dialog.close()
+      adresse.oninput=()=>adresse.setCustomValidity('')
+      form.onsubmit=e=>{
+        e.preventDefault()
+        const url=adresse.value.trim()
+        if (!erlaubt.test(url) || /[\s<>]/.test(url)) {
+          adresse.setCustomValidity('Gib eine vollständige Webadresse, einen MITTE-Link oder einen E-Mail-Link ein.')
+          return adresse.reportValidity()
+        }
+        const label=(titel.value.trim()||url).replace(/[\\[\]]/g,'\\$&')
+        dialog.close()
+        einfuegen('['+label+']('+url.replaceAll('(','%28').replaceAll(')','%29')+')')
+      }
+      dialog.onclose=()=>{dialog.remove();editor.fokus()}
+      document.body.append(dialog)
+      dialog.showModal()
     }
     function format(name) {
+      if (editor.formatBeenden(name)) return editor.fokus()
       const auswahl = feld.value.slice(feld.selectionStart,feld.selectionEnd)
       const inhalt = auswahl || 'Text'
       if (name==='liste') {
@@ -193,11 +224,13 @@ const beitraege = (() => {
         const liste = prefix+inhalt.replace(/^/gm,'- ')
         return einfuegen(liste,[prefix.length+2,liste.length])
       }
-      if (name==='link') {
-        const link = '['+inhalt+'](https://)'
-        return einfuegen(link,[link.length-9,link.length-1])
-      }
+      if (name==='link') return linkEinfuegen(auswahl)
+      if (name==='markdown') return editor.wechsel()
       const zeichen = name==='fett' ? '**' : '*'
+      if (auswahl.length>zeichen.length*2 && auswahl.startsWith(zeichen) && auswahl.endsWith(zeichen)) {
+        const ohne=auswahl.slice(zeichen.length,-zeichen.length)
+        return einfuegen(ohne,[0,ohne.length])
+      }
       einfuegen(zeichen+inhalt+zeichen,[zeichen.length,zeichen.length+inhalt.length])
     }
     function umschalten(lesenAn) {
@@ -208,7 +241,7 @@ const beitraege = (() => {
       vorschauKnopf.setAttribute('aria-pressed',String(lesenAn))
       vorschauKnopf.title = lesenAn ? 'Weiterschreiben' : 'Markdown-Vorschau'
       vorschauKnopf.querySelector('span').textContent = lesenAn ? 'Weiterschreiben' : 'Vorschau'
-      if (!lesenAn) feld.focus()
+      editor.zeichnen(!lesenAn)
       bilderAnzeigen()
     }
     async function bilderHinzufuegen(bilder) {
@@ -252,7 +285,7 @@ const beitraege = (() => {
             dateiliste.set(dateiId,video?`![Video](video:${dateiId})`:`![Bild](bild:${dateiId})`)
             ticketDateien.set(id,dateiliste)
             anpassen()
-            feld.focus()
+            editor.fokus()
             continue
           }
           vorlaeufig.set(dateiId,datei)
@@ -308,7 +341,7 @@ const beitraege = (() => {
         if (ticket && dateiliste.delete(entfernen)) {
           vorlaeufig.delete(entfernen)
           anpassen()
-          return feld.focus()
+          return editor.fokus()
         }
         const bild = [...feld.value.matchAll(verweis)].find(b => b[2]===entfernen)
         feld.setSelectionRange(bild.index,bild.index+bild[0].length)
@@ -322,10 +355,12 @@ const beitraege = (() => {
       if (e.key!=='Escape' || leiste.hidden) return
       e.stopPropagation()
       werkzeugeZeigen(false)
-      feld.focus()
+      editor.fokus()
     })
-    verweise.verbinden(feld,einfuegen)
-    feld.addEventListener('keydown',e => {
+    verweise.verbinden(feld,einfuegen,editor.ansicht)
+    rahmen.addEventListener('keydown',e => {
+      if (![feld,editor.ansicht].includes(e.target)) return
+      if (e.target===editor.ansicht && e.key==='Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing && feld.onkeydown) return feld.onkeydown(e)
       if (!(e.metaKey || e.ctrlKey) || e.isComposing) return
       const aktion = {b:'fett',i:'kursiv'}[e.key.toLowerCase()]
       if (!aktion) return
@@ -340,7 +375,7 @@ const beitraege = (() => {
       bilderHinzufuegen([...dateien.files])
       dateien.value=''
     })
-    feld.addEventListener('paste',e => {
+    rahmen.addEventListener('paste',e => {
       if (!e.clipboardData.files.length) return
       e.preventDefault()
       bilderHinzufuegen([...e.clipboardData.files])
@@ -395,8 +430,8 @@ const beitraege = (() => {
     korrekturen.set(schluessel(i),{basis:k.inhalt,inhalt:k.inhalt,dateien:new Set()})
     zeichnen()
     const eingabe=$('#korrektur-'+i+' textarea')
-    eingabe.focus({preventScroll:true})
     eingabe.setSelectionRange(eingabe.value.length,eingabe.value.length)
+    eingabe.editor.fokus({preventScroll:true})
   }
   function beenden(i,gespeichert='') {
     for (const id of korrekturen.get(schluessel(i)).dateien) {
