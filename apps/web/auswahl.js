@@ -10,7 +10,6 @@ function auswahlmotiv(feld, wert) {
     case 'release': return icon('verlauf',16)
     case 'phase': return standSymbol(Number(wert))
     case 'prioritaet': return `<span class="prioritaet ${wert}">${icon(wert==='hoch'?'dringend':wert,16)}</span>`
-    case 'an':
     case 'kontakt':
     case 'person': return wert ? bild(wert) : icon('person',16)
     case 'team': return wert ? teambild(daten.teams.find(t=>t.id===wert),16) : icon('team',16)
@@ -50,4 +49,141 @@ function auswahlGestalten(felder=alle('#seite select')) {
     }
     feld.insertAdjacentHTML('afterbegin',`<button type="button"><selectedcontent></selectedcontent>${icon('unten',14)}</button>`)
   }
+}
+
+// Pro Formular einmal aufbereiten. Beim Tippen behalten gleich gute Treffer die alphabetische Reihenfolge.
+function namenssuche(namen,nachrichten,ich) {
+  const reihenfolge=new Intl.Collator('de',{sensitivity:'base',numeric:true})
+  const einfach=s=>s.normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ß','ss')
+  const zuletzt=new Map()
+  for (const m of nachrichten) {
+    if (Array.isArray(m.an) || (m.von!==ich && m.an!==ich)) continue
+    const name=m.von===ich?m.an:m.von
+    zuletzt.set(name,Math.max(zuletzt.get(name)||0,m.zeit))
+  }
+  const personen=namen.sort(reihenfolge.compare).map(name=>{
+    const klein=name.toLowerCase()
+    const suche=einfach(klein)
+    const alternativ=einfach(klein.replaceAll('ä','ae').replaceAll('ö','oe').replaceAll('ü','ue'))
+    const woerter=(suche===alternativ?suche:suche+' '+alternativ).split(/[\s-]+/)
+    return {name,klein,woerter}
+  })
+  const kontakte=personen.filter(p=>zuletzt.has(p.name)).sort((a,b)=>zuletzt.get(b.name)-zuletzt.get(a.name))
+  return (eingabe,auswahl)=>{
+    const wert=eingabe.trim().toLowerCase()
+    if (!wert) {
+      const letzte=kontakte.filter(p=>!auswahl.has(p.name)).slice(0,3)
+      const weitere=personen.filter(p=>!auswahl.has(p.name) && !letzte.includes(p))
+      return {treffer:letzte.concat(weitere),anzahl:letzte.length}
+    }
+    const teile=einfach(wert).split(/[\s-]+/).filter(Boolean)
+    if (!teile.length) return {treffer:[],anzahl:0}
+    const exakt=[],wort=[],anfang=[],teil=[]
+    for (const p of personen) {
+      if (auswahl.has(p.name)) continue
+      if (p.klein===wert) exakt.push(p)
+      else if (teile.every(t=>p.woerter.includes(t))) wort.push(p)
+      else if (teile.every(t=>p.woerter.some(w=>w.startsWith(t)))) anfang.push(p)
+      else if (teile.every(t=>p.woerter.some(w=>w.includes(t)))) teil.push(p)
+    }
+    return {treffer:exakt.concat(wort,anfang,teil),anzahl:0}
+  }
+}
+
+function empfangVerbinden(feld,auswahl,waehlen,merken) {
+  const liste=document.getElementById('empfangsliste')
+  const ich=profil().name
+  const suchen=namenssuche(teamnamen().filter(n=>n!==ich),daten.nachrichten,ich)
+  let treffer,anzahl,geladen,index,ende
+  function schliessen() {
+    ende?.abort()
+    ende=null
+    liste.hidden=true
+    if (liste.isConnected) liste.hidePopover?.()
+    feld.setAttribute('aria-expanded','false')
+    feld.removeAttribute('aria-activedescendant')
+  }
+  function ausrichten() {
+    const {left,top,bottom}=feld.getBoundingClientRect()
+    vorschlaegeAusrichten(liste,{links:left,oben:top,unten:bottom})
+  }
+  // Große Verzeichnisse lassen sich auch ohne Suchwort durchblättern.
+  function mehr() {
+    let html=''
+    for (const {name} of treffer.slice(geladen,geladen+12)) {
+      if (anzahl && (!geladen || geladen===anzahl)) {
+        html+='<div class="verweisgruppe" role="presentation">'+(geladen?'Mitglieder':'Letzte Kontakte')+'</div>'
+      }
+      html+='<div role="option" aria-selected="false" id="empfang-'+geladen+'" data-index="'+geladen+
+        '" aria-posinset="'+(geladen+1)+'" aria-setsize="'+treffer.length+'">'+bild(name)+'<strong>'+text(name)+'</strong></div>'
+      geladen++
+    }
+    liste.insertAdjacentHTML('beforeend',html)
+  }
+  function markieren(i,scrollen=true) {
+    liste.querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false')
+    if (i>=geladen) mehr()
+    index=i
+    const aktiv=liste.querySelector('#empfang-'+i)
+    aktiv.setAttribute('aria-selected','true')
+    feld.setAttribute('aria-activedescendant',aktiv.id)
+    if (scrollen) aktiv.scrollIntoView({block:'nearest'})
+  }
+  function anzeigen() {
+    if (!ende) {
+      ende=new AbortController()
+      const {signal}=ende
+      window.addEventListener('scroll',e=>{if (e.target!==liste) ausrichten()},{capture:true,signal})
+      for (const art of ['resize','scroll']) window.visualViewport?.addEventListener(art,ausrichten,{signal})
+      liste.hidden=false
+      liste.showPopover?.()
+      feld.setAttribute('aria-expanded','true')
+    }
+    ;({treffer,anzahl}=suchen(feld.value,auswahl))
+    geladen=0
+    index=-1
+    feld.removeAttribute('aria-activedescendant')
+    liste.replaceChildren()
+    if (treffer.length) mehr()
+    else liste.innerHTML='<div class="verweisgruppe" role="status">Keine passenden Mitglieder gefunden.</div>'
+    liste.scrollTop=0
+    ausrichten()
+    if (feld.value.trim() && treffer.length) markieren(0)
+  }
+  function auswaehlen(i) {
+    if (liste.hidden || !treffer[i]) return
+    schliessen()
+    feld.value=''
+    waehlen(treffer[i].name)
+  }
+  feld.oninput=feld.onfocus=anzeigen
+  feld.onclick=()=>{if (liste.hidden) anzeigen()}
+  feld.onblur=schliessen
+  feld.onkeydown=e=>{
+    if (e.isComposing || !['ArrowUp','ArrowDown','Enter','Escape'].includes(e.key)) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.key==='Escape') {
+      feld.value=''
+      schliessen()
+      merken()
+      return
+    }
+    if (e.key==='Enter') return auswaehlen(index)
+    if (liste.hidden) anzeigen()
+    if (treffer.length) markieren(Math.max(0,Math.min(index+(e.key==='ArrowDown'?1:-1),treffer.length-1)))
+  }
+  liste.onscroll=()=>{
+    if (geladen<treffer.length && liste.scrollHeight-liste.scrollTop-liste.clientHeight<80) mehr()
+  }
+  liste.onmousedown=e=>e.preventDefault()
+  liste.onpointermove=e=>{
+    const option=e.target.closest('[role=option]')
+    if (e.pointerType==='mouse' && option && Number(option.dataset.index)!==index) markieren(Number(option.dataset.index),false)
+  }
+  liste.onclick=e=>{
+    const option=e.target.closest('[role=option]')
+    if (option) auswaehlen(Number(option.dataset.index))
+  }
+  return schliessen
 }

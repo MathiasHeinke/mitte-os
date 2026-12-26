@@ -1075,6 +1075,27 @@ try {
   assert.equal(await zustandPerson.inputValue(),'Kai')
   console.log('Zuständigkeit in Entwurf, Detailansicht und Liste geprüft')
   await roadmapPruefen(a,weg,absenden)
+  await weg(a,'nachrichten/neu')
+  // Nur im Browser ergänzen. Beim nächsten Seitenaufruf verschwinden die Testprofile.
+  await a.evaluate(()=>{
+    for (let i=5000;i>0;i--) daten.konten.push({name:'Anna Beispiel '+i,konto:1000+i,status:'aktiv'})
+    daten.konten.push({name:'André Müller',konto:6001,status:'aktiv'},{name:'Eva Groß',konto:6002,status:'aktiv'})
+    zeichnen()
+  })
+  await a.click('#empfang')
+  const auswahl=a.locator('#empfangsliste [role=option]')
+  assert.equal(await auswahl.count(),12)
+  await a.locator('#empfangsliste').evaluate(el=>el.scrollTop=el.scrollHeight)
+  await auswahl.nth(12).waitFor({state:'attached'})
+  for (const [eingabe,name] of [['mueller andre','André Müller'],['GROSS','Eva Groß'],['5000 anna','Anna Beispiel 5000']]) {
+    await a.fill('#empfang',eingabe)
+    assert.equal(await auswahl.locator('strong').innerText(),name)
+  }
+  const schrift=await a.locator('#empfangsliste strong').first().evaluate(el=>{
+    const stil=getComputedStyle(el)
+    return [stil.fontSynthesisWeight,stil.fontWeight]
+  })
+  assert.deepEqual(schrift,['none','460'])
   await a.setViewportSize({width:390,height:844})
   for(const s of ['start','posteingang','posteingang/ungelesen','neuigkeiten','gespeichert','fragen/vorstellungen','aufgaben/mithelfen','aufgaben/roadmap','aufgaben/abgelehnt','aufgaben','fragen','konto/sicherheit','mitglieder','mitglieder/einladen','feedback','feedback/neu','feedback/erledigt','projekte','wissen','teams','nachrichten','entscheidungen','konto/benachrichtigungen','info']) {
     await a.goto(ort+'/os/'+s)

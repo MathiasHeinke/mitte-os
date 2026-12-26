@@ -317,7 +317,8 @@ try {
     await kim.keyboard.press('Escape')
   }
   await kim.goto(basis+'/os/nachrichten/neu')
-  await kim.selectOption('#empfang','Lea Beispiel')
+  await kim.fill('#empfang','lea')
+  await kim.press('#empfang','Enter')
   await kim.fill('#direktnachricht textarea','Hallo!')
   await kim.click('#direktnachricht [type=submit]')
   await kim.waitForSelector('#nachrichtenverlauf')

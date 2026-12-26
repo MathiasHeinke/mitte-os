@@ -105,7 +105,23 @@
 .ausgewaehlt button:hover {background:var(--aktiv)}
 .ausgewaehlt button span:not(.person) {min-width:0;overflow-wrap:anywhere}
 .ausgewaehlt button svg {color:var(--leise)}
-.empfaenger select {margin:0;max-width:100%}
+.empfangssuche {position:relative;width:222px;max-width:100%}
+.empfangssuche>.motiv-suche {position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--leise);pointer-events:none}
+#empfang {background:var(--eingabe);border:1px solid #342a161f;border-radius:9px;box-shadow:0 1px 2px #342a1607;
+  padding:4px 9px 4px 31px;line-height:20px;outline:none}
+#empfang::placeholder {color:var(--leise);opacity:1}
+#empfang:focus {border-color:var(--leise)}
+#empfangsliste[role=listbox] {width:288px}
+#empfangsliste [role=option] {overflow-wrap:anywhere;min-height:38px}
+#empfangsliste .person {width:24px;height:24px;font-size:10px}
+@media (max-width:760px),(pointer:coarse) {
+  #empfang {min-height:36px;font-size:16px}
+}
+@media (forced-colors:active) {
+  #empfang:focus {outline:2px solid Highlight}
+}
+.empfangshinweis {display:none;color:var(--orange);font-size:12px}
+.empfangswahl:has(#empfang:not(:focus):not(:placeholder-shown)) .empfangshinweis {display:block;flex-basis:100%}
 .ausgewaehlt .person,.gruppenmitglieder .person {width:21px;height:21px;font-size:10px}
 .gruppenmitglieder {margin:0 0 3px}
 .gruppenmitglieder summary,.gruppenmitglieder div>* {display:inline-flex;align-items:center;gap:6px}

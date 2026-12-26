@@ -1,3 +1,20 @@
+// Dasselbe Menüverhalten für @-Verweise und die Empfängersuche.
+function vorschlaegeAusrichten(liste,ort) {
+  // Auf dem Telefon verkleinert die Tastatur nur den sichtbaren Ausschnitt.
+  const sicht = window.visualViewport || {offsetLeft:0,offsetTop:0,width:innerWidth,height:innerHeight}
+  const abstand = 6, rand = 8
+  const darunter = sicht.offsetTop+sicht.height-rand-ort.unten-abstand
+  const darueber = ort.oben-abstand-sicht.offsetTop-rand
+  liste.style.maxHeight = ''
+  liste.style.maxWidth = sicht.width-2*rand+'px'
+  const hoehe = liste.offsetHeight
+  const nachUnten = darunter>=hoehe || darunter>=darueber
+  const platz = Math.max(0,Math.min(hoehe,nachUnten ? darunter : darueber))
+  liste.style.maxHeight = platz+'px'
+  liste.style.top = (nachUnten ? ort.unten+abstand : ort.oben-abstand-platz)+'px'
+  liste.style.left = Math.max(sicht.offsetLeft+rand,Math.min(ort.links,sicht.offsetLeft+sicht.width-rand-liste.offsetWidth))+'px'
+}
+
 // Verweise auf Mitglieder und Seiten stehen als Markdown-Link im Text, zum Beispiel [@Kim](/os/mitglieder/1).
 // Das @ am Anfang des Linktexts kennzeichnet sie. Es gilt die Kennung in der Adresse, angezeigt wird der aktuelle Name oder Titel.
 const verweise = (() => {
@@ -97,20 +114,7 @@ const verweise = (() => {
     if (!suche) return
     const {feld,liste,anfang} = suche
     if (!feld.isConnected) return schliessen()
-    const ort = stelle(feld,anfang)
-    // Auf dem Telefon verkleinert die Tastatur nur den sichtbaren Ausschnitt.
-    const sicht = window.visualViewport || {offsetLeft:0,offsetTop:0,width:innerWidth,height:innerHeight}
-    const abstand = 6, rand = 8
-    const darunter = sicht.offsetTop+sicht.height-rand-ort.unten-abstand
-    const darueber = ort.oben-abstand-sicht.offsetTop-rand
-    liste.style.maxHeight = ''
-    liste.style.maxWidth = sicht.width-2*rand+'px'
-    const hoehe = liste.offsetHeight
-    const nachUnten = darunter>=hoehe || darunter>=darueber
-    const platz = Math.max(0,Math.min(hoehe,nachUnten ? darunter : darueber))
-    liste.style.maxHeight = platz+'px'
-    liste.style.top = (nachUnten ? ort.unten+abstand : ort.oben-abstand-platz)+'px'
-    liste.style.left = Math.max(sicht.offsetLeft+rand,Math.min(ort.links,sicht.offsetLeft+sicht.width-rand-liste.offsetWidth))+'px'
+    vorschlaegeAusrichten(liste,stelle(feld,anfang))
   }
   function markieren(index) {
     const {feld,liste,eintraege} = suche

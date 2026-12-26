@@ -378,25 +378,28 @@ const gemeinsam = (() => {
   }
 
   function nachrichten(id) {
-    const liste = gespraeche()
+    const liste = id==='neu'?[]:gespraeche()
     const ziel = 'nachrichten/' + id
     const g = liste.find(raum => raum.ziel === ziel)
     if (!g && id !== 'neu') return postfach(liste)
     const eingabe = nachrichtentwuerfe.get(schluessel(ziel)) || {}
-    const moeglich = teamnamen().filter(n=>n!==profil().name)
-    if (!g && !moeglich.length) return kopf('Neue Nachricht')+'<p class="leer">Sobald ein weiteres Mitglied dabei ist, kannst du ihm hier schreiben.</p>'
+    if (!g && !teamnamen().some(n=>n!==profil().name)) return kopf('Neue Nachricht')+'<p class="leer">Sobald ein weiteres Mitglied dabei ist, kannst du ihm hier schreiben.</p>'
     const an = g ? '' : `<div class="empfaenger">
       <label for="empfang">An</label>
       <div class="empfangswahl">
         <div class="ausgewaehlt" aria-live="polite"></div>
-        <select id="empfang" name="an" aria-label="Mitglied auswählen">
-          <option value="">Mitglied auswählen</option>
-          ${moeglich.map(n=>option(n,n,'')).join('')}
-        </select>
+        <div class="empfangssuche">
+          ${icon('suche',16)}
+          <input id="empfang" name="an" type="search" role="combobox" autocomplete="off" spellcheck="false"
+            autocapitalize="off" data-1p-ignore aria-autocomplete="list" aria-expanded="false"
+            aria-controls="empfangsliste" value="${text(eingabe.suche||'')}">
+          <div id="empfangsliste" role="listbox" aria-label="Passende Mitglieder" popover="manual" hidden></div>
+        </div>
+        <span class="empfangshinweis">Wähle einen Namen aus oder leere das Suchfeld.</span>
       </div>
     </div><div class="gruppenhinweis" hidden>Im Gruppenchat sehen alle ausgewählten Personen die Antworten.</div>`
     const feld = `<textarea name="inhalt" aria-label="${g ? 'Nachricht an '+text(g.name) : 'Nachricht'}" placeholder="Nachricht schreiben …" rows="1" required>${text(eingabe.inhalt || '')}</textarea>`
-    const senden = `<button type="submit" class="primaer" aria-label="Senden" title="Senden (⌘ oder Strg + Eingabe)" ${eingabe.inhalt?.trim() && (g || eingabe.an?.length)?'':'disabled'}>${icon('hoch',17)}</button>`
+    const senden = `<button type="submit" class="primaer" aria-label="Senden" title="Senden (⌘ oder Strg + Eingabe)" ${eingabe.inhalt?.trim() && (g || eingabe.an?.length && !eingabe.suche?.trim())?'':'disabled'}>${icon('hoch',17)}</button>`
     return kopf(g ? text(g.name) : 'Neue Nachricht', g ? '' : knopf('nachricht-abbrechen','Abbrechen','','weiter')) +
       `<div class="unterhaltung">
         ${g?.start ? gruppeZeigen(g) : ''}
@@ -453,7 +456,10 @@ const gemeinsam = (() => {
     anpassen()
   }
 
+  let empfangSchliessen
   function nachher() {
+    empfangSchliessen?.()
+    empfangSchliessen=null
     listenbeobachter?.disconnect()
     listenbeobachter = null
     const einladung=$('#einladungslink')
@@ -484,8 +490,8 @@ const gemeinsam = (() => {
     }
     const auswahl = new Set(nachrichtentwuerfe.get(key)?.an || [])
     function merken() {
-      nachrichtentwuerfe.set(key, {an:[...auswahl],inhalt:inhalt.value})
-      formular.querySelector('[type=submit]').disabled = (!inhalt.value.trim() && !umfrageanhaenge.holen(formular)) || (an && !auswahl.size)
+      nachrichtentwuerfe.set(key, {an:[...auswahl],inhalt:inhalt.value,suche:an?.value})
+      formular.querySelector('[type=submit]').disabled = (!inhalt.value.trim() && !umfrageanhaenge.holen(formular)) || (an && (!auswahl.size || !!an.value.trim()))
     }
     if (an) {
       const zeile = formular.querySelector('.ausgewaehlt')
@@ -493,23 +499,16 @@ const gemeinsam = (() => {
         formular.querySelector('.gruppenhinweis').hidden=auswahl.size<2
         zeile.innerHTML = [...auswahl].map(name=>`<button type="button" data-name="${text(name)}" aria-label="${text(name)} entfernen">
           ${bild(name)}<span>${text(name)}</span>${icon('schliessen',13)}</button>`).join('')
-        for (const eintrag of an.options) {
-          eintrag.disabled=eintrag.hidden=auswahl.has(eintrag.value)
-        }
-        const titel=auswahl.size?'Person hinzufügen':'Mitglied auswählen'
-        const beschriftung=an.options[0].querySelector('.auswahltext') || an.options[0]
-        beschriftung.textContent=titel
-        an.value=''
-        an.setAttribute('aria-label',titel)
-        an.hidden=![...an.options].some(o=>o.value && !o.disabled)
+        an.placeholder=auswahl.size?'Person hinzufügen':'Mitglied suchen'
+        an.setAttribute('aria-label',an.placeholder)
+        an.parentElement.hidden=!teamnamen().some(name=>name!==profil().name && !auswahl.has(name))
       }
-      an.onchange=()=>{
-        if (!an.value) return
-        auswahl.add(an.value)
+      empfangSchliessen=empfangVerbinden(an,auswahl,name=>{
+        auswahl.add(name)
         darstellen()
         merken()
-        if (an.hidden) schreibansicht.fokussieren(inhalt)
-      }
+        if (an.parentElement.hidden) schreibansicht.fokussieren(inhalt)
+      },merken)
       zeile.onclick=e=>{
         const taste=e.target.closest('button')
         if (!taste) return
@@ -519,10 +518,10 @@ const gemeinsam = (() => {
         an.focus()
       }
       darstellen()
-      if (auswahl.size) fokusBeiEinstieg(inhalt)
+      if (auswahl.size && !an.value) fokusBeiEinstieg(inhalt)
     }
     formular.oninput = e => {
-      if (e.target===inhalt) merken()
+      if (e.target===inhalt || e.target===an) merken()
     }
     inhalt.onkeydown = e => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
@@ -535,6 +534,10 @@ const gemeinsam = (() => {
       e.stopPropagation()
       const umfrage=umfrageanhaenge.holen(formular)
       if (key !== schluessel(ziel) || (!inhalt.value.trim() && !umfrage) || !umfrageanhaenge.pruefen(formular)) return
+      if (an?.value.trim()) {
+        an.focus()
+        return hinweis('Wähle einen Namen aus oder leere das Suchfeld.')
+      }
       const namen = an ? [...auswahl] : gespraeche().find(g=>g.ziel===ziel)?.an
       if (!namen?.length) return hinweis('Bitte wähle mindestens ein Mitglied aus.')
       if (!namen.every(mitgliedskonto)) return hinweis('Eine Person ist nicht mehr aktiv. Bitte prüfe die Auswahl.')
@@ -567,6 +570,6 @@ const gemeinsam = (() => {
     }
     return true
   }
-  const hatEntwurf=()=>teamentwuerfe.size>0 || [...nachrichtentwuerfe.values()].some(e=>e.an.length || e.inhalt)
+  const hatEntwurf=()=>teamentwuerfe.size>0 || [...nachrichtentwuerfe.values()].some(e=>e.an.length || e.inhalt || e.suche)
   return {hatEntwurf,initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied,profilvorschau}
 })()
