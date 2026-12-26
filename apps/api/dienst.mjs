@@ -274,7 +274,9 @@ export function lokalerDienst(datei,website=nachbarseite) {
             antwort.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
             return senden(200,kalender(t,'http://'+host,profil.mail),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
           }
-          return teil?senden(405):json(t)
+          if (teil) return senden(405)
+          const personen=db.prepare('SELECT id,mail FROM zugang WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(t.kreis))
+          return json({...t,teilnehmerMails:Object.fromEntries(personen.map(p=>[p.id,p.mail]))})
         }
         if (teil==='einlass' && methode==='POST') return json(await einlass(termine.holen(id,profil.id),profil,zugang))
         if (teil || methode!==(id?'PUT':'POST')) return senden(405)

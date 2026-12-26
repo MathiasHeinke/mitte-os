@@ -48,26 +48,23 @@
 .termin-wahl input:checked+span {background:#deede5;border-color:var(--gruen);color:var(--blau)}
 .termin-wahl input:focus-visible+span {outline:2px solid var(--fokus);outline-offset:2px}
 .termin-wahl input:disabled+span {opacity:.55}
-.termin-zeile-liste,.termin-kopf,.termin-links,.termin-autor {display:flex;align-items:center;gap:12px}
+.termin-zeile-liste,.termin-kopf,.termin-links,.termin-teilnehmer li {display:flex;align-items:center;gap:12px}
 .termin-zeile-liste .reihe {flex:1;min-width:0}
 .termin-kopf {justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
 .termin-kopf>div {min-width:0}
 .termin-datum {margin-top:9px;line-height:1.55}
-.termin-autor {gap:7px;margin:16px 0;flex-wrap:wrap}
-.termin-detail summary {cursor:pointer;color:var(--leise);font-size:13px;padding:7px 0}
+.termin-teilnehmer {display:grid;gap:6px;list-style:none;padding:0;margin:16px 0}
+.termin-teilnehmer li {flex-wrap:wrap;gap:0 10px}
+.termin-teilnehmer .person {width:23px;height:23px;flex:none;font-size:11px}
 .termin-links {padding-top:10px;border-top:1px solid var(--linie);flex-wrap:wrap;gap:6px 20px}
-.termin-optionen {margin-left:auto}
-.termin-optionen[open] {width:100%}
-.termin-optionen .termin-aktionen {margin-top:0}
-.termin-optionen [data-absagen] {color:var(--orange)}
+.termin-links:not(:has(>*)) {display:none}
+.termin-links [data-absagen] {color:var(--orange)}
 .termin-zeile-liste a.termin-beitritt,.termin-detail a.termin-beitritt {display:block;flex:none;white-space:nowrap;line-height:22px}
 @media (max-width:620px) {
   .termin-zeile-liste .termin-beitritt span {display:none}
   .termin-zeile-liste .termin-beitritt::first-letter {text-transform:uppercase}
   .termin-zeile-liste a.termin-beitritt,.termin-detail a.termin-beitritt {padding:11px 10px}
-  .termin-optionen {margin-left:0}
 }
-.termin-autor .person {width:23px;height:23px;font-size:11px}
 .termin-detail a.primaer,body[data-seite=abstimmungen] a.primaer,body[data-seite=entscheidungen] a.primaer {display:inline-flex;align-items:center;gap:6px}
 @media (max-width:620px) {
   .termin-inhalt {padding:16px}

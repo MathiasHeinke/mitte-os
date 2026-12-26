@@ -278,7 +278,8 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
               return antwort(200,kalender(t,passkeys.ursprung,profil.mail),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
             }
             pruefe(!teil,405)
-            return json(t)
+            const {rows}=await pool.query('SELECT id,mail FROM mitte.konto WHERE id=ANY($1::int[]) AND aktiv AND uid IS NOT NULL',[t.kreis])
+            return json({...t,teilnehmerMails:Object.fromEntries(rows.map(p=>[p.id,p.mail]))})
           }
           pruefe(headers['x-mitte-profil']===String(profil.id),401)
           if (teil==='einlass' && method==='POST') return json(await einlass(await termine.holen(id,profil.id),profil,konferenz))

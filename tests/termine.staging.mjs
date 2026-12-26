@@ -36,7 +36,9 @@ test('Staging trennt Termine und Video vom allgemeinen Stand und von nicht einge
   const antworten=await Promise.all([kim(pfad,'POST',neu),kim(pfad,'POST',neu)])
   for (const r of antworten) assert.equal(r.status,200)
   const weg=pfad+'/'+neu.vorgang,raum='/os/konferenz/'+neu.vorgang
-  assert.equal((await (await max(pfad)).json()).length,1)
+  const liste=await (await max(pfad)).json()
+  assert.equal(liste.length,1)
+  assert.equal(liste[0].teilnehmerMails,undefined)
   assert.deepEqual(await (await lea(pfad)).json(),[])
   assert.doesNotMatch(await (await max('/api/stand')).text(),/Offene Runde/)
   assert.equal((await max(weg+'/einlass','POST')).status,403)
@@ -65,12 +67,14 @@ test('Staging trennt Termine und Video vom allgemeinen Stand und von nicht einge
   assert.doesNotMatch(ics,/kim@|\.livekit\.cloud|token=/)
   assert.ok((await (await max(weg+'/vorschau')).text()).includes('https://staging.mitte.de'+raum))
   assert.equal((await kim(weg,'PUT',{aktion:'absagen',version:3})).status,200)
+  assert.deepEqual((await (await max(weg)).json()).teilnehmerMails,{1:'kim@example.org',2:'max@example.org'})
   assert.equal((await max(weg+'/einlass','POST')).status,403)
   assert.equal((await max(raum)).status,404)
   assert.equal((await pool.query('SELECT 1 FROM mitte.hinweis')).rowCount,0)
   assert.equal(post.length,0)
   await pool.query('UPDATE mitte.konto SET aktiv=false WHERE id=2')
   assert.equal((await max(weg)).status,401)
+  assert.deepEqual((await (await kim(weg)).json()).teilnehmerMails,{1:'kim@example.org'})
 })
 
 test('Feste Termine aus Artikelkommentaren sind sofort und nur für Eingeladene im Kalender verfügbar',async t=>{

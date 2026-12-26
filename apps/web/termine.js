@@ -128,11 +128,12 @@ const termine=(()=>{
       <form data-terminantwort>${zeilen}${abgelaufen(t)?'':`<button class="sekundaer">${t.antworten[ich]?'Antwort ändern':'Verfügbarkeit speichern'}</button>`}
       <p class="termin-fehler" role="status"></p></form>`
   }
-  function zeitraum(t) {
-    const ende=new Date(t.zeit+t.dauer*60000)
-    const gleicherTag=new Date(t.zeit).toDateString()===ende.toDateString()
-    const bis=gleicherTag?ende.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):datum(ende)
-    return datum(t.zeit)+'–'+bis+' Uhr'
+  function terminbeginn(zeit) {
+    const beginn=new Date(zeit)
+    const tag=beginn.toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short',year:'numeric'})
+      .replace(',','').replace(/\. (?=\d{4}$)/,' ')
+    const uhrzeit=beginn.toLocaleTimeString('de-DE',{timeStyle:'short'}).replace(/^0/,'').replace(/:00$/,'')
+    return tag+' · '+uhrzeit+' Uhr'
   }
   function treffpunkt(t,direkt) {
     if (t.abgesagt || abgelaufen(t)) return ''
@@ -149,30 +150,26 @@ const termine=(()=>{
     const planen=eigen && !abgelaufen(t) && (!t.zeit || t.zeit+t.dauer*60000>Date.now())
     const direkt=beitritt(t)
     const ort=t.zeit?treffpunkt(t,direkt):ortText(t.ort)
-    const gaeste=t.kreis.filter(k=>k!==t.von).map(k=>text(name(k)))
-    const mehr=gaeste.length>3
-    const gastliste=mehr?`<details><summary>${gaeste.length} Gäste</summary>${gaeste.join(', ')}</details>`:gaeste.join(', ')
+    const teilnehmer=t.kreis.map(k=>{
+      const mail=t.teilnehmerMails?.[k]
+      return `<li>${profilverweis(name(k))}${mail?`<small>${text(mail)}</small>`:''}</li>`
+    }).join('')
+    const status=t.zeit && !abgelaufen(t)?'':kennung(t)
+    const zeit=t.zeit?`<time title="${text(zone)}" datetime="${new Date(t.zeit).toISOString()}">${terminbeginn(t.zeit)}</time>`:''
     const kalender=t.zeit?`<a class="weiter" download href="/api/termine/${t.id}/kalender.ics"
-      title="Kalenderdatei (.ics) mit deiner eigenen E-Mail-Adresse">${icon('kalender',16)} ${t.abgesagt?'Absage herunterladen':t.folge?'Kalender aktualisieren':'Zum Kalender hinzufügen'}</a>`:''
+      title="Kalenderdatei (.ics) mit deiner eigenen E-Mail-Adresse">${icon('kalender',16)} ${t.abgesagt?'Absage herunterladen':'Termin herunterladen'}</a>`:''
     return `<article class="termin-detail" data-termin="${t.id}" data-version="${t.version}">
       <div class="termin-kopf"><div>
         <h1>${text(t.titel)}</h1>
-        <div class="termin-datum"><span class="termin-status">${kennung(t)}</span>
-          ${t.zeit?` · <time title="${text(zone)}" datetime="${new Date(t.zeit).toISOString()}">${zeitraum(t)}</time>`:''} · ${t.dauer} Min.</div>
+        <div class="termin-datum">${status?`<span class="termin-status">${status}</span> · `:''}${zeit?zeit+' · ':''}${t.dauer} Min</div>
         ${ort?`<div class="leise">${ort}</div>`:''}
       </div>${direkt}</div>
-      <div class="termin-autor">${profilverweis(name(t.von))} <span class="leise">· ${mehr?'':gaeste.length===1?'Gast':'Gäste'}</span>
-        ${mehr?gastliste:`<span class="leise">${gastliste}</span>`}</div>
+      <ul class="termin-teilnehmer" role="list" aria-label="Teilnehmende">${teilnehmer}</ul>
+      <div class="termin-links">${kalender}
+        ${planen?`<button class="${t.zeit?'weiter':'primaer'}" data-bestaetigen>${t.zeit?'Termin ändern':'Termin festlegen'}</button>
+          <button class="weiter" data-absagen>${t.zeit?'Termin absagen':'Terminfindung beenden'}</button>`:''}
+        ${quelle(t)}</div>
       ${t.zeit || t.abgesagt?'':verfuegbarkeit(t)}
-      <div class="termin-links">${kalender}${quelle(t)}
-        ${planen && !t.zeit?'<button class="primaer" data-bestaetigen>Termin festlegen</button>':''}
-        ${eigen?`<details class="termin-optionen"><summary>Weitere Optionen</summary>
-          <div class="termin-aktionen">
-          ${planen && t.zeit?'<button class="weiter" data-bestaetigen>Termin ändern</button>':''}
-          <a class="weiter" href="/api/termine/${t.id}/vorschau" target="_blank" rel="noopener">Mailvorschau ↗</a>
-          ${planen?`<button class="weiter" data-absagen>${t.zeit?'Termin absagen':'Terminfindung beenden'}</button>`:''}
-          </div></details>`:''}
-      </div>
       </article>`
   }
 
@@ -198,10 +195,8 @@ const termine=(()=>{
     if (!['liste','start'].includes(feld.dataset.termine)) return verlaufZeichnen(feld)
     const html=anzeigenIn(feld)
     if (stand.get(feld)===html) return
-    const offen=feld.querySelector('.termin-optionen[open]')
     stand.set(feld,html)
     feld.innerHTML=html
-    if (offen) feld.querySelector('.termin-optionen')?.setAttribute('open','')
     feld.hidden=!html
     const artikel=feld.querySelector('[data-termin]')
     if (!artikel) return
@@ -227,13 +222,18 @@ const termine=(()=>{
     const felder=alle('[data-termine]')
     if (!felder.length) return
     if (konto!==profil().id) { liste=[]; konto=profil().id }
+    const detail=seite==='termine' && id && id!=='archiv'
     try {
-      const termine=await senden('')
+      const termine=await senden(detail?'/'+id:'')
       if (nr!==abfrage || konto!==profil().id) return
-      liste=termine
+      liste=detail?[termine]:termine
       for (const feld of felder) if (feld.isConnected) zeichne(feld)
-    } catch {
-      if (nr===abfrage) for (const feld of felder) if (feld.isConnected && !feld.firstChild) {
+    } catch (e) {
+      if (nr!==abfrage || konto!==profil().id) return
+      if (detail && e.status===404) {
+        liste=[]
+        for (const feld of felder) if (feld.isConnected) zeichne(feld)
+      } else for (const feld of felder) if (feld.isConnected && !feld.firstChild) {
         feld.hidden=false
         feld.innerHTML='<p class="leise">Termine konnten nicht geladen werden. <button class="weiter">Erneut versuchen</button></p>'
         feld.querySelector('button').onclick=anzeigen
@@ -258,7 +258,7 @@ const termine=(()=>{
       if (!form.isConnected || konto!==profil().id) return anzeigen()
       form.closest('dialog')?.close()
       if (weg()==='termine/'+ziel.id) {
-        liste=[ziel]
+        liste=[{...ziel,teilnehmerMails:t?.teilnehmerMails}]
         zeichne($('[data-termine="liste"]'))
         hinweis(befehl.aktion==='antwort'?'Deine Antwort ist gespeichert.':ziel.abgesagt?'Abgesagt.':'Termin gespeichert.')
       } else if (!t && befehl.quelle && form.dataset.ausKommentar) {
@@ -448,7 +448,7 @@ const termine=(()=>{
         aria-autocomplete="list" aria-controls="termin-treffer" aria-expanded="false" data-1p-ignore>
       <div id="termin-treffer" role="listbox" aria-label="Passende Mitglieder" hidden></div>
       <small data-leer role="status" hidden>Keine weiteren Treffer.</small>
-      <small>Du bist dabei. Nur Eingeladene sehen den Termin und alle Antworten. Die Gästeliste bleibt fest. ${versandhinweis()}</small></fieldset>
+      <small>Du bist dabei. Alle Eingeladenen sehen die Namen, E-Mail-Adressen und Antworten der Runde. Die Gästeliste bleibt fest. ${versandhinweis()}</small></fieldset>
       ${ausKommentar?'<small>Die Einladung erscheint im Verlauf und unter „Termine“. Dein Text bleibt als Entwurf erhalten.</small>':''}`,'Terminfindung starten')
     if (ausKommentar) form.dataset.ausKommentar='1'
     const gaesteAuswahl=gaesteVerbinden(form,personen,teams,voraus)

@@ -128,7 +128,11 @@ test('Lokale Einladungen sind privat, doppelte Eingaben erzeugen keinen zweiten 
   const erstellt=await (await a(url,'POST',befehl)).json()
   const pfad=url+'/'+erstellt.id
   assert.equal((await (await a(url,'POST',befehl)).json()).id,erstellt.id)
-  assert.equal((await (await b(url)).json()).length,1)
+  const liste=await (await b(url)).json()
+  assert.equal(liste.length,1)
+  assert.equal(liste[0].teilnehmerMails,undefined)
+  assert.deepEqual((await (await b(pfad)).json()).teilnehmerMails,{1:'test1@example.org',2:'test2@example.org'})
+  assert.equal((await c(pfad)).status,404)
   assert.deepEqual(await (await c(url)).json(),[])
   assert.equal((await b(pfad,'PUT',festlegen)).status,403)
   assert.equal((await a(pfad,'PUT',festlegen)).status,200)
