@@ -22,8 +22,11 @@ globalThis.werkbank=(()=>{
     const da=()=>aktiv?.wurzel===wurzel && wurzel.isConnected
     const finden=sel=>wurzel.querySelector(sel)
     const feld=name=>finden('[name="'+name+'"]')
+    const runde=aufgabe && globalThis.mitteRunde?.({schalter,option,ich,feld,wurzel,
+      anfrage:(op,extra)=>anfrage({aktion:'parallel',op,id,...extra})})
+    const name=()=>runde?.mitglied||ich
     const notiz=()=>{
-      const key=schluessel+':'+art
+      const key=schluessel+':'+art+':'+(runde?.platz||'')
       if(!notizen.has(key)) notizen.set(key,{wunsch:'',modell:'',kontrolle:'',ansicht:'',beitraege:false})
       return notizen.get(key)
     }
@@ -39,23 +42,33 @@ globalThis.werkbank=(()=>{
       el.focus({preventScroll:true})
       if(p.von!=null) el.setSelectionRange(p.von,p.bis)
     }
-    async function senden(aktion,mehr={}) {
+    function senden(aktion,mehr={}) {
+      const befehl={seite,id,art,aktion,version:s?.version,...mehr}
+      return anfrage(runde?.platz?{aktion:'parallel',op:'privat',id,platz:runde.platz,befehl}:befehl)
+    }
+    async function anfrage(daten) {
       const antwort=await fetch('/api/ki',{method:'POST',redirect:'error',
         headers:{'Content-Type':'application/json','X-Mitte-Profil':String(profil)},
-        body:JSON.stringify({seite,id,art,aktion,version:s?.version,...mehr})}).catch(()=>null)
+        body:JSON.stringify(daten)}).catch(()=>null)
       if(!antwort) throw Error('Lokale Verbindung unterbrochen. Der Text bleibt hier erhalten.')
       if(antwort.status===401) throw Error('Sitzung beendet. Bitte die lokale App erneut öffnen.')
       const wert=await antwort.json().catch(()=>null)
-      if(!antwort.ok || !wert) throw Error(wert?.fehler||'Anfrage nicht möglich. Bitte erneut versuchen.')
+      if(!antwort.ok || !wert) {
+        const problem=Error(wert?.fehler||'Anfrage nicht möglich. Bitte erneut versuchen.')
+        problem.status=antwort.status
+        throw problem
+      }
       return wert
     }
     const modell=id=>modelle?.find(m=>m.id===id)
     const frage=()=>art==='frage'
-    const pruefen=()=>!frage() && s?.entwurf && !bearbeiten && !s.antwort && !s.pruefung
+    const pruefen=()=>!frage() && s?.entwurf && !bearbeiten && !s.antwort && !s.pruefung &&
+      (!runde?.platz||runde.info?.leitung&&runde.eigene(s))
     const typ=()=>pruefen()?'kontrolle':art
     function modelleFuer(art) {
       const familien=s?.entwurf?.familien??[modell(s?.entwurf?.modell)?.familie]
       return (modelle||[]).filter(m=>{
+        if(runde?.platz) return art==='kontrolle'?!familien.includes(m.familie)&&m.id!=='apple':m.familie==='openai'||m.familie==='qwen'
         if(art==='frage') return true
         if(art==='entwurf') return m.id!=='apple'
         return !familien.includes(m.familie) && m.id!=='apple'
@@ -66,9 +79,11 @@ globalThis.werkbank=(()=>{
       const n=notiz(),schluessel=kontrollieren?'kontrolle':'modell'
       const liste=modelleFuer(typ())
       if(n[schluessel] && !liste.some(m=>m.id===n[schluessel])) n[schluessel]=''
+      if(runde?.platz && !n[schluessel]) n[schluessel]=liste.find(m=>m.bereit && m.id===(kontrollieren?'neon':'astra'))?.id||
+        liste.find(m=>m.bereit)?.id||''
       if(!n[schluessel] && (!kontrollieren || !s.eigen)) n[schluessel]=liste.find(m=>m.bereit && m.lokal)?.id||''
       const m=liste.find(m=>m.id===n[schluessel])
-      const optionen=liste.map(e=>option(e.id,e.name+(e.lokal?' · lokal':' · '+e.art)+(!e.bereit?' (nicht verfügbar)':''),m===e,!e.bereit)).join('')
+      const optionen=liste.map(e=>option(e.id,e.name+(e.lokal?' · lokal':runde?.platz&&e.familie==='openai'?' · mein Codex':' · '+e.art)+(!e.bereit?' (nicht verfügbar)':''),m===e,!e.bereit)).join('')
       return `<select aria-label="${kontrollieren?'Prüfmodell':'Modell'}" name="${schluessel}">
         ${!m?option('',kontrollieren?'Prüfmodell wählen':'Modell wählen',true,true):''}${optionen}</select>`
     }
@@ -120,7 +135,7 @@ globalThis.werkbank=(()=>{
       const hinweis=frage()?'Was möchtest du zu diesem Eintrag wissen?':s.antwort?'Was soll die KI stattdessen berücksichtigen?':
         e?'Was muss sich noch ändern?':'Was soll die KI beachten? (optional)'
       const ziel=frage()?'Frage stellen':kontrolle?'Gegenprüfen':s.antwort?.art==='einwand'?'Begründet fortsetzen':
-        s.letzte?.wer===ich && s.fehler?.startsWith('Angehalten')?'Neu starten':e?'Nachbessern':'Entwurf erstellen'
+        s.letzte?.wer===name() && s.fehler?.startsWith('Angehalten')?'Neu starten':e?'Nachbessern':'Entwurf erstellen'
       const extern=m&&!m.lokal
       const zurueck=e && !s.antwort && (!s.pruefung||s.pruefung.art==='geprueft')
       if(kontrolle && !modelleFuer('kontrolle').some(x=>x.bereit)) {
@@ -131,7 +146,7 @@ globalThis.werkbank=(()=>{
       return `<div class="ki-eingabe">
         ${kontrolle?'<p>Ein anderes Modell prüft Aufgabe und Änderungen ohne den bisherigen Dialog.</p>':
           `<textarea name="wunsch" rows="2" maxlength="3000" aria-label="${frage()?'Frage':'Ergänzung'}" placeholder="${hinweis}">${text(n.wunsch)}</textarea>`}
-        <div class="ki-zeile">${wahl}${frage()||e||s.antwort?'':`<select name="ansicht" aria-label="Betroffene Ansicht">
+        <div class="ki-zeile">${wahl}${frage()||e||s.antwort||runde?.platz?'':`<select name="ansicht" aria-label="Betroffene Ansicht">
           ${s.ansichten.map(a=>option(a.id,a.name,a.id===(n.ansicht||s.vorschlag))).join('')}</select>`}
           ${schalter('start',extern?'Eingabe prüfen':ziel,'primaer',!m?.bereit||s.anzahl>=s.limit?'disabled':'')}
         </div>
@@ -143,9 +158,14 @@ globalThis.werkbank=(()=>{
           ${!frage() && s.antwort?(e?schalter('behalten','Fassung '+e.nummer+' behalten'):schalter('zuruecklegen','Neu ansetzen')):''}
         </div>
         ${s.mitBeitraegen && !kontrolle && !e?`<label class="ki-kommentare"><input type="checkbox" name="beitraege" ${n.beitraege?'checked':''}>Beiträge einbeziehen</label>`:''}
+        ${runde?.platz && m?.familie==='openai'?hinweisCodex():''}
         ${m?.art==='MLX'?'<small>MLX kann warten müssen, solange das andere Qwen-Modell läuft.</small>':''}
         ${!m?.bereit && m?'<small>Dieses Modell ist nicht erreichbar. Deine Auswahl bleibt bestehen.</small>':''}
         ${s.anzahl>=s.limit?'<p>Limit erreicht. Unter „Verlauf“ lässt es sich ändern.</p>':''}</div>`
+    }
+    function hinweisCodex() {
+      if(pruefen()) return '<small>Codex prüft diese Fassung ohne deinen privaten Thread.</small>'
+      return `<small>${s?.fortsetzbar?'Deine private Codex-Sitzung wird fortgesetzt.':'Eigener Codex · private Sitzung.'} Nur freigegebene Quelltextzeilen über MCP.</small>`
     }
     function vorschau() {
       const q=versand
@@ -155,6 +175,7 @@ globalThis.werkbank=(()=>{
       return `<div class="ki-vorversand">
         <strong>${text(q.name)} · ${text(q.art)}</strong>
         <p>${text(teile.join('\n'))}</p>
+        ${runde?.platz && q.art==='ChatGPT-Abo'?hinweisCodex():''}
         ${ergaenzung?`<small>${text(ergaenzung)}</small>`:''}
         <details><summary>Vollständige Eingabe · ${q.prompt.length.toLocaleString('de-DE')} Zeichen</summary>
           <pre tabindex="0" aria-label="Vollständige Eingabe">${text(q.prompt)}</pre></details>
@@ -174,17 +195,24 @@ globalThis.werkbank=(()=>{
       if(!s.amZug) return `<div class="ki-zeile">${text(s.wer)} bearbeitet diese Aufgabe. ${s.eigen?schalter('zurueckholen','Zurückholen'):''}</div>`
       if(s.veraltet) return `<div class="ki-zeile">Eintrag oder Quelltext geändert. ${schalter('zuruecklegen','Neu ansetzen','sekundaer')}</div>`
       if(!modelle) return '<small role="status">Verfügbare Modelle prüfen …</small>'
+      if(runde?.platz) {
+        const teamaktion=runde.handlung(s,bearbeiten)
+        if(teamaktion) return teamaktion
+      }
       if(s.entwurf && !bearbeiten && !s.antwort && s.pruefung?.art==='geprueft') {
-        return `<div class="ki-zeile">${s.eigen?s.bestaetigt?
+        const gemeinsam=runde?.platz && !s.bestaetigt
+        return `${gemeinsam?`<label class="team-feld">Begründung für die Runde (optional)
+          <input name="teamgrund" maxlength="280" value="${text(notiz().grund||'')}" autocomplete="off"></label>`:''}
+          <div class="ki-zeile">${s.eigen?s.bestaetigt?
           schalter('export','Patch speichern','primaer')+schalter('patch','Patch kopieren','sekundaer'):
-          schalter('bestaetigen','Fassung '+s.entwurf.nummer+' bestätigen','primaer'):
+          schalter('bestaetigen',runde?.platz?'Für das Team auswählen':'Fassung '+s.entwurf.nummer+' bestätigen','primaer'):
           schalter('uebergeben','Zurückgeben','primaer')}
-          ${schalter('anders','Nachbessern','sekundaer')}</div>${schutz}`
+          ${runde?.info?.wahl?'':schalter('anders','Nachbessern','sekundaer')}</div>${runde?.platz?`<small>${gemeinsam?'Auswahl, Prüfmodell und Begründung werden für die Runde sichtbar.':'Für die Runde ausgewählt.'} Keine Änderung am Projekt.</small>`:schutz}`
       }
       return eingabe()
     }
     function zusammen() {
-      if(frage()) return ''
+      if(frage() || runde?.platz) return ''
       const ein=s.einladbar[0]
       if(!s.partner && !ein) return ''
       return `<details class="ki-teilen" ${details?'open':''}><summary>Zusammenarbeiten</summary>
@@ -201,21 +229,21 @@ globalThis.werkbank=(()=>{
         <small>${wann(v.zeit)}${v.verbrauch?.eingang!=null?' · '+v.verbrauch.eingang+' ein / '+v.verbrauch.ausgang+' aus (Tokens)':v.verbrauch?.gesamt?' · '+v.verbrauch.gesamt.toLocaleString('de-DE')+' Tokens':''}</small></li>`
       return `<details class="ki-verlauf" ${archiv?'open':''}><summary>Verlauf · ${s.anzahl} von ${s.limit} Läufen</summary>
         ${s.frueher.map(v=>`<p>Fassung ${v.nummer} · ${text(v.text)}
-          ${!v.veraltet && s.amZug?schalter('zurueck:'+v.kennung,'Wiederherstellen'):''}</p>`).join('')}
+          ${!runde?.info?.wahl && !v.veraltet && s.amZug?schalter('zurueck:'+v.kennung,'Wiederherstellen'):''}</p>`).join('')}
         <ol>${[...s.verlauf].reverse().map(zeile).join('')}</ol>
         <div class="ki-zeile">
           ${frage()||s.eigen?`<label>Limit <input type="number" name="limit" value="${s.limit}" min="${Math.max(s.anzahl,1)}" max="100"></label>${schalter('limit','Ändern')}`:''}
           ${schalter('modelle','Modelle neu prüfen')}
-          ${s.amZug && !s.veraltet && (s.entwurf || frage() && s.antwort)?schalter('zuruecklegen','Neu ansetzen'):''}
+          ${!runde?.info?.wahl && s.amZug && !s.veraltet && (s.entwurf || frage() && s.antwort)?schalter('zuruecklegen','Neu ansetzen'):''}
         </div>
         <small>Auch abgebrochene Anfragen zählen. Kein automatischer Neustart.</small></details>`
     }
     function zeichnen() {
       const f=merken()
       const code=aufgabe&&!frage()
-      const problem=fehler||s?.fehler
+      const problem=fehler||runde?.problem||s?.fehler
 
-      const titel=code?'Mit KI umsetzen':'KI fragen'
+      const titel=runde?.offen?'Parallel arbeiten':code?'Mit KI umsetzen':'KI fragen'
       if(!offen) {
         wurzel.innerHTML=schalter('oeffnen',icon(aufgabe?'code':'chat',17)+(aufgabe?'Mit KI umsetzen':titel)+
           (s?.lauf?' · läuft':s?.entwurf?' · Fassung '+s.entwurf.nummer:'')+icon('rechts',14),'weiter','aria-expanded="false"')
@@ -225,17 +253,20 @@ globalThis.werkbank=(()=>{
       wurzel.innerHTML=`<div class="ki-innen">
         <div class="ki-kopf ki-zeile">
           <strong>${icon(code?'code':'chat',17)}${titel}</strong>
-          ${aufgabe?schalter('modus',code?'KI fragen':'Umsetzen'):''}
+          ${runde&&code&&!versand?schalter(runde.offen?'runde-aus':'runde-liste',runde.offen?'Einzelarbeit':'Parallel arbeiten'):''}
+          ${aufgabe&&!runde?.offen?schalter('modus',code?'KI fragen':'Umsetzen'):''}
           ${schalter('schliessen',icon('schliessen',16),'symbol','aria-label="KI schließen"')}
         </div>
         <div class="ki-meldung" role="alert" ${problem?'':'hidden'}>${text(problem||'')}</div>
-        ${s?.letzte?.wunsch && !frage() && s.letzte.wer!==ich?`<small>Letzter Auftrag von ${text(s.letzte.wer)}: ${text(s.letzte.wunsch)}</small>
+        ${s?.letzte?.wunsch && !frage() && s.letzte.wer!==name()?`<small>Letzter Auftrag von ${text(s.letzte.wer)}: ${text(s.letzte.wunsch)}</small>
           ${s.fehler && s.amZug && !s.angebot && !s.veraltet && !versand && !s.lauf && modelle?schalter('anliegen','Anweisung übernehmen'):''}`:''}
         ${meldung?`<small role="status">${text(meldung)}</small>`:''}
-        ${geschlossen?'<p>Für die gemeinsame Bearbeitung muss der Auftraggeber die Entwürfe mit dir teilen.</p>':
+        ${runde?.offen?runde.kopf:''}
+        ${runde?.offen && !runde.privat?runde.inhalt(s):geschlossen?'<p>Für die gemeinsame Bearbeitung muss der Auftraggeber die Entwürfe mit dir teilen.</p>':
           !s?fehler?schalter('laden','Erneut versuchen'):'<small role="status">Laden …</small>':
           `${versand?'':fassung(s.entwurf)+antwort(s.pruefung)+antwort(s.antwort)}
             ${handlung()}
+            ${runde?.platz && !versand?runde.fuss(s):''}
             ${!s.lauf && !versand?`<div class="ki-fuss">${verlauf()}${zusammen()}</div>`:''}`}
         </div>`
       auswahlGestalten(wurzel.querySelectorAll('select'))
@@ -254,17 +285,18 @@ globalThis.werkbank=(()=>{
     }
     async function zeigen(v) {
       if(!da()) return
+      if(runde?.platz && v.runde) runde.abgleichen(v.runde)
       const neu=v.entwurf?.kennung!==s?.entwurf?.kennung
-      if(neu) {bilder=null;vorher=false;bearbeiten=false}
+      if(neu) {bilder=null;vorher=false;bearbeiten=false;notiz().grund=''}
       if(v.gesperrt) {details=false;archiv=false;versand=null;bilder=null}
-      if(v.fehler && v.letzte?.wer===ich && v.amZug && (!s||!s.amZug||s.lauf)) {
+      if(v.fehler && v.letzte?.wer===name() && v.amZug && (!s||!s.amZug||s.lauf)) {
         const n=notiz()
         if(!n.wunsch) Object.assign(n,{wunsch:v.letzte.wunsch,beitraege:v.letzte.beitraege,ansicht:v.letzte.ansicht})
         n[v.letzte.art==='kontrolle'?'kontrolle':'modell']=v.letzte.modell
         if(v.entwurf && v.letzte.art==='entwurf') bearbeiten=true
       }
       if(s?.lauf && !v.lauf && !v.fehler) {
-        if(s.lauf.wer===ich && s.lauf.art!=='kontrolle') notiz().wunsch=''
+        if(s.lauf.wer===name() && s.lauf.art!=='kontrolle') notiz().wunsch=''
         if(v.pruefung?.art==='nacharbeit') bearbeiten=true
       }
       if(v.version!==s?.version || v.veraltet) versand=null
@@ -282,21 +314,30 @@ globalThis.werkbank=(()=>{
 
     function warten() {
       clearTimeout(intervall)
-      if(!offen || !da()) return
+      if(!offen || !da() || runde?.offen&&!runde.platz) return
       intervall=setTimeout(async()=>{
         if(!offen || !da()) return
         if(!laedt) {
           const nr=abfrage
           try {
             const v=await senden('stand')
-            if(nr===abfrage && !laedt && (v.version!==s?.version || v.veraltet!==s?.veraltet || v.gesperrt!==s?.gesperrt)) await zeigen(v)
+            if(nr!==abfrage || laedt || !da()) return
+            const team=runde?.platz && runde.abgleichen(v.runde)
+            if(team || v.version!==s?.version || v.veraltet!==s?.veraltet ||
+              v.gesperrt!==s?.gesperrt || v.lauf?.schritt!==s?.lauf?.schritt) await zeigen(v)
             else uhr()
-          } catch(e) {if(!fehler) {fehler=e.message;zeichnen()}}
+          } catch(e) {
+            if(nr===abfrage && !laedt && da()) {
+              if(runde?.platz && e.status===403) {runde.sperren(e);s=null;bilder=null;versand=null}
+              if(!fehler) {fehler=e.message;zeichnen()}
+            }
+          }
         }
         warten()
       },s?.lauf?950:4000)
     }
     async function laden() {
+      if(runde?.offen && !runde.platz) return zeichnen()
       const v=await senden('stand')
       await zeigen(v)
       if(!v.gesperrt && !modelle) {
@@ -309,9 +350,23 @@ globalThis.werkbank=(()=>{
     function ziel() {
       const n=notiz(),a=typ()
       return {art:a,modell:a==='kontrolle'?n.kontrolle:n.modell,wunsch:a==='kontrolle'?'':n.wunsch,
-        ansicht:frage()?undefined:s.entwurf?.ansicht||s.antwort?.ansicht||n.ansicht||s.vorschlag,beitraege:a!=='kontrolle'&&n.beitraege}
+        ansicht:frage()?undefined:runde?.info?.ansicht||s.entwurf?.ansicht||s.antwort?.ansicht||n.ansicht||s.vorschlag,beitraege:a!=='kontrolle'&&n.beitraege}
     }
     async function ausfuehren(aktion) {
+      if(aktion.startsWith('runde-')){
+        if(aktion.startsWith('runde-bild:')||aktion.startsWith('runde-uebernehmen:')||aktion==='runde-einzelarbeit'){
+          meldung='Fassung auf diesem Gerät prüfen …'
+          zeichnen()
+        }
+        const wechsel=await runde.handeln(aktion.slice(6),s)
+        meldung=''
+        if(wechsel) {
+          s=null;versand=null;bearbeiten=false;bilder=null;modelle=null;details=false;archiv=false
+          zeichnen()
+          return laden()
+        }
+        return zeichnen()
+      }
       if(aktion==='oeffnen'||aktion==='laden'||aktion==='modus') {
         if(aktion==='modus') {
           art=frage()?'entwurf':'frage'
@@ -378,9 +433,12 @@ globalThis.werkbank=(()=>{
       if(aktion==='limit') extra.limit=feld('limit').valueAsNumber
       if(aktion==='teilen') extra.ziel=s.einladbar[0].id
       if(aktion==='bestaetigen'||aktion==='behalten') extra.kennung=s.entwurf.kennung
+      if(aktion==='bestaetigen'&&runde?.platz) extra.grund=notiz().grund||''
       if(aktion.startsWith('zurueck:')) {extra.kennung=aktion.split(':')[1];aktion='wiederherstellen'}
       if(['zuruecklegen','wiederherstellen','behalten'].includes(aktion)) bearbeiten=false
-      return zeigen(await senden(aktion,extra))
+      const neu=await senden(aktion,extra)
+      if(runde?.platz && aktion==='bestaetigen') await runde.aktualisieren()
+      return zeigen(neu)
     }
     function melden(t) {meldung=t;zeichnen()}
     async function klicken(aktion) {
@@ -389,19 +447,26 @@ globalThis.werkbank=(()=>{
       wurzel.setAttribute('aria-busy','true')
       try {await ausfuehren(aktion)}
       catch(e) {
-        fehler=e.message
+        fehler=e.message;meldung=''
         if(da()) {
-          try {await zeigen(await senden('stand'))} catch {zeichnen()}
+          if(runde?.offen && (!runde.platz||e.status===403)){
+            if(runde.platz) runde.sperren(e)
+            s=null;bilder=null;versand=null
+            zeichnen()
+          } else {
+            try {await zeigen(await senden('stand'))} catch {zeichnen()}
+          }
         }
       } finally {laedt=false;wurzel.removeAttribute('aria-busy');warten()}
     }
     wurzel.addEventListener('input',e=>{
       if(e.target.name==='wunsch') notiz().wunsch=e.target.value
+      if(e.target.name==='teamgrund') notiz().grund=e.target.value
     })
     wurzel.addEventListener('change',e=>{
       const el=e.target
       if(el.name==='beitraege') notiz().beitraege=el.checked
-      if(el.localName!=='select') return
+      if(el.localName!=='select' || el.name==='teamansicht') return
       notiz()[el.name]=el.value
       zeichnen()
     })

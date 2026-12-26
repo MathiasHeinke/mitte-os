@@ -144,13 +144,19 @@ export function entwurf(alt,edits,auswahl) {
       grenze=e.von
     }
     neu[name]=zeilen.join('\n')
+  }
+  return paket(alt,neu)
+}
+
+function paket(alt,neu) {
+  const geaendert=Object.keys(neu).filter(n=>neu[n]!==original[n])
+  pruefe(geaendert.length && geaendert.some(n=>neu[n]!==alt[n]),'Der Entwurf enthält keine neue Änderung.')
+  for(const name of geaendert) {
     try {
       if(name.endsWith('.js')) new Script(neu[name],{filename:name})
       else postcss.parse(neu[name],{from:undefined})
-    } catch(e) {throw new Hinweis('Syntaxfehler in '+name+': '+(e.reason??e.message).slice(0,130))}
+    } catch(e) {throw new Hinweis('Syntaxfehler in '+name+': '+(e.reason??e.message).slice(0,130)) }
   }
-  const geaendert=Object.keys(neu).filter(n=>neu[n]!==original[n])
-  pruefe(geaendert.length && geaendert.some(n=>neu[n]!==alt[n]),'Der Entwurf enthält keine neue Änderung.')
   const patch=geaendert.map(n=>createTwoFilesPatch('a/apps/web/'+n,'b/apps/web/'+n,original[n],neu[n],'','',{context:3})).join('')
   pruefe(patch.length<40000,'Die Änderung ist zu groß. Bitte in kleinere Aufgaben teilen.')
   const teile=patch.split(/^=+\n/m).filter(Boolean)
@@ -166,4 +172,24 @@ export function rekonstruktion(stand) {
     pruefe(typeof neu[n]==='string','Der Quellstand hat sich geändert. Bitte neu beginnen.',409)
   }
   return neu
+}
+
+// Niemals die eingehenden Pfade an Git oder das Dateisystem übergeben.
+// Erst aus den lokalen Originalen einen bytegleichen Patch nachbauen.
+export function fremdeFassung(patch) {
+  pruefe(typeof patch==='string' && patch.length<40000 && !/[\u0000\r]/.test(patch),'Ungültige geteilte Fassung.')
+  const neu={...original}
+  try {
+    const teile=parsePatch(patch)
+    pruefe(teile.length>0 && teile.length<=dateien.length,'Unbekannte Dateien.')
+    for(const teil of teile) {
+      const n=dateien.find(name=>teil.oldFileName==='a/apps/web/'+name && teil.newFileName==='b/apps/web/'+name)
+      pruefe(n && neu[n]===original[n] && teil.hunks.length<=100,'Nicht zugelassener Dateipfad.')
+      neu[n]=applyPatch(original[n],teil)
+      pruefe(typeof neu[n]==='string','Fassung passt nicht zur lokalen Basis.')
+    }
+    const a=paket(original,neu)
+    pruefe(a.patch===patch,'Abweichender Quellstand.')
+    return a
+  } catch {throw new Hinweis('Diese Fassung passt nicht zum freigegebenen Quelltext.',409)}
 }

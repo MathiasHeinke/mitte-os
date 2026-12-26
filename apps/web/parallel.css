@@ -1,0 +1,45 @@
+/* MITTE: Die gemeinsame Arbeit bleibt ein Abschnitt der Aufgabe. */
+.werkbank .team-oben,.werkbank .team-oben span,.werkbank .team-person,.werkbank .team-reiterleiste {
+  display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap
+}
+.werkbank .team-oben {justify-content:space-between;border-top:1px solid var(--linie);padding-top:6px;color:var(--leise)}
+.werkbank .team-oben .weiter,.werkbank .team-privat .weiter {font-size:12px;color:var(--blau)}
+.werkbank .team-reiterleiste {gap:18px;border-bottom:1px solid var(--linie);margin:4px 0 14px}
+.werkbank .team-reiter {min-height:37px;color:var(--leise);margin-bottom:-1px;border-bottom:2px solid transparent}
+.werkbank .team-reiter[aria-pressed=true] {border-color:var(--schrift);color:var(--schrift);font-weight:550}
+.werkbank .team-aufgabe summary {color:var(--schrift);font-weight:490}
+.werkbank .team-text {margin:14px 0}
+.werkbank .team-text p,.werkbank .team-aufgabe p {max-height:160px;overflow:auto}
+.werkbank .team-zeile {display:flex;gap:12px;width:100%;border-top:1px solid var(--linie);min-height:42px}
+.werkbank .team-zeile span {text-align:left;margin-right:auto}
+.werkbank .team-zeile:hover,.werkbank .team-reiter:hover {color:var(--blau)}
+.werkbank .team-liste {margin:0 0 12px}
+.werkbank .team-feld {display:flex;align-items:stretch;flex-direction:column;gap:6px;font-size:13px;font-weight:470;margin:10px 0 12px}
+.werkbank .team-feld input {background:var(--eingabe);border:1px solid var(--kontur);border-radius:9px;
+  min-height:36px;font:inherit;width:100%;min-width:0;padding:7px 10px;margin:0}
+.werkbank .team-person {min-height:40px;border-bottom:1px solid var(--linie);padding:4px 0}
+.werkbank .team-person .weiter {margin-left:auto;font-size:12px}
+.werkbank .team-einladen {padding:8px 0}
+.werkbank .team-einladen small {margin-top:8px}
+.werkbank .team-status {color:var(--blau);margin:8px 0}
+.werkbank .team-teilen .ki-zeile,.werkbank .team-frage .ki-zeile {margin:12px 0}
+.werkbank .team-optionen {display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.werkbank .team-option {display:block;text-align:left;min-width:0;padding:7px 12px;background:var(--eingabe);
+  border-radius:10px;border:1px solid var(--linie)}
+.werkbank .team-option[aria-pressed=true] {background:var(--hover);border-color:var(--blau);color:var(--blau)}
+.werkbank .team-option small {margin:1px 0 0}
+.werkbank .team-tafeln {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(272px,100%),1fr));gap:16px;margin:16px 0}
+.werkbank .team-spalte {min-width:0}
+.werkbank .team-spalte .ki-bild img {max-height:390px}
+.werkbank .team-privat {display:flex;align-items:center;justify-content:space-between;gap:0 10px;flex-wrap:wrap}
+.werkbank .team-frage {padding:10px 0;border-top:1px solid var(--linie)}
+.werkbank[aria-busy=true] .ki-innen {cursor:progress}
+@container(max-width:480px) {
+  .werkbank .ki-kopf {gap:4px 10px}
+  .werkbank .team-reiterleiste {gap:2px 12px}
+  .werkbank .team-reiter {font-size:12px}
+  .werkbank .team-feld input {font-size:16px}
+}
+@media (forced-colors:active) {
+  .werkbank .team-reiter[aria-pressed=true],.werkbank .team-option[aria-pressed=true] {outline:1px solid Highlight}
+}

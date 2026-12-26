@@ -27,7 +27,11 @@ Beim ersten Start legt die App ein lokales Projekt, die Aufgabe **MIT-16** und z
 
 Ein zweiter Versuch ohne Profilbezug: Lege eine Aufgabe an, die die Überschrift „Hier wird Unterstützung gesucht“ in einer einzelnen Aufgabe persönlicher formulieren soll. Wähle **Aufgabe** als Ansicht. Bitte anschließend um eine kürzere Formulierung.
 
-## Zu zweit
+## Parallel oder nacheinander?
+
+Bei **Parallel arbeiten** verwendet jedes Mitglied eine eigene Arbeitskopie und das auf seinem Gerät angemeldete Codex-Konto. Die Entwürfe sind zunächst privat. [Mitglieder einladen, Fassungen vergleichen und auswählen](parallel.md).
+
+## Zu zweit nacheinander
 
 Öffne **Zusammenarbeiten**, teile den Entwurf und biete die Bearbeitung an. Öffne über **Fenster → Zweites Testprofil öffnen** das andere Profil an derselben Aufgabe. Alternativ starten mit `npm run mitte:ki -- --zu-zweit`. Mit **Übernehmen** kann das andere Profil den Auftrag weiterbearbeiten. Danach gibt es die Bearbeitung zurück. Nach einer Unterbrechung kann das andere Profil die letzte abgeschickte Anweisung bewusst übernehmen. Nicht abgeschickte Eingaben bleiben im jeweiligen Fenster. Das erste Profil kann den Zugriff wieder beenden.
 

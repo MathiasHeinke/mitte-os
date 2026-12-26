@@ -7,7 +7,7 @@ import {once} from 'node:events'
 import {randomBytes} from 'node:crypto'
 import {lokalerDienst} from '../api/dienst.mjs'
 import {stagingseite} from '../api/website.mjs'
-import {werkbank} from './werkbank.mjs'
+import {mitTeam} from './parallel/dienst.mjs'
 import {pruefe} from './modelle.mjs'
 
 const leute=['Alex Winter','Kim Berger']
@@ -47,10 +47,12 @@ export async function lokal(ordner,optionen={}) {
   try {sperre.exec('BEGIN EXCLUSIVE')}
   catch {sperre.close();throw new Error('Diese lokale Mitte-App läuft bereits. Bitte im Dock öffnen.')}
   const konten=new Set()
+  let erweiterung
   const dienst=lokalerDienst(join(ordner,'mitte.sqlite'),stagingseite,
-    api=>werkbank(api,{...optionen,konten}))
+    api=>erweiterung=mitTeam(api,{...optionen,ordner,konten}))
   const ende=()=>new Promise(ok=>dienst.close(()=>{sperre.close();ok()}))
   try {
+    await erweiterung.starten()
     dienst.listen(0,'127.0.0.1')
     await once(dienst,'listening')
     const ort='http://127.0.0.1:'+dienst.address().port

@@ -95,5 +95,5 @@ export function vorbereiten(daten,ziel,profil,stand) {
   pruefe(prompt.length<=(m.id==='apple'?5200:51500),'Die Auswahl ist zu lang. Kürze den Text, lass Beiträge weg oder verwende ein größeres Modell.')
   pruefe(!vertraulich.test(prompt),'Möglicher Zugangsschlüssel im Text. Entferne vertrauliche Angaben vor der Anfrage.')
   const kennung=hash(JSON.stringify([profil.id,ziel.seite,ziel.id,ziel.art,m.id,stand.version,basis,prompt]))
-  return {kennung,prompt,auswahl,arbeitsziel,dateien:Object.keys(auswahl??{}),text:inhalt}
+  return {kennung,prompt,auswahl,quelle,arbeitsziel,dateien:Object.keys(auswahl??{}),text:inhalt}
 }

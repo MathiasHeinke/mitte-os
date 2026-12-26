@@ -2,7 +2,7 @@
 
 Starte im Projektordner `npm start` und öffne [die lokale Website](http://127.0.0.1:4322/). MITTE OS liest die öffentliche Website aus dem benachbarten Ordner `../mitte/website`. Mit der Umgebungsvariable `MITTE_WEBSITE` kannst du einen anderen lokalen Website-Ordner angeben. Ohne diese Dateien erscheint eine einfache Startseite mit den Kontofunktionen. Das Testen ändert die öffentliche Website nicht.
 
-Zum Entwickeln mit einem eigenen Modell gibt es einen getrennten [lokalen KI-Start in der Desktop-App](auftragski.md). Er übernimmt keine Daten aus diesem Webtest.
+Zum Entwickeln mit einem eigenen Modell gibt es einen getrennten [lokalen KI-Start in der Desktop-App](auftragski.md). Er übernimmt keine Daten aus diesem Webtest. Die [Anleitung zur parallelen Arbeit](parallel.md) beschreibt den zusätzlichen Arbeitsraum mit eigenen Codex-Sitzungen.
 
 ## Registrierung und Anmeldung
 

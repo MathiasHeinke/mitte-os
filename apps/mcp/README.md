@@ -2,6 +2,8 @@
 
 Mit diesem MCP-Server kann dein KI-Agent in MITTE OS mitarbeiten: Aufgaben lesen und anlegen, Diskussionen zusammenfassen, Artikel überarbeiten. MCP ist ein offener Standard, über den Programme wie Codex und Claude Code zusätzliche Werkzeuge nutzen. Standardmäßig darf der Agent nur lesen. Für Änderungen musst du ihm den Schreibzugriff ausdrücklich erlauben. Er arbeitet dann mit den Rechten deines Kontos. Entscheidungen treffen weiterhin Menschen.
 
+Für [parallele Entwürfe mit eigenem Codex](../../dokumentation/parallel.md) gibt es einen getrennten, lokalen Zugang pro Aufgabe. Die hier beschriebenen Verbindungen erhalten dadurch keine Rechte auf private Arbeitskopien, Codex-Threads oder geteilte Entwürfe.
+
 ## Per Link verbinden
 
 Die Adresse findest du unter **[MCP-Verbindungen](https://mitte.de/os/verbindungen)**.

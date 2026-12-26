@@ -103,6 +103,8 @@ Die [Anleitung zum lokalen Test](dokumentation/lokaler-test.md) beschreibt typis
 
 **Optional im lokalen Desktop-Client:** Mit `npm run mitte:ki` lässt sich eine Aufgabe direkt am Quelltext bearbeiten, zu zweit prüfen und als Patch übergeben. [Einrichtung, Modelle und Grenzen](dokumentation/auftragski.md). Keine Verbindung zum Arbeitsbereich auf mitte.de.
 
+[Parallel arbeiten](dokumentation/parallel.md): Mehrere Mitglieder können dieselbe Aufgabe mit ihrem jeweils eigenen Codex bearbeiten. Nur ausdrücklich geteilte Fassungen erscheinen im Vergleich.
+
 ## Gestaltung von Auswahlfeldern
 
 Für jede Einfachauswahl im Arbeitsbereich gilt derselbe Standard wie für „Team“ im Projekt. Abweichungen stimmen wir ausdrücklich ab.

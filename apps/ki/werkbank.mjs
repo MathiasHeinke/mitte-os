@@ -16,7 +16,7 @@ const eingabe=z.strictObject({
   ansicht:z.enum(Object.keys(ansichten)).optional(),beitraege:z.boolean().default(false),
   kennung:z.string().max(80).optional(),freigabe:z.string().max(80).optional(),
   ziel:z.int().positive().optional(),limit:z.int().min(1).max(100).optional(),
-  neu:z.boolean().optional()
+  neu:z.boolean().optional(),grund:z.string().trim().max(280).optional()
 })
 const konflikt='Jemand war schneller. Bitte den aktuellen Stand prüfen.'
 const arten={frage:'Frage',entwurf:'Entwurf',kontrolle:'Gegenprüfung'}
@@ -27,6 +27,7 @@ const satz=(s,wer,text,extra={})=>{
 }
 
 function laufVerwerfen(s) {
+  s.codex=null
   // Der letzte Versuch kann sich auf andere Kommentare beziehen als die
   // letzte lesbare Antwort. Diese behält bei Abbruch ihren eigenen Bezug.
   const alt=s.antwort??s.entwurf
@@ -73,6 +74,7 @@ function protokoll(db) {
 }
 
 function ablegen(s) {
+  s.codex=null
   if(s.entwurf) {
     s.frueher=[s.entwurf,...s.frueher.filter(v=>v.kennung!==s.entwurf.kennung)].slice(0,5)
   }
@@ -83,7 +85,7 @@ function ablegen(s) {
   s.fehler=''
 }
 
-export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=bildprobe}) {
+export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=bildprobe,arbeitsplatz}) {
   const buch=protokoll(db)
   const freigaben=new Map()
   const erlaubt=id=>konten.has(id)
@@ -96,7 +98,8 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
     const ich=profil.id
     const veraltet=s.stand!==ein.stand || (!privat && s.basis!==basis)
     const mitglied=id=>person(id)?.name
-    return {...s,frueher:s.frueher.map(({kennung,nummer,text,modell,basis:alt,stand,beitraege})=>
+    const {codex,...anzeige}=s
+    return {...anzeige,fortsetzbar:!!codex,frueher:s.frueher.map(({kennung,nummer,text,modell,basis:alt,stand,beitraege})=>
       ({kennung,nummer,text,modell,veraltet:alt!==basis||stand!==bezugsstand(ein.e,beitraege)})),
       veraltet,privat,eigen:inhaber()===ich,amZug:s.fuehrung===ich,wer:mitglied(s.fuehrung),
       partner:mitglied(s.geteilt),auftraggeber:mitglied(inhaber()),angebotFuerMich:s.angebot===ich,
@@ -121,8 +124,9 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
     }
     let verbrauch
     try {
-      pruefen()
-      const ausgabe=await modelle.rufen(z.modell,auftrag.prompt,signal,z.art)
+      const vorher=pruefen()
+      const ausgabe=await modelle.rufen(z.modell,auftrag.prompt,signal,z.art,
+        {entwurf:vorher.entwurf,sitzung:vorher.codex,auswahl:auftrag.auswahl,quelle:auftrag.quelle})
       verbrauch=ausgabe.verbrauch
       let s=pruefen()
       const wert=auswerten(ausgabe.text,z.art)
@@ -138,21 +142,23 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
         s=pruefen()
         const sichtbar=['schmal','breit'].filter(f=>fotos[f+'vorher']!==fotos[f+'nachher'])
         const bisher=s.entwurf
+        arbeitsplatz?.sichern(a.neu)
         const autoren=bisher?(bisher.familien??[modellInfo(bisher.modell).familie]):[]
         const familien=[...new Set([...autoren,m.familie])]
         ablegen(s)
-        s.entwurf={...antwort,familien,auftrag:auftrag.arbeitsziel,nummer:++s.nummer,kennung:a.kennung,patch:a.patch,
+        s.entwurf={...antwort,familien,von:bisher?.quelle??bisher?.von??null,auftrag:auftrag.arbeitsziel,nummer:++s.nummer,kennung:a.kennung,patch:a.patch,
           dateien:a.dateien,ansicht:z.ansicht,sichtbar,basis,stand:s.stand,beitraege:s.beitraege}
       } else if(z.art==='kontrolle') {
         s.pruefung={...antwort,kennung:s.entwurf.kennung}
         s.bestaetigt=null
       } else s.antwort={...antwort,auftrag:auftrag.arbeitsziel,frage:z.art==='frage'?z.wunsch:undefined,
         stand:s.stand,beitraege:s.beitraege,ansicht:z.ansicht}
+      if(z.art==='entwurf') s.codex=ausgabe.thread??null
       s.fehler=''
       s.lauf=null
       const titel={aenderung:'Fassung '+s.nummer,einwand:'Einwand',rueckfrage:'Rückfrage',
         antwort:'Antwort',geprueft:'Ohne Einwand geprüft',nacharbeit:'Nacharbeit empfohlen'}
-      satz(s,profil.name,titel[art]+' · '+m.name,{verbrauch})
+      satz(s,profil.name,titel[art]+' · '+m.name+(ausgabe.mcp?' · MCP'+(ausgabe.fortgesetzt?' · fortgesetzt':''):''),{verbrauch})
       buch.speichern(k,s,fotos)
     } catch(e) {
       if(geschlossen) return
@@ -168,7 +174,7 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
     } finally {if(lauf===job) lauf=null}
   }
 
-  async function ausfuehren(z,profil,sitzung) {
+  async function ausfuehren(z,profil,sitzung,importiert) {
     gueltig(profil,sitzung)
     const wer=profil.name,ich=profil.id,chef=ich===inhaber(),privat=z.art==='frage'
     const k=privat?'privat:'+ich+':'+z.seite+':'+z.id:'aufgabe:'+z.id
@@ -246,6 +252,21 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
     }
     pruefe(!ansicht().veraltet,'Stand veraltet. Bitte zuerst neu ansetzen.',409)
     if(!privat) aktuell()
+    // Nur ein lokal rekonstruierter und neu geprüfter Stand darf die
+    // private Kopie ersetzen. Dieser Aufruf existiert nicht im Web-Schema.
+    if(importiert && arbeitsplatz) {
+      const {paket,fotos,quelle,titel,autor,ansicht:bereich}=importiert
+      arbeitsplatz.sichern(paket.neu)
+      ablegen(s)
+      s.letzte=null
+      s.entwurf={art:'aenderung',text:titel,wer:autor,name:'Übernommen',ansicht:bereich,
+        kennung:paket.kennung,patch:paket.patch,dateien:paket.dateien,quelle,auftrag:'',
+        familien:importiert.familien,nummer:++s.nummer,basis,stand:s.stand,beitraege:false,
+        sichtbar:['schmal','breit'].filter(f=>fotos[f+'vorher']!==fotos[f+'nachher'])}
+      satz(s,wer,'Fassung von '+autor+' übernommen')
+      buch.speichern(k,s,fotos)
+      return ansicht()
+    }
     if(z.aktion==='behalten') {
       pruefe(s.antwort && s.entwurf && z.kennung===s.entwurf.kennung,'Bitte den aktuellen Entwurf öffnen.',409)
       s.antwort=null
@@ -276,6 +297,7 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
         pruefe(s.bestaetigt?.kennung===e.kennung,'Bitte die Fassung zuerst selbst bestätigen.',409)
         return {patch:e.patch,kennung:e.kennung}
       }
+      arbeitsplatz?.bestaetigen(e,s.pruefung,z.grund)
       s.bestaetigt={wer,kennung:e.kennung,zeit:Date.now()}
       return notiz('Fassung '+e.nummer+' zur lokalen Übergabe bestätigt')
     }
@@ -314,6 +336,7 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
   }
 
   return {erlaubt,
+    uebernehmen:(z,profil,sitzung,auswahl)=>ausfuehren({...z,aktion:'import'},profil,sitzung,auswahl),
     seite:html=>html.replace('  <script defer src="/os/mitte.js">',
       '  <link rel="stylesheet" href="/os/werkbank.css">\n  <script defer src="/os/werkbank.js"></script>\n  <script defer src="/os/mitte.js">'),
     async befehl(roh,profil,sitzung) {
