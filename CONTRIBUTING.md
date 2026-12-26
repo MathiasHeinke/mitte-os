@@ -32,7 +32,7 @@ Führe den Block im selben Terminal aus. Die Datenbank läuft kurzzeitig in eine
 )
 ```
 
-Die [automatische Qualitätssicherung](.github/workflows/pruefen.yml) prüft die aktuelle App und bereits veröffentlichte Fassungen mit dem neuen Webdienst auf Apple Silicon, Intel und unter Windows auf x64 und ARM64. Für den Vergleich werden die Git-Markierungen der Veröffentlichungen benötigt. Auf einem Mac mit PostgreSQL kannst du dasselbe lokal ausführen.
+Die [automatische Qualitätssicherung](.github/workflows/pruefen.yml) prüft die aktuelle App mit dem neuen Webdienst auf Apple Silicon, Intel und unter Windows auf x64 und ARM64. Je nach [Prüfumfang](dokumentation/staging.md#automatische-prüfung-und-testversion) kommen frühere Fassungen und die Windows-Installation dazu. Für den Vergleich werden die Git-Markierungen der Veröffentlichungen benötigt. Auf einem Mac mit PostgreSQL kannst du dasselbe lokal ausführen.
 
 ```sh
 (
@@ -43,6 +43,12 @@ Die [automatische Qualitätssicherung](.github/workflows/pruefen.yml) prüft die
   npm run test:kompatibilitaet
 )
 ```
+
+## Schrift im Arbeitsbereich
+
+- Nutze die Systemschrift aus `apps/web/gestaltung.css`. Die gemeinsame Regel `font-synthesis-weight: none` verhindert, dass Chrome auf dem Mac Zeichen künstlich verdickt. Lass sie auch für neue Ansichten, Dialoge und Schaltflächen gelten.
+- Listentitel wie Aufgaben und Releases verwenden die gemeinsame `strong`-Regel mit Gewicht 460. Beschreibungen bleiben bei 400. Nutze 550 für Überschriften. Bewusste Hervorhebungen wie ungelesene Beiträge behalten ihren eigenen Stil.
+- Vergleiche bei Änderungen die Darstellung in Chrome und Safari auf dem Mac mit der Aufgabenliste, jeweils schmal und breit. Prüfe in den Entwicklerwerkzeugen die tatsächlich berechneten Schriftwerte. Ergänze bei neuen Listen den Vergleich in `tests/browser.mjs` und starte `npm run test:browser` mit der lokalen Testdatenbank.
 
 ## Änderungen prüfen
 
@@ -55,13 +61,15 @@ Die [automatische Qualitätssicherung](.github/workflows/pruefen.yml) prüft die
 | [KI-Apps über MCP](apps/mcp/) | Prüfe bei jeder Codeänderung beide Zugänge (lokal und per Link). Bleiben Ergebnisse, Links und Rechte korrekt? Teste bei Änderungen auch den reinen Lesezugriff, getrennte Freigaben und den Widerruf. Dokumentiere die Auswirkungen oder begründe kurz, warum es keine gibt. |
 | Desktop | Eine geöffnete App erkennt Änderungen an der Oberfläche. Entwürfe, laufende Übertragungen und die Sitzung bleiben geschützt. |
 
+Der Abschnitt **Auswirkungen auf KI-Apps (MCP)** in der [Vorlage](.github/pull_request_template.md) ist bei jeder Codeänderung Pflicht. Nenne für beide Zugänge die Änderung oder kurz den Grund, warum sie unberührt bleiben. Prüfe neue Werkzeuge mit den bisherigen Freigaben und danach mit den neuen. Ergänze bei Bedarf die [Anleitung](apps/mcp/README.md), den [lokalen Test](tests/mcp.test.mjs) und die [Prüfung des Webzugangs](tests/mcp-zugang.staging.mjs). Die regulären Tests führen diese Prüfungen bei jedem Pull Request aus.
+
 Beschreibe im Pull Request die zutreffenden Fälle mit kurzen Testschritten und Ergebnis. Ein Vorher-Nachher-Bild mit Beispieldaten hilft bei visuellen Änderungen. Melde Sicherheitsprobleme vertraulich an die Projektverwaltung. Persönliche Daten, Schlüssel und echte Bewerbungen bleiben außerhalb von GitHub.
 
 ## Staging und Veröffentlichung
 
 1. Reiche den Pull Request für `staging` ein. Die automatischen Tests laufen lokal auf den Prüfmaschinen. Das Team prüft die Änderung vor der Übernahme.
 2. Nach erfolgreicher Prüfung des Zweigs `staging` startet die Veröffentlichung auf [staging.mitte.de](https://staging.mitte.de/). Vergleiche die [Versionskennung](https://staging.mitte.de/gesundheit/version) mit dem geprüften Commit. Prüfe die [Betriebsbereitschaft](https://staging.mitte.de/gesundheit) und die betroffenen Ansichten.
-3. **Staging und mitte.de teilen Konten, Dateien und Inhalte.** Schon das Öffnen einer Diskussion kann den Lesestand ändern. Der Testdienst verschickt keine Mails. Ein dort erstellter Beitrag kann später im echten E-Mail-Rückblick erscheinen. Nutze für Testeinträge und Löschversuche die lokale Datenbank.
+3. **Staging und mitte.de teilen Konten, Dateien und Inhalte.** Schon das Öffnen einer Diskussion kann den Lesestand ändern. Bei aktivem [Staging-Versand](dokumentation/staging.md#echter-mailversand-auf-staging) können alle Mitglieder echte E-Mails erhalten. Versandtests ausschließlich lokal mit erfundenen Konten durchführen. Ein dort erstellter Beitrag kann später im echten E-Mail-Rückblick erscheinen. Nutze für Testeinträge und Löschversuche die lokale Datenbank.
 4. Übernimm nach Freigabe den geprüften Stand in `main`. Prüfe gemäß [Betriebsanleitung](dokumentation/staging.md) die tatsächlich ausgelieferte Version und den betroffenen Weg auf [mitte.de](https://mitte.de/). Plane bei Datenänderungen vorab, wie die bisherige Fassung weiterlaufen kann und welche Sicherung nötig ist.
 5. Danke den Beteiligten im Pull Request und nenne Nachbesserungen, Teststand und Veröffentlichung. Verlinke Commit und vorhandenen Changelog-Eintrag. Aktualisiere die zugehörige Aufgabe und entferne nur vollständig übernommene Arbeitszweige. Dauerhaft bleiben `main` und `staging`.
 

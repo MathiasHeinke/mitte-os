@@ -9,7 +9,8 @@ import {Hinweis,pruefe} from './modelle.mjs'
 const pfade={menue:'start',aufgabe:'aufgabe/a3',liste:'aufgaben',projekt:'projekt/werkstatt',fragen:'fragen',
   beitrag:'frage/modelle',start:'start',wissen:'wissen/aufgaben',entscheidung:'entscheidung/freigabe',feedback:'feedback'}
 const dateien=['beispiele','zugang','lesestand','gemeinsam','bewerbungen','markdown-it/markdown-it.umd.min',
-  'beitraege','verweise','persoenlich','start','arbeit','feedback','befehle','navigation','bearbeiten',
+  'beitraege','verweise','persoenlich','start','arbeit','releaseplanung','feedback','befehle','navigation',
+  'umfragen','abstimmungen','termine','umfrageanhaenge','bearbeiten',
   'dokumentation','bildzeichen','mitte'].map(n=>n+'.js')
 const fest=Object.fromEntries(dateien.map(n=>[n,web(n)]))
 const vorlauf=`
@@ -18,7 +19,10 @@ const vorlauf=`
   const navigator={userAgent:'Electron/Probe'}, location={origin:'https://test.invalid',search:''}
   const history={state:null}, starten=()=>{}, addEventListener=()=>{}
   const matchMedia=()=>({matches:false})
-  const Intl={ListFormat:class {format(liste){return liste.join(', ')}},DateTimeFormat:class{format(){return '12:00'}}}
+  const Intl={
+    ListFormat:class {format(liste){return liste.join(', ')}},
+    DateTimeFormat:function(){return {format:()=>'12:00',resolvedOptions:()=>({timeZone:'Europe/Berlin'})}}
+  }
   class URLSearchParams {get(){return null} has(){return false}}
   let zaehler=0
   const crypto={randomUUID:()=>String(++zaehler)}

@@ -55,12 +55,22 @@ try {
     assert.equal(r.status,status)
   }
   const stand=async()=>await (await fetch(w.ort+'/api/stand',{headers})).text()
-  const alt=await stand()
+  const ausgangsstand=JSON.parse(await stand())
   const p=await fenster(0,1280),g=await fenster(1,390)
+  // Der reguläre App-Hinweis schreibt einmalig eine persönliche Einstellung.
+  // Nur diese Änderung zulassen, danach weiterhin den gesamten Stand vergleichen.
+  await p.locator('#apphinweis').waitFor({state:'attached'})
+  const alt=await stand()
+  assert.deepEqual(JSON.parse(alt),{...ausgangsstand,profil:{...ausgangsstand.profil,
+    persoenlich:{apphinweise:['desktop'],stand:1}}})
   const feld=p.locator('.werkbank textarea')
   await feld.waitFor()
   await breite(p,1280)
   await breite(g,390)
+  for(const seite of [p,g]) {
+    assert.equal(await seite.locator('.ki-kopf strong').evaluate(el=>getComputedStyle(el).fontSynthesisWeight),'none')
+    assert.equal(await seite.locator('select[name=release]').count(),1)
+  }
   await feld.fill('Fehlerfall')
   await feld.press('Control+Enter')
   await p.locator('.ki-meldung').filter({hasText:'Das Modell ist belegt.'}).waitFor()

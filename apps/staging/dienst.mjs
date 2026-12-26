@@ -1,3 +1,8 @@
+import { readFile } from 'node:fs/promises'
+import { terminverwaltung } from './termine.mjs'
+import { terminpost } from './terminpost.mjs'
+import { kalender, terminVorschau } from '../api/termine.mjs'
+import { konferenzKopf, einlass } from '../api/konferenz.mjs'
 import { besucher, protokoll } from './anfrageschutz.mjs'
 import { appDownloads } from '../api/app-download.mjs'
 import { mcpZugang, maschinenwege } from './mcp-zugang.mjs'
@@ -12,7 +17,8 @@ import { mediumSenden } from '../api/medien.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
-import { abgleichErstellen, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
+import { umfrageOrt } from '../api/umfragen.mjs'
+import { umfrageErgebnis, abgleichErstellen, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
 import { bewerbungspost } from './bewerbungspost.mjs'
 import { bewerbungsseite } from './bewerbungsseite.mjs'
 import { bewerbungen } from './bewerbungen.mjs'
@@ -44,10 +50,14 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,
+export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,
   passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
-  // Im Testbetrieb weder neue Versandaufträge erzeugen noch den gemeinsamen Postausgang abarbeiten.
-  if (testbetrieb) versand={erlaubt:()=>false}
+  // Gemeinsame Hinweise verschickt nur der Hauptdienst. Termine haben einen eigenen Ausgang.
+  const testpost=testbetrieb && testversand
+  if (testbetrieb && !testpost) versand={erlaubt:()=>false}
+  const termine=testbetrieb?terminverwaltung(pool):null
+  const terminSenden=testpost?terminpost(pool,versand,passkeys.ursprung):null
+  const konferenz=testbetrieb && video && !video.lokal?{...video,raumPraefix:'staging-'}:null
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
   const abgleichen=abgleichErstellen()
@@ -98,6 +108,9 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
         await pool.query('SELECT version FROM mitte.stand')
         return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
       }
+      if (testbetrieb && pfad==='/gesundheit/versand' && lesenAnfrage) {
+        return testpost && versand.produktiv()?antwort(200,'Bereit'):antwort(503,'Inaktiv')
+      }
       if (testbetrieb && pfad==='/gesundheit/version' && lesenAnfrage) {
         return antwort(200,process.env.RENDER_GIT_COMMIT || 'lokal')
       }
@@ -128,6 +141,11 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
           mcpAnfrage(req,res,await lesen(req,1024*1024),{profil,ursprung,pool,versand,senden,speicher})})
       }
       if (lesenAnfrage && pfad==='/robots.txt') return antwort(200,'User-agent: *\nDisallow: /\n')
+      if (lesenAnfrage && pfad==='/os/livekit.js') {
+        pruefe(konferenz,404)
+        const skript=new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url)
+        return antwort(200,await readFile(skript),'text/javascript; charset=utf-8')
+      }
       if (lesenAnfrage && (pfad==='/konto.css' || pfad==='/konto.js' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
         const datei=await statischeDatei(url,res)
         pruefe(datei,404)
@@ -244,15 +262,60 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
           }
           return antwort(204)
         }
+        const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|vorschau|kalender\.ics))?)?$/.exec(pfad)
+        if (termin && termine) {
+          const [,id,teil]=termin
+          if (lesenAnfrage) {
+            if (!id) return json(await termine.liste(profil.id))
+            const t=await termine.holen(id,profil.id)
+            if (teil==='vorschau') {
+              const {rows:[person]}=await pool.query('SELECT name FROM mitte.konto WHERE id=$1 AND aktiv',[t.von])
+              mailvorschau(res)
+              return html(terminVorschau(t,passkeys.ursprung,person?.name??'Ein Mitglied'))
+            }
+            if (teil==='kalender.ics') {
+              res.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
+              return antwort(200,kalender(t,passkeys.ursprung,profil.mail),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
+            }
+            pruefe(!teil,405)
+            return json(t)
+          }
+          pruefe(headers['x-mitte-profil']===String(profil.id),401)
+          if (teil==='einlass' && method==='POST') return json(await einlass(await termine.holen(id,profil.id),profil,konferenz))
+          pruefe(!teil && method===(id?'PUT':'POST'),405)
+          pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
+          const inhalt=await lesen(req,16384)
+          let befehl
+          try { befehl=JSON.parse(inhalt) } catch { pruefe(false) }
+          pruefe(konferenz || befehl?.ort?.art!=='livekit',409)
+          const benachrichtigen=befehl?.perMail===true && befehl.aktion!=='antwort'
+          if (benachrichtigen) {
+            pruefe(testpost && versand.produktiv(),409)
+            konto.begrenzen('terminmail:'+profil.id,20)
+            delete befehl.perMail
+          }
+          const gespeichert=await termine.schreiben(id,befehl,profil,benachrichtigen)
+          if (benachrichtigen) void terminSenden()
+          return json(gespeichert)
+        }
+        const umfrage=umfrageOrt(pfad)
+        if (umfrage) {
+          let befehl
+          if (!lesenAnfrage) {
+            pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+            try { befehl=JSON.parse(await lesen(req,2048)) } catch { pruefe(false) }
+          }
+          return json(await umfrageErgebnis(pool,profil,umfrage.id,befehl,umfrage.bereich,umfrage.nr))
+        }
         if (pfad==='/api/persoenlich') {
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let felder
           try { felder=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
-          pruefe(!testbetrieb || felder?.art!=='mail',403)
+          pruefe(!testbetrieb || testpost || felder?.art!=='mail',403)
           return json(await persoenlichSpeichern(pool,profil,felder))
         }
         if (pfad==='/api/mailvorschau') {
-          pruefe(!testbetrieb,403)
+          pruefe(!testbetrieb || testpost,403)
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let felder
           try { felder=JSON.parse(await lesen(req,128)) } catch { pruefe(false) }
@@ -265,7 +328,7 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
           return json(await profilSpeichern(pool,profil,aenderung,speicher))
         }
         if (pfad==='/api/einladungslink') {
-          pruefe(!testbetrieb,403)
+          pruefe(!testbetrieb || testpost,403)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
           const felder=new URLSearchParams(await lesen(req,256))
@@ -276,7 +339,7 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
             mailvorschau(res)
             return html(einladung(links,profil.name).html)
           }
-          pruefe(!testbetrieb,403)
+          pruefe(!testbetrieb || testpost,403)
           pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
           pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
           await konto.einladen(profil,new URLSearchParams(await lesen(req,2048)).get('mail'))
@@ -313,7 +376,7 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
             const stand=await laden(pool,profil,geaendert?null:seit,versand,nurPost)
             if (nurPost) return stand?json(stand):antwort(204)
             if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
-            if (stand && testbetrieb) stand.profil.testbetrieb=true
+            if (stand && testbetrieb) Object.assign(stand.profil,{testbetrieb:true,terminversand:testpost && versand.produktiv(),konferenz:konferenz?'cloud':'fehlt'})
             return stand?json(stand):antwort(204)
           }
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
@@ -334,6 +397,15 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
         pruefe(lesenAnfrage)
         if (pfad==='/os') return weiter('/os/')
         if (!profil) return weiter('/anmelden?weiter='+encodeURIComponent(pfad+url.search))
+        const raum=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(pfad)
+        if (raum) {
+          pruefe(konferenz,404)
+          const t=await termine.holen(raum[1],profil.id)
+          pruefe(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
+          const datei=await dateiLesen('/os/konferenz.html',stagingseite)
+          konferenzKopf(res,konferenz)
+          return html(datei.inhalt.toString().replace('data-konto=""','data-konto="'+profil.id+'"'))
+        }
         videoseite(res)
         return html(oberflaeche)
       }
@@ -362,11 +434,12 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
       return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
     }
   })
-  server.postausgang=senden??{warten:async()=>{}}
+  server.postausgang=senden??terminSenden??{warten:async()=>{}}
   server.on('listening',()=>{
-    if (!anbieter || !senden) return
-    void senden()
-    const takt=setInterval(senden,30000)
+    const zustellen=senden??terminSenden
+    if (!anbieter || !zustellen) return
+    void zustellen()
+    const takt=setInterval(zustellen,30000)
     takt.unref()
     server.once('close',()=>clearInterval(takt))
   })

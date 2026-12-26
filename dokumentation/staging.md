@@ -4,7 +4,7 @@
 
 ## Umgebung einrichten
 
-**Achtung, gemeinsame Daten.** [staging.mitte.de](https://staging.mitte.de/) und [mitte.de](https://mitte.de/) verwenden getrennte Programme, aber dasselbe Supabase-Projekt und denselben Dateispeicher. Wer auf Staging schreibt, ändert echte Inhalte. Das gilt auch für Abos, gespeicherte Fragen und den Lesestand. Beiträge können später im Rückblick des Produktivdienstes erscheinen. Für Testeinträge, automatisierte Prüfungen und Löschversuche die lokale Testdatenbank verwenden.
+**Achtung, gemeinsame Daten.** [staging.mitte.de](https://staging.mitte.de/) und [mitte.de](https://mitte.de/) verwenden getrennte Programme, aber dasselbe Supabase-Projekt und denselben Dateispeicher. Wer auf Staging schreibt, ändert echte Inhalte und kann E-Mails an alle Mitglieder auslösen. Das gilt auch für Abos, gespeicherte Fragen und den Lesestand. Beiträge können später im Rückblick des Produktivdienstes erscheinen. Für Testeinträge, automatisierte Prüfungen und Löschversuche die lokale Testdatenbank verwenden.
 
 Die Website ist als Git-Submodul eingebunden. Das ist ein Verweis auf eine feste Fassung des öffentlichen Repositorys. [Render lädt die verknüpfte Fassung beim Bereitstellen](https://render.com/docs/git-provider). Für lokale Staging-Tests zuerst `git submodule update --init quellen/mitte.de` ausführen. Nur Dateien aus `quellen/mitte.de/website/` werden als Website ausgeliefert. Die Statistik zeigt den mitgelieferten Stand. Testaufrufe werden auf mitte.de nicht mitgezählt.
 
@@ -13,13 +13,29 @@ Für ein Website-Update die gewünschte veröffentlichte Fassung in `quellen/mit
 1. **Supabase in Frankfurt** – Öffentliche Selbstregistrierung abschalten. Passwortanmeldung und [zeitbasierte Einmalcodes per Authenticator-App](https://supabase.com/docs/guides/auth/auth-mfa/totp) aktivieren. Das [Schema](../apps/staging/schema.sql) und anschließend einmalig die [Zugriffsrechte](../apps/staging/zugriffsrechte.sql) mit der Verwaltungsrolle einrichten. Für `mitte_staging` ein zufälliges Passwort und die Anmeldung freigeben. Der Dienst benötigt keine Rechte zum Ändern der Tabellen. Er prüft den privaten Medienspeicher `mitte-staging` beim Start und legt ihn bei Bedarf an. Ein bestehender privater Speicher erhält bei Bedarf die Freigabe für MP4, MOV und WebM.
 2. **Amazon SES in Frankfurt** – `updates@mitte.de` als Absender verifizieren, die von SES angegebenen Einträge zur Bestätigung der Domain in Cloudflare prüfen und den Schlüssel auf `ses:SendEmail` für diesen Absender begrenzen. Im [SES-Testbetrieb](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) die Empfänger ebenfalls verifizieren. Der Server verwendet die [HTTPS-Schnittstelle](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html). Damit entfallen die [im kostenlosen Render-Tarif gesperrten Mailports](https://render.com/docs/free).
 3. **Render in Frankfurt** – Den [Bauplan](../render.yaml) mit der freigegebenen Codequelle verbinden. Eine Instanz genügt für den Test. Die laufende Anmeldung bis zum zweiten Faktor liegt fünf Minuten im Arbeitsspeicher. Ein Neustart erfordert dann eine erneute Anmeldung. Die erste Anfrage nach einer Ruhephase kann im kostenlosen Tarif länger dauern.
-4. **Veröffentlichung** – Der bestehende Dienst `mitte-os-staging-4ghk` hat einen historischen Namen. Er liefert `main` für den öffentlichen Betrieb. Cloudflare ruft ihn über seine feste Render-Adresse auf. Nur dieser Dienst versendet E-Mails und erstellt Sicherungen. Der zweite Dienst liefert `staging` für `staging.mitte.de`. Er erhält keine Zugangsdaten für E-Mail oder Sicherungen. `/gesundheit` muss „Bereit“ melden. Die Prüfung der Sicherung läuft über die Weiterleitung von mitte.de.
+4. **Veröffentlichung** – Der Dienst `mitte-os-produktion-4ghk` liefert `main` für mitte.de. Cloudflare ruft ihn über die feste Adresse `mitte-os-staging-4ghk.onrender.com` auf. Nur dieser Dienst verarbeitet den gemeinsamen Postausgang, verschickt Rückblicke und erstellt Sicherungen. Der Dienst `mitte-os-testbetrieb-4ghk` liefert `staging` für staging.mitte.de über `mitte-os-test-4ghk.onrender.com`. Er verwendet einen eigenen Versandzugang und erhält keine Zugangsdaten für Sicherungen. `/gesundheit` muss „Bereit“ melden. Die Prüfung der Sicherung läuft über die Weiterleitung von mitte.de.
+
+### Termine und Video im Testbetrieb
+
+Nur der Dienst für `staging` bietet die [Terminfindung](https://staging.mitte.de/os/termine) an. Er braucht die [vierte und fünfte Datenbankerweiterung](freigabe.md). Für Video einen eigenen [LiveKit-Projektschlüssel](https://docs.livekit.io/reference/api/projects/keys/) erstellen und `LIVEKIT_URL`, `LIVEKIT_API_KEY` und `LIVEKIT_API_SECRET` direkt beim Testdienst hinterlegen. Die Adresse beginnt mit `wss://` und endet auf `.livekit.cloud`. Ohne diese drei Einstellungen lassen sich Treffen mit einem eigenen Link oder vor Ort planen. Der Dienst erzeugt den Videozugang nur für eingeladene, angemeldete Mitglieder. Nur die Raumseite erlaubt die Freigabe von Kamera, Mikrofon und Bildschirm.
+
+„Termin finden“ öffnen, Personen und Zeiten wählen und anschließend einen Vorschlag bestätigen. Die Eingeladenen sehen ihn unter „Termine“. Der Raum öffnet 15 Minuten vor Beginn. Die Kalenderdatei enthält einen Link zu Staging, keine Zugangsdaten. Die Mailvorschau zeigt den Inhalt. Bei aktiviertem Versand erhalten die Gäste nach dem Speichern echte Mails. Die bisherige Sicherung auf `main` erfasst die neue Termintabelle erst nach Übernahme des Sicherungscodes. Für den Test nur entbehrliche Termine verwenden. Beiträge mit Umfragen sind auch auf mitte.de als gewöhnliche Beiträge sichtbar.
 
 ### Einstellungen bei Render
 
+Render ergänzt bei diesem Bauplan die Dienstnamen um `-4ghk`. In der Datei stehen die Namen ohne diesen Zusatz, auch bei den sechs Verweisen über `fromService`. Vergleiche vor einem Abgleich die Namen im Dashboard, die Dienstkennungen, beide festen Adressen und die Tarife. Brich ab, wenn die Vorschau bei einer Umbenennung Dienste anlegen, ersetzen oder entfernen würde.
+
 Der [Bauplan](../render.yaml) liegt auf `main`. Die Ergänzung `MITTE_BETRIEB=test` ist ausschließlich für den Zweig `staging` vorgesehen. Ein Widerspruch zwischen Zweig und Betriebsart verhindert den Start. Änderungen am Bauplan erfordern eine manuelle Prüfung bei Render. Die Dienste übernehmen referenzierte Konfigurationen erst beim Abgleich des Bauplans. Nach einem Schlüsselwechsel beide Dienste prüfen.
 
-Für `staging.mitte.de/*` gilt eine [eigene Weiterleitung](../apps/staging/weiterleitung.mjs) auf Cloudflare. Sie sendet nur Sitzungscookies der Testversion an den Testdienst. Das Kennzeichen „Staging · Echte Daten“ erinnert an die gemeinsame Datenbank. Staging speichert Hinweise für den Posteingang, verschickt keine Sofortmails und verarbeitet keine Versandaufträge. Einladungen, Passwortwechsel, Verwaltung und E-Mail-Einstellungen liegen auf mitte.de. Nur der Produktivdienst erstellt Sicherungen und Rückblicke.
+Für `staging.mitte.de/*` gilt eine [eigene Weiterleitung](../apps/staging/weiterleitung.mjs) auf Cloudflare. Sie sendet nur Sitzungscookies der Testversion an den Testdienst. Das Kennzeichen „Staging · Echte Daten“ erinnert an die gemeinsame Datenbank. Passwortwechsel und Verwaltung bleiben auf mitte.de.
+
+### Echter Mailversand auf Staging
+
+Für den Testdienst in Render die beiden Geheimnisse `MITTE_TESTVERSAND_ID` und `MITTE_TESTVERSAND_SCHLUESSEL` eines eigenen Zugangs für Amazon SES in Frankfurt hinterlegen. Er braucht nur `ses:SendEmail` für den Absender `updates@mitte.de` und `ses:GetAccount` für die Statusprüfung. Mit `MITTE_TESTVERSAND=aktiv` neu bereitstellen. [Versandstatus](https://staging.mitte.de/gesundheit/versand) muss „Bereit“ melden. Die Prüfung sendet keine Nachricht. Zum Abschalten die Freigabe entfernen und erneut bereitstellen. Offene Terminmails können nach dem Wiedereinschalten weiterlaufen.
+
+- Direkt versandte Einladungen tragen „[MITTE Staging]“ im Betreff. Alle Mitglieder können E-Mails erhalten. Die Benachrichtigungseinstellungen gelten für beide Dienste. Allgemeine Hinweise laufen einmal über den gemeinsamen Postausgang.
+- Bei neuen Terminen, Bestätigungen, Änderungen und Absagen bekommt jeder aktive Gast mit eingeschalteten Terminmails eine eigene Nachricht. Wer den Termin organisiert, erhält keine Kopie. Feste Termine enthalten eine persönliche Kalenderdatei. Antworten auf Zeitvorschläge und die Freischaltung allein lösen keine Terminmail aus.
+- Die Warteschlange liegt im bestehenden Termindatensatz. Bei Fehlern gibt es bis zu fünf Versuche pro Gast. Eine neuere Fassung ersetzt noch ausstehende Nachrichten für denselben Termin.
 
 `GET /api/sitzung` prüft die Anmeldung für das öffentliche Menü. Nur `PUT /api/sitzung` verlängert eine bestehende Sitzung. Der Dienst prüft Herkunft, Profilnummer, aktives Konto und Ablaufzeit. Die [Frist](../apps/api/sitzung.mjs) für Datenbank und Cookie beträgt 31 Tage. Die Fristen der Einmalcodes und des zweiten Faktors bleiben unverändert. Sitzungen nach einer Anmeldung mit [Passkey](passkeys.md) gelten genauso lange. Abmelden, Passwortwechsel und Kontosperre widerrufen die betroffenen Sitzungen. Bereits abgelaufene Sitzungen erfordern eine neue Anmeldung.
 
@@ -89,6 +105,8 @@ Nach der Registrierung geht es direkt zur Einrichtung der Authenticator-App. Nac
 
 Die [Anleitung für Mitglieder](../apps/mcp/README.md) beschreibt beide Wege. Die Webanbindung teilt die bestehende Anwendung, Anmeldung und Datenbank. Die KI-App erhält nach der Freigabe im Browser einen eigenen befristeten Zugang über OAuth. Beide Domains verlangen getrennte Freigaben.
 
+Bestehende Verbindungen behalten ihre bisherigen Rechte. Für Umfragen braucht die App `mitte.umfragen`, in Chats zusätzlich `mitte.nachrichten`. Schreiben setzt `mitte.schreiben` voraus. Zum Planen von Releases müssen auch `mitte.releases` und die passende Rolle vorliegen. Die Rechte liegen in den vorhandenen Listen pro App und Verbindung. Bei einer erneuten Freigabe mit einer älteren App-Registrierung kann eine neue Registrierung nötig sein. Die Umfragedaten benötigen die [vierte Datenbankerweiterung](freigabe.md).
+
 1. Vor dem ersten Start das gemeinsame Schema einmal ergänzen. In einer Transaktion nur den Abschnitt ab `-- MCP-Verbindungen` aus [schema.sql](../apps/staging/schema.sql) und anschließend den Block ab `GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.mcp_programm` aus [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql) anwenden. Die bestehende Rolle bleibt erhalten. Der Start prüft alle drei Tabellen.
 2. Auf Staging den Dienst und die [Weiterleitung](../apps/staging/weiterleitung.mjs) gemeinsam aktualisieren. Im Livebetrieb gehört die Weiterleitung zur Website (`website/worker.mjs` im Repository mitte.de). Nur die Maschinenrouten für `/mcp`, Registrierung, Token und Metadaten übernehmen die Autorisierung der App. Sie erhalten keine Sitzungscookies. Die Freigabe verwendet die eigene Browsersitzung.
 3. Ohne Anmeldung muss `/mcp` mit Status 401 auf `/.well-known/oauth-protected-resource/mcp` verweisen. Ressource und Aussteller müssen zur aufgerufenen Domain passen. Erst lokal mit erfundenen Daten testen. Auf Staging mit dem eigenen Konto ausschließlich Lesen freigeben, `ueberblick` abrufen, unter **MCP-Verbindungen** trennen und den Entzug prüfen.
@@ -140,15 +158,53 @@ Beim ersten Ausrollen müssen zuvor geöffnete Apps einmal neu geladen werden. D
 
 ### Automatische Prüfung und Testversion
 
-Der [Prüflauf](../.github/workflows/pruefen.yml) startet für Pull Requests und Änderungen an beiden Zweigen. Er verwendet nur lokale Testkonten und eine kurzlebige PostgreSQL-Datenbank ohne Netzwerkzugriff. Für den letzten Schritt läuft ein separater Auftrag ohne ausgecheckten Quelltext. Nur dieser Auftrag erhält bei Änderungen auf `staging` den Auslöser des Testdienstes.
+Der [Prüflauf](../.github/workflows/pruefen.yml) startet für Pull Requests und Änderungen an beiden Zweigen. Er verwendet nur lokale Testkonten und eine kurzlebige PostgreSQL-Datenbank ohne Netzwerkzugriff. Nur der Veröffentlichungsschritt auf `staging` erhält den Auslöser des Testdienstes. Er läuft vor dem Abruf des Prüfskripts für die öffentlichen Bilder.
 
-1. In GitHub unter „Settings → Secrets and variables → Actions“ den [Deploy Hook](https://render.com/docs/deploy-hooks) von **mitte-os-test** als `MITTE_STAGING_DEPLOY_HOOK` hinterlegen. Die Adresse bleibt geheim. Bei einem Wechsel des Dienstes auch die geprüfte Dienstkennung im Prüflauf anpassen.
+Die [Auswahl](../.github/pruefumfang.mjs) berücksichtigt alle geänderten, verschobenen und entfernten Dateien. Der umfangreichste betroffene Bereich entscheidet. Die fünf Pflichtprüfungen bleiben auf beiden Zweigen aktiv.
+
+| Umfang | Beispiele | Prüfungen |
+| --- | --- | --- |
+| Klein | Dokumentation, ausgewählte Stile und Symbole | Programm, Sicherheit, Datenbank, Chrome und aktuelle App mit Passkeys auf beiden Mac- und beiden Windows-Plattformen |
+| Standard | Aufgaben, Diskussionen, Darstellung und Fachfunktionen von MCP | Zusätzlich die früher veröffentlichten Desktop-Versionen mit dem aktuellen Dienst |
+| Vollständig | Anmeldung, Rechte, Datenbank, Desktop, Abhängigkeiten, Prüflogik und alles Unbekannte | Zusätzlich Windows-Pakete bauen, prüfen, installieren und deinstallieren |
+
+Die Zusammenfassung in GitHub zeigt den Umfang oder verlinkt den übernommenen Lauf. Bei einem internen Pull Request für `staging` müssen Ausgangsstand und eingereichter Commit zum tatsächlichen Merge passen. Für `main` zählt nur der erfolgreich veröffentlichte Stand des Testzweigs. In beiden Fällen müssen alle fünf Prüfungen, der gesamte Dateibaum samt Website, die Desktop-Markierungen und der Umfang übereinstimmen. Ein Nachweis gilt höchstens 24 Stunden. Ohne passenden Nachweis laufen die Tests erneut. Bei einem Fehler im Vergleich gilt der vollständige Umfang.
+
+Der Zwischenspeicher enthält nur npm-Downloads, Electron und die PostgreSQL-Archive, getrennt nach System, Prozessor und Abhängigkeiten. Die Neuinstallation und die Prüfung der Downloads bleiben aktiv. Keine Testdaten, Zugangsdaten oder installierten Programme aufnehmen.
+
+Der vollständige Lauf startet außerdem jede Nacht um 01:37 UTC, bei einem manuellen Start und bei Versionsmarkierungen. Diese zusätzlichen Läufe veröffentlichen nichts. Vor einem offiziellen Release die [Freigabeprüfung](freigabe.md#veröffentlichung) ausführen.
+
+1. In GitHub unter „Settings → Secrets and variables → Actions“ den [Deploy Hook](https://render.com/docs/deploy-hooks) von **mitte-os-testbetrieb-4ghk** als `MITTE_STAGING_DEPLOY_HOOK` hinterlegen. Die Adresse bleibt geheim. Bei einem Wechsel des Dienstes auch die geprüfte Dienstkennung im Prüflauf anpassen.
 2. Den automatischen Start bei Render für beide Dienste deaktivieren. So startet der Testdienst erst nach erfolgreicher Prüfung. Die Veröffentlichung von `main` erfolgt weiter separat.
 3. GitHub vergleicht den aktuellen Zweig mit der geprüften Version und prüft nach der Veröffentlichung [Versionskennung](https://staging.mitte.de/gesundheit/version) und [Betriebsbereitschaft](https://staging.mitte.de/gesundheit). Bei einem Fehler zuerst den Zweig und den letzten Render-Vorgang vergleichen. Danach den fehlgeschlagenen Auftrag für den aktuellen Stand erneut starten.
 
 Für die Geräteübersicht vor dem ersten Start die Ergänzungen zu `mitte.sitzung` im [Schema](../apps/staging/schema.sql) anwenden. Die neue Nummer ist unabhängig vom Sitzungscookie. Der Dienst speichert nur eine grobe Gerätebezeichnung und die letzte Verlängerung. Der vorherige Programmstand kann die ergänzte Tabelle weiter nutzen.
 
 Für [Passkeys](passkeys.md#veröffentlichen) vor dem Start beider Dienste die Sitzungsspalten `passkey_bis` und `passkey_abfrage` ergänzen. Bei der Ersteinrichtung außerdem die Tabelle `mitte.passkey` sowie ihre Rechte und Richtlinie einspielen. Ohne die Tabelle startet der Dienst nicht. Das gilt für beide Dienste.
+
+### Dauer der Veröffentlichung messen
+
+Für einen Vergleich die Erstellungszeit des ersten GitHub-Prüflaufs für den Pull Request nach `staging` als Start nehmen. Für beide Dienste jeweils die Zeit bis zur Live-Meldung von Render für den zugehörigen Merge-Commit messen. Den Zeitpunkt der Bestätigung über die Domain und eine eventuelle Pause vor der Freigabe getrennt festhalten. Prüfumfang und Treffer im Zwischenspeicher mit angeben.
+
+Nach der Freigabe im Repository den ausgelieferten Stand prüfen. Die [Dateiauslieferung](../apps/staging/dateien.mjs) ergänzt bei einer gültigen Versionskennung auch die Verweise auf Schriftdateien. Deshalb jede Adresse mit ihrer eigenen lokalen Fassung vergleichen. Bei reinen Dokumentationsänderungen zusätzlich die Commit-Kennungen kontrollieren, da die Oberfläche unverändert bleibt.
+
+```sh
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {oberflaeche, statischeDatei} from './apps/staging/dateien.mjs'
+const pfad = oberflaeche.match(/\/os\/gestaltung\.css\?v=[0-9a-f]+/)[0]
+for (const domain of ['staging.mitte.de', 'mitte.de']) {
+  for (const weg of [pfad, pfad.split('?')[0]]) {
+    const url = new URL(weg, 'https://' + domain)
+    const {inhalt} = await statischeDatei(url, {setHeader() {}})
+    const antwort = await fetch(url, {signal: AbortSignal.timeout(15000)})
+    assert.equal(antwort.status, 200, url.href)
+    assert.ok(inhalt.equals(Buffer.from(await antwort.arrayBuffer())), url.href)
+    console.log(new Date().toISOString(), url.href, 'stimmt überein')
+  }
+}
+JS
+```
 
 ## Freigabe für Kontomails
 

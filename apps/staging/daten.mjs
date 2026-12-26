@@ -1,3 +1,4 @@
+import { auswerten } from '../api/umfragen.mjs'
 import { hinweisPlanen } from './versandplan.mjs'
 import { bisherigeZeiten, zeitVergeben } from './zeitangaben.mjs'
 import { bereinigen } from './bildschutz.mjs'
@@ -27,7 +28,7 @@ const sichtbar='(empfang IS NULL OR autor=$1 OR empfang=$1 OR $1=ANY(weitere))'
 // Beide Dienste teilen die Datenbank. Die ältere Version akzeptiert in „inhalt“
 // nur bekannte Felder. Beiträge können ergänzt, aber nicht umsortiert werden.
 function aufteilen(e) {
-  const {hilfe,vorstellung,...inhalt}=e
+  const {hilfe,vorstellung,umfrage,...inhalt}=e
   const zusatz={}
   const gegenstimmen={}
   if (e.beitraege) {
@@ -38,8 +39,8 @@ function aufteilen(e) {
   if (hilfe) zusatz.hilfe=hilfe
   if (vorstellung) zusatz.vorstellung=true
   const feld=e.beitraege?'beitraege':'kommentare'
-  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf || k.ablehnung)) {
-    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,ablehnung,...k},i)=>{
+  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf || k.ablehnung || k.umfrage)) {
+    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,ablehnung,umfrage,...k},i)=>{
       if (bearbeitet) (zusatz.bearbeitet??=[]).push(i)
       if (antwortAuf) (zusatz.antworten??=[]).push([i,antwortAuf])
       if (ablehnung?.length) gegenstimmen[i+1]=ablehnung
@@ -82,20 +83,28 @@ export function namenAufloesen(e,bezuege,namen) {
 const mitNachrichten=profil=>!profil.freigabe || profil.rechte.includes('mitte.nachrichten')
 
 async function datenLesen(db,profil) {
-  const {rows:konten}=await db.query(`SELECT k.id AS konto,k.name,k.ort,k.verwaltung,k.beitragskonto,'aktiv' AS status,
+  const {rows:personen}=await db.query(`SELECT k.id AS konto,k.name,k.ort,k.verwaltung,k.beitragskonto,
+    CASE WHEN k.aktiv THEN 'aktiv' END AS status,
     p.inhalt->>'foto' AS foto,p.inhalt->>'beitrag' AS beitrag,NULLIF(p.inhalt->'kontakt','{}') AS kontakt FROM mitte.konto k
-    LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
-    WHERE k.aktiv AND k.uid IS NOT NULL ORDER BY k.id`)
+    LEFT JOIN mitte.eintrag p ON k.aktiv AND p.bereich='profil' AND p.autor=k.id
+    WHERE k.uid IS NOT NULL ORDER BY k.id`)
+  // Auch frühere Mitglieder können Beiträge verfasst haben. Ihre Namen lösen
+  // nur bestehende Bezüge auf. Die Mitgliederliste enthält nur aktive Konten.
+  const namen=new Map(personen.map(k=>[k.konto,k.name]))
+  const konten=personen.filter(k=>k.status==='aktiv')
   pruefe(konten.some(k=>k.konto===profil.id),401)
   for (const konto of konten) if (!konto.kontakt) delete konto.kontakt
-  const namen=new Map(konten.map(k=>[k.konto,k.name]))
   const daten={fassung:1,konten}
   const fassungen={}
   const eigeneProjekte=[]
   for (const bereich of bereiche) daten[bereich]=[]
-  const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,gegenstimmen,fassung,autor=$1 AS eigen,to_jsonb(e)->'bezuege' AS bezuege FROM mitte.eintrag e WHERE bereich<>'profil'
+  const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,gegenstimmen,fassung,autor=$1 AS eigen,to_jsonb(e)->'bezuege' AS bezuege,
+    to_jsonb(e)#>'{umfrage,vorgabe}' AS vorgabe,to_jsonb(e)#>'{umfrage,antworten}' AS antworten
+    FROM mitte.eintrag e WHERE bereich<>'profil'
     AND ($2 OR bereich<>'nachrichten') AND ${sichtbar} ORDER BY erstellt`,[profil.id,mitNachrichten(profil)])
-  for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen,bezuege} of rows) {
+  for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen,bezuege,vorgabe,antworten} of rows) {
+    if (vorgabe) inhalt.umfrage=vorgabe
+    for (const [nr,u] of Object.entries(antworten??{})) (inhalt.beitraege??inhalt.kommentare)[nr-1].umfrage=u
     if (bereich==='projekte' && eigen) eigeneProjekte.push(inhalt.id)
     daten[bereich].push(namenAufloesen(ergaenzen(inhalt,zusatz,gegenstimmen),bezuege,namen))
     fassungen[bereich+'/'+inhalt.id]=fassung
@@ -107,15 +116,16 @@ async function datenLesen(db,profil) {
 
 // Kein kompletter Arbeitsbereich für ein ausgeblendetes Desktop-Fenster.
 async function posteingangLesen(db,profil,version) {
-  const {rows:konten}=await db.query(`SELECT id,name FROM mitte.konto
-    WHERE aktiv AND uid IS NOT NULL ORDER BY id`)
+  const {rows:personen}=await db.query(`SELECT id,name,aktiv FROM mitte.konto
+    WHERE uid IS NOT NULL ORDER BY id`)
+  const konten=personen.filter(k=>k.aktiv)
   const konto=konten.find(k=>k.id===profil.id)
   pruefe(konto,401)
   const {rows:[{persoenlich}]}=await db.query('SELECT persoenlich FROM mitte.konto WHERE id=$1',[profil.id])
   const {rows}=await db.query(`SELECT inhalt->>'id' AS id, inhalt->>'von' AS von,
     inhalt->'an' AS an, inhalt->'gelesen' AS gelesen,to_jsonb(e)->'bezuege' AS bezuege FROM mitte.eintrag e
     WHERE bereich='nachrichten' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
-  const namen=new Map(konten.map(k=>[k.id,k.name]))
+  const namen=new Map(personen.map(k=>[k.id,k.name]))
   for (const m of rows) namenAufloesen(m,m.bezuege,namen)
   return nachrichtenregeln.posteingang({...konto,persoenlich},rows,konten.map(k=>k.name),version)
 }
@@ -234,6 +244,17 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
       [bereich,e.id,profil.id,an,inhalt,bereich==='aufgaben' && e.fertig,weitere.length?weitere:null,zusatz])
     pruefe(r.rowCount,409)
   }
+  // Nur neue Vorgaben ergänzen. Gleichzeitige Stimmen bleiben in ihren eigenen Feldern.
+  const neu={}
+  if (e.umfrage && !alt?.umfrage) neu.vorgabe=e.umfrage
+  const feld=bereich==='fragen'?'beitraege':'kommentare'
+  const anhaenge=e[feld]??[]
+  if (anhaenge.slice(alt?.[feld]?.length??0).some(k=>k.umfrage)) {
+    neu.antworten={}
+    anhaenge.forEach((k,i)=>{ if (k.umfrage) neu.antworten[i+1]=k.umfrage })
+  }
+  if (Object.keys(neu).length) await db.query(`UPDATE mitte.eintrag SET umfrage=coalesce(umfrage,'{}'::jsonb) || $3::jsonb
+    WHERE bereich=$1 AND id=$2`,[bereich,e.id,neu])
   antwort.fassungen[key]=fassung+1
 }
 
@@ -257,6 +278,34 @@ export async function sitzungPruefen(db,profil) {
   }
 }
 
+// Abstimmungen sperren nur die betroffene Diskussion und verändern weder Lesestand noch Beitragsfassung.
+export function umfrageErgebnis(pool,profil,id,befehl,bereich='fragen',nr=0) {
+  if (profil.freigabe) {
+    pruefe(befehl===undefined && profil.rechte?.includes('mitte.umfragen'),403)
+    if (bereich==='nachrichten') pruefe(mitNachrichten(profil),403)
+  }
+  pruefe(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))
+  return transaktion(pool,async db=>{
+    const schreiben=befehl!==undefined
+    const {rows:[eintrag]}=await db.query(`SELECT umfrage,inhalt->'verlauf' AS verlauf FROM mitte.eintrag
+      WHERE bereich=$3 AND id=$2 AND ${sichtbar} ${schreiben?'FOR UPDATE':''}`,[profil.id,id,bereich])
+    await sitzungPruefen(db,profil)
+    const daten=eintrag?.umfrage
+    const vorgabe=nr?daten?.antworten?.[nr]:daten?.vorgabe
+    pruefe(vorgabe,404)
+    const stimmen=nr?((daten.antwortstimmen??={})[nr]??={}):(daten.stimmen??={})
+    const namen=new Map()
+    if (!vorgabe.ohneNamen) {
+      const konten=await db.query('SELECT id,name FROM mitte.konto WHERE aktiv AND id=ANY($1::int[])',
+        [[...Object.keys(stimmen).map(Number),profil.id]])
+      for (const k of konten.rows) namen.set(k.id,k.name)
+    }
+    const ergebnis=auswerten(vorgabe,eintrag.verlauf??[],stimmen,profil.id,befehl,namen)
+    if (schreiben) await db.query('UPDATE mitte.eintrag SET umfrage=$2 WHERE bereich=$3 AND id=$1',[id,daten,bereich])
+    return ergebnis
+  })
+}
+
 export function persoenlichSpeichern(pool,profil,wert) {
   const befehl=persoenlicherBefehl.parse(wert)
   return transaktion(pool,async db=>{
@@ -275,6 +324,8 @@ export function persoenlichSpeichern(pool,profil,wert) {
     }
     const p=anpassen(konto.persoenlich,befehl,frage)
     if (p!==konto.persoenlich) await db.query('UPDATE mitte.konto SET persoenlich=$2 WHERE id=$1',[profil.id,p])
+    // Durch FOR UPDATE erhält nur der erste Tab den Hinweis.
+    if (befehl.art==='apphinweis') return {anzeigen:p!==konto.persoenlich,stand:p.stand}
     return p||{}
   })
 }
@@ -347,6 +398,9 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
       const jetzt=structuredClone(daten)
       const antwort={fassungen:{},nummern:{}}
       const bearbeiter={...profil,eigeneProjekte}
+      // Nur in dieser Transaktion stammen die vollständigen Einträge aus der
+      // aktuellen Zuordnung. Ältere Dienste teilen sich dieselbe Datenbank.
+      if (aenderungen.some(a=>a.fassung)) await db.query("SET LOCAL mitte.aktuelle_namen='ja'")
       for (const a of aenderungen) await eintragen(db,bearbeiter,a,jetzt,fassungen,antwort)
       if (ort!==undefined) await db.query('UPDATE mitte.konto SET ort=$1 WHERE id=$2',[ort,profil.id])
       for (const b of hochgeladen) {

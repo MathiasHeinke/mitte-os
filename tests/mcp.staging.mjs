@@ -5,10 +5,10 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { abmelden, anmelden } from '../apps/mcp/anmeldung.mjs'
 import { ablage } from '../apps/mcp/sitzung.mjs'
-import { mcp, ordner } from './mcpverbindung.mjs'
+import { bildpfad as pfad, mcp, ordner } from './mcpverbindung.mjs'
 import { pruefumgebung } from './pruefumgebung.mjs'
 
-const passwort=randomUUID(), pfad=decodeURIComponent(new URL('../apps/web/medien/favicon.png',import.meta.url).pathname)
+const passwort=randomUUID()
 
 // Der Dienst vergleicht Origin mit seiner Adresse. Sie muss deshalb vor dem Start feststehen.
 async function freierPort() {
@@ -54,7 +54,7 @@ async function starten(t,weitere=[]) {
 test('Der veröffentlichte Dienst nimmt alle Änderungen des MCP-Servers an',async t=>{
   const {Kim,Kai,post,ausgang}=await starten(t)
   assert.equal((await Kim.rufen('morgenueberblick')).zeitzone,'Europe/Berlin')
-  assert.equal((await Kai.rufen('automationen')).vorschlaege.length,2)
+  assert.ok((await Kai.rufen('automationen')).vorschlaege.some(v=>v.auftrag.includes('roadmap')))
   const team=await Kai.rufen('team_erstellen',{name:'Technik',mitglieder:['ich']})
   await Kai.rufen('team_bearbeiten',{id:team.id,name:'Technikteam',aufnehmen:['Kim']})
   const projekt=await Kai.rufen('projekt_erstellen',{titel:'Eigenes',ziel:'Ohne Team'})

@@ -1,5 +1,7 @@
+import { umfrage, umfragePruefen } from '../api/umfragen.mjs'
 import { nachricht, neueNachrichtGueltig } from '../api/nachrichten.mjs'
 import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
+import { releases, releaseplanungPruefen } from '../api/releaseplanung.mjs'
 import { aufgabenstatusGueltig } from '../api/aufgabenstatus.mjs'
 import { stimmenErgaenzen, stimmenGueltig, mitStimmenVon } from '../api/zustimmung.mjs'
 import { antwortbezugGueltig, kommentarGueltig } from '../api/kommentare.mjs'
@@ -17,7 +19,8 @@ const inhalt=z.string().max(100000)
 const zeit=z.number().int().positive().max(8640000000000000)
 const textfassung=z.strictObject({person,inhalt:inhalt.min(1),zeit})
 const kommentar=textfassung.extend({bearbeitet:z.literal(true).optional()})
-const beitrag=kommentar.extend({anzahl:z.literal(0),zustimmung:z.array(person),ablehnung:z.array(person).optional(),antwortAuf:z.number().int().positive().optional()})
+const kommentarMitUmfrage=kommentar.extend({umfrage:umfrage.optional()})
+const beitrag=kommentarMitUmfrage.extend({anzahl:z.literal(0),zustimmung:z.array(person),ablehnung:z.array(person).optional(),antwortAuf:z.number().int().positive().optional()})
 const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschlossen:z.boolean().optional(),
   ergebnis:z.string().trim().min(1).max(500).optional(),grund:inhalt.optional()})
 const projektsymbol=z.enum(['projekte','maske','code','produkt','forschung','vergleich','daten','wolke',
@@ -27,13 +30,13 @@ const hilfe=z.strictObject({faehigkeiten:z.string().max(120),aufwand:z.string().
 const formate={
   teams:z.strictObject({id,name:titel.max(48),mitglieder:z.array(person).min(1)}),
   projekte:z.strictObject({id,titel:titel.max(60),person:person.default(''),ziel:z.string(),symbol:projektsymbol.optional(),
-    team:optionalerBezug.default(''),phase:z.number().int().default(geplant),frage:bezug}),
+    team:optionalerBezug.default(''),phase:z.number().int().default(geplant),frage:bezug,releases:releases.optional()}),
   dokumente:z.strictObject({id,fassungen:z.array(textfassung.extend({id,titel})).min(1),
     kommentare:z.array(kommentar).optional()}),
-  aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt:optionalerBezug,
-    prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig']),
-    fertig:z.boolean(),hilfe:hilfe.optional(),frage:bezug,kommentare:z.array(kommentar)}),
-  fragen:z.strictObject({id,titel,grund:inhalt,vorstellung:z.literal(true).optional(),projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
+  aufgaben:z.strictObject({id,umfrage:umfrage.optional(),nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt:optionalerBezug,
+    prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig','abgelehnt']),release:optionalerBezug.optional(),
+    fertig:z.boolean(),hilfe:hilfe.optional(),frage:bezug,kommentare:z.array(kommentarMitUmfrage)}),
+  fragen:z.strictObject({id,titel,umfrage:umfrage.optional(),grund:inhalt,vorstellung:z.literal(true).optional(),projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
     verlauf:z.array(schritt),beitraege:z.array(beitrag),zustimmung:z.array(person).optional(),ablehnung:z.array(person).optional()}),
   feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
     erledigt:z.boolean(),kommentare:z.array(kommentar)}),
@@ -101,6 +104,7 @@ function fragePruefen(f,alt,profil) {
 
 export function validieren(bereich,wert,alt,daten,profil) {
   const e=formate[bereich].parse(wert)
+  if (['fragen','aufgaben','nachrichten'].includes(bereich)) umfragePruefen(e,alt,profil,bereich)
   const ich=profil.name
   const admin=profil.verwaltung
   const bekannt=n=>daten.konten.some(k=>k.name===n)
@@ -113,6 +117,10 @@ export function validieren(bereich,wert,alt,daten,profil) {
     pruefe(!daten.teams.some(t=>t.id!==e.id && t.name.toLowerCase()===e.name.toLowerCase()),409)
   } else if (bereich==='projekte') {
     if (alt) pruefe(e.frage===alt.frage,403)
+    const status=releaseplanungPruefen(e,alt,profil)
+    pruefe(status===200,status)
+    // Die Projektleitung darf auch ohne Teamrecht ausschließlich die Releaseplanung ändern.
+    if (alt && ich===alt.person && gleich({...alt,releases:e.releases},e)) return e
     if (alt && !admin) {
       // Ohne Team bleibt das Projekt bei der Person, die es angelegt hat.
       pruefe(alt.team ? alt.team===e.team : profil.eigeneProjekte.includes(alt.id),403)

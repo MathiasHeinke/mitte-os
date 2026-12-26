@@ -6,7 +6,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as warten} from 'node:timers/promises'
 import {werkbank} from '../apps/ki/werkbank.mjs'
 import {Hinweis,katalog,prozess,codexProtokoll} from '../apps/ki/modelle.mjs'
-import {ausschnitte,auswerten,basis,entwurf,original,rekonstruktion} from '../apps/ki/quellen.mjs'
+import {ansichten,ausschnitte,auswerten,basis,entwurf,original,rekonstruktion} from '../apps/ki/quellen.mjs'
 import {vorbereiten} from '../apps/ki/auftrag.mjs'
 import {zeichnen} from '../apps/ki/ansicht.mjs'
 
@@ -234,6 +234,18 @@ test('Fehler in der Bildprobe lassen den letzten lesbaren Entwurf stehen',async 
   s=await fertig()
   assert.match(s.fehler,/Bildprobe: Seitlicher Überlauf/)
   assert.equal(s.entwurf.kennung,e)
+})
+
+test('Alle Bildproben laden auch mit Releaseplanung, Terminen und Abstimmungen',async()=>{
+  for(const ansicht of Object.keys(ansichten)) {
+    for(const schmal of [false,true]) {
+      const html=await zeichnen(original,ansicht,schmal)
+      assert.ok(html.trim(),ansicht+' · '+(schmal?'schmal':'breit'))
+      if(ansicht==='aufgabe') assert.match(html,/aria-label="Release"/)
+      if(ansicht==='menue') assert.match(html,/Mein Profil/)
+      assert.doesNotMatch(html,/<script\b/i)
+    }
+  }
 })
 
 test('Die Bildprobe erhält keinen Node-Zugriff und gibt aktiven Inhalt nicht an Chrome weiter',async()=>{

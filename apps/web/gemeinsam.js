@@ -128,7 +128,7 @@ const gemeinsam = (() => {
   }
 
   function einladen() {
-    if (profil().testbetrieb) return kontoinhalt('Mitglied einladen',
+    if (profil().testbetrieb && !profil().terminversand) return kontoinhalt('Mitglied einladen',
       '<p>Die Testversion versendet keine E-Mails. <a class="quelle" href="https://mitte.de/os/mitglieder/einladen">Auf mitte.de einladen</a></p>')
     const vorschau='<a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a>'
     if (!profil().staging) return kontoinhalt('Mitglied einladen',`
@@ -331,10 +331,11 @@ const gemeinsam = (() => {
     const zeit = new Date(m.zeit)
     const tag = zeit.toDateString() === new Date().toDateString() ? '' : datum(m.zeit) + ' · '
     const uhr = zeit.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
-    return `<div class="nachricht" data-nachricht="${text(m.id||'')}">
+    return `<div class="nachricht" data-verlauf-zeit="${Number(m.zeit)}" data-nachricht="${text(m.id||'')}">
       <div>
         ${profilverweis(m.von,m.von === profil().name ? 'Du' : text(m.von))} <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>
-        ${beitraege.lesen(m.inhalt)}
+        ${m.umfrage && m.inhalt===m.umfrage.titel?'':beitraege.lesen(m.inhalt)}
+        ${umfragen.rahmen(m,'nachrichten/'+m.id)}
       </div>
     </div>`
   }
@@ -374,11 +375,11 @@ const gemeinsam = (() => {
     return kopf(g ? text(g.name) : 'Neue Nachricht', g ? '' : knopf('nachricht-abbrechen','Abbrechen','','weiter')) +
       `<div class="unterhaltung">
         ${g?.start ? gruppeZeigen(g) : ''}
-        ${g ? `<div id="nachrichtenverlauf" role="log" aria-label="Verlauf" tabindex="0">${g.verlauf.map(nachricht).join('') || '<p class="leer">Schreibe die erste Nachricht.</p>'}</div>` : ''}
+        ${g ? `<div id="nachrichtenverlauf" role="log" aria-label="Verlauf" tabindex="0">${g.verlauf.map(nachricht).join('') || '<p class="leer">Schreibe die erste Nachricht.</p>'}${termine.verlauf('chat',g.verlauf.find(m=>m.id)?.id)}</div>` : ''}
         <form id="direktnachricht" data-ziel="${ziel}">
           ${an}${beitraege.feld(feld,senden)}
         </form>
-        <small>${profil().testbetrieb?'Die Beteiligten sehen die Nachricht auch auf mitte.de. Es wird keine E-Mail verschickt.':profil().staging?'Die Beteiligten können eine E-Mail mit Textvorschau erhalten.':'Lokaler Test'} Bitte keine vertraulichen Inhalte senden.</small>
+        <small>${profil().testbetrieb && !profil().terminversand?'Die Beteiligten sehen die Nachricht auch auf mitte.de. Es wird keine E-Mail verschickt.':profil().staging?'Die Beteiligten können eine E-Mail mit Textvorschau erhalten.':'Lokaler Test'} Bitte keine vertraulichen Inhalte senden.</small>
       </div>`
   }
 
@@ -453,12 +454,13 @@ const gemeinsam = (() => {
       }
       zeigeEnde()
       verlauf.addEventListener('load', zeigeEnde, true)
+      verlauf.addEventListener('umfragengroesse',zeigeEnde)
       gelesen()
     }
     const auswahl = new Set(nachrichtentwuerfe.get(key)?.an || [])
     function merken() {
       nachrichtentwuerfe.set(key, {an:[...auswahl],inhalt:inhalt.value})
-      formular.querySelector('[type=submit]').disabled = !inhalt.value.trim() || (an && !auswahl.size)
+      formular.querySelector('[type=submit]').disabled = (!inhalt.value.trim() && !umfrageanhaenge.holen(formular)) || (an && !auswahl.size)
     }
     if (an) {
       const zeile = formular.querySelector('.ausgewaehlt')
@@ -506,12 +508,14 @@ const gemeinsam = (() => {
     formular.onsubmit = e => {
       e.preventDefault()
       e.stopPropagation()
-      if (key !== schluessel(ziel) || !inhalt.value.trim()) return
+      const umfrage=umfrageanhaenge.holen(formular)
+      if (key !== schluessel(ziel) || (!inhalt.value.trim() && !umfrage) || !umfrageanhaenge.pruefen(formular)) return
       const namen = an ? [...auswahl] : gespraeche().find(g=>g.ziel===ziel)?.an
       if (!namen?.length) return hinweis('Bitte wähle mindestens ein Mitglied aus.')
       if (!namen.every(mitgliedskonto)) return hinweis('Eine Person ist nicht mehr aktiv. Bitte prüfe die Auswahl.')
       const m = {id:neuId(),von:profil().name,an:namen.length===1?namen[0]:namen,
-        inhalt:inhalt.value.trimEnd(),zeit:Date.now(),gelesen:[]}
+        inhalt:inhalt.value.trimEnd() || umfrage.titel,zeit:Date.now(),gelesen:[],...umfrage && {umfrage}}
+      umfrageanhaenge.entfernen(formular)
       daten.nachrichten.push(m)
       nachrichtentwuerfe.delete(key)
       sichern()
@@ -530,6 +534,7 @@ const gemeinsam = (() => {
         ersetzeSeite(wert === 'neu' ? einstieg() || 'teams' : mitEinstieg('teams/' + wert))
         break
       case 'nachricht-abbrechen':
+        umfrageanhaenge.entfernen($('#direktnachricht'))
         nachrichtentwuerfe.delete(schluessel('nachrichten/neu'))
         ersetzeSeite('nachrichten')
         break

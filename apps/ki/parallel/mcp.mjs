@@ -33,9 +33,12 @@ function zertifikat(ordner) {
       '[ext]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\n'+
       'keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n'
     try {
+      // Die Linux-Prüfumgebung kann Nodes Socket nicht als /dev/stdin
+      // erneut öffnen. Die Konfiguration enthält nur die lokalen Vorgaben.
+      writeFileSync(join(dir,'lokal.cnf'),input,{flag:'wx',mode:0o600})
       execFileSync('openssl',['req','-new','-newkey','rsa:2048','-nodes','-x509','-sha256','-days','365',
-        '-config','/dev/stdin','-keyout','privat.key','-out','lokal.crt'],{cwd:dir,input,timeout:10000,
-          env:{PATH:'/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin'},stdio:['pipe','ignore','ignore']})
+        '-config','lokal.cnf','-keyout','privat.key','-out','lokal.crt'],{cwd:dir,timeout:10000,
+          env:{PATH:'/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin'},stdio:'ignore'})
     } catch {throw new Hinweis('Das Zertifikat für Einladungen benötigt OpenSSL.',503)}
     cfg={dir,port:0}
   } else cfg=JSON.parse(readFileSync(datei,'utf8'))

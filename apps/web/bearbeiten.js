@@ -15,6 +15,7 @@ function editorStart() {
   groessenbeobachter?.disconnect()
   const form=$('form[data-editor]')
   if (!form) return
+  if (seite==='frage') umfragen.verbinden(form)
   if (seite==='projekt') projektEingabe(form)
   if (form.elements.hilfe) {
     const schalter=form.elements.hilfe
@@ -32,6 +33,7 @@ function editorStart() {
     const daten=Object.fromEntries(new FormData(form))
     // Deaktivierte Felder fehlen sonst in den Formulardaten und im Entwurf.
     for (const feld of form.querySelectorAll('select:disabled')) daten[feld.name]=feld.value
+    if (seite==='frage') umfragen.entwurf(form,daten)
     if (form.elements.hilfe) daten.hilfe=form.elements.hilfe.checked
     if (form.elements.bezug) daten.bezug=form.elements.bezug.checked
     return daten
@@ -57,11 +59,15 @@ function editorStart() {
         return hinweis('Bitte fülle das Feld aus.')
       }
     }
+    if (!umfrageanhaenge.pruefen(form)) return
     const inhalt=werte()
+    const umfrage=umfrageanhaenge.holen(form)
+    if (umfrage) inhalt.umfrage=umfrage
     for (const key of Object.keys(inhalt)) if (typeof inhalt[key]==='string' && key!=='ziel') inhalt[key]=['inhalt','grund'].includes(key)?inhalt[key].trimEnd():inhalt[key].trim()
     const ziel=({feedback:speichereTicket,aufgabe:speichereAufgabe,frage:speichereFrage,projekt:speichereProjekt,beschluss:speichereBeschluss})[seite](inhalt)
     if (!ziel) return
     sichern()
+    umfrageanhaenge.entfernen(form)
     objektEntwuerfe.delete(key)
     ersetzeSeite(ziel)
   }
@@ -73,6 +79,7 @@ function verwerfen() {
   const zurueck=$('form[data-editor]')?.dataset.zurueck
   if (!zurueck) return
   if (seite==='feedback') beitraege.ticketLeeren(true)
+  umfrageanhaenge.entfernen($('form[data-editor]'))
   objektEntwuerfe.delete(entwurfSchluessel())
   ersetzeSeite(zurueck)
 }
@@ -189,7 +196,8 @@ function aufgabenFelder(a) {
   return eigenschaft('status','Status',auswahl('status',aufgabenStatus))+
     eigenschaft('prioritaet','Priorität',auswahl('prioritaet',prioritaeten))+
     eigenschaft('person','Verantwortlich',option('','Nicht zugewiesen',a.person)+bisher+teamnamen().map(n=>option(n,n,a.person)).join(''))+
-    eigenschaft('projekt','Projekt',option('','Ohne Projekt',a.projekt)+projektOptionen(a.projekt))
+    eigenschaft('projekt','Projekt',option('','Ohne Projekt',a.projekt)+projektOptionen(a.projekt))+
+    releaseFeld(a.projekt,a.release)
 }
 function startpersonWaehlen(titel,entwurf,uebernehmen) {
   const dialog=document.createElement('dialog')
@@ -232,12 +240,19 @@ function aufgabenFelderVerbinden() {
     bisher=status.value
     wer=person.value
     // Im Editor bleibt auch die gemeinsame Auswahl bis zum Speichern ein Entwurf.
+    if (feld.name==='projekt') {
+      const alt=felder.querySelector('[name=release]')
+      alt.outerHTML=releaseFeld(feld.value)
+      auswahlGestalten([felder.querySelector('[name=release]')])
+      if (!form) aufgabe.release=''
+    }
     if (form) return form.dispatchEvent(new Event('input'))
     aufgabe[feld.name]=feld.value
     aufgabe.person=wer
     aufgabe.fertig=aufgabe.status==='fertig'
     const angabe=$('.hilfeangabe')
-    if (angabe) angabe.hidden=aufgabe.fertig
+    if (angabe) angabe.hidden=aufgabe.fertig || aufgabe.status==='abgelehnt'
+    if (feld===status && status.value==='abgelehnt') hinweis('Aufgabe abgelehnt. Du kannst den Grund als Kommentar ergänzen.')
     sichern()
     leiste()
   }
@@ -274,6 +289,10 @@ function hilfeFelder(a) {
       <label class="zeile"><input name="einstieg" type="checkbox" ${h.einstieg?'checked':''}> Für den Einstieg geeignet</label>
     </fieldset></div>`
 }
+function neueAufgabeProjekt() {
+  const p=seite==='projekt'?projekt:seite==='aufgaben' && id==='roadmap'?planProjekt():null
+  return p?'/'+p.id:''
+}
 function aufgabenEditor() {
   const alt=aufgaben.find(a=>a.id===id)
   const quelle=!alt && reiter?.startsWith('aus-')?findeFrage(reiter.slice(4)):null
@@ -282,19 +301,20 @@ function aufgabenEditor() {
   const a=vorlage()||alt||{
     hilfe:filter[1]==='mithelfen',projekt:p?.id||quelle?.projekt||'',prioritaet:'normal',
     person:filter[0]==='aufgaben' && filter[1]==='meine'?profil().name:'',
-    status:'offen'
+    status:'offen',release:new URLSearchParams(location.search).get('release')
   }
   const ziel=alt?mitEinstieg('aufgabe/'+id):einstieg() || (p?'projekt/'+p.id+'/arbeit':quelle?(beschluss(quelle)?'entscheidung/':'frage/')+quelle.id:'aufgaben')
   return `<form class="objekt-editor" data-editor id="aufgaben-editor" data-zurueck="${ziel}">
     ${titelFeld('Aufgabentitel',a.titel)}
     <div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
     ${editorText('inhalt','Was möchtest du erreichen?',a.inhalt)}
+    ${alt?.umfrage?`<p class="leise">Die Umfrage „${text(alt.umfrage.titel)}“ bleibt unverändert.</p>`:''}
     ${hilfeFelder(a)}
     ${quelle?`<a class="weiter ursprung" href="/os/${beschluss(quelle)?'entscheidung':'frage'}/${quelle.id}">${icon('diskussion',16)}${text(quelle.titel)}</a>`:''}
     ${editorAktionen(alt?'Speichern':'Aufgabe erstellen')}
   </form>`
 }
-function speichereAufgabe({titel,inhalt,projekt,prioritaet,status,person,hilfe,faehigkeiten='',aufwand='',kontakt='',einstieg}) {
+function speichereAufgabe({titel,inhalt,umfrage,projekt,release='',prioritaet,status,person,hilfe,faehigkeiten='',aufwand='',kontakt='',einstieg}) {
   let a=aufgaben.find(a=>a.id===id)
   if (status==='arbeit' && !mitgliedskonto(person) && !(person && a?.status==='arbeit' && a.person===person)) {
     return hinweis('Wähle für „In Arbeit“ eine verantwortliche Person aus.')
@@ -304,7 +324,8 @@ function speichereAufgabe({titel,inhalt,projekt,prioritaet,status,person,hilfe,f
     a={id:neuId(),nummer:Math.max(0,...aufgaben.map(a=>a.nummer))+1,erstelltVon:profil().name,kommentare:[],frage:ursprung?.id}
     aufgaben.unshift(a)
   }
-  Object.assign(a,{titel,inhalt,projekt,prioritaet,status,person,fertig:status==='fertig'})
+  if (umfrage) a.umfrage=umfrage
+  Object.assign(a,{titel,inhalt,projekt,release,prioritaet,status,person,fertig:status==='fertig'})
   if (hilfe && typeof hilfe==='boolean') {
     a.hilfe={faehigkeiten,aufwand,kontakt,einstieg:!!einstieg,zeit:a.hilfe?.zeit||Date.now()}
   } else if (!hilfe) delete a.hilfe
@@ -326,13 +347,15 @@ function frageQuelle() {
 }
 function fragenEditor() {
   const {bezug,thema,zurueck}=frageQuelle()
-  const f=vorlage() || {projekt:thema,bezug:true}
+  const zentral=thema!=='vorstellungen' && new URLSearchParams(location.search).has('abstimmung')
+  const f=vorlage() || {projekt:thema,bezug:true,mitUmfrage:zentral,zentral}
   const vorstellung=thema==='vorstellungen'
   const [g,t]=bezug.split('/')
   return `<form class="objekt-editor" data-editor id="fragen-editor" data-zurueck="${zurueck}">
-    ${titelFeld(vorstellung?'Titel deiner Vorstellung':'Was möchtest du klären?',f.titel??(vorstellung?'Hallo, ich bin '+profil().name:''))}
+    ${titelFeld(vorstellung?'Titel deiner Vorstellung':zentral?'Worüber möchtest du abstimmen?':'Was möchtest du klären?',f.titel??(vorstellung?'Hallo, ich bin '+profil().name:''))}
     <div class="metadaten eigenschaften">
       ${vorstellung?'<span>Vorstellungen · Für alle Mitglieder sichtbar</span>':eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
+      ${vorstellung || zentral?'':umfragen.schalter(f)}
       ${bezug?`<label class="zeile" ${f.projekt!=='agenten'?'hidden':''}><input type="checkbox" name="bezug" ${f.bezug?'checked':''}> Mit Entwurf „${beispiele[g][t][0]}“ verbinden</label>`:''}
     </div>
     ${vorstellung?`<section id="vorstellungsfragen">
@@ -345,14 +368,20 @@ function fragenEditor() {
       </ul>
     </section>`:''}
     ${vorstellung?editorText('grund','Deine Vorstellung …',f.grund,true,'vorstellungsfragen'):editorText('grund','Hintergrund der Frage (optional)',f.grund)}
-    ${editorAktionen(vorstellung?'Vorstellung teilen':'Frage stellen')}
+    ${vorstellung?'':umfragen.editor(f,false,zentral)}
+    ${editorAktionen(vorstellung?'Vorstellung teilen':zentral?'Abstimmung starten':'Frage stellen')}
   </form>`
 }
-function speichereFrage({titel,grund,projekt,bezug}) {
+function speichereFrage(eingabe) {
+  const {titel,grund,projekt,bezug}=eingabe
   const quelle=frageQuelle()
   const f={id:neuId(),titel,grund,projekt,entwurf:bezug && projekt==='agenten'?quelle.bezug:'',
     person:profil().name,zeit:Date.now(),beitraege:[],verlauf:[]}
   if (quelle.thema==='vorstellungen') { f.vorstellung=true; f.projekt='' }
+  if (eingabe.mitUmfrage && !f.vorstellung) {
+    f.umfrage=umfragen.vorgabe(eingabe)
+    if (!f.umfrage) return
+  }
   if (quelle.ansicht && projekt==='werkstatt') f.ansicht=true
   fragen.unshift(f)
   return mitEinstieg('frage/'+f.id+(zumThema(quelle.thema)(f)?themenpfad(quelle.thema):''))

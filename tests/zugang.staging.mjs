@@ -142,7 +142,7 @@ test('Die Website bietet je nach Sitzung den Zugang oder das Dashboard an',async
     assert.match(html,/href="\/registrieren">Bewerben/)
     assert.doesNotMatch(html,/Dashboard|\/abmelden/)
     if (weg==='/updates/') {
-      assert.match(html,/id="v0-3"[\s\S]*In Entwicklung[\s\S]*id="v0-2"/)
+      assert.match(html,/id="v0-3"[^>]*class="aktuell"[\s\S]*Aktuelle Version[\s\S]*2026-12-26[\s\S]*id="v0-2"[^>]*class="frueher"/)
       assert.match(antwort.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube-nocookie\.com/)
     }
     if (weg==='/') {
@@ -187,6 +187,55 @@ async function schreiben(b,id,bereich,wert,fassung=0,bilder=[]) {
 }
 const aufgabe=()=>({id:randomUUID(),nummer:1,titel:'Termin abstimmen',person:'Kai',erstelltVon:'Kim',kommentare:[],
   projekt:'',inhalt:'',status:'offen',prioritaet:'normal',fertig:false})
+
+test('Releaseplanung, Zuständigkeit, veraltete Eingaben und Ablehnung',async t=>{
+  const {a,b,c}=await starten(t)
+  const p={id:randomUUID(),titel:'Kalender',ziel:'Termine finden',person:'Kai',team:'',phase:4}
+  const r={id:randomUUID(),version:'v0.4',titel:'Termine',status:'entwicklung',datum:'',ziel:''}
+  assert.equal((await schreiben(a,1,'projekte',p)).status,200)
+  p.releases=[r]
+  assert.equal((await schreiben(c,3,'projekte',p,1)).status,403)
+  assert.equal((await schreiben(b,2,'projekte',{...p,titel:'Anderer Titel'},1)).status,403)
+  assert.equal((await schreiben(b,2,'projekte',p,1)).status,200)
+  assert.equal((await schreiben(a,1,'projekte',p,1)).status,409)
+  const setzen=releases=>schreiben(a,1,'projekte',{...p,releases},2)
+  assert.equal((await setzen([r,{...r,id:randomUUID()}])).status,409)
+  assert.equal((await setzen([{...r,datum:'2027-02-31'}])).status,400)
+  assert.equal((await setzen([])).status,400)
+  const e={...aufgabe(),projekt:p.id,release:r.id}
+  assert.equal((await schreiben(a,1,'aufgaben',{...e,projekt:''})).status,400)
+  assert.equal((await schreiben(a,1,'aufgaben',{...e,release:randomUUID()})).status,400)
+  assert.equal((await schreiben(a,1,'aufgaben',e)).status,200)
+  const alt=(await lesen(c)).daten.aufgaben[0]
+  delete alt.release
+  alt.status='abgelehnt'
+  alt.kommentare.push({zeit:Date.now(),person:'Lea',inhalt:'Schon umgesetzt.'})
+  assert.equal((await schreiben(c,3,'aufgaben',alt,1)).status,200)
+  const {releases,...vorher}=p
+  assert.equal((await schreiben(a,1,'projekte',{...vorher,ziel:'Neues Ziel'},2)).status,200)
+  const {daten}=await lesen(a)
+  assert.equal(daten.projekte[0].releases[0].id,r.id)
+  const abgelehnt=daten.aufgaben[0]
+  assert.equal(abgelehnt.release,r.id)
+  assert.equal(abgelehnt.status,'abgelehnt')
+  assert.equal(abgelehnt.fertig,false)
+  assert.equal((await schreiben(c,3,'aufgaben',{...abgelehnt,status:'offen',release:''},2)).status,200)
+  const neu=(await lesen(a)).daten.aufgaben[0]
+  assert.equal(neu.release,'')
+  assert.deepEqual(neu.kommentare,abgelehnt.kommentare)
+})
+
+test('Der Desktop-Hinweis erscheint pro Konto einmal, auch bei gleichzeitigem Öffnen',async t=>{
+  const {a,b}=await starten(t)
+  const hinweis=(browser,id)=>browser('/api/persoenlich',{art:'apphinweis',app:'desktop'},id)
+  const antworten=await Promise.all([hinweis(a,1),hinweis(a,1)])
+  const anzeigen=await Promise.all(antworten.map(r=>r.json().then(p=>p.anzeigen)))
+  assert.deepEqual(anzeigen.sort(),[false,true])
+  assert.equal((await hinweis(a,2)).status,401)
+  assert.equal((await (await hinweis(b,2)).json()).anzeigen,true)
+  const {profil}=await lesen(a)
+  assert.deepEqual(profil.persoenlich.apphinweise,['desktop'])
+})
 
 test('Geschlossene Registrierung, Einmalcode, zweiter Faktor, sichere Weiterleitung und Abmeldung',async t=>{
   const {browser,pool,post}=await pruefumgebung(t)
@@ -393,6 +442,29 @@ test('Staging teilt Inhalte, lässt offene Versandaufträge in Ruhe und versende
   assert.deepEqual(post,[])
   const {rows}=await pool.query('SELECT status,versuche FROM mitte.hinweis ORDER BY id')
   assert.deepEqual(rows,[{status:'offen',versuche:0},{status:'vorschau',versuche:0}])
+})
+
+test('Aktiver Testversand plant Sofortmails für den gemeinsamen Versand genau einmal',async t=>{
+  const {pool,browser,konten,ausgang,post}=await pruefumgebung(t,0,false,true,'127.0.0.1',undefined,undefined,true)
+  for (const [adresse,name] of [[mail,'Kim'],[zweite,'Kai']]) {
+    const uid=randomUUID()
+    konten.set(uid,passwort)
+    await pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',[adresse,name,uid])
+  }
+  const a=browser()
+  assert.equal((await a('/gesundheit/versand')).status,200)
+  await a('/anmelden',{mail,passwort})
+  await a('/zweiter-faktor',{code:'123456'})
+  const m={id:randomUUID(),von:'Kim',an:'Kai',inhalt:'Nur ein Test',zeit:Date.now(),gelesen:[]}
+  assert.equal((await schreiben(a,1,'nachrichten',m)).status,200)
+  await ausgang.warten()
+  assert.deepEqual(post,[])
+  const {rows}=await pool.query('SELECT konto,status,versuche FROM mitte.hinweis')
+  assert.deepEqual(rows,[{konto:2,status:'offen',versuche:0}])
+  assert.equal((await a('/api/einladung',{mail:dritte},1)).status,204)
+  assert.equal(post.length,1)
+  assert.equal(post[0].mail,dritte)
+  assert.equal((await a('/verwaltung',{mail})).status,403)
 })
 
 test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennung wird abgelehnt',async t=>{

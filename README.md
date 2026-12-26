@@ -6,15 +6,15 @@ Mit MITTE OS wollen wir einen gemeinsamen Arbeitsraum für [MITTE](https://mitte
 
 KI-Agenten sollen bei der Recherche helfen, Vorschläge vergleichen und auf übersehene Einwände hinweisen. Die Entscheidungen treffen Menschen.
 
-## MITTE OS v0.3 · In Entwicklung
+## MITTE OS v0.3 · MITTE auf dem Desktop
 
-v0.2 ist die letzte abgeschlossene Version. Diese Neuerungen von v0.3 kannst du auf [mitte.de](https://mitte.de/) schon nutzen.
+Seit dem 26. Dezember 2026 gibt es MITTE OS für Mac und Windows. Im Kontomenü unter **Mitte App laden** findest du die passende Version und die Anleitung zur Installation.
 
 - **Anmeldung.** Richte einen optionalen Passkey ein oder melde dich weiter mit Passwort und App-Code an. Unter [Sicherheit](https://mitte.de/os/konto/sicherheit) kannst du außerdem Ersatzcodes anlegen.
 - **Diskussionen.** Bewerte einzelne Beiträge mit den Pfeilen. Die Punkte daraus ergeben das Karma im Profil. Entscheidungen hält die Verwaltung separat mit einer Begründung fest.
 - **Bewerbungen.** Die Verwaltung kann Bewerbungen prüfen, Rückfragen stellen und zu- oder absagen. Nach einer Zusage folgt die Einladung separat.
 - **KI-Apps.** [MCP](apps/mcp/) ist ein Standard, über den du deine KI-App mit MITTE OS verbinden kannst. Frage sie zum Beispiel nach deinen offenen Aufgaben. Beim Verbinden kannst du den Morgenüberblick per E-Mail wählen. Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) verwaltest du die [Freigaben](dokumentation/rechte.md#welche-rechte-haben-verbundene-ki-apps).
-- **Mac-App.** Sie zeigt ungelesene Nachrichten im Dock an und lädt Updates automatisch. Für Windows gibt es eine [öffentliche Beta](apps/windows/).
+- **Desktop-Apps.** Auf dem Mac siehst du ungelesene Nachrichten im Dock, unter [Windows](apps/windows/) in der Taskleiste. Das [signierte Installationsprogramm](https://mitte.de/os/download/windows) wählt automatisch die passende Windows-Version. Beide Apps laden Updates automatisch.
 
 [Öffentliche Updates](https://mitte.de/updates/) · [Changelog für Mitglieder](https://mitte.de/os/neuigkeiten) · [Video zu v0.2](https://www.youtube.com/watch?v=OHd31crdyTs)
 
@@ -24,8 +24,13 @@ Auf [Start](https://mitte.de/os/start) findest du deine Aufgaben und aktuelle Di
 
 - **Posteingang.** Auf Start siehst du die zehn zuletzt aktiven Themen mit ungelesenen Hinweisen. Du kannst jeweils zehn weitere einblenden. Die Zeile führt zur ersten ungelesenen Antwort, die grüne Markierung direkt zur ersten Erwähnung. Beim Öffnen verschwinden alle bisherigen Hinweise zu diesem Thema. **Alle als gelesen markieren** schließt auch die noch ausgeblendeten Themen ein.
 - **Diskussionen.** Du siehst, wer zuletzt geantwortet hat und wie viele Antworten neu sind. Bei **Vorstellungen** bleibt das Foto der vorgestellten Person sichtbar. **Ab hier neu** markiert die erste ungelesene Antwort. Über **Antworten** beziehst du dich auf einen bestimmten Beitrag. Das Zitat zeigt die aktuelle Fassung und führt dich zum Original. Von dort kommst du direkt zu deiner Lesestelle zurück.
+- **Abstimmungen und Termine (v0.4, Testversion).** Zentrale Meinungsbilder erscheinen bis zum Ende der Abstimmung auf der Startseite. Unter **Abstimmungen** stehen auch beendete Abstimmungen und die getrennt festgehaltenen Entscheidungen. Unter **Termine** kannst du ein Treffen direkt festlegen oder passende Zeiten abfragen. Über **+ → Termin planen** geht das auch in Kommentaren und bestehenden Chats. Wähle einzelne Gäste über die Namenssuche oder ein ganzes Team. Die Einladung erscheint für die ausgewählten Personen direkt im Verlauf und unter **Termine**. Auf [Staging](https://staging.mitte.de/os/termine) sehen nur die Eingeladenen den Termin. Ab 15 Minuten vor Beginn öffnest du den Videoanruf direkt auf der Startseite. Jede Kamera und Bildschirmfreigabe lässt sich im Vollbild anzeigen. **Staging kann echte E-Mails an alle eingeladenen Mitglieder senden.** Unter **Benachrichtigungen** wählst du, ob du Einladungen, Änderungen und Absagen per E-Mail erhalten möchtest. Bei festen Terminen enthält die Mail eine persönliche Kalenderdatei. Die [Testanleitung](dokumentation/lokaler-test.md#abstimmungen-terminfindung-und-video-lokal-testen) erklärt den Videoanruf und die Kalenderdatei.
+- **Umfragen in Diskussionen (v0.4, lokale Vorschau).** Wähle bei **Neue Frage** die Schaltfläche **Umfrage**. Der Titel ist die Frage. Ergänze zwei bis zehn Antworten. Du kannst mehrere Antworten zulassen und eine Frist setzen. Standardmäßig zeigen anklickbare Profilbilder, wer was gewählt hat. Wähle bei Bedarf **Namen im Ergebnis ausblenden**. Die Auswahl wird weiterhin pro Konto gespeichert. Nach dem Veröffentlichen bleiben die Optionen und Regeln fest. Solange die Umfrage offen ist, kannst du deine Stimme ändern oder zurückziehen. Das Ergebnis ist ein unverbindliches Meinungsbild. Die Pfeile bewerten weiterhin den Beitrag.
+- **Umfragen anhängen.** Über **+ → Umfrage hinzufügen** kannst du auch in Diskussionsantworten, Aufgabenbeschreibungen, Aufgabenkommentaren, Direktnachrichten und Gruppenchats eine eigene Frage stellen. Im Chat können nur die Beteiligten abstimmen und das Ergebnis sehen. Über [MCP](apps/mcp/README.md#umfragen) können KI-Apps nach gesonderter Freigabe Umfragen lesen und mit Schreibrecht auch anlegen. Abstimmen kannst nur du selbst.
 - **Speichern und abonnieren.** Mit **Speichern** merkst du dir eine Frage. Mit **Abonnieren** erhältst du Hinweise zu neuen Antworten. Eigene Diskussionen und solche mit einem eigenen Beitrag abonnierst du automatisch. Ein Klick auf **Abonniert** beendet das Abo. Persönliche Erwähnungen erhältst du weiterhin im Posteingang.
 - **Aufgaben.** Für „In Arbeit“ braucht jede Aufgabe eine verantwortliche Person. Ist die Aufgabe noch frei, kannst du beim Start ein Mitglied auswählen. Du kannst die Zuständigkeit direkt wechseln. Um sie ganz zu entfernen, wähle zuerst „Offen“ oder „Erledigt“.
+- **Aufgaben → Roadmap.** Alle Mitglieder sehen den Plan eines Projekts und können Aufgaben einem Release zuordnen. Die Projektleitung und die Verwaltung können Version, Ziel, Status und Zieltermin bearbeiten. Der Fortschritt zählt erledigte Aufgaben im Verhältnis zu allen eingeplanten Aufgaben. Die [Roadmap über MCP](apps/mcp/README.md#releases-und-aufgaben) zeigt offene Aufgaben und unterstützt mit gesonderter Freigabe auch die Releaseplanung. Unter „Abgelehnt“ bleiben verworfene Aufgaben und ihre Kommentare erhalten. Sie zählen erst nach dem Wiederöffnen wieder mit.
+- **Desktop-App.** Ein einmaliger Hinweis im Browser öffnet über „Download“ die Anleitung für Mac und Windows. Über „Mitte App laden“ im Kontomenü findest du sie jederzeit wieder.
 - **Aufgaben → Mithelfen.** Hier findest du offene Hilfegesuche. Markiere beim Bearbeiten, wobei du Unterstützung suchst. Du kannst angeben, welche Fähigkeiten und wie viel Zeit nötig sind, wer Fragen beantwortet und ob sich die Aufgabe für den Einstieg eignet.
 - **Nachrichten → Neue Nachricht.** Wähle ein oder mehrere Mitglieder aus. Wählst du dieselbe Runde in einer anderen Reihenfolge, schreibst du im bisherigen Gespräch weiter. Über „Gruppenchat“ siehst du alle Beteiligten und kannst ihre Profile öffnen.
 - **Neu in MITTE OS.** Der Hinweis verschwindet nach dem Öffnen. Den Changelog mit Videos und Links zu GitHub findest du jederzeit unter **Über MITTE OS** und über die Suche mit ⌘K oder Strg+K. Name und Bild führen zum GitHub-Profil der Person, die den Code beigetragen hat. Wenn kein passendes Profilfoto vorliegt, siehst du den Anfangsbuchstaben. Das MITTE-Zeichen steht für geplante Änderungen ohne zugeordneten Commit.
@@ -54,7 +59,7 @@ Ohne Sitzung stehen oben **Anmelden** und **Bewerben**. Die [Bewerbungsseite](ht
 | --- | --- |
 | Cloudflare | Liefert die öffentliche Website samt Statistik aus und leitet Konto- und OS-Anfragen direkt an den Produktivdienst auf Render weiter. |
 | [Website](https://github.com/christianreber/mitte.de/tree/main/website) | Eine fest verknüpfte Fassung liefert die Startseite, Bibliothek, Informationsseiten und Medien. Der Server ergänzt das Kontomenü. |
-| [Mac-App](apps/macos/) und [Windows-Beta](apps/windows/) | Nutzen eine [gemeinsame Grundlage](apps/desktop/) für Anmeldung, Nachrichtenhinweise und Updates. |
+| [Mac-App](apps/macos/) und [Windows-App](apps/windows/) | Nutzen eine [gemeinsame Grundlage](apps/desktop/) für Anmeldung, Nachrichtenhinweise und Updates. |
 | [Webanwendung](apps/web/) und [Server](apps/staging/dienst.mjs) | Ein Node.js-Dienst in Frankfurt liefert die Oberfläche aus, prüft die Sitzung und entscheidet, welche Einträge sichtbar und bearbeitbar sind. |
 | [MCP-Server](apps/mcp/) | Läuft auf dem eigenen Gerät oder als Teil des Webdienstes. Bei der Webanbindung hat jede App eine eigene widerrufbare Freigabe. |
 | [Supabase](apps/staging/supabase.mjs) | Prüft Passwort und zweiten Faktor. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql). Bilder und Videos liegen in einem privaten Speicherbereich. |
@@ -93,6 +98,8 @@ Die [Betriebsanleitung](dokumentation/staging.md) beschreibt Einrichtung, Mailve
 
 ## Vorschau lokal ausprobieren
 
+Für die Roadmap mit erfundenen Aufgaben und Releases nutze `MITTE_WEBSITE="$PWD/quellen/mitte.de/website" node tests/roadmap-vorschau.mjs`. Melde dich auf der [lokalen Roadmap](http://127.0.0.1:4314/os/aufgaben/roadmap) als Verwaltung mit `kim@example.org` oder als Mitglied mit `max@example.org` an. Beide verwenden das lokale Testpasswort `Mitte-Roadmap-2026!`. Die Daten bleiben im Arbeitsspeicher. Ein Neustart setzt auch den App-Hinweis zurück.
+
 1. Öffne den Projektordner in einem Terminal mit Node.js ab Version 24 und installiere die Pakete mit `npm ci`.
 2. Starte die Webversion mit `npm start`.
 3. Öffne [die lokale Startseite](http://127.0.0.1:4322/) und wähle „Registrieren“. Mit Strg+C im Terminal beendest du den Dienst.
@@ -120,7 +127,7 @@ In der [Anleitung für Beiträge](CONTRIBUTING.md) findest du die lokalen Tests,
 
 Die dauerhaften Zweige sind `main` und `staging`. Benenne kurzlebige Arbeitszweige nach der Änderung, ohne Werkzeugpräfix. Übernimm geprüfte Änderungen zeitnah aus `staging` in `main` und entferne vollständig übernommene Arbeitszweige. Offene Beiträge bleiben bis zur Prüfung getrennt.
 
-[GitHub Actions](.github/workflows/pruefen.yml) prüft Pull Requests und beide Zweige mit einer eigenen Datenbank und Chrome. Nur ein erfolgreicher Lauf auf `staging` darf die Testversion veröffentlichen. Die [Betriebsanleitung](dokumentation/staging.md) erklärt die Versionskontrolle und den getrennten Schritt für den Livebetrieb.
+[GitHub Actions](.github/workflows/pruefen.yml) wählt den [Prüfumfang](dokumentation/staging.md#automatische-prüfung-und-testversion) anhand der geänderten Dateien. Die Zusammenfassung des Laufs zeigt, welche Tests nötig sind oder von welchem identischen Stand die Ergebnisse stammen. Erst nach erfolgreicher Prüfung auf `staging` wird die Testversion veröffentlicht. Für `main` und [offizielle Releases](dokumentation/freigabe.md#veröffentlichung) gelten eigene Freigabeschritte.
 
 Welche Aufgabe würdest du mit MITTE OS gern gemeinsam lösen? [Teile deine Idee oder deinen Einwand auf GitHub.](https://github.com/christianreber/mitte-os/issues)
 

@@ -2,6 +2,14 @@
 
 Der lokale KI-Start öffnet dieselbe Desktop-App, die du aus MITTE OS kennst. Die KI arbeitet am Quelltext dieses Checkouts. Sie kann eine Rückfrage stellen, widersprechen oder eine echte Änderung vorschlagen. Sie veröffentlicht nichts. Der Arbeitsbereich ist **nicht** das Konto auf mitte.de.
 
+## Was wir für MIT-16 ausprobieren
+
+Im geöffneten Kontomenü soll über „Mein Profil“ ein Bild mit Namen stehen. Eine Person beschreibt den Wunsch, eine zweite prüft die schmale Vorschau und bessert bei Bedarf nach. Beim [parallelen Versuch](parallel.md) bearbeiten beide dieselbe Aufgabe mit eigenen Sitzungen. Sie teilen eine konkrete Fassung, nicht das Konto oder den privaten Chat. Die lokale Übergabe eines laufenden Auftrags ist ein separater Versuch.
+
+MITTE verwaltet Auftrag, Rechte, Fassungen und die begründete Auswahl. Für das Modell, die isolierte Arbeitskopie und die Bildprobe nutzen wir vorhandene Werkzeuge. Die Bildprobe ist noch kein interaktiver Browserlink. Ein gemeinsamer Cloud-Dienst, das Pausieren eines fremden Agenten über Gerätegrenzen hinweg und die Zuordnung einer späteren Codeübernahme zu einem Merge sind nicht Bestandteil dieses Tests.
+
+**Kosten:** Das einstellbare Limit zählt Aufrufe, keine Euro. Die verwendeten Geräte und Abos gehören den Teilnehmenden. Für einen gemeinsamen Betrieb fehlen insbesondere ein finanziertes Monatsbudget, eine Ausgabenübersicht und ein automatischer Stopp an der Kostengrenze (MIT-90). Der lokale Test schaltet auf mitte.de keine KI-Funktion frei.
+
 ## Start
 
 Du brauchst Node.js ab 24, Git, Google Chrome für die Bildprobe und mindestens ein unterstütztes Modell. Getestet ist die Entwicklungsversion auf macOS. Aus dem Projektordner:
