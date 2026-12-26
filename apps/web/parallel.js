@@ -9,7 +9,7 @@ globalThis.mitteRunde=({anfrage,schalter,option,ich,feld,wurzel})=>{
   const meinName=()=>info?.mitglieder.find(m=>m.id===platz)?.name
   const finden=id=>info?.fassungen.find(f=>f.id===id)
   const eigene=s=>s?.entwurf && info?.fassungen.find(f=>f.kennung===s.entwurf.kennung &&
-    (f.id===s.entwurf.quelle||!s.entwurf.quelle&&f.autor===platz))
+    f.id===(s.entwurf.quelle??s.entwurf.geteilt))
   const unveraendert=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
   const hinweis=t=>`<small class="team-status" role="status">${text(t)}</small>`
   const eingabe=(name,label,wert,max=40)=>`<label class="team-feld">${label}
@@ -201,7 +201,8 @@ globalThis.mitteRunde=({anfrage,schalter,option,ich,feld,wurzel})=>{
       await ladung('zweitprofil');meldung='Das Testprofil kann die Aufgabe jetzt öffnen.'
     } else if(ziel==='teilen') {
       if(!teilenStand || teilenStand.version!==s.version || teilenStand.kennung!==s.entwurf?.kennung) throw Error('Bitte die aktuelle Fassung neu auswählen.')
-      await ladung('teilen',{...teilenStand,titel:feld('teamtitel').value.trim()})
+      const geteilt=await ladung('teilen',{...teilenStand,titel:feld('teamtitel').value.trim()})
+      s.entwurf.geteilt=geteilt.id
       teilenStand=null
       freigabe='';bereich='vergleich';meldung='Die Fassung ist jetzt in der Runde sichtbar.'
     } else if(ziel==='bild') {

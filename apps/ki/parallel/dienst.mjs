@@ -49,6 +49,11 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
   CREATE TABLE IF NOT EXISTS ki_versuch(
     profil INTEGER NOT NULL, einladung TEXT NOT NULL, zugang TEXT, PRIMARY KEY(profil,einladung)
   )`)
+  db.exec(`CREATE TABLE IF NOT EXISTS ki_abgabe(
+    platz TEXT NOT NULL,nummer INTEGER NOT NULL,kennung TEXT NOT NULL,verweis TEXT NOT NULL,
+    PRIMARY KEY (platz,nummer)
+  )`)
+  const abgabe=db.prepare('SELECT kennung,verweis FROM ki_abgabe WHERE platz=? AND nummer=?')
   const merke=(info,profil,anker,verbindung=null)=>{
     const leitung=info.mitglieder.find(p=>p.id===info.ich)?.leitung && !verbindung
     const gespeichert=db.prepare('INSERT OR IGNORE INTO ki_platz VALUES(?,?,?,?,?,?,?)').run(
@@ -128,7 +133,9 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
   }
 
   function gewaehlteFassung(u,e) {
-    return e && u.fassungen.find(f=>f.kennung===e.kennung && (f.id===e.quelle||!e.quelle&&f.autor===u.ich))
+    if(!e) return
+    const id=e.quelle??abgabe.get(u.ich,e.nummer)?.verweis
+    return u.fassungen.find(f=>f.kennung===e.kennung && f.id===id)
   }
 
   async function privat(platz,b,sitzung) {
@@ -158,6 +165,7 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
     const s=await privat(platz,b,sitzung)
     if(b.aktion==='stand'||s?.fuehrung) {
       s.vorschlag=u.ansicht
+      if(s.entwurf) s.entwurf.geteilt=gewaehlteFassung(u,s.entwurf)?.id
       if(s.lauf && platz.fortschritt()) s.lauf.schritt=platz.fortschritt()
     }
     return s
@@ -234,11 +242,23 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
     if(z.op==='teilen') {
       const e=s.entwurf
       pruefe(e && s.version===z.version && !s.veraltet && !s.lauf && z.kennung===e.kennung && !e.quelle,zustand,409)
-      // Nur tatsächliche Vorgänger, nicht zufällig dieselbe Modellfamilie.
-      const eigene=new Map(u.fassungen.filter(f=>f.autor===p.id).map(f=>[f.kennung,f.id]))
-      const vorher=e.vorgaenger?.find(k=>eigene.has(k))
-      return gemeinsam(p,'fassung_teilen',{stand:u.stand,basis,titel:z.titel,patch:e.patch,kennung:e.kennung,
-        familien:e.familien,von:eigene.get(vorher)??e.von??null})
+      // Zwei privat entstandene Fassungen können bytegleich sein, ohne
+      // denselben Ursprung zu haben. Deshalb nach privater Nummer zuordnen.
+      const eigene=new Map(u.fassungen.filter(f=>f.autor===p.id).map(f=>[f.id,f]))
+      let von=e.von??null
+      for(const nr of e.vorgaenger??[]) {
+        if(!Number.isSafeInteger(nr)) continue
+        const alt=abgabe.get(p.id,nr)
+        if(alt && eigene.get(alt.verweis)?.kennung===alt.kennung) {von=alt.verweis;break}
+      }
+      const f=await gemeinsam(p,'fassung_teilen',{stand:u.stand,basis,titel:z.titel,patch:e.patch,
+        kennung:e.kennung,familien:e.familien,von})
+      gueltig()
+      pruefe(f.autor===p.id && f.kennung===e.kennung && f.von===von &&
+        JSON.stringify(f.familien)===JSON.stringify(e.familien),zustand,409)
+      db.prepare('INSERT OR IGNORE INTO ki_abgabe VALUES(?,?,?,?)').run(p.id,e.nummer,e.kennung,f.id)
+      pruefe(abgabe.get(p.id,e.nummer)?.verweis===f.id,zustand,409)
+      return f
     }
     pruefe(['uebernehmen','ansehen','einzelarbeit'].includes(z.op) && !s.lauf && (!u.wahl||z.op==='ansehen'),zustand,409)
     let f

@@ -147,7 +147,7 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
         const familien=[...new Set([...autoren,m.familie])]
         ablegen(s)
         const bezug=arbeitsplatz?{von:bisher?.quelle??bisher?.von??null,
-          vorgaenger:bisher && !bisher.quelle?[bisher.kennung,...(bisher.vorgaenger??[])]:[]}:{}
+          vorgaenger:bisher && !bisher.quelle?[bisher.nummer,...(bisher.vorgaenger??[])]:[]}:{}
         s.entwurf={...antwort,familien,...bezug,auftrag:auftrag.arbeitsziel,nummer:++s.nummer,kennung:a.kennung,patch:a.patch,
           dateien:a.dateien,ansicht:z.ansicht,sichtbar,basis,stand:s.stand,beitraege:s.beitraege}
       } else if(z.art==='kontrolle') {

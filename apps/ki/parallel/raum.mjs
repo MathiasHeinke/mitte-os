@@ -69,6 +69,11 @@ export function raeume(db,lesen) {
     kennung TEXT NOT NULL,patch TEXT NOT NULL,von TEXT,zeit INTEGER NOT NULL,familien TEXT NOT NULL,
     UNIQUE(raum,autor,kennung)
   );`)
+  // Der Zwischenschritt 1e079e4 begrenzte dieselbe Aufgabe auf eine
+  // offene Runde. Nur den daraus abgeleiteten Index aufheben; alle
+  // Räume, Mitglieder, Einladungen und Fassungen bleiben erhalten.
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND tbl_name='ki_raum' AND name='ki_offene_runde'").get())
+    db.exec('DROP INDEX ki_offene_runde')
   const laden=r=>db.prepare('SELECT rowid AS runde,* FROM ki_raum WHERE id=?').get(r)
   const person=p=>db.prepare('SELECT * FROM ki_mitglied WHERE id=?').get(p)
   const mitglieder=r=>db.prepare('SELECT * FROM ki_mitglied WHERE raum=? AND aktiv=1 AND (bis IS NULL OR bis>?)').all(r,Date.now())
@@ -114,7 +119,11 @@ export function raeume(db,lesen) {
     }
     pruefe(aktion==='fassung_teilen' && args.stand===r.stand && args.basis===basis,'Falsche Ausgangsfassung.',409)
     const alt=db.prepare('SELECT * FROM ki_fassung WHERE raum=? AND autor=? AND kennung=?').get(r.id,m.id,args.kennung)
-    if(alt) return meta(alt)
+    if(alt) {
+      pruefe(alt.von===args.von && alt.familien===JSON.stringify(args.familien),
+        'Diesen Patch gibt es bereits mit anderer Herkunft. Bitte im Vergleich prüfen.',409)
+      return meta(alt)
+    }
     if(args.von) {
       const vor=finde(r.id,args.von)
       pruefe(vor,'Die Vorgängerfassung fehlt.',409)
