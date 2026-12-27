@@ -732,7 +732,7 @@ try {
   await b.evaluate(()=>{
     for (let i=0;i<81;i++) daten.dokumente.push({id:'bericht'+i,kommentare:[],fassungen:[{
       id:'fassung',titel:'Bericht '+i,person:profil().name,zeit:Date.now(),
-      inhalt:'Die Projektbeschreibung Nordplan wird überarbeitet.'+(i===80?' Schritt 1 \uFE0F Prüfbegriff lesen.':'')
+      inhalt:'Die Projektbeschreibung Nordplan wird überarbeitet.'+(i===80?' Schritt 1 \uFE0F Prüfbegriff lesen.':i===79?' Sende eine kurze E-Mail zur Abschlussprüfung.':'')
     }]})
   })
   for (const width of [320,1280]) {
@@ -756,6 +756,15 @@ try {
     await b.keyboard.press('ArrowUp')
     assert.equal(await letzter.getAttribute('aria-selected'),'true')
     assert.equal(await letzter.locator('mark').innerText(),'Nordplan')
+    // Ein Bindestrich hält den Begriff zusammen, Wortformen gelten für ganze Wörter.
+    const bericht=b.locator('#treffer [role=option]',{has:b.locator('strong',{hasText:/^Bericht 79$/})})
+    for (const [wert,wort] of [['E-Mail kurze','kurze|E-Mail'],['Email','E-Mail'],['Abschlussprüfungen','Abschlussprüfung.']]) {
+      await b.fill('#suche',wert)
+      await bericht.locator('mark').first().waitFor()
+      assert.equal((await bericht.locator('mark').allInnerTexts()).join('|'),wort,wert)
+    }
+    await b.fill('#suche','abschlussmeinungen')
+    await b.locator('#keine-treffer').waitFor()
     await b.fill('#suche','pruefbegriff')
     assert.equal(await b.locator('#treffer [aria-selected=true] strong').innerText(),'Bericht 80')
     await b.keyboard.press('Enter')

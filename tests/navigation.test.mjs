@@ -310,6 +310,44 @@ test('Die Suche erkennt deutsche Wortformen, Umlautwechsel und Bindestriche nach
   assert.ok(suche('---').some(e=>e.gruppe==='Erstellen'))
 })
 
+test('Wortformen gelten für ganze Wörter und treffen keine fremden Wörter',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const treffer=(wert,inhalt)=>{
+    ausfuehren(`Object.assign(aufgaben[0],{titel:'Zzz',inhalt:${JSON.stringify(inhalt)},kommentare:[]})`)
+    return ausfuehren('palettenEintraege')(wert).some(e=>e.ziel==='aufgabe/a1')
+  }
+  for (const [wert,inhalt] of [
+    ['Meinung','allgemein und gemeinsam meine ich'],['Meinung','für meinen Vorschlag'],['Haltung','Inhalt anhalten enthalten'],
+    ['Zeitung','zu allen Zeiten viel Zeit'],['Richtung','Nachrichten und Berichte'],['Bildung','ein Bild und mehrere Bilder'],
+    ['Runde','Entscheidungen begründen'],['zählen','bezahlen und zahlen'],['schön','das ist schon fertig'],['schöne','schon'],
+    ['Seite','seit gestern'],['ändern','mit anderen und andere'],['ändern','alle Länder'],['fördern','fordern'],['Internet','nur intern'],['Vereine','wir vereinbaren']
+  ]) assert.equal(treffer(wert,inhalt),false,wert+' trifft '+inhalt)
+  for (const [wert,inhalt] of [
+    ['Meinungen','eine Meinung'],['Haltung','wir halten das so'],['Prüfung','bitte prüfen'],['Übung','wir üben'],['Änderung','etwas ändern'],
+    ['Ämter','das Amt'],['Räte','der Rat'],['Länder','ein Land'],['Ländern','ein Land'],['Themen','ein Thema'],['Rückschläge','ein Rückschlag'],
+    ['Sitzungen','die Teamsitzung'],['Modelle','ein Sprachmodell'],['Passwörter','kein Passwort.'],['finanziert','die Finanzierung'],
+    ['Email','per E-Mail'],['E-Mail','per Email'],['E-Mail','per E Mail'],['Email','E-Mail-Adresse'],['KI-Modelle','ein KI-Modell']
+  ]) assert.equal(treffer(wert,inhalt),true,wert+' findet '+inhalt)
+})
+
+test('Begriffe mit Bindestrich bleiben zusammen und heben nur sich selbst hervor',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const markiert=(wert,inhalt)=>{
+    ausfuehren(`Object.assign(aufgaben[0],{titel:'Zzz',inhalt:${JSON.stringify(inhalt)},kommentare:[]})`)
+    const eintrag=ausfuehren('palettenEintraege')(wert).find(e=>e.ziel==='aufgabe/a1')
+    return eintrag && [...ausfuehren('fundstelle')(eintrag).matchAll(/<mark>(.*?)<\/mark>/g)].map(m=>m[1]).join('|')
+  }
+  const satz='Bitte sende eine kurze E-Mail an alle Mitglieder der Gruppe, wenn der Termin steht.'
+  for (const wert of ['E-Mail','e-mail','E Mail','Email']) assert.equal(markiert(wert,satz),'E-Mail',wert)
+  assert.equal(markiert('E-Mail','Schreib per E Mail an eine Person'),'E|Mail')
+  assert.equal(markiert('MIT-02','Siehe MIT-02 und sprich mit Lea über die Mitte'),'MIT-02')
+  assert.equal(markiert('KI-Modelle','Die Kirche prüft ein KI-Modell'),'KI-Modell')
+  // Verstreute Bestandteile und Wortenden sind kein Treffer.
+  assert.equal(markiert('MIT-02','Treffen mit Lea am 2026-02-15'),undefined)
+  assert.equal(markiert('E-Mail','eine Mail'),undefined)
+  assert.equal(ausfuehren('palettenEintraege')('MIT-01').length,1)
+})
+
 test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags neben der Antwortzahl',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')
