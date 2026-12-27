@@ -48,6 +48,7 @@ function internerLink(e) {
   const link=e.target.closest('a[href^="/os/"]')
   if (!link || link.target || link.hasAttribute('download') || link.hash) return false
   e.preventDefault()
+  if (link.pathname==='/os/mitglieder' && link.closest('#navigation')) gemeinsam.mitgliedersortierungZuruecksetzen()
   const antwort=Number(link.dataset.antwort)||0
   navigieren(link.pathname.slice('/os/'.length)+link.search,antwort)
   return true

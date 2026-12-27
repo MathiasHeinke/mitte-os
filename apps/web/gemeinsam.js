@@ -122,7 +122,12 @@ const gemeinsam = (() => {
   }
 
   const alphabet=new Intl.Collator('de',{sensitivity:'accent',numeric:true})
+  const standardsortierung={spalte:'Name',richtung:1}
   let ansicht
+  function mitgliedersortierungZuruecksetzen() {
+    if (ansicht) Object.assign(ansicht,standardsortierung)
+  }
+
   function spaltenkopf(titel) {
     return `<th scope="col"><button type="button" data-sortieren="${titel}" title="Nach ${titel} sortieren">${titel}${icon('hoch',15)}</button></th>`
   }
@@ -300,7 +305,7 @@ const gemeinsam = (() => {
       ${bewerbungen.verfuegbar()?'<a class="zeile sekundaer" href="/os/mitglieder/bewerbungen">Bewerbungen</a>':''}
       <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
     </div>`
-    if (!ansicht || ansicht.konto!==profil().id) ansicht={konto:profil().id,suche:'',spalte:'Name',richtung:1}
+    if (!ansicht || ansicht.konto!==profil().id) ansicht={konto:profil().id,suche:'',...standardsortierung}
     const suche=`<form id="mitgliedersuche" role="search" aria-label="Mitglieder">
       <div>${icon('suche',17)}<input type="search" name="begriff" aria-label="Name oder Ort" placeholder="Name oder Ort suchen …"
         autocomplete="off" spellcheck="false" value="${text(ansicht.suche)}"></div>
@@ -654,5 +659,5 @@ const gemeinsam = (() => {
     return true
   }
   const hatEntwurf=()=>teamentwuerfe.size>0 || [...nachrichtentwuerfe.values()].some(e=>e.an.length || e.inhalt || e.suche)
-  return {hatEntwurf,initialisieren,gelesen,teams,mitglieder,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied,profilvorschau}
+  return {hatEntwurf,initialisieren,gelesen,teams,mitglieder,mitgliedersortierungZuruecksetzen,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied,profilvorschau}
 })()
