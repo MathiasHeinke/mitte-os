@@ -45,7 +45,7 @@ export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(op
   }
   const inhalt=Data=>({Data,Charset:'UTF-8'})
   async function senden(mail,betreff,text,html,{hinweis=false,foto,fotos=[],antwort,kalender}={}) {
-    if (antwort && !(kalender?/^t-[a-f0-9]{48}@antwort\.mitte\.de$/:/^b-[a-f0-9]{48}@antwort\.mitte\.de$/).test(antwort)) throw new Error('Ungültige Antwortadresse.')
+    if (antwort && !(kalender?/^[tl]-[a-f0-9]{48}@antwort\.mitte\.de$/:/^b-[a-f0-9]{48}@antwort\.mitte\.de$/).test(antwort)) throw new Error('Ungültige Antwortadresse.')
     if (!erlaubt(mail)) throw new Error('Diese Adresse ist für den Versandtest nicht freigegeben.')
     const titel=(umgebung.MITTE_TESTVERSAND==='aktiv'?'[MITTE Staging] ':produktiv()?'':'[MITTE Test] ')+betreff
     const adresse=antwort??(hinweis?'nicht-antworten@mitte.de':'christian@mitte.de')

@@ -22,7 +22,7 @@ export function planeTerminpost(termin,aktiv,alt) {
   if (offen.length) termin.post={offen,ab:Date.now(),versuch:0,absagen}
 }
 
-export function ohnePost({post,ausgeblendet,...termin}) {
+export function ohnePost({post,live,ausgeblendet,...termin}) {
   return termin
 }
 
@@ -32,7 +32,7 @@ export function kalenderweg(t,konto,mail,geheimnis,basis) {
   if (!t.zeit || !geheimnis || geheimnis.length<32) return
   const domain=basis.startsWith('http://127.0.0.1:')?'antwort.example.org':'antwort.mitte.de'
   const kennung=createHmac('sha256',geheimnis).update(JSON.stringify(['termin',t.id,konto,mail.toLowerCase()])).digest('hex').slice(0,48)
-  return 't-'+kennung+'@'+domain
+  return (basis==='https://mitte.de'?'l-':'t-')+kennung+'@'+domain
 }
 
 const rueckmeldung=z.strictObject({
@@ -51,7 +51,7 @@ export async function kalenderpost(pool,post,geheimnis,basis) {
   await transaktion(pool,async db=>{
     const {rows:[zeile]}=await db.query('SELECT inhalt FROM mitte.termin WHERE id=$1 FOR UPDATE',[m.id])
     const t=zeile?.inhalt
-    pruefe(t,404)
+    pruefe(t && !!t.live===(basis==='https://mitte.de'),404)
     const {rows:[gast]}=await db.query('SELECT id FROM mitte.konto WHERE mail=$1 AND aktiv AND uid IS NOT NULL AND id=ANY($2::int[])',[m.von,t.kreis])
     pruefe(gast && kalenderweg(t,gast.id,m.von,geheimnis,basis)===m.ziel,403)
     // Wiederholte, überholte und verspätete Zustellungen sind bereits erledigt.
@@ -62,11 +62,11 @@ export async function kalenderpost(pool,post,geheimnis,basis) {
   })
 }
 
-async function beanspruchen(pool) {
+async function beanspruchen(pool,live) {
   return transaktion(pool,async db=>{
     const {rows:[zeile]}=await db.query(`SELECT inhalt FROM mitte.termin
-      WHERE inhalt ? 'post' AND (inhalt#>>'{post,ab}')::bigint<=$1
-      ORDER BY (inhalt#>>'{post,ab}')::bigint LIMIT 1 FOR UPDATE SKIP LOCKED`,[Date.now()])
+      WHERE inhalt ? 'post' AND COALESCE((inhalt->>'live')::boolean,false)=$2 AND (inhalt#>>'{post,ab}')::bigint<=$1
+      ORDER BY (inhalt#>>'{post,ab}')::bigint LIMIT 1 FOR UPDATE SKIP LOCKED`,[Date.now(),live])
     if (!zeile) return
     const t=zeile.inhalt
     const post=t.post
@@ -93,7 +93,7 @@ export function terminpost(pool,versand,basis,geheimnis) {
     do {
       erneut=false
       if (!versand.produktiv()) return
-      const eintrag=await beanspruchen(pool)
+      const eintrag=await beanspruchen(pool,basis==='https://mitte.de')
       if (!eintrag) continue
       erneut=true
       const {t,gast,ziel}=eintrag

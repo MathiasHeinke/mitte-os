@@ -19,6 +19,8 @@
 
 Für MIT-62 nur mit [lokalen Testdaten](../tests/umstellung.staging.mjs) prüfen, dass nach einem Namenswechsel alte Kommentare bei der ursprünglichen Person bleiben und sich die Aufgabe der neuen Person zuweisen lässt. Auch die [Wiederherstellung](../tests/sicherung.staging.mjs) muss die ursprüngliche Zuordnung erhalten. Die Freigaben für KI-Apps bleiben unverändert.
 
+Vor dem Livebetrieb die [Termindienste](staging.md#termine-und-video-im-testbetrieb) getrennt prüfen. Der Website-Worker muss die Freigabe von Kamera, Mikrofon und Bildschirm ausschließlich auf der ausgelieferten Raumseite übernehmen. Für das Ausblenden und die Trennung der Termine genügt der bestehende private Datensatz.
+
 ## Dateien und Anwesenheit vor v0.4 prüfen
 
 Die lokale Vorschau benötigt keine neue Datenbanktabelle. Vor der Freigabe den privaten Speicher für `application/pdf` prüfen. Bei deaktivierter automatischer Einrichtung muss das Format vor dem Start freigeschaltet sein. Die [Virenprüfung](virenpruefung.md) für beide Dienste getrennt einrichten und mit erfundenen Daten nachweisen. Den Datenschutzhinweis zu AWS ohne Opt-out und zur standardmäßig sichtbaren Anwesenheit prüfen. Die Online-Liste gilt pro Serverprozess.

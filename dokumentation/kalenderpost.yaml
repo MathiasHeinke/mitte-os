@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'MITTE OS - Kalenderantworten fuer Staging in Frankfurt empfangen'
+Description: 'MITTE OS - Kalenderantworten fuer beide Dienste in Frankfurt empfangen'
 Metadata:
   AWSToolsMetrics:
     AWSAgentToolkit: aws-cloudformation@3
@@ -84,6 +84,17 @@ Resources:
         PasswordLength: 64
         ExcludePunctuation: true
 
+  Liveschluessel:
+    Type: AWS::SecretsManager::Secret
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Eigene Signatur für die Kalenderantworten auf mitte.de.'
+        must: ['Nur in die Empfangsfunktion und den Produktivdienst übernehmen.']
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
   Leser:
     Type: AWS::IAM::Role
     Metadata:
@@ -111,7 +122,7 @@ Resources:
     Condition: MitEmpfang
     Metadata:
       com.aws.cloudformation.Context:
-        why: 'Kalenderantworten prüfen und signiert an Staging übergeben.'
+        why: 'Kalenderantworten prüfen und signiert an den zugehörigen Dienst übergeben.'
         must: ['Kein Zugriff auf die Datenbank oder die Bewerbungsfunktion.']
     Properties:
       Role: !GetAtt Leser.Arn
@@ -125,6 +136,7 @@ Resources:
       Environment:
         Variables:
           MITTE_POST_EIMER: !Ref Postfach
+          MITTE_LIVE_TERMINPOST_GEHEIMNIS: !Sub '{{resolve:secretsmanager:${Liveschluessel}:SecretString}}'
           MITTE_TERMINPOST_GEHEIMNIS: !Sub '{{resolve:secretsmanager:${Schluessel}:SecretString}}'
 
   Aufruf:
