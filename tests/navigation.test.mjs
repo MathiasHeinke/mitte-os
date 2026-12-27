@@ -267,6 +267,49 @@ test('Die sichtbare Wortfolge bestimmt Reihenfolge und Ausschnitt',()=>{
   }
 })
 
+test('Die Suche erkennt deutsche Wortformen, Umlautwechsel und Bindestriche nachrangig zu direkten Treffern',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  const ziele=wert=>suche(wert).map(e=>e.ziel)
+  // Direkte Treffer bleiben vor gebeugten Formen.
+  const finanz=ziele('Finanzierung')
+  assert.equal(finanz[0],'projekt/finanzen')
+  assert.ok(finanz.includes('frage/kosten'))
+  assert.equal(ausfuehren("fundstelle(palettenEintraege('Finanzierung').find(e=>e.ziel==='frage/kosten'))"),'')
+  assert.ok(ziele('finanziert').includes('frage/kosten'))
+  assert.ok(ziele('Passwort').includes('frage/passwoerter'))
+  assert.ok(ziele('Aufgaben').includes('aufgabe/neu'))
+  // Bindestriche und Schrägstriche trennen Wörter wie Leerzeichen.
+  assert.equal(ziele('MIT 01')[0],'aufgabe/a1')
+  assert.ok(ziele('KI Modelle').includes('frage/modelle'))
+  assert.ok(ziele('E Mail').includes('mitglieder/einladen'))
+  // Umlautwechsel, gebeugte Wörter und Auszüge mit Bindestrichen davor.
+  ausfuehren(`
+    Object.assign(aufgaben[0],{titel:'Rückblick',inhalt:'Wir testen KI-Modelle und besprechen den Vorschlag zum Passwort.',kommentare:[{inhalt:'Die Änderungen betreffen zwei Entwürfe.'}]})
+    Object.assign(aufgaben[1],{titel:'Zugang',inhalt:'Prüfungen und Abstimmungen werden dokumentiert.',kommentare:[]})
+  `)
+  for (const [wert,ziel,mark] of [
+    ['Vorschläge','aufgabe/a1',/<mark>Vorschlag<\/mark>/],
+    ['Passwoerter','aufgabe/a1',/<mark>Passwort\.<\/mark>/],
+    ['ändern entwurf','aufgabe/a1',/<mark>Änderungen<\/mark>/],
+    ['KI Modelle','aufgabe/a1',/<mark>KI-Modelle<\/mark>/],
+    ['prüfen abstimmen','aufgabe/a2',/<mark>Prüfungen<\/mark>/]
+  ]) {
+    const eintrag=suche(wert).find(e=>e.ziel===ziel)
+    assert.ok(eintrag,wert)
+    assert.match(ausfuehren('fundstelle')(eintrag),mark,wert)
+  }
+  assert.ok(ziele('Zugänge').includes('aufgabe/a2'))
+  // Kurze Wörter und feste Substantive dürfen keine fremden Wörter treffen.
+  ausfuehren(`
+    Object.assign(aufgaben[0],{titel:'Notiz',inhalt:'Das zeigt sich öffentlich beim Rechnen mit neun starken Punkten.',kommentare:[]})
+  `)
+  for (const falsch of ['sichern','Licht','Recht','Start','neuen']) {
+    assert.ok(!ziele(falsch).includes('aufgabe/a1'),falsch)
+  }
+  assert.ok(suche('---').some(e=>e.gruppe==='Erstellen'))
+})
+
 test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags neben der Antwortzahl',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')
