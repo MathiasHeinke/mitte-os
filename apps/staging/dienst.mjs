@@ -13,7 +13,9 @@ import { oeffentlicheUpdates } from '../web/neuerungen.js'
 import { beitragsbilder } from './beitragsbilder.mjs'
 import { sicherheitskopf, mailvorschau, videoseite } from '../api/sicherheitskopf.mjs'
 import { profilAenderung, profilFormular } from '../api/profil.mjs'
+import { anwesenheit } from '../api/anwesenheit.mjs'
 import { mediumSenden } from '../api/medien.mjs'
+import { Prueffehler } from './virenpruefung.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
@@ -62,6 +64,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
   const konferenz=vorschau && video?.lokal?video:testbetrieb && video && !video.lokal?{...video,raumPraefix:'staging-'}:null
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
+  const online=anwesenheit()
   const abgleichen=abgleichErstellen()
   const beitragsbild=beitragsbilder(pool,speicher)
   const post=bewerbungspost(pool,versand,links,postschluessel,konto.begrenzen)
@@ -230,6 +233,12 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/anwesenheit') {
+          pruefe(headers['x-mitte-profil']===String(profil.id),401)
+          pruefe(method==='GET' || method==='PUT',405)
+          if (method==='PUT') online.melden(profil.id)
+          return json(online.liste())
+        }
         if (pfad==='/api/morgen' && lesenAnfrage) return json(await morgenueberblick(pool))
         if (pfad==='/api/sitzungen' && lesenAnfrage) return json(await konto.sitzungen(profil))
         const beenden=abmeldepfad.exec(pfad)
@@ -403,6 +412,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
             const stand=await laden(pool,profil,geaendert?null:seit,versand,nurPost)
             if (nurPost) return stand?json(stand):antwort(204)
             if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
+            if (stand?.profil && speicher?.pruefen) stand.profil.virenpruefung=vorschau?'lokal':'aktiv'
             if (stand && vorschau) {
               stand.profil.konferenz=konferenz?'lokal':'fehlt'
               if (lokalpost) Object.assign(stand.profil,{terminversand:true,terminTestpost:true})
@@ -414,6 +424,9 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           const inhalt=await lesen(req,40*1024*1024)
           let paket
           try { paket=JSON.parse(inhalt) } catch { pruefe(false) }
+          if (Array.isArray(paket?.bilder) && paket.bilder.some(b=>/^(application\/pdf|video\/)/.test(b?.format))) {
+            konto.begrenzen('dateipruefung:'+profil.id,60)
+          }
           const stand=await speichern(pool,profil,paket,speicher,versand)
           void senden?.()
           return json(stand)
@@ -449,6 +462,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       const felder=lesenAnfrage?null:Object.fromEntries(mitBild?await profilFormular(req):new URLSearchParams(await lesen(req,8192)))
       if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)
       const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,passkeyAbfrage:wert('passkey'),nachweis:wert('bestaetigung'),ip,browser:headers['user-agent']})
+      if (profil && pfad==='/abmelden' && method==='POST') online.entfernen(profil.id)
       if (typeof ergebnis==='string') return html(ergebnis)
       const cookies=[]
       for (const [feld,name,dauer] of [['keks','sitzung',sitzungsdauer],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
@@ -460,6 +474,12 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       if (ergebnis.html) return html(ergebnis.html,ergebnis.status)
       return weiter(ergebnis.ziel)
     } catch (e) {
+      if (e instanceof Prueffehler) {
+        res.setHeader('X-Mitte-Dateipruefung',e.grund)
+        if (e.grund==='fund') return antwort(422,'Eine Datei wurde als möglicherweise schädlich erkannt.')
+        if (e.grund==='format') return antwort(422,'Eine Datei kann nicht vollständig geprüft werden.')
+        return antwort(503,'Die Virenprüfung ist derzeit nicht verfügbar.')
+      }
       const status=e instanceof ZodError?400:e.code==='ENOENT'?404:e.code==='23505'?409:meldungen[e.status]?e.status:503
       const referenz=status===503?protokoll(req,e,testbetrieb):null
       if (referenz) res.setHeader('X-Mitte-Referenz',referenz)

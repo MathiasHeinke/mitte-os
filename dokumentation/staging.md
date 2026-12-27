@@ -154,7 +154,11 @@ Die Angaben liegen im Profileintrag unter `kontakt`. Bestehende Profile funktion
 
 Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.
 
-Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 25 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
+## Medien und Anwesenheit in der lokalen v0.4
+
+Der gemeinsame Editor unterstützt Bilder, PDFs und Videos in Beiträgen und Gesprächen. Pro Datei gelten 10 MB, pro Beitrag 25 MB und höchstens 20 neue Dateien. Der Server prüft das Dateiformat und die Leserechte. Die PDF-Vorschau zeichnet die Seiten mit lokal ausgeliefertem PDF.js. Nur die Beteiligten können Dateien aus privaten Nachrichten abrufen. Ohne eingerichtete [Virenprüfung](virenpruefung.md) sind neue PDFs und Videos im gemeinsamen Betrieb gesperrt. Bilder werden weiterhin aus den Bildpunkten neu erzeugt.
+
+Die Online-Liste ist nur mit einer Mitgliedersitzung erreichbar. Sie gilt für den jeweiligen Serverprozess. Er hält aktive Kontokennungen bis zu fünf Minuten im Arbeitsspeicher. Es gibt keine Verlaufstabelle und keinen Zugriff über MCP. Mehrere gleichzeitig laufende Instanzen haben jeweils ihre eigene Liste.
 
 ## Geöffnete Desktop-App aktualisieren
 

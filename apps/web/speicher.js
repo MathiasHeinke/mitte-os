@@ -117,9 +117,26 @@ async function laden(seit) {
 }
 
 async function schreiben(paket) {
-  return fetch('/api/stand',{
-    method:'PUT',headers:{'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)},body:JSON.stringify(paket)
-  })
+  const pruefung=profil().virenpruefung && paket.bilder?.some(b=>!b.format.startsWith('image/'))
+  const text=profil().virenpruefung==='lokal'?'Lokaler Test der Dateiprüfung …':'Dateien werden auf Schadsoftware geprüft …'
+  const timer=pruefung?setTimeout(()=>hinweis(text),800):null
+  try {
+    return await fetch('/api/stand',{
+      method:'PUT',headers:{'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)},body:JSON.stringify(paket)
+    })
+  } finally {
+    clearTimeout(timer)
+    if (pruefung && $('#meldung').textContent===text) $('#meldung').textContent=''
+  }
+}
+
+function dateifehler(antwort) {
+  switch (antwort.headers?.get('X-Mitte-Dateipruefung')) {
+    case 'fund': return 'Ein PDF oder Video wurde als möglicherweise schädlich erkannt. Entferne die Datei.'
+    case 'format': return 'Ein PDF oder Video ließ sich nicht vollständig prüfen. Entferne die Datei oder ersetze sie.'
+    case 'fehlt': return 'Die Virenprüfung ist noch nicht eingerichtet. Du kannst vorerst nur Bilder hochladen.'
+    case 'unterbrochen': return 'Die Virenprüfung konnte nicht abgeschlossen werden. Bitte versuche es erneut.'
+  }
 }
 
 async function profilSpeichern(felder) {
@@ -324,11 +341,14 @@ async function frageUebertragen(f,alt) {
       ? {aenderungen:[{bereich:'fragen',wert:f,fassung:alt?fassungen[key]:0}],bilder}
       : {version,daten:{...daten,fragen:alt?fragen.map(e=>e.id===f.id?f:e):[f,...fragen]},bilder}
     const antwort=await schreiben(paket)
+    const hinweisDatei=dateifehler(antwort)
+    if (hinweisDatei) return hinweisDatei
+    if (antwort.status===429) return 'Zu viele Versuche. Bitte warte zehn Minuten und versuche es erneut.'
     if (antwort.status===413) return 'Die Anhänge sind nach der Verarbeitung zu groß. Entferne oder verkleinere ein Bild und versuche es erneut.'
     if (antwort.status===409) return 'Der Stand hat sich geändert. Prüfe die Diskussion vor einem weiteren Versuch.'
     if (antwort.status===401) return 'Deine Sitzung ist abgelaufen. Sichere deinen Entwurf vor der erneuten Anmeldung.'
     if (antwort.status===403) return 'Du kannst diese Diskussion gerade nicht ändern.'
-    if ([400,415,422].includes(antwort.status)) return 'Bitte prüfe deine Eingaben und die Bilddateien.'
+    if ([400,415,422].includes(antwort.status)) return 'Bitte prüfe deine Eingaben und die Dateien.'
     if (!antwort.ok) throw new Error()
     const ergebnis=await antwort.json()
     if (profil().staging) {
@@ -366,12 +386,18 @@ async function speichern() {
         offen=true
         continue
       }
+      const hinweisDatei=dateifehler(antwort)
+      if ((hinweisDatei && antwort.status===503) || antwort.status===429) {
+        offen=true
+        fehlerZeigen(hinweisDatei||'Zu viele Versuche. Bitte warte zehn Minuten.',sichern,'Erneut versuchen')
+        return
+      }
       if ([400,403,409,413,422].includes(antwort.status)) {
         konflikt=true
         offen=true
         const grund=antwort.status===413?'Die Übertragung ist zu groß. Insgesamt sind 40 MB möglich, davon bis zu 25 MB für Anhänge und 10 MB je Datei.':
           antwort.status===409?'Eine neuere Fassung liegt vor.':antwort.status===403?'Die Berechtigung fehlt.':'Bitte prüfe deine Eingaben und Anhänge.'
-        fehlerZeigen(grund+' Deine Änderungen wurden nicht gespeichert. Sichere sie vor dem Neuladen.',()=>{
+        fehlerZeigen((hinweisDatei||grund)+' Deine Änderungen wurden nicht gespeichert. Sichere sie vor dem Neuladen.',()=>{
           offen=false
           location.reload()
         },'Neu laden')

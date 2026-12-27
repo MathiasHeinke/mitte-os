@@ -8,8 +8,23 @@ Starte mit der [isolierten PostgreSQL-Testinstanz](staging.md#qualitätssicherun
 
 - Unter [Neue Nachricht](http://127.0.0.1:4328/os/nachrichten/neu) kannst du im Feld **An** nach Vor- und Nachnamen suchen. Probiere die Pfeiltasten und bestätige mit der Eingabetaste. Mit Escape leerst du die Suche. Wähle eine zweite Person für einen Gruppenchat.
 - Öffne die [Diskussion](http://127.0.0.1:4328/os/frage/04abcde0-1234-41bc-beef-001122334456), beginne eine Antwort und wähle ein Profilbild. Schließe die Vorschau mit Escape. Bearbeite als Kim den eigenen Beitrag mit Liste, Link und Erwähnung. Über **Markdown** kannst du den gespeicherten Text kontrollieren.
+- Öffne die Startseite in zwei Browsern als Kim und Max. Über **Online** kannst du das andere Profil und eine Direktnachricht öffnen. Nach fünf Minuten ohne Eingabe verschwindet das Profil beim nächsten Abgleich. Der App-Download steht im Kontomenü.
+- Öffne in beiden Listen **Von mir erstellt**. Vergleiche die Treffer mit den Links im Profil. Unterscheide bei Aufgaben zwischen Ersteller und zuständiger Person.
+- Füge in eine Diskussion ein mehrseitiges PDF und ein kurzes Video ein. Blättere mit den Pfeiltasten, lade das PDF herunter und spiele das Video im Text ab. Prüfe beides nach „Entwurf sichern“, „Entwurf öffnen“ und nach dem Absenden mit einem zweiten Konto.
+- Tippe eine Antwort, füge ein Bild und direkt danach ein PDF ein. Gehe von der Leerzeile darunter mit ↑ vor das PDF und drücke Enter. Nur das PDF rückt nach unten. Lösche den Umbruch mit Rückschritt. Prüfe auch den Klick links neben dem PDF, die Auswahl mit Umschalt + →, Ausschneiden, Einfügen und Rückgängig in Chrome und Safari.
+- Markiere auf einem schmalen Bildschirm einen Satz in einer Antwort und wähle **Zitieren**. Mit der Tastatur geht das per Tab und Eingabe. Ändere das Original, prüfe den erhaltenen Wortlaut und folge dem Namen zur Quelle.
 - Erstelle mit Kim eine allgemeine Diskussion mit mehreren Absätzen und Bildern. Prüfe, dass jedes Bild nur im Text erscheint. Öffne ein Bild per Klick und schließe die Vorschau mit Escape. Entferne ein Bild über das × und hole es mit ⌘ Z oder Strg Z zurück. Nach dem Absenden kann Max unter **Mein Profil → Benachrichtigungen → Lokales Testpostfach** die E-Mail öffnen. Schalte bei Max die Sofortmails für neue Diskussionen aus. Ein weiteres Thema ohne Erwähnung erscheint für Max nur im Posteingang und gegebenenfalls im Rückblick.
 - Als Kim siehst du in den [Bewerbungen](http://127.0.0.1:4328/os/mitglieder/bewerbungen) je einen Entwurf für Rückfrage, Zusage und Absage. Bestätige oder verwirf einen davon. Die Entwürfe sind ab dem Start 30 Minuten lang gültig. Als Max darfst du sie nicht sehen. Für weitere Entwürfe kannst du [MCP](../apps/mcp/README.md#bewerbungen) mit der lokalen Adresse verwenden.
+
+## Virenprüfung im Editor ausprobieren
+
+Die gemeinsame PostgreSQL-Vorschau simuliert die Antwort von GuardDuty im Arbeitsspeicher. Es findet kein echter Virenscan statt. Neue Dateien bleiben auf dem Rechner. Erzeuge zwei harmlose Beispieldateien im Projektordner mit freien Dateinamen.
+
+```sh
+node --input-type=module -e "import {writeFileSync} from 'node:fs'; import {freigabe,ablehnung} from './tests/pruefkopien.mjs'; writeFileSync('Freigabe.pdf',freigabe,{flag:'wx'}); writeFileSync('Ablehnung.pdf',ablehnung,{flag:'wx'})"
+```
+
+Lege eine Diskussion mit Titel und Text an. Füge `Ablehnung.pdf` ein und sende ab. Der Editor bleibt mit dem vollständigen Entwurf geöffnet. Das zweite Konto sieht keinen Beitrag. Ersetze die Datei durch `Freigabe.pdf` und sende erneut. Jetzt kann das zweite Konto den Beitrag samt PDF öffnen. Nur die exakten Testdaten der roten PDF-Seite lösen die simulierte Ablehnung aus. Eine Umbenennung hat keinen Einfluss.
 
 ## Abstimmungen, Terminfindung und Video lokal testen
 

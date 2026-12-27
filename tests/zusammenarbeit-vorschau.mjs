@@ -1,6 +1,7 @@
 // Ausschließlich erfundene Daten in einer eigenen lokalen Prüfdatenbank. Alle Mails bleiben im Speicher.
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {lokalePruefung} from './pruefkopien.mjs'
 import assert from 'node:assert/strict'
 
 import {beispiele,beispieltermine} from './vorschaudaten.mjs'
@@ -10,6 +11,7 @@ const video=konferenzZugang()
 if (video && !video.lokal) throw new Error('Die gemeinsame Vorschau erlaubt nur lokales LiveKit.')
 const ende=[]
 const u=await pruefumgebung({after:fn=>ende.push(fn)},Number(process.argv[2]||4328),false,false,'127.0.0.1',undefined,video,true,true)
+u.speicher.pruefen=lokalePruefung()
 const passwort='Mitte-Roadmap-2026!'
 const id='04abcde0-1234-41bc-beef-001122334456'
 async function beenden() {

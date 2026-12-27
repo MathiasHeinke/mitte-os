@@ -136,21 +136,25 @@ function mithelfenHinweis() {
 function aufgabenSeite() {
   const meine=meineAufgaben()
   const aktiv=id || 'alle'
+  const titel=kopf('Aufgaben',erstelltFilter('aufgaben',knopf('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer')))
+  if (aktiv==='erstellt') {
+    const person=gemeinsam.mitglied(reiter)
+    return titel+aufgabenliste(aufgaben.filter(a=>a.erstelltVon===person.name))
+  }
   function inhalt() {
     if (aktiv==='roadmap') return roadmap()
     if (aktiv==='mithelfen') return mithelfenHinweis()+hilfegesuche(mitmachen())
     if (aktiv==='meine') return aufgabenliste(meine)
     return aufgabenliste(aufgaben.filter(a=>aktiv==='alle'?a.status!=='abgelehnt':a.status===aktiv))
   }
-  const reiter=Object.entries(aufgabenfilter).map(([ziel,titel])=>{
+  const tabs=Object.entries(aufgabenfilter).map(([ziel,titel])=>{
     const aktuell=aktiv===ziel?'aria-current="page"':''
     if (ziel==='meine' && meine.length>0) {
       return `<a href="/os/aufgaben/meine" ${aktuell} aria-label="${titel}" aria-description="${aufgabenHinweis(meine.length)}">${titel}<span class="zahl aufgaben">${meine.length}</span></a>`
     }
     return `<a href="/os/aufgaben/${ziel}" ${aktuell}>${titel}</a>`
   })
-  return kopf('Aufgaben',knopf('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer'))+
-    `<div class="reiter">${reiter.join('')}</div>`+inhalt()
+  return titel+`<div class="reiter">${tabs.join('')}</div>`+inhalt()
 }
 
 function aufgabenseite() {
@@ -172,11 +176,11 @@ function aufgabenseite() {
 
 const handbuch = [
   ['aufgaben','Aufgaben erstellen und kommentieren','aufgaben',
-    'Wähle „Neue Aufgabe“ und gib der Aufgabe einen Titel. Eine kurze Beschreibung hilft anderen, das Ziel zu verstehen. Ein Projekt ist optional. „Meine Aufgaben“ zeigt und zählt deine offenen Aufgaben und die Aufgaben, die du gerade bearbeitest. Unter „Roadmap“ siehst du die geplanten Versionen eines Projekts. Wähle in einer Aufgabe zuerst das Projekt und dann das Release. „Abgelehnt“ nimmt sie aus der Planung. Unter „Abgelehnt“ kannst du sie wieder öffnen. Die Kommentare bleiben erhalten.',
+    'Wähle „Neue Aufgabe“ und gib der Aufgabe einen Titel. Eine kurze Beschreibung hilft anderen, das Ziel zu verstehen. Ein Projekt ist optional. „Von mir erstellt“ zeigt in Aufgaben und Diskussionen deine eigenen Einträge. Im Profil eines Mitglieds findest du die entsprechenden Listen dieser Person. „Meine Aufgaben“ zeigt und zählt deine offenen Aufgaben und die Aufgaben, die du gerade bearbeitest. Unter „Roadmap“ siehst du die geplanten Versionen eines Projekts. Wähle in einer Aufgabe zuerst das Projekt und dann das Release. „Abgelehnt“ nimmt sie aus der Planung. Unter „Abgelehnt“ kannst du sie wieder öffnen. Die Kommentare bleiben erhalten.',
     'Wenn du Hilfe brauchst, markiere die Aufgabe beim Bearbeiten mit „Hier wird Unterstützung gesucht“. Sie erscheint unter „Mithelfen“, bis du das Häkchen entfernst, die Aufgabe erledigst oder sie ablehnst. Das Symbol vor einer Aufgabe zeigt ihren Status. Ein Klick wechselt von „Offen“ zu „In Arbeit“, dann zu „Erledigt“ und wieder zu „Offen“. In der Aufgabe kannst du jederzeit Projekt, Priorität und Zuständigkeit ändern.','/os/aufgaben','Zu den Aufgaben'],
   ['schreiben','Texte formatieren und Bilder einfügen','stift',
-    'Beim Schreiben siehst du Bilder, Überschriften, Zitate, Fettschrift, Listen und Links direkt im Text. Klicke auf ein Bild im Text, um es zu vergrößern. Im Feedback kannst du so auch Videos abspielen. Mit Escape schließt du die Vorschau. Das × am Bild oder Video entfernt es. Mit ⌘ Z oder Strg Z holst du es zurück. Über „Markdown“ kannst du den Quelltext einblenden und bearbeiten. Die Vorschau zeigt auch Tabellen. Mit `**wichtig**` schreibst du **wichtig**, mit `*Hinweis*` schreibst du *Hinweis*. Eine Zeile mit `- ` beginnt eine Liste. Eine Leerzeile trennt zwei Absätze.\n\nMit `@` verweist du auf ein Mitglied oder eine Seite. Tippe einen Teil des Namens oder Titels und wähle den Eintrag aus. Der Name oder Seitentitel steht sofort im Text. Erwähnte Mitglieder werden benachrichtigt.',
-    'Bei einem Kommentar oder einer Nachricht fügst du mit dem Plus ein Bild hinzu. „Aa“ öffnet die Formatierung und die Vorschau. In Artikeln und Beschreibungen gibt es dafür eine Werkzeugleiste. Du kannst eine Bilddatei auch ins Textfeld ziehen. Mit „Entwurf sichern“ speicherst du deine Diskussion samt neuen Bildern und Umfrageoptionen als Datei. Wähle im leeren Editor „Entwurf öffnen“, um weiterzuschreiben. Über den Stift kannst du eigene Kommentare und in offenen Diskussionen ohne Umfrage auch deinen Startbeitrag bearbeiten. Bei abgeschlossenen Diskussionen bleibt der Verlauf unverändert. Im Markdown-Quelltext kannst du den Text zwischen den eckigen Klammern durch eine Bildbeschreibung ersetzen. Die Eingabetaste beginnt eine neue Zeile. Mit ⌘ und Eingabe oder Strg und Eingabe sendest du einen Kommentar.','/os/wissen/neu','Artikel erstellen'],
+    'Beim Schreiben siehst du Bilder, Überschriften, Zitate, Fettschrift, Listen und Links direkt im Text. Klicke auf ein Bild, um es zu vergrößern. Öffne ein PDF, um zu blättern oder die Datei herunterzuladen. Videos kannst du direkt im Text abspielen. Mit Escape schließt du die Vorschau. Das × entfernt die Datei. Mit ⌘ Z oder Strg Z holst du es zurück. Über „Markdown“ kannst du den Quelltext einblenden und bearbeiten. Die Vorschau zeigt auch Tabellen. Mit `**wichtig**` schreibst du **wichtig**, mit `*Hinweis*` schreibst du *Hinweis*. Eine Zeile mit `- ` beginnt eine Liste. Eine Leerzeile trennt zwei Absätze.\n\nMit `@` verweist du auf ein Mitglied oder eine Seite. Tippe einen Teil des Namens oder Titels und wähle den Eintrag aus. Der Name oder Seitentitel steht sofort im Text. Erwähnte Mitglieder werden benachrichtigt.',
+    'Über das Plus fügst du Bilder, PDFs und Videos ein. Möglich sind bis zu 10 MB pro Datei und 25 MB zusammen. Beim Absenden prüft der gemeinsame Dienst neue PDFs und Videos mit Amazon GuardDuty in Frankfurt. Fehlt die Freigabe für eine Datei, wird der Beitrag nicht gespeichert. In der lokalen Testversion wird die Antwort nur simuliert. „Aa“ öffnet die Formatierung und die Vorschau. In Artikeln und Beschreibungen gibt es dafür eine Werkzeugleiste. Du kannst die Dateien auch ins Textfeld ziehen. Markiere in einer Diskussion eine Textstelle und wähle „Zitieren“, um sie mit einem Link zur Quelle in deine Antwort zu übernehmen. Mit „Entwurf sichern“ speicherst du deine Diskussion samt neuen Dateien und Umfrageoptionen als Datei. Wähle im leeren Editor „Entwurf öffnen“, um weiterzuschreiben. Über den Stift kannst du eigene Kommentare und in offenen Diskussionen ohne Umfrage auch deinen Startbeitrag bearbeiten. Bei abgeschlossenen Diskussionen bleibt der Verlauf unverändert. Im Markdown-Quelltext kannst du den Text zwischen den eckigen Klammern durch eine Bildbeschreibung ersetzen. Die Eingabetaste beginnt eine neue Zeile. Mit ⌘ und Eingabe oder Strg und Eingabe sendest du einen Kommentar.','/os/wissen/neu','Artikel erstellen'],
   ['projekte','Projekt und Aufgabe','projekte',
     'Klicke neben „Projekte“ auf das Plus. Gib einen Namen ein und bestätige mit der Eingabetaste. Das Ziel kannst du später ergänzen. Im Projekt siehst du, welches Team und welche Person zuständig sind. „In Arbeit“, „Als Nächstes“ und „Später“ zeigen die Reihenfolge. Der Fortschritt berechnet sich aus dem Anteil erledigter Aufgaben.',
     'Wählst du in einem Projekt „Neue Aufgabe“, ist dieses Projekt vorausgewählt. Du kannst die Zuordnung vor oder nach dem Erstellen ändern.','/os/projekte','Zu den Projekten'],

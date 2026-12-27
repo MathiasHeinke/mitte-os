@@ -66,7 +66,7 @@ function editorStart() {
   form.onsubmit=e=>{
     e.preventDefault()
     if (form.inert || entwurf.sendet) return
-    if (form.querySelector('.schreibfeld[aria-busy=true]')) return hinweis('Die Bilder werden noch eingefügt. Bitte warte kurz.')
+    if (form.querySelector('.schreibfeld[aria-busy=true]')) return hinweis('Die Dateien werden noch eingefügt. Bitte warte kurz.')
     if (stand!==JSON.stringify(quelle())) return hinweis('Der Inhalt hat sich inzwischen geändert. Prüfe die aktuelle Fassung, bevor du speicherst.')
     for (const feld of form.querySelectorAll('[required]')) {
       if (!feld.value.trim()) {
@@ -356,7 +356,7 @@ function speichereAufgabe({titel,inhalt,umfrage,projekt,release='',prioritaet,st
 function neueFrage() {
   const quelle=seite==='entwurf'?'entwurf-'+id+'-'+reiter:
     seite==='projekt'?(reiter==='ansicht'?'ansicht':projekt.id):id
-  navigieren(ausListe('frage/neu'+themenpfad(quelle)))
+  navigieren(ausListe('frage/neu'+themenpfad(quelle==='erstellt'?'':quelle)))
 }
 function frageQuelle() {
   const entwurf=/^entwurf-([012])-([0-3])$/.exec(reiter)
@@ -451,7 +451,7 @@ function frageVerbinden(form,entwurf) {
     finally { form.inert=false }
   }
   form.querySelector('[data-sichern]').onclick=async()=>{
-    if (form.querySelector('.schreibfeld[aria-busy=true]')) return hinweis('Die Bilder werden noch eingefügt. Bitte warte kurz.')
+    if (form.querySelector('.schreibfeld[aria-busy=true]')) return hinweis('Die Dateien werden noch eingefügt. Bitte warte kurz.')
     const {titel,grund,projekt}=entwurf.inhalt
     const wert={id:entwurf.frageId,titel,grund,projekt:alt?.projekt??projekt,vorstellung:alt?.vorstellung || reiter==='vorstellungen'}
     if (entwurf.inhalt.mitUmfrage) {

@@ -59,7 +59,7 @@ export async function medium(verbindung,id,ziel) {
     await writeFile(griff,inhalt).finally(()=>griff.close())
     return {content:[{type:'text',text:JSON.stringify({gespeichert:pfad(ziel),format,bytes:inhalt.length})}]}
   }
-  if (!format?.startsWith('image/')) throw new Hinweis('Videos kann ich nur speichern. Bitte gib dafür ziel an.')
+  if (!format?.startsWith('image/')) throw new Hinweis('PDFs und Videos lassen sich im Arbeitsbereich öffnen. Zum lokalen Speichern ist ziel nötig.')
   const klein=await sharp(inhalt).rotate().resize(1568,1568,{fit:'inside',withoutEnlargement:true}).flatten({background:'#fff'}).jpeg({quality:80}).toBuffer()
   return {content:[{type:'image',data:klein.toString('base64'),mimeType:'image/jpeg'}]}
 }

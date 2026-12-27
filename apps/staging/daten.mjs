@@ -2,12 +2,13 @@ import { auswerten } from '../api/umfragen.mjs'
 import { diskussionPlanen, hinweisPlanen } from './versandplan.mjs'
 import { bisherigeZeiten, zeitVergeben } from './zeitangaben.mjs'
 import { bereinigen } from './bildschutz.mjs'
+import { freigeben } from './virenpruefung.mjs'
 import { anpassen, persoenlicherBefehl, sofortmail } from '../api/persoenlich.mjs'
 import nachrichtenregeln from '../web/lesestand.js'
 import { randomUUID } from 'node:crypto'
 import { profilPasst } from '../api/profil.mjs'
 import { kontaktErgaenzen } from '../api/kontakt.mjs'
-import { fileTypeFromBuffer } from 'file-type'
+import { formatPasst, medienart } from '../api/medien.mjs'
 import { benachrichtigungen, betreff } from '../api/benachrichtigungen.mjs'
 import { bereiche, paket, pruefe, validieren } from './regeln.mjs'
 
@@ -191,13 +192,11 @@ async function bildPruefen(bild,aenderungen) {
   const {format,id,inhalt}=bild
   const puffer=Buffer.from(inhalt,'base64')
   pruefe(puffer.length<=10*1024*1024,413)
-  const video=/^video\/(mp4|webm|quicktime)$/.test(format)
-  pruefe(video || /^image\/(png|gif|webp|jpeg|avif)$/.test(format))
-  const typ=await fileTypeFromBuffer(puffer).catch(()=>null)
-  pruefe(typ?.mime===format)
-  const treffer=aenderungen.filter(a=>JSON.stringify(a.wert).includes((video?'video:':'bild:')+id))
-  pruefe(treffer.length===1 && (!video || treffer[0].bereich==='feedback'))
-  return {id,format,puffer:video?puffer:await bereinigen(puffer,format),pfad:randomUUID(),bereich:treffer[0].bereich,eintrag:treffer[0].wert.id}
+  const art=medienart(format)
+  pruefe(await formatPasst(format,puffer))
+  const treffer=aenderungen.filter(a=>JSON.stringify(a.wert).includes(art+':'+id))
+  pruefe(treffer.length===1)
+  return {id,format,puffer:art==='bild'?await bereinigen(puffer,format):puffer,pfad:randomUUID(),bereich:treffer[0].bereich,eintrag:treffer[0].wert.id}
 }
 
 export async function bildLesen(pool,profil,id,speicher,privat=true) {
@@ -394,13 +393,18 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
   const hochgeladen=[]
   const eingang=bilder.reduce((summe,b)=>summe+Buffer.byteLength(b.inhalt,'base64'),0)
   pruefe(eingang<=25*1024*1024,413)
+  const vorbereitet=[]
   let groesse=0
+  for (const bild of bilder) {
+    const b=await bildPruefen(bild,aenderungen)
+    groesse+=b.puffer.length
+    pruefe(groesse<=25*1024*1024,413)
+    vorbereitet.push(b)
+  }
+  await freigeben(vorbereitet,speicher?.pruefen)
   try {
     // Beim Hochladen bleibt die Datenbank für andere Mitglieder frei.
-    for (const bild of bilder) {
-      const b=await bildPruefen(bild,aenderungen)
-      groesse+=b.puffer.length
-      pruefe(groesse<=25*1024*1024,413)
+    for (const b of vorbereitet) {
       await speicher.schreiben(b)
       hochgeladen.push(b)
     }

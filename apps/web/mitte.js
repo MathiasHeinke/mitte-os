@@ -116,14 +116,27 @@ function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
 function themenfilter(titel) {
   return `<select id="filter" aria-label="${titel} filtern"><option value="">Alle Themen</option>${option('allgemein','Allgemein',id)}${projektOptionen(id)}</select>`
 }
+function erstelltFilter(bereich,aktion) {
+  const aktiv=id==='erstellt'
+  const person=aktiv && gemeinsam.mitglied(reiter)
+  const titel=person && person.konto!==profil().id?'Erstellt von '+person.name:'Von mir erstellt'
+  const ziel=aktiv?bereich:bereich+'/erstellt/'+profil().id
+  return `<div class="zeile listenaktionen"><a class="erstelltfilter" href="/os/${ziel}" ${aktiv?'aria-label="Filter entfernen · '+text(titel)+'" aria-current="page"':''}>
+    ${text(titel)}${aktiv?icon('schliessen',14):''}</a>${aktion}</div>`
+}
 function diskussionen() {
   const archiv=seite==='abgeschlossen', gespeichert=seite==='gespeichert'
   const vorstellungen=id==='vorstellungen'
   const thema=vorstellungen?'':id
   const offen=offene().filter(zumThema(thema))
   const filter=themenpfad(thema)
-  return kopf('Diskussionen',knopf('frage',icon('plus',16)+(id==='vorstellungen'?' Vorstellen':' Neue Frage'),'','primaer'))+
-    `<div class="reiter">
+  const titel=kopf('Diskussionen',erstelltFilter('fragen',knopf('frage',icon('plus',16)+(vorstellungen?' Vorstellen':' Neue Frage'),'','primaer')))
+  if (id==='erstellt') {
+    const person=gemeinsam.mitglied(reiter)
+    return titel+fragenliste(fragen.filter(f=>!f.vorstellung && f.person===person.name)
+      .sort((a,b)=>beitragszeit(b)-beitragszeit(a)),'Noch keine Diskussionen erstellt.')
+  }
+  return titel+`<div class="reiter">
       <a href="/os/fragen${filter}" ${archiv||gespeichert||vorstellungen?'':'aria-current="page"'}>Offene Fragen${offen.length>0?` <span class="offen-zahl">${offen.length}</span>`:''}</a>
       <a href="/os/abgeschlossen${filter}" ${archiv?'aria-current="page"':''}>Abgeschlossen</a>
       <a href="/os/gespeichert${filter}" ${gespeichert?'aria-current="page"':''}>Gespeichert</a>
@@ -396,11 +409,12 @@ function seiteBestimmen() {
     nachrichten:()=>gemeinsam.nachrichten(id),wissen:()=>dokumentation.seite(id,reiter),
     konto:()=>kontoSeite(id,reiter),info
   }
-  if (!Object.hasOwn(ansichten,seite) || (seite==='aufgaben' && !Object.hasOwn(aufgabenfilter,id))) {
+  const erstellt=['fragen','aufgaben'].includes(seite) && id==='erstellt' && gemeinsam.mitglied(reiter)
+  if (!Object.hasOwn(ansichten,seite) || (seite==='aufgaben' && !erstellt && !Object.hasOwn(aufgabenfilter,id))) {
     seite='aufgaben'; id=''
   }
   if (id==='vorstellungen' && ['abgeschlossen','gespeichert','entscheidungen'].includes(seite)) id=''
-  if (['fragen','abgeschlossen','gespeichert','entscheidungen'].includes(seite) && id!=='allgemein' && id!=='vorstellungen' && !findeProjekt(id)) id=''
+  if (!erstellt && ['fragen','abgeschlossen','gespeichert','entscheidungen'].includes(seite) && id!=='allgemein' && id!=='vorstellungen' && !findeProjekt(id)) id=''
   if (seite==='wissen' && /^v\d+$/.test(reiter) && !daten.dokumente.find(a=>a.id===id)?.fassungen[Number(reiter.slice(1))-1]) reiter='historie'
   if (seite==='frage' && id!=='neu' && !korrektur && reiter!=='allgemein' && reiter!=='vorstellungen' && !findeProjekt(reiter)) reiter=''
   projekt=seite==='projekt'?findeProjekt(id):seite==='entwurf'?findeProjekt('agenten'):findeProjekt(frage?.projekt)
@@ -493,6 +507,7 @@ function zeichnen(abgleich=false) {
 }
 function wechselSeite(zurueck=false) {
   if (!daten) return
+  zitieren.schliessen()
   $('#release-editor')?.close()
   const stelle=lesestelleWechseln(zurueck)
   const parameter=new URLSearchParams(location.search)
@@ -558,6 +573,7 @@ function zustaendig(wer) {
 
 function info() {
   const bibliotheken = [
+    ['PDF.js', 'Zeigt PDF-Seiten direkt im Arbeitsbereich.', 'Apache-Lizenz 2.0', 'mozilla/pdf.js'],
     ['markdown-it', 'Formatiert Beiträge und erkennt Links.', 'MIT-Lizenz', 'markdown-it/markdown-it'],
     ['Supabase JS', 'Ermöglicht die Anmeldung und den Zugriff auf Dateien.', 'MIT-Lizenz', 'supabase/supabase-js'],
     ['node-postgres', 'Liest und speichert Daten in PostgreSQL.', 'MIT-Lizenz', 'brianc/node-postgres'],

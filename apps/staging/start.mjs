@@ -6,6 +6,7 @@ import { sesVersand } from '../api/versand.mjs'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { dienst } from './dienst.mjs'
 import { anbieter } from './supabase.mjs'
+import { guardDuty } from './virenpruefung.mjs'
 import { adresse } from './zugang.mjs'
 
 const env=process.env
@@ -53,7 +54,10 @@ try {
   await pool.query('SELECT p.ursprung,v.rechte,e.wert FROM mitte.mcp_programm p,mitte.mcp_verbindung v,mitte.mcp_verbraucht e LIMIT 0')
   const passkeys=await pool.query("SELECT 1 WHERE to_regclass('mitte.passkey') IS NOT NULL")
   if (!passkeys.rowCount) throw Object.assign(new Error('Datenbank für Passkeys fehlt.'),{code:'SCHEMA_FEHLT'})
+  const pruefen=guardDuty(env)
   const speicher=await supabase?.speicher({einrichten:!testbetrieb})
+  if (speicher) speicher.pruefen=pruefen
+  if (!pruefen) console.warn('Virenprüfung fehlt. Neue PDFs und Videos sind gesperrt.')
   let beenden,versand
   const testversand=testbetrieb && env.MITTE_TESTVERSAND==='aktiv'
   if (!testbetrieb || testversand) {

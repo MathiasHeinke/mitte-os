@@ -24,6 +24,7 @@
     "livekit-client": "2.26.3",
     "livekit-server-sdk": "2.21.0",
     "nodemailer": "11.4.0",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
     "postal-mime": "4.3.0",
     "qrcode": "1.5.4",

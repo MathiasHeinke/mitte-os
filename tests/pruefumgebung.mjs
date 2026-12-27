@@ -34,6 +34,8 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
   await migrationen(pool,{anwenden:true})
   const post=[],konten=new Map(),dateien=new Map(),faktoren=new Set()
   const speicher={
+    // Nur die lokale Prüfdatenbank. Keine Datei geht an externe Dienste.
+    async pruefen(){return 'NO_THREATS_FOUND'},
     async schreiben(b){dateien.set(b.pfad,b.puffer)},
     async lesen(pfad){return dateien.get(pfad)},
     async entfernen(pfad){dateien.delete(pfad)}

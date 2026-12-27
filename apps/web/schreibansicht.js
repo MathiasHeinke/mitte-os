@@ -11,7 +11,7 @@ const schreibansicht = (() => {
       position+=inhalt.length
       von=bis
     }
-    const muster=/(?<!\\)!\[([^\]\n]*)\]\((bild|video):([a-f0-9]{16})\)|(?<![\\!])\[((?:\\.|[^\]\\\n])+)\]\(((?:\\.|[^\s()\\]|\([^\s()]*\))+)\)|(?<!\\)(?<zeichen>\*\*|__|\*|_)(?!\s)([^*_\n]+?)(?<!\s)\k<zeichen>|`+[^`\n]*`+|https?:\/\/[^\s<>]+/g
+    const muster=/(?<!\\)!\[([^\]\n]*)\]\((bild|video|pdf):([a-f0-9]{16})\)|(?<![\\!])\[((?:\\.|[^\]\\\n])+)\]\(((?:\\.|[^\s()\\]|\([^\s()]*\))+)\)|(?<!\\)(?<zeichen>\*\*|__|\*|_)(?!\s)([^*_\n]+?)(?<!\s)\k<zeichen>|`+[^`\n]*`+|https?:\/\/[^\s<>]+/g
     let offset=0
     for (const zeile of quelle.split('\n')) {
       const anfang=offset
@@ -44,10 +44,11 @@ const schreibansicht = (() => {
           teil(start)
           teil(ende,'code',rand)
         } else if (medium) {
-          // Ein Objektzeichen hält die Auswahl vor und hinter dem ganzen Bild eindeutig.
+          // Zwei unsichtbare Textstellen um das Objekt geben dem Browser echte
+          // Cursorpositionen. Im Markdown bleibt das Medium eine Einheit.
           teil(start)
-          teil(ende,medium,0,'\ufffc',kennung)
-          teile.at(-1).beschreibung=beschreibung || (medium==='bild'?'Bild':'Video')
+          teil(ende,medium,0,'\u2060\ufffc\u2060',kennung)
+          teile.at(-1).beschreibung=beschreibung || {bild:'Bild',pdf:'PDF',video:'Video'}[medium]
         } else if (zeichen) {
           if (zeichen.startsWith('_') && /\w/.test(zeile[fund.index-1]||'')) continue
           teil(start)
@@ -93,7 +94,10 @@ const schreibansicht = (() => {
       const r=document.createRange()
       r.selectNodeContents(ansicht)
       r.setEnd(knoten,offset)
-      return r.toString().length
+      const pos=r.toString().length
+      const medium=teile.find(t=>t.beschreibung && t.start<pos && t.ende>pos)
+      if (!medium) return pos
+      return pos===medium.start+1?medium.start:medium.ende
     }
     function auswahl() {
       const s=getSelection()
@@ -104,9 +108,13 @@ const schreibansicht = (() => {
     function original(pos,seite) {
       const t=teile.find(t=>t.ende>pos)
       if (!t) return vorher.length
+      if (t.beschreibung) return pos<=t.start+1?t.von:t.bis
       if (pos===t.start) return t.von
       if (t.stil==='erwaehnung') return seite==='links'?t.von:t.bis
       return t.von+t.rand+pos-t.start
+    }
+    function mitMedium(s) {
+      return s && s.start<s.ende && teile.some(t=>t.beschreibung && t.start<s.ende && t.ende>s.start)
     }
     function merken() {
       const s=aktiv() && auswahl()
@@ -115,10 +123,15 @@ const schreibansicht = (() => {
       feld.setSelectionRange(a,s.start===s.ende?a:original(s.ende,'rechts'),s.richtung)
     }
     function punkt(pos) {
+      const medium=teile.findIndex(t=>t.beschreibung && (pos===t.von || pos===t.bis))
+      if (medium>=0) {
+        const rand=ansicht.childNodes[medium]
+        return pos===teile[medium].von?[rand.firstChild,0]:[rand.lastChild,1]
+      }
       const i=teile.findIndex(t=>pos<=t.bis)
       if (i<0) return [ansicht,ansicht.childNodes.length]
       const t=teile[i],element=ansicht.childNodes[i]
-      if (t.beschreibung) return [ansicht,pos===t.bis?i+1:i]
+      if (t.beschreibung) return [element.firstChild,0]
       if (pos===t.bis) return [element.firstChild,t.inhalt.length]
       if (pos===t.von) return [ansicht,i]
       return [element.firstChild,Math.max(0,Math.min(t.inhalt.length,pos-t.von-t.rand))]
@@ -165,40 +178,58 @@ const schreibansicht = (() => {
         const medien=[...ansicht.querySelectorAll('.schreibmedium')]
         for (const t of teile) {
           if (t.beschreibung) {
-            const video=t.stil==='video'
-            const art=video?'Video':'Bild'
-            let el=medien.find(e=>e.querySelector(video?'video':'img')?.dataset.bild===t.adresse)
+            const art={bild:'Bild',video:'Video',pdf:'PDF'}[t.stil]
+            let el=medien.find(e=>e.dataset.medium===t.stil+':'+t.adresse && e.dataset.name===t.beschreibung)
             if (!el) {
               el=document.createElement('span')
               el.className='schreibmedium'
+              el.dataset.medium=t.stil+':'+t.adresse
+              el.dataset.name=t.beschreibung
               el.contentEditable='false'
-              const ansehen=document.createElement('button'),entfernen=document.createElement('button')
-              ansehen.type=entfernen.type='button'
-              ansehen.dataset.ansehen=entfernen.dataset.entfernen=t.adresse
-              ansehen.title=video?'Video abspielen':'Bild vergrößern'
-              entfernen.title=art+' entfernen'
-              entfernen.innerHTML=icon('schliessen',16)
-              const bild=document.createElement(video?'video':'img')
-              bild.dataset.bild=t.adresse
-              bild.draggable=false
-              if (video) bild.muted=bild.playsInline=true
-              ansehen.append(bild)
-              el.append(t.inhalt,ansehen,entfernen)
-              // Erst nach dem Laden steht die Höhe fest. Die Schreibposition soll
-              // unter dem neu eingefügten Bild auch ohne weitere Eingabe sichtbar sein.
-              bild.addEventListener(video?'loadedmetadata':'load',()=>{
-                if (document.activeElement===ansicht && ansicht.contains(bild) &&
-                    feld.selectionEnd===feld.value.length && feld.selectionStart===feld.selectionEnd) {
-                  ansicht.scrollTop=ansicht.scrollHeight
+              el.append(t.inhalt[1])
+              if (t.stil==='pdf') {
+                el.insertAdjacentHTML('beforeend',pdfvorschau.block(t.adresse,t.beschreibung))
+                bildAnzeigen(el.firstElementChild)
+              } else {
+                const video=t.stil==='video'
+                const bild=document.createElement(video?'video':'img')
+                bild.dataset.bild=t.adresse
+                bild.draggable=false
+                if (video) {
+                  bild.controls=bild.playsInline=true
+                  bild.preload='metadata'
+                  bild.setAttribute('aria-label',t.beschreibung)
+                  el.append(bild)
+                } else {
+                  const ansehen=document.createElement('button')
+                  ansehen.type='button'
+                  ansehen.dataset.ansehen=t.adresse
+                  ansehen.title='Bild vergrößern'
+                  ansehen.setAttribute('aria-label',ansehen.title+' · '+t.beschreibung)
+                  bild.alt=t.beschreibung
+                  ansehen.append(bild)
+                  el.append(ansehen)
                 }
-              },{once:true})
-              bildAnzeigen(bild)
+                bild.addEventListener(video?'loadedmetadata':'load',()=>{
+                  if (document.activeElement===ansicht && ansicht.contains(bild) &&
+                      feld.selectionEnd===feld.value.length && feld.selectionStart===feld.selectionEnd) {
+                    ansicht.scrollTop=ansicht.scrollHeight
+                  }
+                },{once:true})
+                bildAnzeigen(bild)
+              }
+              const entfernen=document.createElement('button')
+              entfernen.type='button'
+              entfernen.dataset.entfernen=t.adresse
+              entfernen.title=art+' entfernen'
+              entfernen.setAttribute('aria-label',entfernen.title+' · '+t.beschreibung)
+              entfernen.innerHTML=icon('schliessen',16)
+              el.append(entfernen)
             } else medien.splice(medien.indexOf(el),1)
-            for (const taste of el.children) taste.setAttribute('aria-label',taste.title+' · '+t.beschreibung)
-            const bild=el.firstElementChild.firstElementChild
-            if (video) bild.setAttribute('aria-label',t.beschreibung)
-            else bild.alt=t.beschreibung
-            inhalt.append(el)
+            const rand=document.createElement('span')
+            rand.className='medienzeile'
+            rand.append(t.inhalt[0],el,t.inhalt[2])
+            inhalt.append(rand)
             continue
           }
           const el=document.createElement(['strong','em','code'].includes(t.stil)?t.stil:'span')
@@ -301,6 +332,25 @@ const schreibansicht = (() => {
       if (['Home','End','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) weiterschreiben=null
       umbruch=e.shiftKey && e.key==='Enter'
       merken()
+      if (e.target!==ansicht) return
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && ['ArrowLeft','ArrowRight'].includes(e.key)) {
+        const s=auswahl()
+        if (s && (s.start===s.ende || e.shiftKey)) {
+          const links=e.key==='ArrowLeft',pos=s.richtung==='backward'?s.start:s.ende
+          const t=teile.find(t=>t.beschreibung && (t.start===pos || t.ende===pos))
+          if (t) {
+            // Über den Block in einem Schritt. Vom Block weg übernimmt der
+            // Browser den nächsten Buchstaben oder Zeilenumbruch.
+            const sprung=links?pos===t.ende:pos===t.start
+            if (sprung) e.preventDefault()
+            const ort=punkt(links?t.von:t.bis)
+            if (e.shiftKey) getSelection().extend(...ort)
+            else getSelection().collapse(...ort)
+            merken()
+            return
+          }
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z') {
         e.preventDefault()
         rueckgaengig(e.shiftKey)
@@ -308,7 +358,20 @@ const schreibansicht = (() => {
     })
     ansicht.addEventListener('pointerdown',e=>{
       weiterschreiben=null
-      if (e.target.closest('.schreibmedium')) e.preventDefault()
+      const medium=e.target.closest('.schreibmedium')
+      if (medium && !e.target.closest('video')) e.preventDefault()
+      if (e.button!==0 || e.shiftKey || e.target.closest('button,video')) return
+      for (const el of ansicht.querySelectorAll('.schreibmedium')) {
+        const ort=el.getBoundingClientRect()
+        if (e.clientY<ort.top || e.clientY>ort.bottom) continue
+        if (e.clientX>ort.left+2 && e.clientX<ort.right-2) continue
+        if (e.clientX<ort.left-7 || e.clientX>ort.right+7) continue
+        const t=teile[[...ansicht.childNodes].indexOf(el.parentNode)]
+        const pos=e.clientX<=ort.left+2?t.von:t.bis
+        e.preventDefault()
+        feld.setSelectionRange(pos,pos)
+        return fokus({preventScroll:true})
+      }
     })
     for (const art of ['keyup','pointerup','blur']) ansicht.addEventListener(art,merken)
     ansicht.addEventListener('beforeinput',e=>{
@@ -319,9 +382,20 @@ const schreibansicht = (() => {
       }
       const s=auswahl()
       if (!s) return
+      if (e.inputType.startsWith('delete') && mitMedium(s)) {
+        e.preventDefault()
+        return ersetzen(s.start,s.ende,'')
+      }
       if (s.start===s.ende && ['deleteContentBackward','deleteContentForward'].includes(e.inputType)) {
-        const a=s.start-(e.inputType==='deleteContentBackward'?1:0)
-        if (teile.some(t=>t.beschreibung && t.start===a)) {
+        const rueckwaerts=e.inputType==='deleteContentBackward'
+        const medium=teile.find(t=>t.beschreibung && (rueckwaerts?t.ende:t.start)===s.start)
+        if (medium) {
+          e.preventDefault()
+          return ersetzen(medium.start,medium.ende,'')
+        }
+        const rand=teile.find(t=>t.beschreibung && (rueckwaerts?t.start:t.ende)===s.start)
+        if (rand && vorher[rueckwaerts?rand.von-1:rand.bis]==='\n') {
+          const a=s.start-(rueckwaerts?1:0)
           e.preventDefault()
           return ersetzen(a,a+1,'')
         }
@@ -339,6 +413,15 @@ const schreibansicht = (() => {
         e.preventDefault()
         ersetzen(s.start,s.ende,e.data)
       }
+    })
+    // Die Zwischenablage bekommt den echten Verweis. Damit lassen sich auch
+    // ganze Blöcke innerhalb des Beitrags ausschneiden und wieder einsetzen.
+    for (const art of ['copy','cut']) ansicht.addEventListener(art,e=>{
+      const s=auswahl()
+      if (!e.clipboardData || !mitMedium(s)) return
+      e.preventDefault()
+      e.clipboardData.setData('text/plain',vorher.slice(original(s.start,'links'),original(s.ende,'rechts')))
+      if (art==='cut') ersetzen(s.start,s.ende,'')
     })
     ansicht.addEventListener('paste',e=>{
       e.preventDefault()
@@ -367,7 +450,7 @@ const schreibansicht = (() => {
     function mediumEntfernen(taste) {
       // Bei mehrmals eingebundenen Medien nur das gewählte Vorkommen ersetzen.
       const element=taste.closest('.schreibmedium')
-      const teil=teile[[...ansicht.childNodes].indexOf(element)]
+      const teil=teile[[...ansicht.childNodes].indexOf(element.parentNode)]
       if (!teil?.beschreibung || teil.adresse!==taste.dataset.entfernen) return
       ersetzen(teil.start,teil.ende,'')
       fokus()

@@ -19,6 +19,10 @@
 
 Für MIT-62 nur mit [lokalen Testdaten](../tests/umstellung.staging.mjs) prüfen, dass nach einem Namenswechsel alte Kommentare bei der ursprünglichen Person bleiben und sich die Aufgabe der neuen Person zuweisen lässt. Auch die [Wiederherstellung](../tests/sicherung.staging.mjs) muss die ursprüngliche Zuordnung erhalten. Die Freigaben für KI-Apps bleiben unverändert.
 
+## Dateien und Anwesenheit vor v0.4 prüfen
+
+Die lokale Vorschau benötigt keine neue Datenbanktabelle. Vor der Freigabe den privaten Speicher für `application/pdf` prüfen. Bei deaktivierter automatischer Einrichtung muss das Format vor dem Start freigeschaltet sein. Die [Virenprüfung](virenpruefung.md) für beide Dienste getrennt einrichten und mit erfundenen Daten nachweisen. Den Datenschutzhinweis zu AWS ohne Opt-out und zur standardmäßig sichtbaren Anwesenheit prüfen. Die Online-Liste gilt pro Serverprozess.
+
 ## Veröffentlichung
 
 Vor jedem offiziellen Release in [GitHub Actions](https://github.com/christianreber/mitte-os/actions/workflows/pruefen.yml) „Run workflow“ für `main` starten. Erst nach dem vollständigen Erfolg im aktuellen, sauberen Arbeitsverzeichnis mit allen Versionsmarkierungen `node .github/pruefumfang.mjs --freigabe` ausführen. Dafür muss die GitHub-Kommandozeile angemeldet sein. Den ausgegebenen Link zum Prüflauf festhalten. Nur diesen Stand innerhalb von 24 Stunden freigeben. Bei Fehlern oder einem neuen Stand die Freigabe zurückstellen und erneut prüfen.

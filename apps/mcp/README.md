@@ -97,7 +97,7 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 - **Korrekturen.** Eigene Beiträge und Kommentare kannst du korrigieren. Danach steht dort, dass sie bearbeitet wurden. In Diskussionen geht das nur, solange sie offen sind. Der Ausgangsbeitrag einer Diskussion lässt sich nicht ändern.
 - **Speichern und abonnieren.** Du kannst Diskussionen für später speichern und deine gespeicherten Diskussionen auflisten. Zu neuen Antworten in abonnierten Diskussionen bekommst du Hinweise. Welche davon per E-Mail kommen, stellst du im Browser ein.
 - **Gruppengespräche.** Nenne alle anderen Personen der Gruppe. Eine andere Zusammensetzung ist ein eigenes Gespräch. Der Agent kann Gruppennachrichten lesen, schreiben und als gelesen markieren.
-- **Bilder und Videos.** Nenne dem Agenten den vollständigen Pfad der Datei. Bilder kannst du in Aufgaben, Diskussionen, Artikeln, Kommentaren, Nachrichten und Feedback verwenden, Videos nur im Feedback.
+- **Dateien.** Im visuellen Editor der lokalen v0.4 lassen sich Bilder, PDFs und Videos einfügen. Beim Hochladen über den lokalen MCP-Zugang bleiben Bilder und für Feedback auch Videos möglich. Der gemeinsame Dienst prüft neue Videos mit [GuardDuty](../../dokumentation/virenpruefung.md). Ohne Freigabe wird auch das Feedback nicht gespeichert. Der lokale Schreibzugang kann über `medium_lesen` mit einem neuen Zielpfad auch PDFs und Videos speichern. Über den Webzugang gibt es keinen Zugriff auf lokale Dateipfade. Die Online-Liste ist über keinen der beiden Zugänge verfügbar.
 - **Quellen für die Bibliothek.** `quelle_vorschlagen` bereitet einen Link zu GitHub vor. Den Vorschlag reichst du dort selbst ein.
 
 ### Bewerbungen

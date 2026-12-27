@@ -19,8 +19,8 @@ const beitraege = (() => {
     if (!treffer.schema) treffer.url='https://'+treffer.url
     else normalisieren(treffer)
   }
-  const bildadresse = /^(?:bild|video):([a-f0-9]{16})$/
-  const verweis = /!\[([^\]\n]*)\]\((?:bild|video):([a-f0-9]{16})\)/g
+  const bildadresse = /^(?:bild|video|pdf):([a-f0-9]{16})$/
+  const verweis = /!\[([^\]\n]*)\]\((bild|video|pdf):([a-f0-9]{16})\)/g
   const erlaubt = /^(https?:\/\/|mailto:|\/os\/|#)/i
   markdown.validateLink = url => erlaubt.test(url) || bildadresse.test(url)
   markdown.renderer.rules.image = (teile, i) => {
@@ -29,6 +29,7 @@ const beitraege = (() => {
     const lokal = bildadresse.exec(url)
     // Externe Bilder erst laden, wenn jemand den Link ausdrücklich öffnet.
     if (!lokal) return `<a href="${text(url)}" rel="noreferrer">${titel}</a>`
+    if (url.startsWith('pdf:')) return pdfvorschau.block(lokal[1],teile[i].content||'Dokument.pdf')
     if (url.startsWith('video:')) return `<video controls playsinline preload="metadata" data-bild="${lokal[1]}" aria-label="${titel}"></video>`
     return `<img data-bild="${lokal[1]}" alt="${titel}" decoding="async" loading="lazy">`
   }
@@ -64,7 +65,7 @@ const beitraege = (() => {
     return html+text(inhalt.slice(anfang))
   }
   function kurz(inhalt='') {
-    const abschnitte = markdown.parse(inhalt.replace(verweis, 'Bild'), {})
+    const abschnitte = markdown.parse(inhalt.replace(verweis,(_t,name,art)=>art==='pdf'?name||'PDF':art==='video'?'Video':'Bild'), {})
     return abschnitte.map(a => a.children
       ? a.children.map(t => t.type.endsWith('break') ? ' ' : t.content).join('')
       : a.content).filter(Boolean).join(' ').trim()
@@ -74,7 +75,7 @@ const beitraege = (() => {
   // Gespeicherte Fassungen verweisen auch in der Historie auf dieselbe Datei.
   const vorlaeufig = new Map()
   function bildpaket(inhalt) {
-    return [...vorlaeufig].filter(([id])=>inhalt.includes('bild:'+id) || inhalt.includes('video:'+id)).map(([id,datei])=>
+    return [...vorlaeufig].filter(([id])=>inhalt.includes('bild:'+id) || inhalt.includes('video:'+id) || inhalt.includes('pdf:'+id)).map(([id,datei])=>
       new Promise((resolve,reject)=>{
         const leser=new FileReader()
         leser.onerror=()=>reject(leser.error)
@@ -85,41 +86,59 @@ const beitraege = (() => {
   function bestaetigen(bilder) {
     for (const {id} of bilder) vorlaeufig.delete(id)
   }
-  async function bildPruefen(datei) {
-    const bild=new Image()
-    bild.src=URL.createObjectURL(datei)
-    try { await bild.decode() }
-    finally { URL.revokeObjectURL(bild.src) }
+  function dateiart(typ) {
+    if (typ==='application/pdf') return 'pdf'
+    if (/^video\/(mp4|quicktime|webm)$/.test(typ)) return 'video'
+    if (/^image\/(png|jpeg|webp|gif|avif)$/.test(typ)) return 'bild'
   }
-  // Nur Bilder aus diesem Entwurf übernehmen. Fremde Kennungen dürfen keine
+  async function dateiPruefen(datei) {
+    const art=dateiart(datei.type)
+    if (art==='pdf') {
+      const anfang=await datei.slice(0,8).text(),ende=await datei.slice(-1024).text()
+      if (!/^%PDF-[12]\.\d/.test(anfang) || !/startxref\s+\d+\s+%%EOF\s*$/.test(ende)) throw new Error()
+    } else if (art==='video') {
+      const kopf=new Uint8Array(await datei.slice(0,12).arrayBuffer())
+      const lesbar=datei.type==='video/webm'
+        ? [26,69,223,163].every((b,i)=>kopf[i]===b)
+        : String.fromCharCode(...kopf.slice(4,8))==='ftyp'
+      if (!lesbar) throw new Error()
+    } else {
+      const bild=new Image()
+      bild.src=URL.createObjectURL(datei)
+      try { await bild.decode() }
+      finally { URL.revokeObjectURL(bild.src) }
+    }
+  }
+  // Nur Dateien aus diesem Entwurf übernehmen. Fremde Kennungen dürfen keine
   // bereits geöffneten Entwürfe überschreiben oder andere Anhänge mitschicken.
   async function entwurfLaden(grund,bilder,alt='',form) {
     if (!Array.isArray(bilder) || bilder.length>20) throw new Error()
     const neu=new Map()
     let groesse=0
-    for (const [treffer,,id] of grund.matchAll(verweis)) {
-      if (treffer.includes('](video:')) throw new Error()
-      if (neu.has(id) || alt.includes('](bild:'+id+')')) continue
+    for (const [,,art,id] of grund.matchAll(verweis)) {
+      if (alt.includes(']('+art+':'+id+')')) continue
+      if (neu.get(id)?.art===art) continue
       const b=bilder.find(b=>b.id===id)
-      if (!b || !/^image\/(png|jpeg|webp|gif|avif)$/.test(b.format) || typeof b.inhalt!=='string') throw new Error()
+      if (!b || dateiart(b.format)!==art || typeof b.inhalt!=='string') throw new Error()
       const roh=atob(b.inhalt)
       const bytes=new Uint8Array(roh.length)
       for (let i=0;i<roh.length;i++) bytes[i]=roh.charCodeAt(i)
       groesse+=bytes.length
       if (!bytes.length || bytes.length>10*1024*1024 || groesse>25*1024*1024) throw new Error()
       const datei=new Blob([bytes],{type:b.format})
-      await bildPruefen(datei)
-      neu.set(id,{id:neuId().replaceAll('-','').slice(0,16),datei})
+      await dateiPruefen(datei)
+      neu.set(id,{id:neuId().replaceAll('-','').slice(0,16),art,datei})
     }
     if (!form.isConnected) throw new Error()
     for (const n of neu.values()) {
       vorlaeufig.set(n.id,n.datei)
       form.entwurfsbilder.add(n)
     }
-    return grund.replace(verweis,(treffer,name,id)=>neu.has(id)?`![${name}](bild:${neu.get(id).id})`:treffer)
+    return grund.replace(verweis,(treffer,name,art,id)=>neu.has(id)?'!['+name+']('+art+':'+neu.get(id).id+')':treffer)
   }
   const adressen = new Map()
   function bilderAnzeigen() {
+    for (const taste of alle('button[data-pdf]')) bildAnzeigen(taste)
     const bilder = alle('[data-bild]')
     const sichtbar = new Set(bilder.map(b => b.dataset.bild))
     for (const [id,adresse] of adressen) {
@@ -131,6 +150,7 @@ const beitraege = (() => {
     bilder.forEach(bildAnzeigen)
   }
   function bildAnzeigen(bild) {
+    if (bild.dataset.pdf) return pdfvorschau.einrichten(bild,vorlaeufig.get(bild.dataset.pdf))
     if (bild.hasAttribute('src')) return
     const id=bild.dataset.bild
     const datei=vorlaeufig.get(id)
@@ -149,39 +169,36 @@ const beitraege = (() => {
     bild.src=adressen.get(id) || '/api/bilder/'+id
   }
   function anhangAnsehen(taste) {
-    const quelle=taste.querySelector('img,video')
+    const quelle=taste.querySelector('img')
     if (!quelle) return hinweis('Die Datei ist nicht verfügbar.')
     const dialog=document.createElement('dialog')
     dialog.className='medienvorschau'
-    const video=quelle.tagName==='VIDEO'
-    const titel=quelle.alt || quelle.getAttribute('aria-label') || (video?'Video':'Bild')
+    const titel=quelle.alt || 'Bild'
     dialog.setAttribute('aria-label',titel)
     dialog.innerHTML=`<div><span>${text(titel)}</span><button type="button" aria-label="Vorschau schließen" autofocus>${icon('schliessen',20)}</button></div>`
-    const medium=document.createElement(video?'video':'img')
-    if (video) medium.controls=medium.playsInline=true
-    else medium.alt=titel
+    const medium=document.createElement('img')
+    medium.alt=titel
     medium.dataset.bild=taste.dataset.ansehen
     dialog.append(medium)
     bildAnzeigen(medium)
     dialog.querySelector('button').onclick=()=>dialog.close()
     dialog.onclick=e=>{if (e.target===dialog) dialog.close()}
-    dialog.onclose=()=>{if (video) medium.pause();dialog.remove()}
+    dialog.onclose=()=>dialog.remove()
     document.body.append(dialog)
     dialog.showModal()
   }
   const werkzeuge = {
-    bild:'Bild hinzufügen', fett:'Fett', kursiv:'Kursiv',
+    bild:'Bild, PDF oder Video hinzufügen', fett:'Fett', kursiv:'Kursiv',
     link:'Link einfügen', liste:'Aufzählung', vorschau:'Markdown-Vorschau'
   }
   function feld(eingabe,senden='') {
-    const ticket=seite==='feedback'
-    const titelBild=ticket?'Bild oder Video hinzufügen':werkzeuge.bild
-    const dateien = `<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif${ticket?',video/mp4,video/webm,video/quicktime':''}" aria-label="${ticket?'Bilder und Videos':'Bilddateien'}" multiple hidden>`
+    const titelBild=werkzeuge.bild
+    const dateien = `<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,application/pdf,video/mp4,video/webm,video/quicktime" aria-label="Bilder, PDFs und Videos" multiple hidden>`
     const leiste = 'formatierung-'+neuId()
     const tasten = Object.entries({...werkzeuge,bild:titelBild}).filter(([name])=>!senden || name!=='bild')
     const formatierung = `<div id="${leiste}" class="schreibleiste" role="group" aria-label="Mit Markdown formatieren" ${senden?'hidden':''}>
         ${tasten.map(([name,titel]) => `<button type="button" class="symbol" data-format="${name}" title="${titel}" aria-label="${titel}" ${name==='vorschau'?'aria-pressed="false"':''}>
-          ${icon(name,16)}
+          ${icon(name==='bild'?'plus':name,16)}
           ${name==='vorschau'?'<span>Vorschau</span>':''}
         </button>`).join('')}
         <button type="button" data-format="markdown" aria-pressed="false" title="Markdown-Quelltext anzeigen" aria-label="Markdown-Quelltext anzeigen">${icon('code',16)}<span>Markdown</span></button>
@@ -300,34 +317,25 @@ const beitraege = (() => {
       rahmen.ariaBusy='true'
       try {
         for (const datei of bilder) {
-          const video=seite==='feedback' && /^video\/(mp4|quicktime|webm)$/.test(datei.type)
-          if (!video && !/^image\/(png|jpeg|webp|gif|avif)$/.test(datei.type)) {
-            hinweis(seite==='feedback'?'Bitte wähle ein Bild oder ein Video im Format MP4, MOV oder WebM.':'Bitte wähle ein Bild im Format PNG, JPEG, WebP, GIF oder AVIF.')
+          const art=dateiart(datei.type)
+          if (!art) {
+            hinweis('Bitte wähle ein Bild, ein PDF oder ein Video im Format MP4, MOV oder WebM.')
             continue
           }
           if (!datei.size || datei.size>10*1024*1024) {
             hinweis('Bitte wähle eine Datei mit höchstens 10 MB.')
             continue
           }
-          if (feld.form?.id==='fragen-editor' || ticket) {
-            const vorhanden=[...vorlaeufig].filter(([id])=>feld.value.includes(':'+id+')'))
-            if (vorhanden.length>=20 || vorhanden.reduce((summe,[,bild])=>summe+bild.size,datei.size)>25*1024*1024) {
-              hinweis('Pro Beitrag sind höchstens 20 Dateien und insgesamt 25 MB möglich.')
-              continue
-            }
+          const vorhanden=[...vorlaeufig].filter(([id])=>feld.value.includes(':'+id+')'))
+          if (vorhanden.length>=20 || vorhanden.reduce((summe,[,bild])=>summe+bild.size,datei.size)>25*1024*1024) {
+            hinweis('Pro Beitrag sind höchstens 20 Dateien und insgesamt 25 MB möglich.')
+            continue
           }
-          if (video) {
-            const kopf = new Uint8Array(await datei.slice(0,12).arrayBuffer())
-            const lesbar = datei.type==='video/webm'
-              ? [26,69,223,163].every((b,i)=>kopf[i]===b)
-              : String.fromCharCode(...kopf.slice(4,8))==='ftyp'
-            if (!lesbar) { hinweis('Das Video konnte nicht gelesen werden.'); continue }
-          } else {
-            try { await bildPruefen(datei) }
-            catch { hinweis('Das Bild konnte nicht gelesen werden.'); continue }
-          }
+          try { await dateiPruefen(datei) }
+          catch { hinweis('Die Datei konnte nicht gelesen werden. Bitte prüfe das Format.'); continue }
           const dateiId = neuId().replaceAll('-','').slice(0,16)
-          const name = ticket?(video?'Video':'Bild'):datei.name.replace(/\.[^.]+$/,'').replace(/[\[\]\\\r\n]/g,' ') || (video?'Video':'Bild')
+          const basis=datei.name.replace(/[\[\]\\\p{Cc}]/gu,' ').trim()
+          const name=art==='pdf'?basis||'Dokument.pdf':art==='video'?'Video':ticket?'Bild':basis.replace(/\.[^.]+$/,'')||'Bild'
           if (!feld.isConnected) return
           if (feld.hidden) umschalten(false)
           vorlaeufig.set(dateiId,datei)
@@ -335,7 +343,7 @@ const beitraege = (() => {
           if (entwurf) entwurf.dateien.add(dateiId)
           const davor = feld.value.slice(0,feld.selectionStart)
           const trenner = davor && !davor.endsWith('\n') ? '\n' : ''
-          einfuegen(`${trenner}![${name}](${video?'video':'bild'}:${dateiId})\n`)
+          einfuegen(`${trenner}![${name}](${art}:${dateiId})\n`)
         }
       } catch {
         hinweis('Die Datei konnte nicht eingefügt werden.')
@@ -356,7 +364,7 @@ const beitraege = (() => {
         feld.style.height='auto'
         feld.style.height=feld.scrollHeight+'px'
       }
-      const stand=[...inhalt.matchAll(verweis)].map(t=>t[2]).join()
+      const stand=[...inhalt.matchAll(verweis)].map(t=>t[3]).join()
       if (stand!==medienstand) {
         medienstand=stand
         bilderAnzeigen()
@@ -412,7 +420,7 @@ const beitraege = (() => {
       bilderHinzufuegen([...e.dataTransfer.files])
     })
     feld.form?.addEventListener('submit',e => {
-      const bilder=new Set([...feld.value.matchAll(verweis)].map(treffer=>treffer[2]).filter(id=>vorlaeufig.has(id)))
+      const bilder=new Set([...feld.value.matchAll(verweis)].map(treffer=>treffer[3]).filter(id=>vorlaeufig.has(id)))
       const groesse=[...bilder].reduce((summe,id)=>summe+vorlaeufig.get(id).size,0)
       if (rahmen.ariaBusy!=='true' && groesse<=25*1024*1024 && bilder.size<=20) return
       e.preventDefault()

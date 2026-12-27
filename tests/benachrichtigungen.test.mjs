@@ -60,6 +60,14 @@ test('Nur echte Erwähnungen zählen, auch bei formatiertem Text',()=>{
   assert.deepEqual(hinweise('**@Max** und `@Lisa`'),[[2,'erwaehnung']])
   assert.deepEqual(hinweise('**'+link+'** und @Lisa'),[[4,'erwaehnung']])
 })
+test('Zitierte Namen lösen keine erneute Erwähnung aus, eigene Erwähnungen unter dem Zitat schon',()=>{
+  const f={id:'f',person:'Ada',projekt:'',beitraege:[],verlauf:[]}
+  const alt={...vorher,fragen:[f]}
+  const antwort=inhalt=>arten({fragen:[{...f,beitraege:[{person:'Ada',inhalt}]}]},alt)
+  const zitat='> [Ada](/os/frage/f?kommentar=1)\n> Danke @Lisa!\n> > Auch an [@Max Muster](/os/mitglieder/3).'
+  assert.deepEqual(antwort(zitat),[])
+  assert.deepEqual(antwort(zitat+'\n\nWas meinst du, @Max?'),[[2,'erwaehnung']])
+})
 test('Private Erwähnungen gehen nur an die Zielperson, Lesebestätigungen lösen nichts aus',()=>{
   const m={von:'Ada',an:'Max',inhalt:'@Lisa'}
   assert.deepEqual(arten({nachrichten:[{...m,inhalt:'[@Lisa](/os/mitglieder/4)'}]}),[[2,'direkt']])

@@ -71,7 +71,7 @@ export function anbieter(url,oeffentlich,geheim) {
       const name='mitte-staging'
       const vorhanden=daten(await dienst.storage.listBuckets()).find(b=>b.id===name)
       const formate=['image/png','image/jpeg','image/webp','image/avif','image/gif',
-        'video/mp4','video/webm','video/quicktime']
+        'video/mp4','video/webm','video/quicktime','application/pdf']
       if (!vorhanden) {
         pruefe(einrichten,503)
         daten(await dienst.storage.createBucket(name,{public:false,fileSizeLimit:10485760,

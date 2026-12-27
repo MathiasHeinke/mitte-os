@@ -113,6 +113,7 @@ const gemeinsam = (() => {
     const liste = eintraege => `<dl class="profilangaben">${eintraege.map(([titel,wert]) => `<div><dt>${titel}</dt><dd>${wert}</dd></div>`).join('')}</dl>`
     const vorstellung=fragen.filter(f=>f.vorstellung && f.person===konto.name).sort((a,b)=>b.zeit-a.zeit)[0]
     if (vorstellung) angaben.push(['Vorstellung',`<a class="textlink" href="/os/frage/${vorstellung.id}/vorstellungen">${text(vorstellung.titel)}</a>`])
+    angaben.push(['Erstellt',`<a class="textlink" href="/os/fragen/erstellt/${konto.konto}">Diskussionen</a> · <a class="textlink" href="/os/aufgaben/erstellt/${konto.konto}">Aufgaben</a>`])
     const kontakt = kontaktliste(konto.kontakt)
     const aktion = konto.konto === profil().id
       ? profilBearbeiten(icon('stift',16) + 'Mein Profil bearbeiten', 'zeile sekundaer')
