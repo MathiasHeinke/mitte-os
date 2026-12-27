@@ -106,22 +106,46 @@ const beitraege = (() => {
         adressen.delete(id)
       }
     }
-    bilder.forEach(bild => {
-      if (bild.hasAttribute('src')) return
-      const id=bild.dataset.bild
-      const datei=vorlaeufig.get(id)
-      if (datei && !adressen.has(id)) adressen.set(id,URL.createObjectURL(datei))
-      bild.onerror=()=>{
-        if (bild.tagName!=='VIDEO') return bild.replaceWith(document.createTextNode(bild.alt+' (Bild nicht verfügbar)'))
-        if (!bild.controls) return bild.replaceWith(document.createTextNode('Video'))
-        const link=document.createElement('a')
-        link.href=bild.src
-        link.download='Video'
-        link.textContent='Video herunterladen'
-        bild.replaceWith(link)
-      }
-      bild.src=adressen.get(id) || '/api/bilder/'+id
-    })
+    bilder.forEach(bildAnzeigen)
+  }
+  function bildAnzeigen(bild) {
+    if (bild.hasAttribute('src')) return
+    const id=bild.dataset.bild
+    const datei=vorlaeufig.get(id)
+    if (datei && !adressen.has(id)) adressen.set(id,URL.createObjectURL(datei))
+    bild.onerror=()=>{
+      // Der Editor zählt ein Medium als ein Zeichen, auch wenn die Datei fehlt.
+      if (bild.closest('.schreibmedium')) return bild.classList.add('fehlt')
+      if (bild.tagName!=='VIDEO') return bild.replaceWith(document.createTextNode(bild.alt+' (Bild nicht verfügbar)'))
+      if (!bild.controls) return bild.replaceWith(document.createTextNode('Video'))
+      const link=document.createElement('a')
+      link.href=bild.src
+      link.download='Video'
+      link.textContent='Video herunterladen'
+      bild.replaceWith(link)
+    }
+    bild.src=adressen.get(id) || '/api/bilder/'+id
+  }
+  function anhangAnsehen(taste) {
+    const quelle=taste.querySelector('img,video')
+    if (!quelle) return hinweis('Die Datei ist nicht verfügbar.')
+    const dialog=document.createElement('dialog')
+    dialog.className='medienvorschau'
+    const video=quelle.tagName==='VIDEO'
+    const titel=quelle.alt || quelle.getAttribute('aria-label') || (video?'Video':'Bild')
+    dialog.setAttribute('aria-label',titel)
+    dialog.innerHTML=`<div><span>${text(titel)}</span><button type="button" aria-label="Vorschau schließen" autofocus>${icon('schliessen',20)}</button></div>`
+    const medium=document.createElement(video?'video':'img')
+    if (video) medium.controls=medium.playsInline=true
+    else medium.alt=titel
+    medium.dataset.bild=taste.dataset.ansehen
+    dialog.append(medium)
+    bildAnzeigen(medium)
+    dialog.querySelector('button').onclick=()=>dialog.close()
+    dialog.onclick=e=>{if (e.target===dialog) dialog.close()}
+    dialog.onclose=()=>{if (video) medium.pause();dialog.remove()}
+    document.body.append(dialog)
+    dialog.showModal()
   }
   const werkzeuge = {
     bild:'Bild hinzufügen', fett:'Fett', kursiv:'Kursiv',
@@ -168,7 +192,7 @@ const beitraege = (() => {
     const anhaenge = rahmen.querySelector('.anhaenge')
     const vorschau = rahmen.querySelector('.schreibvorschau')
     const vorschauKnopf = rahmen.querySelector('[data-format=vorschau]')
-    const editor=schreibansicht.verbinden(feld,markdown)
+    const editor=schreibansicht.verbinden(feld,markdown,bildAnzeigen)
     feld.editor=editor
     umfrageanhaenge.verbinden(rahmen,feld)
     const formatierung = rahmen.querySelectorAll('[data-format]:not([data-format=vorschau])')
@@ -324,15 +348,20 @@ const beitraege = (() => {
       vorher = stand
       anhaenge.innerHTML = bilder.map(([treffer,name,id]) => {
         const video=treffer.includes('](video:')
-        const titel=video?'Video entfernen':'Bild entfernen'
-        const vorschau=video?`<video data-bild="${id}" playsinline muted preload="metadata"></video>`
-          :`<img data-bild="${id}" alt="${text(name)}">`
-        return `<button type="button" data-entfernen="${id}" title="${titel}" aria-label="${titel} · ${text(name)}">
-          ${vorschau}${icon('schliessen',13)}</button>`
+        const art=video?'Video':'Bild'
+        const titel=text(name || art)
+        const vorschau=video?`<video data-bild="${id}" aria-label="${titel}" playsinline muted preload="metadata"></video>`
+          :`<img data-bild="${id}" alt="${titel}">`
+        return `<span class="anhang">
+          <button type="button" data-ansehen="${id}" title="${art} vergrößern" aria-label="${art} vergrößern · ${titel}">${vorschau}</button>
+          <button type="button" data-entfernen="${id}" title="${art} entfernen" aria-label="${art} entfernen · ${titel}">${icon('schliessen',15)}</button>
+        </span>`
       }).join('')
       bilderAnzeigen()
     }
     rahmen.addEventListener('click',e => {
+      const ansehen=e.target.closest('[data-ansehen]')
+      if (ansehen) return anhangAnsehen(ansehen)
       const taste = e.target.closest('button')
       if (!taste) return
       if (taste===formatwahl) return werkzeugeZeigen(leiste.hidden)
@@ -343,7 +372,9 @@ const beitraege = (() => {
           anpassen()
           return editor.fokus()
         }
-        const bild = [...feld.value.matchAll(verweis)].find(b => b[2]===entfernen)
+        const stelle=[...anhaenge.querySelectorAll('[data-entfernen]')].indexOf(taste)
+        const bild = [...feld.value.matchAll(verweis)][stelle]
+        if (bild?.[2]!==entfernen) return
         feld.setSelectionRange(bild.index,bild.index+bild[0].length)
         return einfuegen('')
       }

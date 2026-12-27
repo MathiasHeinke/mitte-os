@@ -265,7 +265,7 @@ test('Aufgaben, Artikel und Projekte bündeln Änderungen und behalten getrennte
 
 test('Die Mailauswahl aktiviert nur fehlende Einstellungen und beachtet gespeicherte Abmeldungen',()=>{
   const {ausfuehren}=arbeitsbereich()
-  for (const feld of ['tag','woche']) {
+  for (const feld of ['tag','woche','diskussion']) {
     const aktiv=new RegExp('data-mail="'+feld+'" checked')
     for (const wert of [{}, {mail:{}}, {mail:{[feld]:true}}]) {
       ausfuehren('profil().persoenlich='+JSON.stringify(wert))

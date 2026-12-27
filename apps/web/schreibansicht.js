@@ -11,7 +11,7 @@ const schreibansicht = (() => {
       position+=inhalt.length
       von=bis
     }
-    const muster=/(?<![\\!])\[((?:\\.|[^\]\\\n])+)\]\(((?:\\.|[^\s()\\]|\([^\s()]*\))+)\)|(?<!\\)(\*\*|__|\*|_)(?!\s)([^*_\n]+?)(?<!\s)\3|`+[^`\n]*`+|https?:\/\/[^\s<>]+/g
+    const muster=/(?<!\\)!\[([^\]\n]*)\]\((bild|video):([a-f0-9]{16})\)|(?<![\\!])\[((?:\\.|[^\]\\\n])+)\]\(((?:\\.|[^\s()\\]|\([^\s()]*\))+)\)|(?<!\\)(?<zeichen>\*\*|__|\*|_)(?!\s)([^*_\n]+?)(?<!\s)\k<zeichen>|`+[^`\n]*`+|https?:\/\/[^\s<>]+/g
     let offset=0
     for (const zeile of quelle.split('\n')) {
       const anfang=offset
@@ -23,16 +23,32 @@ const schreibansicht = (() => {
       }
       if (marke) { zaun=marke; continue }
       if (/^(?: {4}|\t)/.test(zeile)) continue
+      const block=/^ {0,3}(#{1,6}|>) +(?=\S)/.exec(zeile)
+      if (block) {
+        teil(anfang)
+        teil(anfang+block[0].length,'absatzmarke',0,'\u200b')
+      }
+      const erster=teile.length
       const liste=/^ {0,3}([-+*]|\d{1,9}[.)])(?= )/.exec(zeile)
       if (liste) {
         teil(anfang+liste[0].length-liste[1].length)
         teil(anfang+liste[0].length,'punkt',0,liste[1].length===1?'•':liste[1])
       }
       for (const fund of zeile.matchAll(muster)) {
-        const [ganz,label,url,zeichen]=fund
+        const [ganz,beschreibung,medium,kennung,label,url,zeichen]=fund
         const start=anfang+fund.index,ende=start+ganz.length
-        if (start<von || ganz.startsWith('`')) continue
-        if (zeichen) {
+        if (start<von) continue
+        if (ganz.startsWith('`')) {
+          const rand=ganz.match(/^`+/)[0].length
+          if (ganz.length<=rand*2 || !ganz.endsWith('`'.repeat(rand))) continue
+          teil(start)
+          teil(ende,'code',rand)
+        } else if (medium) {
+          // Ein Objektzeichen hält die Auswahl vor und hinter dem ganzen Bild eindeutig.
+          teil(start)
+          teil(ende,medium,0,'\ufffc',kennung)
+          teile.at(-1).beschreibung=beschreibung || (medium==='bild'?'Bild':'Video')
+        } else if (zeichen) {
           if (zeichen.startsWith('_') && /\w/.test(zeile[fund.index-1]||'')) continue
           teil(start)
           teil(ende,zeichen.length===2?'strong':'em',zeichen.length)
@@ -46,12 +62,18 @@ const schreibansicht = (() => {
           teil(ende,'adresse')
         }
       }
+      if (block) {
+        teil(offset-1)
+        const klasse=block[1]==='>'?'schreibzitat':'titel'+block[1].length
+        for (let i=erster;i<teile.length;i++) teile[i].block=klasse
+        if (klasse==='schreibzitat') teile[erster-1].block='zitatbeginn'
+      }
     }
     teil(quelle.length)
     return teile
   }
 
-  function verbinden(feld,markdown) {
+  function verbinden(feld,markdown,bildAnzeigen) {
     const ansicht=document.createElement('div')
     ansicht.className='schreibansicht'
     ansicht.setAttribute('contenteditable','plaintext-only')
@@ -96,6 +118,7 @@ const schreibansicht = (() => {
       const i=teile.findIndex(t=>pos<=t.bis)
       if (i<0) return [ansicht,ansicht.childNodes.length]
       const t=teile[i],element=ansicht.childNodes[i]
+      if (t.beschreibung) return [ansicht,pos===t.bis?i+1:i]
       if (pos===t.bis) return [element.firstChild,t.inhalt.length]
       if (pos===t.von) return [ansicht,i]
       return [element.firstChild,Math.max(0,Math.min(t.inhalt.length,pos-t.von-t.rand))]
@@ -139,9 +162,40 @@ const schreibansicht = (() => {
       schalter.setAttribute('aria-pressed',String(roh))
       if (sichtbar) {
         const inhalt=document.createDocumentFragment()
+        const medien=[...ansicht.querySelectorAll('.schreibmedium')]
         for (const t of teile) {
-          const el=document.createElement(['strong','em'].includes(t.stil)?t.stil:'span')
+          if (t.beschreibung) {
+            const video=t.stil==='video'
+            let el=medien.find(e=>e.dataset.ansehen===t.adresse && e.lastElementChild?.localName===(video?'video':'img'))
+            if (!el) {
+              el=document.createElement('span')
+              el.className='schreibmedium'
+              el.contentEditable='false'
+              el.dataset.ansehen=t.adresse
+              const bild=document.createElement(video?'video':'img')
+              bild.dataset.bild=t.adresse
+              bild.draggable=false
+              if (video) bild.muted=bild.playsInline=true
+              el.append(t.inhalt,bild)
+              // Erst nach dem Laden steht die Höhe fest. Die Schreibposition soll
+              // unter dem neu eingefügten Bild auch ohne weitere Eingabe sichtbar sein.
+              bild.addEventListener(video?'loadedmetadata':'load',()=>{
+                if (document.activeElement===ansicht && ansicht.contains(bild) &&
+                    feld.selectionEnd===feld.value.length && feld.selectionStart===feld.selectionEnd) {
+                  ansicht.scrollTop=ansicht.scrollHeight
+                }
+              },{once:true})
+              bildAnzeigen(bild)
+            } else medien.splice(medien.indexOf(el),1)
+            el.title=t.beschreibung+' vergrößern'
+            if (video) el.lastElementChild.setAttribute('aria-label',t.beschreibung)
+            else el.lastElementChild.alt=t.beschreibung
+            inhalt.append(el)
+            continue
+          }
+          const el=document.createElement(['strong','em','code'].includes(t.stil)?t.stil:'span')
           if (t.stil) el.className=t.stil
+          if (t.block) el.classList.add('schreibblock',t.block)
           if (t.adresse) el.title=t.adresse
           el.textContent=t.inhalt
           inhalt.append(el)
@@ -150,7 +204,7 @@ const schreibansicht = (() => {
         // ändert weder textContent noch die Zeichenpositionen im Markdown.
         if (feld.value.endsWith('\n')) inhalt.append(document.createElement('br'))
         ansicht.replaceChildren(inhalt)
-      }
+      } else ansicht.replaceChildren()
       if (hatteFokus && !feld.hidden && (sichtbar || document.activeElement!==feld)) fokus({preventScroll:true})
     }
 
@@ -194,16 +248,18 @@ const schreibansicht = (() => {
       const stapel=wiederholen?vor:zurueck,eintrag=stapel.pop()
       if (!eintrag) return
       const ziel=wiederholen?zurueck:vor
-      ziel.push({wert:feld.value,position:feld.selectionEnd})
+      ziel.push({wert:feld.value,position:feld.selectionEnd,mitMedien:teile.some(t=>t.beschreibung)})
       weiterschreiben=null
       vorher=feld.value=eintrag.wert
       feld.setSelectionRange(eintrag.position,eintrag.position)
       feld.dispatchEvent(new Event('input',{bubbles:true}))
     }
     feld.addEventListener('keydown',e=>{
-      if (!roh && vor.length && (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z' && e.shiftKey) {
+      if (roh || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=='z') return
+      // Nach dem Entfernen des letzten Bildes kann wieder das einfache Textfeld aktiv sein.
+      if (e.shiftKey?vor.length:zurueck.at(-1)?.mitMedien) {
         e.preventDefault()
-        rueckgaengig(true)
+        rueckgaengig(e.shiftKey)
       }
     })
     ansicht.addEventListener('keydown',e=>{
@@ -216,7 +272,10 @@ const schreibansicht = (() => {
         rueckgaengig(e.shiftKey)
       }
     })
-    ansicht.addEventListener('pointerdown',()=>weiterschreiben=null)
+    ansicht.addEventListener('pointerdown',e=>{
+      weiterschreiben=null
+      if (e.target.closest('.schreibmedium')) e.preventDefault()
+    })
     for (const art of ['keyup','pointerup','blur']) ansicht.addEventListener(art,merken)
     ansicht.addEventListener('beforeinput',e=>{
       if (e.isComposing || !e.cancelable) return
@@ -226,6 +285,13 @@ const schreibansicht = (() => {
       }
       const s=auswahl()
       if (!s) return
+      if (s.start===s.ende && ['deleteContentBackward','deleteContentForward'].includes(e.inputType)) {
+        const a=s.start-(e.inputType==='deleteContentBackward'?1:0)
+        if (teile.some(t=>t.beschreibung && t.start===a)) {
+          e.preventDefault()
+          return ersetzen(a,a+1,'')
+        }
+      }
       if (e.inputType==='insertLineBreak' || e.inputType==='insertParagraph') {
         e.preventDefault()
         const text=vorher.slice(0,original(s.start,'links')).split('\n').pop()
@@ -254,7 +320,7 @@ const schreibansicht = (() => {
     feld.addEventListener('input',()=>{
       if (vorher!==feld.value) {
         if (aktiv() || !roh) {
-          zurueck.push({wert:vorher,position:feld.selectionStart+vorher.length-feld.value.length})
+          zurueck.push({wert:vorher,position:feld.selectionStart+vorher.length-feld.value.length,mitMedien:teile.some(t=>t.beschreibung)})
           if (zurueck.length>80) zurueck.shift()
           vor.length=0
         }

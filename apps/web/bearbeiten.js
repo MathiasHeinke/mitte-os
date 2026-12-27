@@ -44,7 +44,7 @@ function editorStart() {
     if (e.key==='Enter' && e.target.name==='titel' && !(e.metaKey||e.ctrlKey)) {
       e.preventDefault()
       const feld=seite==='projekt'?form.elements.ziel:form.querySelector('textarea')
-      feld.focus()
+      schreibansicht.fokussieren(feld)
     } else if ((e.ctrlKey||e.metaKey) && (e.key==='Enter'||e.key.toLowerCase()==='s')) {
       e.preventDefault()
       form.requestSubmit()
@@ -345,6 +345,12 @@ function frageQuelle() {
   const zurueck=einstieg() || (bezug?'entwurf/'+bezug:ansicht?'projekt/werkstatt/ansicht':'fragen'+themenpfad(thema))
   return {bezug,ansicht,thema,zurueck}
 }
+function diskussionspost(projekt) {
+  const kreis=projekt && projekt!=='allgemein'?'Projektteam und Projektleitung':'Andere Mitglieder'
+  if (!profil().staging || (profil().testbetrieb && !profil().terminversand)) return 'Kein E-Mail-Versand in dieser Vorschau.'
+  return kreis+' erhalten je nach Einstellung eine E-Mail mit Textauszug.'+
+    (profil().terminTestpost?' Nur im lokalen Testpostfach.':'')
+}
 function fragenEditor() {
   const {bezug,thema,zurueck}=frageQuelle()
   const zentral=thema!=='vorstellungen' && new URLSearchParams(location.search).has('abstimmung')
@@ -369,6 +375,7 @@ function fragenEditor() {
     </section>`:''}
     ${vorstellung?editorText('grund','Deine Vorstellung …',f.grund,true,'vorstellungsfragen'):editorText('grund','Hintergrund der Frage (optional)',f.grund)}
     ${vorstellung?'':umfragen.editor(f,false,zentral)}
+    ${vorstellung?'':`<small class="leise" id="diskussionspost">${diskussionspost(f.projekt)}</small>`}
     ${editorAktionen(vorstellung?'Vorstellung teilen':zentral?'Abstimmung starten':'Frage stellen')}
   </form>`
 }

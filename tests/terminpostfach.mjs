@@ -21,11 +21,12 @@ export function terminpostfach(post,geheimnis,ort) {
   return async({profil,url,html,antwort,weiter,res,formular})=>{
     const ziel=ort()
     if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(ziel)) return antwort(403)
-    const meine=post.filter(p=>p.mail===profil.mail && p.optionen?.kalender)
+    const meine=post.filter(p=>p.mail===profil.mail && (p.optionen?.kalender || p.optionen?.hinweis))
     const nr=formular?.get('nr')??url.searchParams.get('nr')
     if (nr!==null) {
       const brief=meine[Number(nr)]
       if (!brief) return antwort(404)
+      if (!brief.optionen.kalender) return formular || url.searchParams.has('datei')?antwort(400):html(brief.html)
       if (formular) {
         const wahl=formular.get('wahl')
         if (!['ACCEPTED','DECLINED','TENTATIVE'].includes(wahl) || !brief.optionen.kalender.includes('RSVP=TRUE')) return antwort(400)
@@ -45,6 +46,8 @@ export function terminpostfach(post,geheimnis,ort) {
     }
     const gesehen=new Set()
     const nachrichten=meine.map((brief,i)=>({brief,i})).reverse().map(({brief,i})=>{
+      if (!brief.optionen.kalender) return `<article><h2>${sicher(brief.titel)}</h2>
+        <a href="?nr=${i}">E-Mail öffnen</a></article>`
       const t=new ICAL.Component(ICAL.parse(brief.optionen.kalender)).getFirstSubcomponent('vevent')
       const uid=t.getFirstPropertyValue('uid')
       const aktuell=!gesehen.has(uid)
@@ -74,8 +77,8 @@ export function terminpostfach(post,geheimnis,ort) {
       button{cursor:pointer;padding:8px 12px;font:inherit;border:1px solid #0002;border-radius:10px;background:white}
       button:first-of-type{background:#16754c;color:white}</style>
       <a href="/os/termine">← Alle Termine</a><h1>Testpostfach</h1>
-      <p>${sicher(profil.mail)} · Nur lokale Kalendereinladungen. Kein echter Versand.</p>
+      <p>${sicher(profil.mail)} · Lokale Benachrichtigungen und Kalendereinladungen. Kein echter Versand.</p>
       ${url.searchParams.has('antwort')?'<p role="status">Kalenderantwort übermittelt. Den aktuellen Stand siehst du im Termin.</p>':''}
-      ${nachrichten||'<p>Noch keine Kalendereinladungen.</p>'}</html>`)
+      ${nachrichten||'<p>Noch keine E-Mails.</p>'}</html>`)
   }
 }

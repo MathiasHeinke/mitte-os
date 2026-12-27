@@ -240,6 +240,7 @@ Der **Posteingang** erscheint auf **Start** nur bei ungelesenen Hinweisen. Er fa
 | Gruppennachricht | Je eine einzelne Mail an alle anderen Beteiligten, nach deren Einstellungen für Direkt- und Gruppennachrichten |
 | Erwähnung über die Suche mit `@` oder ausgeschrieben als `@Anzeigename` | Die erwähnte Person im gemeinsamen Arbeitsbereich |
 | Zuweisung | Die neu zuständige Person |
+| Neue Diskussion (v0.4, lokale Vorschau) | Allgemein alle anderen aktiven Mitglieder, im Projekt dessen Team und Leitung |
 | Antwort in einer Diskussion | Verfasser, bisherige Beteiligte und Abonnenten |
 | Änderung einer Aufgabe | Zuständige, Ersteller und bisherige Beteiligte |
 | Entscheidung | Alle aktiven Mitglieder |
@@ -247,7 +248,9 @@ Der **Posteingang** erscheint auf **Start** nur bei ungelesenen Hinweisen. Er fa
 | Neues Feedback | Verwaltung |
 | Antwort auf Feedback | Verwaltung, Verfasser und bisherige Beteiligte |
 
-Allgemeine Projektaktivität und neue Diskussionen erscheinen im Posteingang der betroffenen Mitglieder. Die reine Zugehörigkeit zu einer Projektgruppe löst keine Sofortmail aus. Bei mehreren Gründen für dasselbe Ereignis gilt der persönlichste Hinweis. Eigene Aktionen, Lesebestätigungen und Zustimmungen bleiben still. Beim Bearbeiten eigener Kommentare erhalten nur neu erwähnte Personen einen Hinweis.
+**Lokale Vorschau v0.4.** Die Sofortmail für neue Diskussionen ist voreingestellt. Beim Planen und erneut beim Versand gilt die persönliche Auswahl. Pro Autor werden in einer Stunde bis zu drei neue Themen per Mail angekündigt. Dabei zählt das Thema einmal für die ganze Gruppe. Weitere Themen bleiben im Posteingang. Das Kontingent für einzelne Benachrichtigungen bleibt unabhängig. Ohne die zweite Datenbankerweiterung gibt es nur interne Diskussionshinweise. Die bisherige Version des Postausgangs auf dem Hauptzweig unterdrückt Diskussionsmails. Bei einer Freigabe den Stand des gemeinsamen Postausgangs beachten.
+
+Allgemeine Projektaktivität und Vorstellungen erscheinen weiter ohne eigene Sofortmail im Posteingang. Bei mehreren Gründen für dasselbe Ereignis gilt der persönlichste Hinweis. Eigene Aktionen, Lesebestätigungen und Zustimmungen bleiben still. Beim Bearbeiten eigener Kommentare erhalten nur neu erwähnte Personen einen Hinweis.
 
 Vor der ersten Veröffentlichung die beiden Ergänzungen für `mitte.hinweis.kontext` und `mitte.konto.mailvorschau` aus dem [Datenbankschema](../apps/staging/schema.sql) anwenden. Ältere Aufträge ohne Kontext verwenden die bisherige Vorlage.
 

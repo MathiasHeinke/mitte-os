@@ -596,6 +596,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   if(e.target.matches('#filter')) navigieren(seite+(e.target.value?'/'+e.target.value:''))
   if(e.target.matches('#fragen-editor select[name=projekt]')) {
+    $('#diskussionspost').textContent=diskussionspost(e.target.value)
     const bezug=$('input[name="bezug"]')
     if (bezug) bezug.parentElement.hidden=e.target.value!=='agenten'
   }

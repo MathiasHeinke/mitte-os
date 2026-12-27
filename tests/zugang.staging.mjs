@@ -669,9 +669,61 @@ test('Persönliche Änderungen bleiben je Konto getrennt und überstehen paralle
   assert.ok(fremd.daten.konten.every(k=>!('persoenlich' in k || 'abos' in k || 'gemerkt' in k)))
 })
 
+test('Eine Projektdiskussion erreicht nur Team und Leitung sowie persönlich Erwähnte',async t=>{
+  const {a,pool,post,ausgang}=await starten(t)
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('mira@example.org','Mira',gen_random_uuid()),('nora@example.org','Nora',gen_random_uuid())")
+  const team={id:randomUUID(),name:'Technik',mitglieder:['Kai','Lea']}
+  const projekt={id:randomUUID(),titel:'Projekt',phase:0,team:team.id,person:'Kai',ziel:''}
+  assert.equal((await schreiben(a,1,'teams',team)).status,200)
+  assert.equal((await schreiben(a,1,'projekte',projekt)).status,200)
+  const f={id:randomUUID(),titel:'Wer hilft?',person:'Kim',zeit:Date.now(),grund:'Hallo @Mira',projekt:projekt.id,entwurf:'',verlauf:[],beitraege:[]}
+  assert.equal((await schreiben(a,1,'fragen',f)).status,200)
+  await ausgang()
+  assert.deepEqual(post.map(m=>m.mail).sort(),[zweite,dritte,'mira@example.org'])
+  assert.match(post.find(m=>m.mail===zweite).text,/am Projekt mitarbeitest/)
+  assert.match(post.find(m=>m.mail==='mira@example.org').titel,/erwähnt/)
+})
+
+test('Neue Diskussionen erreichen auch große Gruppen einmal, mit eigener Abwahl und ohne Versand bei Vorstellungen',async t=>{
+  const {a,b,c,post,ausgang,pool}=await starten(t)
+  await pool.query(`INSERT INTO mitte.konto(mail,name,uid)
+    SELECT 'beispiel-'||i||'@example.org','Beispiel '||i,gen_random_uuid() FROM generate_series(1,201) i`)
+  const f={id:randomUUID(),titel:'Eine Idee',person:'Kim',zeit:Date.now(),grund:'Hallo @Kai',projekt:'',entwurf:'',verlauf:[],beitraege:[]}
+  const speichern=async werte=>{
+    assert.equal((await schreiben(a,1,'fragen',{...f,id:randomUUID(),...werte})).status,200)
+    await ausgang()
+  }
+  await speichern({})
+  assert.equal(post.length,203)
+  assert.equal(new Set(post.map(m=>m.mail)).size,203)
+  assert.ok(!post.some(m=>m.mail===mail))
+  assert.match(post.find(m=>m.mail===zweite).titel,/erwähnt/)
+  const brief=post.find(m=>m.mail===dritte)
+  assert.match(brief.titel,/Eine Idee/)
+  assert.match(brief.html,/Mitdiskutieren/)
+  post.length=0
+  assert.equal((await c('/api/persoenlich',{art:'mail',schalter:'diskussion',aktiv:false},3)).status,200)
+  await speichern({grund:'Eine weitere Idee'})
+  assert.equal(post.length,202)
+  assert.ok(!post.some(m=>m.mail===dritte))
+  assert.equal((await lesen(c)).profil.hinweise[0].art,'diskussion')
+  post.length=0
+  await speichern({vorstellung:true,grund:'Hallo zusammen'})
+  assert.equal(post.length,0)
+  await speichern({grund:'Drittes Thema'})
+  assert.equal(post.length,202)
+  post.length=0
+  await speichern({grund:'Noch ein Thema'})
+  assert.equal(post.length,0)
+  assert.equal((await lesen(b)).profil.hinweise.filter(h=>h.art==='diskussion').length,4)
+})
+
 test('Antworten kommen auch ohne E-Mail im Posteingang an. Wer selbst mitdiskutiert, kann sie stummschalten',async t=>{
   const {a,b,c,post,ausgang}=await starten(t)
   const {id,antworten}=await diskussionAnlegen(a)
+  await ausgang()
+  assert.deepEqual(post.map(m=>m.mail).sort(),[zweite,dritte])
+  post.length=0
   const ziel='/api/persoenlich'
   const antwortmail={art:'mail',schalter:'antwort',aktiv:false}
   const folgen=aktiv=>b(ziel,{art:'abos',id,aktiv},2)

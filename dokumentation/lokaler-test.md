@@ -8,6 +8,7 @@ Starte mit der [isolierten PostgreSQL-Testinstanz](staging.md#qualitätssicherun
 
 - Unter [Neue Nachricht](http://127.0.0.1:4328/os/nachrichten/neu) kannst du im Feld **An** nach Vor- und Nachnamen suchen. Probiere die Pfeiltasten und bestätige mit der Eingabetaste. Mit Escape leerst du die Suche. Wähle eine zweite Person für einen Gruppenchat.
 - Öffne die [Diskussion](http://127.0.0.1:4328/os/frage/04abcde0-1234-41bc-beef-001122334456), beginne eine Antwort und wähle ein Profilbild. Schließe die Vorschau mit Escape. Bearbeite als Kim den eigenen Beitrag mit Liste, Link und Erwähnung. Über **Markdown** kannst du den gespeicherten Text kontrollieren.
+- Erstelle mit Kim eine allgemeine Diskussion mit mehreren Absätzen und Bildern. Klicke auf eine Miniatur und schließe die Vorschau mit Escape. Entferne ein Bild über das × und hole es mit ⌘ Z oder Strg Z zurück. Nach dem Absenden kann Max unter **Mein Profil → Benachrichtigungen → Lokales Testpostfach** die E-Mail öffnen. Schalte bei Max die Sofortmails für neue Diskussionen aus. Ein weiteres Thema ohne Erwähnung erscheint für Max nur im Posteingang und gegebenenfalls im Rückblick.
 - Als Kim siehst du in den [Bewerbungen](http://127.0.0.1:4328/os/mitglieder/bewerbungen) je einen Entwurf für Rückfrage, Zusage und Absage. Bestätige oder verwirf einen davon. Die Entwürfe sind ab dem Start 30 Minuten lang gültig. Als Max darfst du sie nicht sehen. Für weitere Entwürfe kannst du [MCP](../apps/mcp/README.md#bewerbungen) mit der lokalen Adresse verwenden.
 
 ## Abstimmungen, Terminfindung und Video lokal testen

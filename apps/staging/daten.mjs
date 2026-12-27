@@ -1,5 +1,5 @@
 import { auswerten } from '../api/umfragen.mjs'
-import { hinweisPlanen } from './versandplan.mjs'
+import { diskussionPlanen, hinweisPlanen } from './versandplan.mjs'
 import { bisherigeZeiten, zeitVergeben } from './zeitangaben.mjs'
 import { bereinigen } from './bildschutz.mjs'
 import { anpassen, persoenlicherBefehl, sofortmail } from '../api/persoenlich.mjs'
@@ -407,18 +407,30 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
         await db.query('INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad) VALUES($1,$2,$3,$4,$5)',
           [b.id,b.bereich,b.eintrag,b.format,b.pfad])
       }
-      const {rows:empfang}=await db.query(`SELECT id,mail,persoenlich->'abos' AS abos,persoenlich->'stumm' AS stumm,persoenlich->'mail' AS einstellungen
+      const {rows:empfang}=await db.query(`SELECT id,mail,persoenlich->'abos' AS abos,persoenlich->'stumm' AS stumm,COALESCE(persoenlich->'mail','{}'::jsonb) AS einstellungen
         FROM mitte.konto WHERE aktiv AND uid IS NOT NULL`)
       const nachId=new Map(empfang.map(k=>[k.id,k]))
       const mitglieder=daten.konten.map(k=>({...k,abos:nachId.get(k.konto)?.abos,stumm:nachId.get(k.konto)?.stumm}))
       const hinweise=benachrichtigungen(daten,jetzt,profil,mitglieder)
       if (hinweise.length) {
         const {rows:[{mitplan}]}=await db.query("SELECT to_regclass('mitte.versand_pro_stunde') IS NOT NULL AS mitplan")
-        for (const {konto,art,ziel,kontext} of hinweise) {
+        const diskussionen=new Map()
+        for (const hinweis of hinweise) {
+          const {konto,art,ziel,kontext}=hinweis
           const k=nachId.get(konto)
           const senden=k && versand.erlaubt(k.mail) && sofortmail(art,{mail:k.einstellungen})
-          await hinweisPlanen(db,{konto,art,ziel,kontext},senden,mitplan)
+          if (art!=='diskussion') {
+            await hinweisPlanen(db,hinweis,senden,mitplan)
+            continue
+          }
+          // Alle allgemeinen Hinweise zu einer Frage haben denselben Auszug.
+          // Persönliche Erwähnungen sind bereits als eigenes Ereignis berücksichtigt.
+          if (!diskussionen.has(ziel)) diskussionen.set(ziel,{ziel,kontext,konten:[],versand:[]})
+          const gruppe=diskussionen.get(ziel)
+          gruppe.konten.push(konto)
+          gruppe.versand.push(!!senden && !kontext.vorstellung)
         }
+        for (const gruppe of diskussionen.values()) await diskussionPlanen(db,gruppe,mitplan)
       }
       if (aenderungen.length || ort!==undefined) await db.query('UPDATE mitte.stand SET version=version+1')
       return antwort

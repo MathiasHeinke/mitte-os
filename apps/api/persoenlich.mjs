@@ -3,7 +3,7 @@ import { z } from 'zod'
 // Jeder Befehl ändert nur eine Einstellung. Parallele Tabs schicken nie das ganze Profil zurück.
 const id=z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const aktiv=z.boolean()
-const schalter=z.enum(['direkt','erwaehnung','zuweisung','termin','antwort','aufgabe','feedback','entscheidung','tag','woche','morgen'])
+const schalter=z.enum(['direkt','erwaehnung','zuweisung','termin','diskussion','antwort','aufgabe','feedback','entscheidung','tag','woche','morgen'])
 export const persoenlicherBefehl=z.discriminatedUnion('art',[
   z.strictObject({art:z.literal('gruppe'),start:z.uuid(),anzahl:z.number().int().positive()}),
   z.strictObject({art:z.literal('gelesen'),id,anzahl:z.number().int().nonnegative()}),
@@ -63,7 +63,11 @@ export function anpassen(bisher,befehl,frage) {
 }
 
 export function sofortmail(art,p) {
-  // Allgemeine Aktivitäten gehören in den Rückblick.
-  if (art==='projekt' || art==='diskussion') return false
+  if (art==='projekt') return false
+  if (art==='diskussion') {
+    const mail=p?.mail
+    return mail===undefined || !!mail && typeof mail==='object' && !Array.isArray(mail) &&
+      (!Object.hasOwn(mail,art) || mail[art]===true)
+  }
   return p?.mail?.[art==='artikel'?'antwort':art]!==false
 }
