@@ -31,6 +31,7 @@ function versionsbeitraege() {
     {version:'0.4',tag:'2026-12-27',kurz:'Besser zusammenarbeiten mit Umfragen, privaten Terminen und MITTE Video',eintraege:[
       ['Stimmt in Diskussionen, Aufgaben und Chats ab. Zentrale Meinungsbilder findet ihr unter „Abstimmungen“.','3dc1e43916fa448254cae19642987f6af827e1d2','christianreber',{symbol:'diskussion'}],
       ['Findet einen gemeinsamen Termin oder ladet direkt zu einem privaten Treffen ein. Zusagen aus dem Kalender erscheinen am Termin.','cdd71190231267232a147062a2fc79ad84a84c80','christianreber',{symbol:'team'}],
+      ['Wenn du ein Treffen organisierst, siehst du die Gäste und ihre Antworten in deiner Kalendereinladung. Die Notiz führt direkt zum Termin in MITTE OS.',['649f1bd0dab0724c5e2b1a6411d16829db704965','72d78efdb869f553ed39055ba780de65d6a6e584'],'christianreber'],
       ['In MITTE Video könnt ihr den Bildschirm teilen, chatten und zwischen Galerie und Sprecheransicht wechseln.','c7bf697a3eb9b304088fa5b69ed970cdaff676f2','christianreber',{symbol:'rechner'}],
       ['Alle Eingeladenen im Anruf können weitere angemeldete Mitglieder über den Anruflink einlassen.','c6bc389b6d905dda653344fb5a3d59b5353e4ba8','christianreber'],
       ['Vergangene Termine kannst du aus deiner eigenen Liste entfernen.','89590265d9d0906e24df8e12feddb9c387070e18','christianreber'],
