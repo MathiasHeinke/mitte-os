@@ -161,10 +161,12 @@ test('Auch eine bereits vorgemerkte Sofortmail berücksichtigt die aktuelle Ausw
   const autor=await konto('ida')
   await pool.query(`INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext)
     VALUES ($1,'antwort','fragen','offen',$2)`,[empfang,{autor,typ:'antwort',objekt:'Diskussion',titel:'Beispiel'}])
-  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=$2',[{mail:{antwort:false}},empfang])
+  await pool.query(`INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext)
+    VALUES ($1,'diskussion','frage/neu','offen',$2)`,[empfang,{autor,typ:'diskussion',objekt:'Diskussion',titel:'Beispiel'}])
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=$2',[{mail:{antwort:false,diskussion:false}},empfang])
   await ausgang()
   assert.equal(post.length,0)
-  assert.equal((await pool.query('SELECT status FROM mitte.hinweis')).rows[0].status,'gesperrt')
+  assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status='gesperrt'")).rowCount,2)
 })
 
 test('Der lange Sonntag zählt mit beiden Randstunden, werktags entfällt der Wochenbrief',async t=>{

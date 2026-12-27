@@ -119,7 +119,7 @@ export function schreibwerkzeuge(werkzeug,{v,umfragen,chatUmfragen}) {
     })
   })
 
-  werkzeug('diskussion_starten',{title:'Diskussion starten',description:'Stellt eine Frage zur Diskussion. Titel und Hintergrund lassen sich danach nicht mehr ändern.'+sehen,annotations:neu,
+  werkzeug('diskussion_starten',{title:'Diskussion starten',description:'Stellt eine Frage zur Diskussion. Benachrichtigt andere aktive Mitglieder, bei einem Projekt dessen Team und Leitung, je nach Einstellung auch sofort per E-Mail.'+sehen,annotations:neu,
     inputSchema:z.object({titel:titel.describe('Die Frage'),hintergrund:text.default(''),projekt:z.string().optional().describe('Titel oder id'),dateien,...umfrageFeld(umfragen,true)}).strict()},async w=>{
     const {text:grund,bilder}=await anhaengen(w.hintergrund,w.dateien), eigene=randomUUID(), zeit=Date.now()
     return speichern('diskussionen',alles=>({id:eigene,titel:w.titel,grund,...anhang(w),projekt:bezug(alles,'projekte',w.projekt),entwurf:'',person:alles.ich,zeit,beitraege:[],verlauf:[]}),bilder)

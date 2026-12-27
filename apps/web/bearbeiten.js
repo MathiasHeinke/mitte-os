@@ -389,6 +389,7 @@ function fragenEditor() {
     </section>`:''}
     ${vorstellung?editorText('grund','Deine Vorstellung …',f.grund,true,'vorstellungsfragen'):editorText('grund','Hintergrund der Frage (optional)',f.grund)}
     ${frage || vorstellung?'':umfragen.editor(f,false,zentral)}
+    ${vorstellung || frage || !profil().staging?'':'<small class="leise" data-diskussionspost role="status"></small>'}
     <div class="entwurfsfehler" role="alert" hidden></div>
     <div class="aktionen">
       <input type="file" accept=".json,application/json" hidden aria-label="Gesicherten Entwurf auswählen" data-entwurf>
@@ -401,6 +402,14 @@ function fragenEditor() {
 }
 function frageVerbinden(form,entwurf) {
   form.entwurfsbilder=entwurf.bilder??=new Set()
+  const post=form.querySelector('[data-diskussionspost]')
+  function empfaengerAnzeigen() {
+    if (!post) return
+    const kreis=form.elements.projekt.value?'Projektteam und Projektleitung':'Andere Mitglieder'
+    post.textContent=kreis+' erhalten je nach Einstellung eine E-Mail mit Textauszug.'
+  }
+  empfaengerAnzeigen()
+  form.elements.projekt?.addEventListener('change',empfaengerAnzeigen)
   const auswahl=form.querySelector('[data-entwurf]')
   const alt=frage
   form.querySelector('[data-oeffnen]').onclick=()=>auswahl.click()
@@ -430,6 +439,7 @@ function frageVerbinden(form,entwurf) {
       if (!alt && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(wert.id)) entwurf.frageId=wert.id
       form.elements.titel.value=wert.titel
       if (form.elements.projekt) form.elements.projekt.value=wert.projekt||''
+      empfaengerAnzeigen()
       form.elements.grund.value=grund
       form.elements.grund.dispatchEvent(new Event('input',{bubbles:true}))
       if (u) {
