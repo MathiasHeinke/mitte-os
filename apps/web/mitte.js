@@ -116,33 +116,32 @@ function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
 function themenfilter(titel) {
   return `<select id="filter" aria-label="${titel} filtern"><option value="">Alle Themen</option>${option('allgemein','Allgemein',id)}${projektOptionen(id)}</select>`
 }
-function erstelltFilter(bereich,aktion) {
-  const aktiv=id==='erstellt'
-  const person=aktiv && gemeinsam.mitglied(reiter)
-  const titel=person && person.konto!==profil().id?'Erstellt von '+person.name:'Von mir erstellt'
-  const ziel=aktiv?bereich:bereich+'/erstellt/'+profil().id
-  return `<div class="zeile listenaktionen"><a class="erstelltfilter" href="/os/${ziel}" ${aktiv?'aria-label="Filter entfernen · '+text(titel)+'" aria-current="page"':''}>
-    ${text(titel)}${aktiv?icon('schliessen',14):''}</a>${aktion}</div>`
+function erstelltFilter(bereich,person) {
+  const konto=profil().id
+  const eigen=person?.konto===konto
+  const link=`<a class="erstelltfilter" href="/os/${bereich}/erstellt/${konto}" ${eigen?'aria-current="page"':''}>Von mir erstellt</a>`
+  if (!person || eigen) return link
+  return link+`<a class="profilfilter" href="/os/${bereich}/erstellt/${person.konto}" aria-current="page">Erstellt von ${text(person.name)}</a>`
 }
 function diskussionen() {
   const archiv=seite==='abgeschlossen', gespeichert=seite==='gespeichert'
   const vorstellungen=id==='vorstellungen'
-  const thema=vorstellungen?'':id
+  const person=id==='erstellt'?gemeinsam.mitglied(reiter):null
+  const thema=vorstellungen || person?'':id
   const offen=offene().filter(zumThema(thema))
   const filter=themenpfad(thema)
-  const titel=kopf('Diskussionen',erstelltFilter('fragen',knopf('frage',icon('plus',16)+(vorstellungen?' Vorstellen':' Neue Frage'),'','primaer')))
-  if (id==='erstellt') {
-    const person=gemeinsam.mitglied(reiter)
-    return titel+fragenliste(fragen.filter(f=>!f.vorstellung && f.person===person.name)
-      .sort((a,b)=>beitragszeit(b)-beitragszeit(a)),'Noch keine Diskussionen erstellt.')
-  }
-  return titel+`<div class="reiter">
-      <a href="/os/fragen${filter}" ${archiv||gespeichert||vorstellungen?'':'aria-current="page"'}>Offene Fragen${offen.length>0?` <span class="offen-zahl">${offen.length}</span>`:''}</a>
+  const titel=kopf('Diskussionen',knopf('frage',icon('plus',16)+(vorstellungen?' Vorstellen':' Neue Frage'),'','primaer'))
+  const auswahl=`<div class="reiter listenfilter">
+      <a href="/os/fragen${filter}" ${archiv||gespeichert||vorstellungen||person?'':'aria-current="page"'}>Offene Fragen${offen.length>0?` <span class="offen-zahl">${offen.length}</span>`:''}</a>
+      ${erstelltFilter('fragen',person)}
       <a href="/os/abgeschlossen${filter}" ${archiv?'aria-current="page"':''}>Abgeschlossen</a>
       <a href="/os/gespeichert${filter}" ${gespeichert?'aria-current="page"':''}>Gespeichert</a>
       <a href="/os/fragen/vorstellungen" ${vorstellungen?'aria-current="page"':''}>Vorstellungen</a>
-      ${vorstellungen?'':themenfilter('Diskussionen')}
-    </div>`+(vorstellungen?fragenliste(offene().filter(zumThema(id)),'Hier kannst du dich als erste Person vorstellen.',id)
+      ${vorstellungen||person?'':themenfilter('Diskussionen')}
+    </div>`
+  if (person) return titel+auswahl+fragenliste(fragen.filter(f=>!f.vorstellung && f.person===person.name)
+    .sort((a,b)=>beitragszeit(b)-beitragszeit(a)),'Noch keine Diskussionen erstellt.')
+  return titel+auswahl+(vorstellungen?fragenliste(offene().filter(zumThema(id)),'Hier kannst du dich als erste Person vorstellen.',id)
       :gespeichert?fragenliste([...offene(),...abgeschlossene()].filter(gemerkt).filter(f=>!id || zumThema(id)(f)),'Keine gespeicherten Diskussionen',id)
       :archiv?fragenliste(abgeschlossene().filter(zumThema(id)),'Noch keine abgeschlossenen Fragen',id)
       :fragenliste(offen,'Keine offenen Fragen',id))

@@ -46,17 +46,18 @@ export async function empfang(ses,roh,schluessel,lokal=false) {
 // Separater Einstieg für AWS Lambda. Der Webdienst benötigt keinen Lesezugriff auf den Posteingang.
 export async function handler(event) {
   const s3=new S3Client({region:'eu-central-1'})
+  const ergebnisse=[]
   try {
     for (const {ses} of event.Records) {
       const ziel=eingang(ses)
       if (!ziel) continue
       const termin=ziel.startsWith('t-')
-      if (termin && !process.env.MITTE_TERMINPOST_GEHEIMNIS) continue
+      const geheimnis=termin?process.env.MITTE_TERMINPOST_GEHEIMNIS:process.env.MITTE_POST_GEHEIMNIS
+      if (!geheimnis) continue
       const {Body,ContentLength}=await s3.send(new GetObjectCommand({
         Bucket:process.env.MITTE_POST_EIMER,Key:'eingang/'+ses.mail.messageId
       }))
       if (!ContentLength || ContentLength>grenze) { Body.destroy(); continue }
-      const geheimnis=termin?process.env.MITTE_TERMINPOST_GEHEIMNIS:process.env.MITTE_POST_GEHEIMNIS
       const post=await empfang(ses,await Body.transformToByteArray(),geheimnis)
       if (!post) continue
       const ort=termin?'https://staging.mitte.de':'https://mitte.de'
@@ -64,6 +65,9 @@ export async function handler(event) {
       const r=await fetch(ort+pfad,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
         headers:{'Content-Type':'application/json',Origin:ort},body:JSON.stringify(post)})
       if (!r.ok && ![400,403,404].includes(r.status)) throw Error('Übergabe an MITTE fehlgeschlagen.')
+      ergebnisse.push(r.status)
     }
+    // Für den Funktionstest nur Antwortcodes zurückgeben, keine Inhalte oder Adressen.
+    return ergebnisse
   } finally { s3.destroy() }
 }

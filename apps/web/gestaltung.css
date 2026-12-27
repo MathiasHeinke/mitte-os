@@ -253,11 +253,6 @@ main {grid-area:2/2/3/3;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar
 #seite {width:100%;max-width:calc(1030px + 2 * var(--rand));margin:0 auto;padding:clamp(24px,4.6vh,60px) var(--rand) 50px;overflow-wrap:anywhere;container-type:inline-size}
 .kopf {margin:0 0 20px}
 .kopf h1 {min-width:0;overflow-wrap:anywhere}
-.kopf:has(.listenaktionen) {flex-wrap:wrap}
-.listenaktionen {flex-wrap:wrap;gap:8px 16px}
-.erstelltfilter {display:inline-flex;align-items:center;gap:6px;color:var(--leise);padding:6px 0}
-.erstelltfilter:is(:hover,[aria-current]) {color:var(--gruen)}
-.erstelltfilter[aria-current] {padding-inline:10px;border-radius:8px;background:var(--hover)}
 .kopf:has(>button.symbol) {align-items:flex-start;flex-wrap:nowrap}
 .kopf button,.abschnitt button {flex:none}
 .abschnitt {margin:32px 0 8px}
@@ -434,10 +429,10 @@ body[data-seite=aufgabe] .autor strong {color:var(--schrift)}
   background:var(--schrift);color:var(--rechts);font-size:12px;font-weight:450;
   white-space:nowrap;z-index:2;pointer-events:none;border-radius:6px
 }
-body[data-seite=aufgaben] .reiter {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.reiter.listenfilter {flex-wrap:wrap;gap:0 20px}
+.reiter .profilfilter {max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .vorgang .person.frei {background:none;border:1px dashed var(--linie);color:var(--leise)}
 .vorgang>a:hover .person.frei {border-color:var(--leise)}
-body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 
 /* Am Desktop stehen die Aktionen gegenüber der Bewertung. */
 .autor.fragenkopf {flex-wrap:nowrap;justify-content:space-between}
@@ -580,12 +575,12 @@ body[data-seite=info] #seite {max-width:calc(700px + 2 * var(--rand))}
   .kontozugang {flex-wrap:wrap}
   .kontaktfelder {grid-template-columns:minmax(0,1fr)}
 }
-@container(max-width:540px) {
-  body[data-seite=aufgaben] .reiter {display:grid;grid-template-columns:repeat(4,auto);gap:0 4px}
-  body[data-seite=aufgaben] .reiter a {justify-self:center;padding:9px 0}
+@container(max-width:840px) {
+  .reiter.listenfilter {column-gap:14px}
+  .reiter.listenfilter a {padding:9px 0}
 }
 @container(max-width:360px) {
-  body[data-seite=aufgaben] .reiter {font-size:12px}
+  .reiter.listenfilter {font-size:12px;column-gap:12px}
 }
 body.gast {grid-template-columns:0 1fr}
 body.gast :is(header,#navigation) {display:none}

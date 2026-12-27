@@ -58,9 +58,17 @@ async function zusammenarbeitPruefen(a,b) {
   await gruppe.getByRole('link',{name,exact:true}).click()
   await a.locator('.profilangaben a[href*="/aufgaben/erstellt/"]').click()
   assert.equal(await a.locator('.vorgang').count(),await a.evaluate(n=>aufgaben.filter(t=>t.erstelltVon===n).length,name))
-  await a.locator('.erstelltfilter').click()
-  await a.locator('.erstelltfilter').click()
+  await a.locator('.reiter .erstelltfilter').click()
+  assert.equal(await a.locator('.reiter [aria-current]').innerText(),'Von mir erstellt')
+  assert.equal(await a.locator('.kopf .erstelltfilter').count(),0)
   assert.equal(await a.locator('.vorgang').count(),await a.evaluate(()=>aufgaben.filter(t=>t.erstelltVon===profil().name).length))
+  const aufgabenLink=a.locator('#navigation a[aria-label="Aufgaben"]')
+  if (!await aufgabenLink.isVisible()) await a.click('header [data-aktion=menue]')
+  await aufgabenLink.click()
+  await a.waitForURL(u.ort+'/os/aufgaben/roadmap')
+  assert.equal(await a.locator('.reiter a:first-child[aria-current]').innerText(),'Roadmap')
+  await a.locator('.reiter a[href="/os/aufgaben/alle"]').click()
+  assert.equal(await a.locator('#navigation a[aria-current]').getAttribute('aria-label'),'Aufgaben')
 
   await oeffnen(b,'frage/neu')
   await b.fill('[name=titel]','Der gemeinsame Ausflug')
@@ -70,13 +78,20 @@ async function zusammenarbeitPruefen(a,b) {
   const frageId=await b.evaluate(()=>id)
   await b.fill('#beitrag textarea','Bitte bringt etwas zu trinken mit.')
   await speichern(b,()=>b.click('#beitrag [type=submit]'))
+  await a.setViewportSize({width:375,height:720})
   await oeffnen(a,'mitglieder/'+await b.evaluate(()=>profil().id))
   await a.locator('.profilangaben a[href*="/fragen/erstellt/"]').click()
+  assert.equal(await a.locator('.reiter [aria-current]').innerText(),'Erstellt von '+name)
+  assert.equal(await a.locator('.reiter .erstelltfilter').innerText(),'Von mir erstellt')
+  assert.equal(await a.locator('.kopf .erstelltfilter').count(),0)
   await a.locator('.fragentitel').getByText('Der gemeinsame Ausflug').click()
-  await a.setViewportSize({width:375,height:720})
   await a.fill('#beitrag textarea','Danke für den Hinweis!')
   async function markieren(ort,wort) {
-    await a.locator(ort).evaluate((el,wort)=>{
+    // Eine Größenänderung oder ein Scrollen schließt die Zitieraktion.
+    // Erst den Absatz sichtbar machen, dann wie beim Lesen markieren.
+    const absatz=a.locator(ort)
+    await absatz.scrollIntoViewIfNeeded()
+    await absatz.evaluate((el,wort)=>{
       const von=el.firstChild.textContent.indexOf(wort)
       getSelection().setBaseAndExtent(el.firstChild,von,el.firstChild,von+wort.length)
     },wort)

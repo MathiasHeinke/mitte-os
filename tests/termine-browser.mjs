@@ -234,7 +234,7 @@ try {
   assert.equal(await zentral.getByText(/Wochenrückblick/).count(),0)
   const menue=kim.locator('nav[aria-label="Arbeitsbereich"]')
   assert.deepEqual(await menue.locator('a').evaluateAll(links=>links.map(a=>a.pathname)),
-    ['start','termine','abstimmungen','fragen','aufgaben','wissen','mitglieder'].map(ziel=>'/os/'+ziel))
+    ['start','termine','abstimmungen','fragen','aufgaben/roadmap','wissen','mitglieder'].map(ziel=>'/os/'+ziel))
   await kim.click('button[data-aktion="suche"]')
   const befehle=await kim.locator('dialog[open] [role=option] .kurz').allTextContents()
   assert.ok(!befehle.includes('Feedback') && !befehle.includes('Neues Ticket'))
