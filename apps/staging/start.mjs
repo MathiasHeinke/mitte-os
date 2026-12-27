@@ -55,7 +55,8 @@ try {
   const passkeys=await pool.query("SELECT 1 WHERE to_regclass('mitte.passkey') IS NOT NULL")
   if (!passkeys.rowCount) throw Object.assign(new Error('Datenbank für Passkeys fehlt.'),{code:'SCHEMA_FEHLT'})
   const pruefen=guardDuty(env)
-  const speicher=await supabase?.speicher({einrichten:!testbetrieb})
+  const speicher=await supabase?.speicher({einrichten:!testbetrieb,
+    pdfStand:testbetrieb && pruefen?env.MITTE_STAGING_PDF_STAND:undefined})
   if (speicher) speicher.pruefen=pruefen
   if (!pruefen) console.warn('Virenprüfung fehlt. Neue PDFs und Videos sind gesperrt.')
   let beenden,versand

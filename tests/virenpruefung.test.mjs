@@ -3,12 +3,51 @@ import test from 'node:test'
 import { createHash } from 'node:crypto'
 import { auftrag, freigeben, guardDuty, Prueffehler } from '../apps/staging/virenpruefung.mjs'
 import { beispielPdf } from './pdf.mjs'
+import { anbieter } from '../apps/staging/supabase.mjs'
 
 const pdf={format:'application/pdf',puffer:beispielPdf()}
 const video={format:'video/mp4',puffer:Buffer.from('Beispielvideo')}
 const ziel={Bucket:'beispiel-pruefung',ExpectedBucketOwner:'123456789012'}
 const ohneWarten=async()=>{}
 const marke=Value=>({Key:'GuardDutyMalwareScanStatus',Value})
+
+test('Staging ergänzt einmalig nur PDF im geprüften privaten Speicher',async t=>{
+  const name='mitte-staging',stand='2026-01-03T08:12:34.120Z'
+  const formate=['image/png','image/jpeg','image/webp','image/avif','image/gif',
+    'video/mp4','video/webm','video/quicktime']
+  const alt={id:name,name,public:false,file_size_limit:10485760,updated_at:stand,allowed_mime_types:formate}
+  let eimer,schreibvorgaenge=0
+  t.mock.method(globalThis,'fetch',async(url,optionen)=>{
+    const pfad=new URL(url).pathname
+    if (pfad==='/storage/v1/bucket') return Response.json([eimer])
+    assert.equal(pfad,'/storage/v1/bucket/'+name)
+    if (optionen.method==='PUT') {
+      schreibvorgaenge++
+      const anfrage=JSON.parse(optionen.body)
+      assert.deepEqual(anfrage,{id:name,name,public:false,file_size_limit:10485760,
+        allowed_mime_types:[...formate,'application/pdf']})
+      eimer={...anfrage,updated_at:'2026-01-03T09:00:00.000Z'}
+      return Response.json({message:'OK'})
+    }
+    return Response.json(eimer)
+  })
+  const dienst=anbieter('https://test.example.org','lokal','beispiel')
+  const oeffnen=pdfStand=>dienst.speicher({einrichten:false,pdfStand})
+  for (const anders of [{public:true},{file_size_limit:1000},{updated_at:'2026-01-03T08:12:35.000Z'},
+    {allowed_mime_types:formate.slice(1)},{allowed_mime_types:[...formate,'text/plain']}]) {
+    eimer={...alt,...anders}
+    await assert.rejects(oeffnen(stand),{status:503})
+  }
+  eimer=alt
+  await assert.rejects(oeffnen(),{status:503})
+  assert.equal(schreibvorgaenge,0)
+  await oeffnen(stand)
+  await oeffnen(stand)
+  assert.equal(schreibvorgaenge,1)
+  eimer={...eimer,allowed_mime_types:formate}
+  await assert.rejects(oeffnen(stand),{status:503})
+  assert.equal(schreibvorgaenge,1)
+})
 
 test('Nur ein eigener Prüfzugang ist zulässig. Ohne ihn bleiben PDFs und Videos gesperrt.',async()=>{
   assert.equal(guardDuty({}),null)

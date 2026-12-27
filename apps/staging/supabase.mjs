@@ -67,7 +67,7 @@ export function anbieter(url,oeffentlich,geheim) {
         return true
       }}
     },
-    async speicher({einrichten=true}={}) {
+    async speicher({einrichten=true,pdfStand}={}) {
       const name='mitte-staging'
       const vorhanden=daten(await dienst.storage.listBuckets()).find(b=>b.id===name)
       const formate=['image/png','image/jpeg','image/webp','image/avif','image/gif',
@@ -80,9 +80,20 @@ export function anbieter(url,oeffentlich,geheim) {
       const eimer=daten(await dienst.storage.getBucket(name))
       pruefe(eimer.public===false,503)
       if (!formate.every(typ=>eimer.allowed_mime_types?.includes(typ))) {
-        pruefe(einrichten,503)
+        // Staging darf nur PDF zum ausdrücklich geprüften Stand hinzufügen.
+        // Jede spätere Änderung des Speichers macht diese Freigabe ungültig.
+        if (!einrichten) {
+          const vorher=formate.filter(typ=>typ!=='application/pdf')
+          pruefe(pdfStand && Date.parse(pdfStand)===Date.parse(eimer.updated_at) &&
+            eimer.id===name && Number(eimer.file_size_limit)===10485760 &&
+            vorher.length===eimer.allowed_mime_types?.length &&
+            vorher.every(typ=>eimer.allowed_mime_types.includes(typ)),503)
+        }
         daten(await dienst.storage.updateBucket(name,{public:false,fileSizeLimit:eimer.file_size_limit??10485760,
           allowedMimeTypes:[...new Set([...(eimer.allowed_mime_types||[]),...formate])]}))
+        const danach=daten(await dienst.storage.getBucket(name))
+        pruefe(danach.public===false && Number(danach.file_size_limit)===Number(eimer.file_size_limit??10485760) &&
+          formate.every(typ=>danach.allowed_mime_types?.includes(typ)),503)
       }
       const dateien=dienst.storage.from(name)
       return {
