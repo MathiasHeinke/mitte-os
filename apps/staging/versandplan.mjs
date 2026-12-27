@@ -1,5 +1,24 @@
 import {createHash} from 'node:crypto'
 
+// Eine neue Diskussion erreicht die ganze Gruppe. Pro Person zählen dafür höchstens
+// drei Themen pro Stunde, unabhängig vom Kontingent für einzelne Benachrichtigungen.
+// Die Sperre auf mitte.stand gilt für die Prüfung und alle Empfänger gemeinsam.
+export async function diskussionPlanen(db,{ziel,kontext,konten,versand},mitPlan) {
+  if (!mitPlan || !versand.includes(true)) {
+    return db.query(`INSERT INTO mitte.hinweis(konto,art,ziel)
+      SELECT konto,'diskussion',$2 FROM unnest($1::int[]) AS k(konto)`,[konten,ziel])
+  }
+  await db.query(`WITH grenze AS (
+      SELECT count(DISTINCT ziel)<3 AS frei FROM mitte.hinweis
+      WHERE ausloeser=$1 AND art='diskussion' AND zeit>now()-interval '1 hour'
+    )
+    INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext,ausloeser)
+    SELECT konto,'diskussion',$2,CASE WHEN senden AND frei THEN 'offen' ELSE 'vorschau' END,
+      CASE WHEN senden AND frei THEN $3::jsonb END,CASE WHEN senden AND frei THEN $1::integer END
+    FROM unnest($4::int[],$5::boolean[]) AS k(konto,senden) CROSS JOIN grenze`,
+    [kontext.autor,ziel,kontext,konten,versand])
+}
+
 // Wird innerhalb der durch mitte.stand serialisierten Änderung aufgerufen.
 export async function hinweisPlanen(db,{konto,art,ziel,kontext},senden,mitPlan) {
   const einzeln=aktiv=>db.query('INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext) VALUES($1,$2,$3,$4,$5)',
@@ -31,7 +50,7 @@ export async function hinweisPlanen(db,{konto,art,ziel,kontext},senden,mitPlan) 
     }
   }
   const {rows:[{voll}]}=await db.query(`SELECT count(*)>=100 AS voll FROM mitte.hinweis
-    WHERE ausloeser=$1 AND zeit>now()-interval '1 hour'`,[kontext.autor])
+    WHERE ausloeser=$1 AND art<>'diskussion' AND zeit>now()-interval '1 hour'`,[kontext.autor])
   if (voll) return einzeln(false)
   await db.query(`INSERT INTO mitte.hinweis(konto,art,ziel,status,kontext,ausloeser,gespraech,sammeln_bis,ab)
     VALUES($1,$2,$3,'offen',$4,$5,$6,CASE WHEN $6::text IS NOT NULL THEN
