@@ -458,6 +458,7 @@ function zeichnen(abgleich=false) {
   document.body.classList.toggle('gast',!angemeldet())
   if (angemeldet()) leiste()
   else {
+    seitensuche.zuruecksetzen()
     $('#navigation').replaceChildren()
     $('header').replaceChildren()
   }
@@ -485,6 +486,7 @@ function zeichnen(abgleich=false) {
   beitraege.nachher(bleibt)
   if (stelle) weiterlesen(stelle)
   lesenBeobachten()
+  seitensuche.aktualisieren()
   $('#seite [autofocus]')?.focus({preventScroll:true})
 }
 function wechselSeite(zurueck=false) {
@@ -499,6 +501,7 @@ function wechselSeite(zurueck=false) {
     if (raum) history.replaceState(null,'','/os/'+raum.ziel+location.search)
   }
   befehlspalette.schliessen()
+  seitensuche.schliessen(false)
   // Alte Direktlinks öffnen die Palette über der Aufgabenliste.
   const suchlink=weg()==='suche'
   if (suchlink) history.replaceState(null,'','/os/aufgaben')
@@ -649,10 +652,12 @@ document.addEventListener('keydown',e=>{
   if ($('#app-laden')?.open || $('#release-editor')?.open) return
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k' && !e.isComposing) {
     e.preventDefault()
+    seitensuche.schliessen(false)
     if (!e.repeat) befehlspalette.umschalten()
     return
   }
   if (befehlspalette.offen()) return
+  if (seitensuche.taste(e)) return
   if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.isComposing && e.target.closest('.austausch form')) {
     e.preventDefault()
     return e.target.form.requestSubmit()

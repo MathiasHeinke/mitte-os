@@ -7,6 +7,7 @@ const {aktualisierung} = require('./aktualisierung.cjs')
 const {hintergrund, neueNachrichten} = require('./nachrichten.cjs')
 const {zentriert} = require('./fenstergroesse.cjs')
 const {menue} = require('./menue.cjs')
+const {seitensuche, position: suchlage} = require('./suche.cjs')
 const {zuruecksetzen: profilLeeren} = require('./profil.cjs')
 const {mitteVersion, windowsUpdates} = require('./package.json')
 const windows = process.platform === 'win32' ? require('./windows.cjs') : null
@@ -14,6 +15,7 @@ const mac = process.platform === 'darwin' ? require('./profil-mac.cjs') : null
 
 const ort = ursprung(app.isPackaged, process.env.MITTE_TEST_ORT)
 const rahmen = 'mitte-app://lokal/fenster.html'
+const suchrahmen = 'mitte-app://lokal/suche.html'
 protocol.registerSchemesAsPrivileged([{scheme: 'mitte-app', privileges: {standard: true, secure: true}}])
 const gueltig = wert => typeof wert === 'string' && /^[2-6]$/.test(wert)
 let startziel = windows?.startadresse(process.argv, ort) || ort + '/os/', aufrufen
@@ -65,7 +67,7 @@ function start() {
       const bild = await readFile(join(windows.symbole(), motiv[1] + '.ico'))
       return new Response(bild, {headers: {'Content-Type': 'image/x-icon', 'X-Content-Type-Options': 'nosniff'}})
     }
-    if (!/^\/(?:fenster\.(?:html|css|js)|medien\/(?:(?:Tal|macOS-[2-6])\.webp|Wortmarke\.svg))$/.test(pathname)) {
+    if (!/^\/(?:(?:fenster|suche)\.(?:html|css|js)|medien\/(?:(?:Tal|macOS-[2-6])\.webp|Wortmarke\.svg))$/.test(pathname)) {
       return new Response(null, {status: 404})
     }
     const formate = {html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', svg: 'image/svg+xml'}
@@ -139,6 +141,7 @@ function start() {
   })
 
   let vorherigeGroesse, meldung, meldungBereit = false, warImArbeitsbereich
+  let sucheAnsicht, sucheBereit = false, sucheStand, sucheFokus = false, suchePfad = ''
   function fenstergroesse(kompakt) {
     if (fenster.isFullScreen()) {
       vorherigeGroesse = undefined
@@ -168,9 +171,42 @@ function start() {
       const breite = zustand.hinweis ? 456 : 116
       meldung.setBounds({x: width - breite - (windows ? 152 : 12), y: 12, width: breite, height: 28})
     }
+    if (sucheAnsicht) sucheAnsicht.setBounds(suchlage(width, hoehe))
   }
   groesse()
   fenster.on('resize', groesse)
+
+  let menueOeffnen
+  function sucheZeigen(wert) {
+    sucheStand = wert
+    if (wert.fokus) sucheFokus = true
+    const sichtbar = zustand.seite === 'web' && wert.offen
+    if (!sichtbar) {
+      sucheFokus = false
+      if (sucheAnsicht && sucheBereit) sucheAnsicht.setVisible(false)
+      return
+    }
+    if (!sucheAnsicht) {
+      sucheAnsicht = new WebContentsView({
+        webPreferences: {...schutz, transparent: true, preload: join(__dirname, 'suche-bruecke.cjs')}
+      })
+      sucheAnsicht.setBackgroundColor('#00000000')
+      sucheAnsicht.setVisible(false)
+      fenster.contentView.addChildView(sucheAnsicht)
+      sucheAnsicht.webContents.on('will-navigate', e => e.preventDefault())
+      sucheAnsicht.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
+      if (windows && menueOeffnen) windows.altTaste(sucheAnsicht.webContents, menueOeffnen)
+      sucheAnsicht.webContents.loadURL(suchrahmen)
+    }
+    if (!sucheBereit) return
+    groesse()
+    sucheAnsicht.setVisible(true)
+    const mitFokus = sucheFokus
+    sucheFokus = false
+    if (mitFokus) sucheAnsicht.webContents.focus()
+    sucheAnsicht.webContents.send('suche', {...wert, fokus: mitFokus})
+  }
+  const suche = seitensuche(web, sucheZeigen)
 
   // Nur bei Bedarf schwebt eine kleine lokale Fläche über dem Arbeitsbereich.
   // Somit bleibt die Installation unter Kontrolle der App, auch auf der Anmeldeseite.
@@ -207,6 +243,7 @@ function start() {
     const vorher = zustand.seite
     zustand.seite = waehlt ? 'auswahl' : seite
     if (vorher !== zustand.seite) {
+      if (zustand.seite !== 'web') suche.schliessen(false)
       ansicht.setVisible(zustand.seite === 'web')
       if (zustand.seite === 'web') web.focus()
       else lokal.focus()
@@ -338,6 +375,7 @@ function start() {
   })
 
   function zurAnmeldung() {
+    suche.zuruecksetzen()
     zaehler.stoppen()
     zaehlen(null)
     ziel = ort + '/os/'
@@ -392,7 +430,7 @@ function start() {
     if (ausWeb(e) && (richtung === -1 || richtung === 1)) verlauf(richtung)
   })
   if (windows) {
-    function menueOeffnen() {
+    menueOeffnen = () => {
       if (fenster.isFocused()) require('electron').Menu.getApplicationMenu()?.popup({window: fenster, x: 10, y: 44})
     }
     ipcMain.on('menue', e => {
@@ -400,6 +438,12 @@ function start() {
     })
     for (const inhalt of [lokal, web]) windows.altTaste(inhalt, menueOeffnen)
   }
+  web.on('before-input-event', (ereignis, taste) => {
+    if (taste.type !== 'keyDown' || taste.key !== 'F3' || taste.control || taste.meta || taste.alt ||
+        zustand.seite !== 'web' || schliessen) return
+    ereignis.preventDefault()
+    suche.weiter(!taste.shift)
+  })
   ipcMain.on('anordnung', e => { if (ausWeb(e)) anordnung() })
   if (windows) fenster.on('app-command', (_e, befehl) => {
     if (befehl === 'browser-backward') verlauf(-1)
@@ -460,6 +504,8 @@ function start() {
     if (e.isMainFrame && !intern(e.url, ort)) e.preventDefault()
   })
   web.on('did-navigate', (_e, url, status) => {
+    suche.schliessen(false)
+    suchePfad = ''
     if (url === 'about:blank') {
       historie.clear()
       if (seite === 'web') {
@@ -480,11 +526,17 @@ function start() {
     if (warImArbeitsbereich !== imArbeitsbereich || anmeldung) historie.clear()
     warImArbeitsbereich = imArbeitsbereich
     if (imArbeitsbereich) ziel = url
+    suchePfad = URL.parse(url)?.pathname || ''
     seite = 'web'
     darstellen()
   })
   web.on('did-navigate-in-page', (_e, url, hauptseite) => {
     if (!hauptseite) return
+    const pfad = URL.parse(url)?.pathname || ''
+    if (pfad !== suchePfad) {
+      suchePfad = pfad
+      suche.schliessen(false)
+    }
     if (arbeitsbereich(url, ort)) ziel = url
     darstellen()
   })
@@ -535,6 +587,7 @@ function start() {
   web.on('destroyed', async () => {
     zaehler.stoppen()
     if (meldung && !meldung.webContents.isDestroyed()) meldung.webContents.close()
+    if (sucheAnsicht && !sucheAnsicht.webContents.isDestroyed()) sucheAnsicht.webContents.close()
     await Promise.all([gespeichert, sitzung.cookies.flushStore().catch(() => {})])
     if (schliessen === 'zuruecksetzen') {
       zaehlen(null)
@@ -568,6 +621,26 @@ function start() {
   })
   app.on('activate', zeigen)
 
+  ipcMain.on('suche', (e, aktion, wert) => {
+    if (schliessen || web.isDestroyed() || !sucheAnsicht || e.sender !== sucheAnsicht.webContents ||
+        e.senderFrame !== sucheAnsicht.webContents.mainFrame || e.senderFrame?.url !== suchrahmen) return
+    switch (aktion) {
+      case 'bereit':
+        sucheBereit = true
+        if (sucheStand) sucheZeigen(sucheStand)
+        break
+      case 'suchen':
+        if (zustand.seite === 'web') suche.suchen(wert)
+        break
+      case 'weiter':
+        if (zustand.seite === 'web') suche.weiter(wert !== false)
+        break
+      case 'schliessen':
+        suche.schliessen(true)
+        break
+    }
+  })
+
   ipcMain.on('fenster', (e, aktion, wert) => {
     if (schliessen || e.senderFrame !== e.sender.mainFrame) return
     if (e.sender === meldung?.webContents && e.senderFrame?.url === rahmen + '#meldung') {
@@ -593,6 +666,16 @@ function start() {
   menue({
     zeigen, pruefen: updates.pruefen, hinweise, verlauf,
     zuruecksetzen,
+    suchen() {
+      if (zustand.seite !== 'web' || schliessen) return
+      zeigen()
+      suche.oeffnen()
+    },
+    weitersuchen(vorwaerts) {
+      if (zustand.seite !== 'web' || schliessen) return
+      zeigen()
+      suche.weiter(vorwaerts)
+    },
     website: () => ausserhalb('https://mitte.de/#anfang'),
     auswahl() {
       // Unter Windows kann schon setBounds(getBounds()) das Fenster vergrößern.

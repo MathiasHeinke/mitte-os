@@ -17,6 +17,7 @@ async function pruefen() {
   const vorab = !!process.env.MITTE_TEST_APP && productName === 'MITTE OS'
   const alt = vorab && version === '0.2.0'
   const aktuell = !vorab || existsSync(join(pfad, 'fenstergroesse.cjs'))
+  const mitSuche = existsSync(join(pfad, 'suche.cjs'))
   const profil = realpathSync(mkdtempSync(join(tmpdir(), 'mitte-desktop-')))
   let programm, fenster, hintergrund
   let ort, pool
@@ -370,6 +371,70 @@ async function pruefen() {
       else app.emit('open-url', {preventDefault() {}}, 'mitte://os/aufgaben')
     })
     await webseite('location.pathname === "/os/aufgaben" && !!document.querySelector("#navigation .zahl.nachrichten")')
+    if (mitSuche) {
+      const sucheKlick = label => programm.evaluate(({Menu}, eintrag) => {
+        const bearbeiten = Menu.getApplicationMenu().items.find(e => e.label === 'Bearbeiten')
+        bearbeiten.submenu.items.find(e => e.label === eintrag).click()
+      }, label)
+      const sucheSichtbar = () => programm.evaluate(({BrowserWindow}) => {
+        const ansicht = BrowserWindow.getAllWindows()[0].contentView.children
+          .find(k => k.webContents?.getURL().endsWith('/suche.html'))
+        return !!ansicht?.getVisible()
+      })
+      await sucheKlick('Auf Seite suchen')
+      let suchfeld
+      await bis(() => {
+        suchfeld = programm.windows().find(f => f.url().endsWith('/suche.html'))
+        return !!suchfeld
+      }, 'Suchleiste')
+      await bis(sucheSichtbar, 'sichtbare Suchleiste')
+      await suchfeld.locator('#feld').waitFor({state: 'visible', timeout: 5000})
+      await suchfeld.locator('#feld').fill('Aufgaben')
+      await bis(async () => {
+        const text = await suchfeld.locator('#stand').textContent()
+        const treffer = text.match(/^(\d+) \/ (\d+)$/)
+        return !!treffer && Number(treffer[1]) === 1 && Number(treffer[2]) >= 2
+      }, 'erste Suchtreffer')
+      const ersterStand = await suchfeld.locator('#stand').textContent()
+      const gesamt = Number(ersterStand.split('/')[1])
+      await suchfeld.locator('#weiter').click()
+      await bis(async () => await suchfeld.locator('#stand').textContent() === '2 / ' + gesamt, 'nächster Treffer')
+      await suchfeld.locator('#zurueck').click()
+      await bis(async () => await suchfeld.locator('#stand').textContent() === '1 / ' + gesamt, 'vorheriger Treffer')
+      await sucheKlick('Weitersuchen')
+      await bis(async () => await suchfeld.locator('#stand').textContent() === '2 / ' + gesamt, 'Weitersuchen über Menü')
+      await suchfeld.locator('#feld').fill('UnauffindbarerTestbegriff987')
+      await bis(async () => await suchfeld.locator('#stand').textContent() === '0 / 0', 'leere Trefferanzeige')
+      assert.equal(await suchfeld.locator('#weiter').isDisabled(), true)
+      assert.equal(await suchfeld.locator('#zurueck').isDisabled(), true)
+      // Bei schmalem Fenster bleibt die Suchleiste vollständig innerhalb des Fensters.
+      const vorher = await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].getContentSize())
+      await programm.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(720, 480))
+      const kasten = await programm.evaluate(({BrowserWindow}) => {
+        const f = BrowserWindow.getAllWindows()[0]
+        const [width, height] = f.getContentSize()
+        const ansicht = f.contentView.children.find(k => k.webContents?.getURL().endsWith('/suche.html'))
+        return {width, height, lage: ansicht.getBounds()}
+      })
+      assert.ok(kasten.lage.x >= 0 && kasten.lage.x + kasten.lage.width <= kasten.width)
+      assert.ok(kasten.lage.y >= 54 && kasten.lage.y + kasten.lage.height <= kasten.height)
+      await programm.evaluate(({BrowserWindow}, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), vorher)
+      await bild('Suche', suchfeld)
+      // Schließen mit Escape blendet die Leiste aus.
+      await suchfeld.locator('#feld').focus()
+      await suchfeld.keyboard.press('Escape')
+      await bis(async () => !await sucheSichtbar(), 'geschlossene Suchleiste')
+      // Wiederöffnen behält den letzten Suchbegriff, ein Seitenwechsel schließt die Leiste.
+      await sucheKlick('Auf Seite suchen')
+      await bis(sucheSichtbar, 'erneut geöffnete Suchleiste')
+      assert.equal(await suchfeld.locator('#feld').inputValue(), 'UnauffindbarerTestbegriff987')
+      await inhalt('document.querySelector(\'#navigation a[href="/os/start"]\').click()')
+      await webseite('location.pathname === "/os/start"')
+      await bis(async () => !await sucheSichtbar(), 'Suchleiste nach Seitenwechsel geschlossen')
+      await inhalt('history.back()')
+      await webseite('location.pathname === "/os/aufgaben"')
+      console.log('Suche auf der Seite, Trefferwechsel, Tastatur und Seitenwechsel geprüft.')
+    }
     if (!alt) {
       const masse = await programm.evaluate(({BrowserWindow}) => {
         const f = BrowserWindow.getAllWindows()[0]
@@ -501,6 +566,15 @@ async function pruefen() {
       assert.equal(await fenster.evaluate(() => window.fehler), false, 'Keine Fehlerseite beim Abmelden')
       assert.equal(await programm.evaluate(({app}) => process.platform === 'win32'
         ? globalThis.anzahl : app.dock.getBadge()), '')
+      if (mitSuche) {
+        await programm.evaluate(({Menu}) => {
+          const bearbeiten = Menu.getApplicationMenu().items.find(e => e.label === 'Bearbeiten')
+          bearbeiten.submenu.items.find(e => e.label === 'Auf Seite suchen').click()
+        })
+        const suchfeld = programm.windows().find(f => f.url().endsWith('/suche.html'))
+        await bis(async () => await suchfeld.locator('#feld').inputValue() === '', 'geleerter Suchbegriff nach Abmeldung')
+        await suchfeld.locator('#schliessen').click()
+      }
       await anfang()
       console.log('Abmelden und geleerter Verlauf geprüft.')
     }

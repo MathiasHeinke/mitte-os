@@ -1036,6 +1036,7 @@ try {
   assert.equal(await zustandPerson.inputValue(),'Kai')
   console.log('Zuständigkeit in Entwurf, Detailansicht und Liste geprüft')
   await roadmapPruefen(a,weg,absenden)
+  await seitensuchePruefen(a,weg)
   await a.setViewportSize({width:390,height:844})
   for(const s of ['start','posteingang','posteingang/ungelesen','neuigkeiten','gespeichert','fragen/vorstellungen','aufgaben/mithelfen','aufgaben/roadmap','aufgaben/abgelehnt','aufgaben','fragen','konto/sicherheit','mitglieder','mitglieder/einladen','feedback','feedback/neu','feedback/erledigt','projekte','wissen','teams','nachrichten','entscheidungen','konto/benachrichtigungen','info']) {
     await a.goto(ort+'/os/'+s)
@@ -1170,4 +1171,43 @@ async function roadmapPruefen(a,weg,absenden) {
   await a.reload()
   assert.equal(await a.locator('[name=release]').inputValue(),'')
   console.log('Roadmap, Fortschritt, Versionswechsel, Ablehnen und erneutes Einplanen geprüft')
+}
+
+async function seitensuchePruefen(a,weg) {
+  await weg(a,'aufgaben')
+  await a.keyboard.press('Control+f')
+  const leiste=a.locator('#seitensuche')
+  const feld=a.locator('#seitensuche-feld')
+  await leiste.waitFor({state:'visible'})
+  assert.equal(await feld.evaluate(el=>document.activeElement===el),true)
+  // Einträge aus der linken Navigation dürfen im Inhalt keine Treffer liefern.
+  await feld.fill('Dokumentation')
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  assert.equal(await leiste.locator('[data-suche=weiter]').isDisabled(),true)
+  // Im Inhalt sichtbare Treffer werden über CSS.highlights markiert.
+  await feld.fill('Aufgabe')
+  const stand=await a.locator('#seitensuche-stand').textContent()
+  const teile=stand.match(/^1 \/ (\d+)$/)
+  assert.ok(teile && Number(teile[1])>=1)
+  assert.equal(await a.evaluate(()=>CSS.highlights.get('mitte-suche-aktiv')?.size===1 &&
+    (CSS.highlights.get('mitte-suche')?.size||0)+1===Number(document.querySelector('#seitensuche-stand').textContent.split('/')[1])),true)
+  if (Number(teile[1])>=2) {
+    await a.keyboard.press('Enter')
+    assert.equal(await a.locator('#seitensuche-stand').textContent(),'2 / '+teile[1])
+    await a.keyboard.press('Shift+Enter')
+    assert.equal(await a.locator('#seitensuche-stand').textContent(),'1 / '+teile[1])
+  }
+  // Schmale und breite Darstellung ohne Überlauf.
+  const vorher=a.viewportSize()
+  for (const width of [375,1280]) {
+    await a.setViewportSize({width,height:800})
+    const kasten=await leiste.boundingBox()
+    assert.ok(kasten.x>=0 && kasten.x+kasten.width<=width && kasten.y>=(width<=600?52:0))
+  }
+  await a.setViewportSize(vorher)
+  // Escape schließt die Suche und räumt die Hervorhebung auf.
+  await a.keyboard.press('Escape')
+  await leiste.waitFor({state:'hidden'})
+  assert.equal(await a.evaluate(()=>CSS.highlights.has('mitte-suche') || CSS.highlights.has('mitte-suche-aktiv')),false)
+  console.log('Suche auf der Seite in der Web-App geprüft')
 }

@@ -14,6 +14,7 @@ Das [Hilfsprogramm](AppSymbol.swift) setzt das Symbol am App-Ordner. Die signier
 | --- | --- |
 | Dock-Symbol ändern | ⌘, |
 | Suchen | ⌘K |
+| Auf Seite suchen | ⌘F (weitersuchen mit ⌘G / ⇧⌘G) |
 | Start, Nachrichten, Aufgaben | ⌘1, ⌘2, ⌘3 |
 | Zurück oder vorwärts | ⌘[ oder ⌘] |
 | Neu laden | ⌘R |

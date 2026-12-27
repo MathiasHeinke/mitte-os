@@ -6,6 +6,7 @@ const {ursprung, intern, direktlink, extern, arbeitsbereich} = require('../adres
 const {posteingang} = require('../../web/lesestand.js')
 const {neueNachrichten} = require('../nachrichten.cjs')
 const {zentriert} = require('../fenstergroesse.cjs')
+const {seitensuche, position: suchlage} = require('../suche.cjs')
 const ort = 'https://mitte.de'
 
 test('Die installierte App ignoriert abweichende Testdienste', () => {
@@ -158,4 +159,74 @@ test('Ein geöffnetes Gespräch bleibt nur beim aktiven Lesen still', () => {
   assert.deepEqual(abgleichen(stand('b'), true), [])
   assert.deepEqual(abgleichen(stand('c'), false), [stand('c').offen])
   assert.deepEqual(abgleichen(stand('c'), true), [])
+})
+
+test('Die Seitensuche trennt Anfragen, springt vor und zurück und räumt beim Schließen auf', () => {
+  const web = new EventEmitter()
+  const aufrufe = [], staende = []
+  let naechsteId = 1, fokus = 0
+  web.findInPage = (text, optionen) => {
+    const id = naechsteId++
+    aufrufe.push(['suchen', id, text, optionen])
+    return id
+  }
+  web.stopFindInPage = aktion => aufrufe.push(['stoppen', aktion])
+  web.focus = () => { fokus++ }
+  const suche = seitensuche(web, wert => staende.push(wert))
+
+  suche.suchen('ignoriert')
+  assert.deepEqual(aufrufe, [])
+  suche.oeffnen()
+  assert.equal(suche.offen(), true)
+  assert.deepEqual(staende.at(-1), {offen: true, begriff: '', aktiv: 0, treffer: 0, fertig: false, fokus: true})
+
+  suche.suchen('MITTE')
+  assert.deepEqual(aufrufe.at(-1), ['suchen', 1, 'MITTE', {forward: true, findNext: true}])
+  suche.suchen('MITTE OS')
+  assert.deepEqual(aufrufe.at(-1), ['suchen', 2, 'MITTE OS', {forward: true, findNext: true}])
+
+  // Verspätete Ergebnisse einer überholten Anfrage werden verworfen.
+  web.emit('found-in-page', {}, {requestId: 1, activeMatchOrdinal: 1, matches: 9, finalUpdate: true})
+  assert.equal(staende.at(-1).treffer, 0)
+  web.emit('found-in-page', {}, {requestId: 2, activeMatchOrdinal: 1, matches: 3, finalUpdate: true})
+  assert.deepEqual(staende.at(-1), {offen: true, begriff: 'MITTE OS', aktiv: 1, treffer: 3, fertig: true, fokus: false})
+
+  suche.weiter(true)
+  assert.deepEqual(aufrufe.at(-1), ['suchen', 3, 'MITTE OS', {forward: true, findNext: false}])
+  suche.weiter(false)
+  assert.deepEqual(aufrufe.at(-1), ['suchen', 4, 'MITTE OS', {forward: false, findNext: false}])
+
+  // Leeren beendet die Markierung ohne die Suchleiste zu schließen.
+  suche.suchen('')
+  assert.deepEqual(aufrufe.at(-1), ['stoppen', 'clearSelection'])
+  assert.equal(suche.offen(), true)
+
+  suche.suchen('Aufgabe')
+  suche.schliessen(true)
+  assert.equal(suche.offen(), false)
+  assert.equal(fokus, 1)
+  assert.deepEqual(aufrufe.at(-1), ['stoppen', 'clearSelection'])
+
+  // Wiederöffnen übernimmt den letzten Begriff und startet die Suche neu.
+  suche.weiter(true)
+  assert.equal(suche.offen(), true)
+  assert.equal(staende.at(-1).begriff, 'Aufgabe')
+  assert.equal(staende.at(-1).fokus, true)
+  assert.deepEqual(aufrufe.at(-1), ['suchen', 6, 'Aufgabe', {forward: true, findNext: true}])
+
+  // Beim Zurücksetzen (z. B. Abmelden) bleibt kein vorheriger Suchbegriff erhalten.
+  suche.zuruecksetzen()
+  assert.equal(suche.offen(), false)
+  assert.equal(fokus, 1)
+  suche.oeffnen()
+  assert.equal(staende.at(-1).begriff, '')
+})
+
+test('Die Suchleiste bleibt auf schmalen und breiten Fenstern unter der Kopfleiste im Bild', () => {
+  for (const [breite, hoehe] of [[1440, 860], [720, 480], [320, 200]]) {
+    const kasten = suchlage(breite, hoehe)
+    assert.ok(kasten.x >= 0 && kasten.x + kasten.width <= breite, 'Waagerecht im Fenster bei ' + breite)
+    assert.ok(kasten.y >= 0 && kasten.y + kasten.height <= hoehe, 'Senkrecht im Fenster bei ' + hoehe)
+    assert.ok(kasten.y >= 54 || hoehe < 114, 'Unterhalb der Kopfleiste bei ' + hoehe)
+  }
 })
