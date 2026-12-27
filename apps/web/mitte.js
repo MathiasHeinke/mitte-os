@@ -228,6 +228,9 @@ function frageVerlauf(e) {
 function darfFrageSchliessen(f) {
   return (!profil().staging && !f.umfrage && !f.beitraege.some(b=>b.umfrage)) || profil().verwaltung || f.person===profil().name
 }
+function startAenderbar(f) {
+  return f.person===profil().name && !f.umfrage && !f.beitraege.some(b=>b.umfrage)
+}
 function gespraech() {
   const f=frage, b=beschluss(f)
   const fertig=istAbgeschlossen(f)
@@ -236,9 +239,11 @@ function gespraech() {
   const status=fertig&&!b?frageVerlauf(f.verlauf.at(-1)):''
   const aktion=(art,titel,motiv,stil='sekundaer')=>`<button type="button" class="${stil}" data-aktion="${art}" title="${titel}" aria-label="${titel}">
     ${icon(motiv,16)}<span>${titel}</span></button>`
-  return `${kopf(text(f.titel))}
+  const bearbeiten=!fertig && startAenderbar(f)?taste('frage-bearbeiten','stift','Startbeitrag bearbeiten'):''
+  return `${kopf(text(f.titel),bearbeiten)}
     <div class="autor fragenkopf">
-      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span></span>
+      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span>
+        ${f.bearbeitet?`<span class="bearbeitet">${punkt} bearbeitet</span>`:''}</span>
       ${frageMerken(f)}
     </div>
     ${f.grund?beitraege.lesen(f.grund):''}
@@ -381,9 +386,11 @@ function seiteBestimmen() {
   if (seite==='aufgabe' && id!=='neu' && !aufgaben.some(a=>a.id===id)) { seite='aufgaben'; id='' }
   if (seite==='projekt' && id!=='neu' && !findeProjekt(id) ||
     seite==='entwurf' && !(/^[012]$/.test(id) && /^[0-3]$/.test(reiter))) seite='projekte'
+  const korrektur=seite==='frage' && frage && reiter==='bearbeiten' && startAenderbar(frage) &&
+    (!istAbgeschlossen(frage) || vorlage())
   const ansichten = {
     start:startseite,abstimmungen:abstimmungen.seite,termine:termine.seite,neuigkeiten,gespeichert:diskussionen,
-    projekte:projektuebersicht,projekt:projektseite,frage:id==='neu'?fragenEditor:gespraech,entwurf,
+    projekte:projektuebersicht,projekt:projektseite,frage:id==='neu' || korrektur?fragenEditor:gespraech,entwurf,
     fragen:diskussionen,abgeschlossen:diskussionen,entscheidungen,entscheidung:entscheidungsseite,beschluss:entscheidungsEditor,
     aufgaben:aufgabenSeite,aufgabe:aufgabenseite,teams:()=>gemeinsam.teams(id,reiter),mitglieder:gemeinsam.mitglieder,feedback:feedbackSeite,
     nachrichten:()=>gemeinsam.nachrichten(id),wissen:()=>dokumentation.seite(id,reiter),
@@ -395,7 +402,7 @@ function seiteBestimmen() {
   if (id==='vorstellungen' && ['abgeschlossen','gespeichert','entscheidungen'].includes(seite)) id=''
   if (['fragen','abgeschlossen','gespeichert','entscheidungen'].includes(seite) && id!=='allgemein' && id!=='vorstellungen' && !findeProjekt(id)) id=''
   if (seite==='wissen' && /^v\d+$/.test(reiter) && !daten.dokumente.find(a=>a.id===id)?.fassungen[Number(reiter.slice(1))-1]) reiter='historie'
-  if (seite==='frage' && id!=='neu' && reiter!=='allgemein' && reiter!=='vorstellungen' && !findeProjekt(reiter)) reiter=''
+  if (seite==='frage' && id!=='neu' && !korrektur && reiter!=='allgemein' && reiter!=='vorstellungen' && !findeProjekt(reiter)) reiter=''
   projekt=seite==='projekt'?findeProjekt(id):seite==='entwurf'?findeProjekt('agenten'):findeProjekt(frage?.projekt)
   return ansichten[seite]
 }
@@ -590,13 +597,12 @@ document.addEventListener('input',e=>{
   if(e.target.matches('.austausch > form textarea')) {
     const schluessel=notizSchluessel()
     notizen.set(schluessel,{...notizen.get(schluessel),wert:e.target.value})
-    e.target.form.querySelector('[type=submit]').disabled=!beitraege.mitAnhaengen(e.target.value).trim() && !umfrageanhaenge.holen(e.target.form)
+    e.target.form.querySelector('[type=submit]').disabled=!e.target.value.trim() && !umfrageanhaenge.holen(e.target.form)
   }
 })
 document.addEventListener('change',e=>{
   if(e.target.matches('#filter')) navigieren(seite+(e.target.value?'/'+e.target.value:''))
   if(e.target.matches('#fragen-editor select[name=projekt]')) {
-    $('#diskussionspost').textContent=diskussionspost(e.target.value)
     const bezug=$('input[name="bezug"]')
     if (bezug) bezug.parentElement.hidden=e.target.value!=='agenten'
   }
@@ -614,7 +620,7 @@ hauptteil.addEventListener('submit',e=>{
   if (form.hasAttribute('data-korrektur')) return beitraege.speichern(form)
   if (!umfrageanhaenge.pruefen(form)) return
   const umfrage=umfrageanhaenge.holen(form)
-  const person=profil().name, inhalt=beitraege.mitAnhaengen(form.elements.inhalt.value.trimEnd()) || umfrage?.titel || ''
+  const person=profil().name, inhalt=form.elements.inhalt.value.trimEnd() || umfrage?.titel || ''
   if (!inhalt.trim()) return
   const zeit=Date.now()
   if (form.id==='kommentar') {
@@ -631,7 +637,6 @@ hauptteil.addEventListener('submit',e=>{
     if (antwortAuf) beitrag.antwortAuf=antwortAuf
     frage.beitraege.push(beitrag)
   }
-  if (seite==='feedback') beitraege.ticketLeeren()
   umfrageanhaenge.entfernen(form)
   notizen.delete(notizSchluessel())
   sichern()
@@ -724,6 +729,7 @@ document.addEventListener('click',e=>{
       navigieren(wert?mitEinstieg('aufgabe/'+wert+'/bearbeiten'):ausListe('aufgabe/neu'+bezug))
       break
     }
+    case 'frage-bearbeiten': navigieren(mitEinstieg('frage/'+frage.id+'/bearbeiten')); break
     case 'frage-status': frageUmschalten(); break
     case 'beschluss': navigieren(mitEinstieg('beschluss/'+frage.id)); break
     case 'fertig': {

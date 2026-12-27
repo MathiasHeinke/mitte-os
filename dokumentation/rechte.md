@@ -28,6 +28,7 @@ MITTE OS kennt zwei Rollen:
 | Releases anlegen und bearbeiten | Nur als eingetragene Projektleitung | Ja |
 | Aufgaben einem Release zuordnen, ablehnen oder wieder öffnen | Ja, alle | Ja, alle |
 | Aufgaben bearbeiten | Ja, alle | Ja, alle |
+| Startbeitrag in einer offenen Diskussion ohne Umfrage bearbeiten | Nur eigene | Nur eigene |
 | Diskussion abschließen oder wieder öffnen | Nur, wer sie eröffnet hat | Ja |
 | Entscheidung festhalten oder wieder öffnen | Nein | Ja. Zum Festhalten gehört eine Begründung |
 

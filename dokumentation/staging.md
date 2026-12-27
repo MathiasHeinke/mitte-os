@@ -154,7 +154,7 @@ Die Angaben liegen im Profileintrag unter `kontakt`. Bestehende Profile funktion
 
 Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.
 
-Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 20 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
+Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 25 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
 
 ## Geöffnete Desktop-App aktualisieren
 
@@ -240,7 +240,7 @@ Der **Posteingang** erscheint auf **Start** nur bei ungelesenen Hinweisen. Er fa
 | Gruppennachricht | Je eine einzelne Mail an alle anderen Beteiligten, nach deren Einstellungen für Direkt- und Gruppennachrichten |
 | Erwähnung über die Suche mit `@` oder ausgeschrieben als `@Anzeigename` | Die erwähnte Person im gemeinsamen Arbeitsbereich |
 | Zuweisung | Die neu zuständige Person |
-| Neue Diskussion (v0.4, lokale Vorschau) | Allgemein alle anderen aktiven Mitglieder, im Projekt dessen Team und Leitung |
+| Neue Diskussion | Alle anderen aktiven Mitglieder, bei Projekten nur Team und Leitung |
 | Antwort in einer Diskussion | Verfasser, bisherige Beteiligte und Abonnenten |
 | Änderung einer Aufgabe | Zuständige, Ersteller und bisherige Beteiligte |
 | Entscheidung | Alle aktiven Mitglieder |
@@ -248,7 +248,7 @@ Der **Posteingang** erscheint auf **Start** nur bei ungelesenen Hinweisen. Er fa
 | Neues Feedback | Verwaltung |
 | Antwort auf Feedback | Verwaltung, Verfasser und bisherige Beteiligte |
 
-**Lokale Vorschau v0.4.** Die Sofortmail für neue Diskussionen ist voreingestellt. Beim Planen und erneut beim Versand gilt die persönliche Auswahl. Pro Autor werden in einer Stunde bis zu drei neue Themen per Mail angekündigt. Dabei zählt das Thema einmal für die ganze Gruppe. Weitere Themen bleiben im Posteingang. Das Kontingent für einzelne Benachrichtigungen bleibt unabhängig. Ohne die zweite Datenbankerweiterung gibt es nur interne Diskussionshinweise. Die bisherige Version des Postausgangs auf dem Hauptzweig unterdrückt Diskussionsmails. Bei einer Freigabe den Stand des gemeinsamen Postausgangs beachten.
+Die Sofortmail für neue Diskussionen ist voreingestellt. Beim Planen und erneut beim Versand gilt die persönliche Auswahl. Pro Autor werden in einer Stunde bis zu drei neue Themen per Mail angekündigt. Dabei zählt das Thema einmal für die ganze Gruppe. Weitere Themen bleiben im Posteingang. Das Kontingent für einzelne Benachrichtigungen bleibt unabhängig. Ohne die zweite Datenbankerweiterung gibt es nur interne Diskussionshinweise. Beim Wechsel der Versionen unterdrückt der alte gemeinsame Postausgang noch die neuen Diskussionsmails.
 
 Allgemeine Projektaktivität und Vorstellungen erscheinen weiter ohne eigene Sofortmail im Posteingang. Bei mehreren Gründen für dasselbe Ereignis gilt der persönlichste Hinweis. Eigene Aktionen, Lesebestätigungen und Zustimmungen bleiben still. Beim Bearbeiten eigener Kommentare erhalten nur neu erwähnte Personen einen Hinweis.
 

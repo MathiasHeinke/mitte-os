@@ -87,6 +87,28 @@ const umfragen=(()=>{
     delete daten.antwortoption
   }
 
+  // Auch eine noch unvollständige Umfrage lässt sich als Entwurf sichern.
+  function passenderEntwurf(u) {
+    return Array.isArray(u.antworten) && u.antworten.length>=2 && u.antworten.length<=10 &&
+      u.antworten.every(w=>typeof w==='string' && w.length<=100) &&
+      [u.mehrfach,u.ohneNamen,u.zentral].every(w=>typeof w==='boolean') &&
+      typeof u.frist==='string' && u.frist.length<=32
+  }
+  function wiederherstellen(form,u) {
+    const taste=form.querySelector('#umfrage-schalter')
+    const f={...u,mitUmfrage:true,zentral:!taste || u.zentral}
+    if (taste) taste.outerHTML=schalter(f)
+    form.querySelector('#umfrage-felder').outerHTML=editor(f,false,!taste)
+    verbinden(form)
+    eingabenPruefen(form.querySelector('#umfrage-felder'))
+  }
+
+  function gleicheVorgabe(a,b) {
+    if (!a || !b) return a===b
+    return a.zentral===b.zentral && a.mehrfach===b.mehrfach && a.ohneNamen===b.ohneNamen &&
+      a.frist===b.frist && a.optionen.length===b.optionen.length && a.optionen.every((w,i)=>w===b.optionen[i])
+  }
+
   function vorgabe(f,melden=hinweis) {
     const optionen=f.antworten.map(s=>s.trim())
     const gesehen=new Set()
@@ -294,5 +316,5 @@ const umfragen=(()=>{
     }
     return starten
   }
-  return {schalter,editor,verbinden,entwurf,vorgabe,rahmen,anzeigen}
+  return {schalter,editor,verbinden,entwurf,passenderEntwurf,wiederherstellen,gleicheVorgabe,vorgabe,rahmen,anzeigen}
 })()

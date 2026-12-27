@@ -22,10 +22,13 @@ async function anmelden(name) {
   const uid=randomUUID(),mail=name.toLowerCase()+'@example.org'
   u.konten.set(uid,passwort)
   await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,$2,$3)',[mail,name,uid])
-  const p=await browser.newPage({viewport:{width:1280,height:880}})
+  const kontext=await browser.newContext({viewport:{width:1280,height:880}})
+  const p=await kontext.newPage()
   p.setDefaultTimeout(5000)
   p.on('pageerror',e=>fehler.push(e.message))
-  p.on('response',r=>{if (r.status()>=400) fehler.push(r.status()+' '+r.url())})
+  p.on('response',r=>{
+    if (r.status()>=400 && !r.headers()['x-test-ablehnung']) fehler.push(r.status()+' '+r.url())
+  })
   await p.goto(u.ort+'/anmelden')
   await p.fill('[name=mail]',mail)
   await p.fill('[name=passwort]',passwort)
@@ -43,6 +46,169 @@ async function speichern(p,aktion,pfad='stand') {
   await p.waitForFunction(()=>!ausstehend && !schreibt && !offen)
 }
 const privat=(p,selektor)=>speichern(p,()=>p.click(selektor),'persoenlich')
+async function formatgrenzenPruefen(a) {
+  const form=a.locator('#fragen-editor'),feld=form.locator('[name=grund]')
+  for (const [quelle,auswahl,ziel] of [
+    ['Text **fett** danach','tt da','Text **fe**Xnach'],
+    ['Lies [Berlin](https://example.org) heute','es Ber','LiX[lin](https://example.org) heute']
+  ]) {
+    await oeffnen(a,'frage/neu')
+    await feld.fill(quelle)
+    await form.locator('.schreibansicht').evaluate((el,wort)=>{
+      el.focus()
+      function stelle(pos) {
+        const baum=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+        for (let t=baum.nextNode();t;t=baum.nextNode()) {
+          if (t.length>=pos) return [t,pos]
+          pos-=t.length
+        }
+        throw new Error('Textstelle nicht gefunden')
+      }
+      const von=el.textContent.indexOf(wort)
+      getSelection().setBaseAndExtent(...stelle(von),...stelle(von+wort.length))
+    },auswahl)
+    await a.keyboard.insertText('X')
+    assert.equal(await feld.inputValue(),ziel)
+    await a.keyboard.press('Control+z')
+    assert.equal(await feld.inputValue(),quelle)
+    await form.getByText('Abbrechen').click()
+  }
+}
+
+async function umfrageEntwurfPruefen(a) {
+  await oeffnen(a,'frage/neu')
+  const form=a.locator('#fragen-editor')
+  await form.locator('#umfrage-schalter').click()
+  await form.locator('[name=antwortoption]').first().fill('Dienstag')
+  await form.locator('[name=mehrfach]').check()
+  const datei=a.waitForEvent('download')
+  await form.getByText('Entwurf sichern').click()
+  const sicherung=await datei
+  await form.getByText('Abbrechen').click()
+  await oeffnen(a,'frage/neu')
+  await form.locator('[data-entwurf]').setInputFiles(await sicherung.path())
+  await form.locator('#umfrage-felder').waitFor()
+  assert.deepEqual(await form.locator('[name=antwortoption]').evaluateAll(f=>f.map(t=>t.value)),['Dienstag',''])
+  assert.equal(await form.locator('[name=mehrfach]').isChecked(),true)
+  await form.getByText('Abbrechen').click()
+}
+
+async function startbeitragPruefen(a,b) {
+  await oeffnen(a,'frage/neu')
+  const form=a.locator('#fragen-editor')
+  const titel=form.locator('[name=titel]'),feld=form.locator('[name=grund]')
+  const knopf=form.locator('[type=submit]')
+  await titel.fill('Unser Entwurf')
+  const erste='Eine Idee\n'
+  const liste='Ein Vorschlag\n\n1) Erste Variante\n2) Zweite Variante\n\nSchluss'
+  await form.locator('[data-format=markdown]').click()
+  await feld.fill(erste+liste)
+  await feld.evaluate((el,n)=>el.setSelectionRange(0,n),erste.length)
+  await feld.press('Control+b')
+  await feld.evaluate((el,n)=>el.setSelectionRange(n,el.value.length),erste.length+4)
+  await feld.press('Control+i')
+  const inhalt=await feld.inputValue()
+  assert.ok(inhalt.startsWith('**Eine Idee**\n'))
+  await form.locator('[data-format=vorschau]').click()
+  const vorschau=form.locator('.schreibvorschau')
+  assert.equal(await vorschau.locator('em').count(),4)
+  assert.equal(await vorschau.locator('li em').count(),2)
+  assert.doesNotMatch(await vorschau.innerText(),/\*/)
+  await form.locator('[data-format=vorschau]').click()
+  await feld.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length))
+  await form.locator('[data-format=markdown]').click()
+  await form.locator('.schreibfeld input[type=file]').setInputFiles('apps/web/medien/favicon.png')
+  await form.locator('.schreibmedium img').waitFor()
+  const original=await feld.inputValue()
+  const pfad=u.ort+'/api/stand'
+  await a.route(pfad,r=>r.fulfill({status:413,headers:{'x-test-ablehnung':'1'}}),{times:1})
+  await form.evaluate(el=>{el.requestSubmit();el.requestSubmit()})
+  await form.getByText(/zu groß/).waitFor()
+  assert.equal(await feld.inputValue(),original)
+  assert.equal(await titel.inputValue(),'Unser Entwurf')
+  assert.equal(await a.evaluate(()=>fragen.some(f=>f.titel==='Unser Entwurf')),false)
+  assert.equal(await a.locator('#speicherhinweis').isVisible(),false)
+  const datei=a.waitForEvent('download')
+  await form.getByText('Entwurf sichern').click()
+  const sicherung=await datei
+  await form.getByText('Abbrechen').click()
+  await oeffnen(a,'frage/neu')
+  await form.locator('[data-entwurf]').setInputFiles(await sicherung.path())
+  await form.locator('.schreibmedium img').waitFor()
+  assert.equal(await titel.inputValue(),'Unser Entwurf')
+  assert.equal((await feld.inputValue()).split('](bild:')[0],original.split('](bild:')[0])
+  await a.route(pfad,r=>r.abort(),{times:1})
+  await knopf.click()
+  await form.getByText(/Keine Bestätigung/).waitFor()
+  const id=await a.evaluate(()=>objektEntwuerfe.get(entwurfSchluessel()).frageId)
+  await speichern(a,()=>form.locator('.schreibansicht').press('Control+Enter'))
+  await a.waitForURL('**/frage/'+id)
+  await a.reload()
+  await a.locator('#seite>.lesefassung img').evaluate(img=>img.decode())
+  await oeffnen(b,'frage/'+id)
+  assert.equal(await b.locator('[data-aktion=frage-bearbeiten]').count(),0)
+  await a.getByRole('button',{name:'Startbeitrag bearbeiten'}).click()
+  await titel.fill('Überarbeitet')
+  const korrektur=a.waitForEvent('download')
+  await form.getByText('Entwurf sichern').click()
+  const entwurf=await korrektur
+  await form.getByText('Abbrechen').click()
+  await a.getByRole('button',{name:'Startbeitrag bearbeiten'}).click()
+  await form.locator('[data-entwurf]').setInputFiles(await entwurf.path())
+  await form.getByText('Entwurf sichern').waitFor()
+  assert.equal(await titel.inputValue(),'Überarbeitet')
+  assert.equal(await form.locator('.schreibmedium img').count(),1)
+  await a.setViewportSize({width:360,height:800})
+  assert.ok(await a.evaluate(()=>hauptteil.scrollWidth<=hauptteil.clientWidth))
+  await speichern(a,()=>knopf.click())
+  await a.reload()
+  await a.locator('.fragenkopf .bearbeitet').waitFor()
+  assert.equal(await a.locator('#seite h1').innerText(),'Überarbeitet')
+  assert.equal(await a.evaluate(()=>fragen.filter(f=>f.titel==='Überarbeitet').length),1)
+  await a.click('[data-aktion=frage-bearbeiten]')
+  await form.locator('[data-entwurf]').setInputFiles(await entwurf.path())
+  await a.locator('#meldung').filter({hasText:/Startbeitrag hat sich geändert/}).waitFor()
+  await form.getByText('Abbrechen').click()
+  await a.setViewportSize({width:1280,height:880})
+  await speichern(a,()=>a.click('[data-aktion=frage-status]'))
+  assert.equal(await a.locator('[data-aktion=frage-bearbeiten]').count(),0)
+
+  // Einmal gespeichert, aber die Bestätigung erreicht die App nicht.
+  await oeffnen(a,'frage/neu')
+  await titel.fill('Nur einmal')
+  const kennung=await a.evaluate(()=>objektEntwuerfe.get(entwurfSchluessel()).frageId)
+  await a.route(pfad,async route=>{
+    const antwort=await route.fetch()
+    assert.equal(antwort.status(),200)
+    await route.abort()
+  },{times:1})
+  await knopf.click()
+  await form.getByText(/Keine Bestätigung/).waitFor()
+  await a.waitForFunction(id=>!!findeFrage(id),kennung)
+  await knopf.click()
+  await a.waitForURL('**/frage/'+kennung)
+  await a.reload()
+  await a.locator('[data-aktion=frage-bearbeiten]').waitFor()
+  assert.equal(await a.evaluate(()=>fragen.filter(f=>f.titel==='Nur einmal').length),1)
+
+  // Ein zweites Fenster ändert den Startbeitrag, während das erste noch schreibt.
+  const zweites=await a.context().newPage()
+  zweites.setDefaultTimeout(5000)
+  try {
+    await a.click('[data-aktion=frage-bearbeiten]')
+    await titel.fill('Lokale Fassung')
+    await oeffnen(zweites,'frage/'+kennung+'/bearbeiten')
+    await zweites.fill('#fragen-editor [name=titel]','Andere Fassung')
+    await speichern(zweites,()=>zweites.click('#fragen-editor [type=submit]'))
+    await a.bringToFront()
+    await a.waitForFunction(id=>findeFrage(id).titel==='Andere Fassung',kennung)
+    await knopf.click()
+    await a.locator('#meldung').filter({hasText:/inzwischen geändert/}).waitFor()
+    assert.equal(await titel.inputValue(),'Lokale Fassung')
+    await form.getByText('Abbrechen').click()
+    assert.equal(await a.locator('#seite h1').innerText(),'Andere Fassung')
+  } finally { await zweites.close() }
+}
 async function foto(p,name) {
   if (process.env.MITTE_VORSCHAU) await p.screenshot({path:process.env.MITTE_VORSCHAU+'/'+name+'.png'})
 }
@@ -394,6 +560,7 @@ try {
   await b.getByRole('link',{name:'Hallo, ich bin Kim'}).click()
   await b.locator('.autor a[href="/os/fragen/vorstellungen"]').waitFor()
   await oeffnen(a,'frage/neu')
+  await a.getByText('Andere Mitglieder erhalten je nach Einstellung eine E-Mail mit Textauszug.').waitFor()
   await a.fill('[name=titel]','Was hilft beim Einstieg?')
   const grund=a.locator('#fragen-editor textarea')
   const entwurf=a.locator('#fragen-editor .schreibansicht')
@@ -401,7 +568,7 @@ try {
   await grund.fill(anfang)
   assert.equal(await entwurf.locator('strong').innerText(),'Erfahrungen')
   assert.equal(await entwurf.locator('.titel2').innerText(),'Unsere Idee')
-  await a.setInputFiles('#fragen-editor input[type=file]',['apps/web/medien/favicon.png','apps/web/medien/zeichen.webp'])
+  await a.setInputFiles('#fragen-editor .schreibfeld input[type=file]',['apps/web/medien/favicon.png','apps/web/medien/zeichen.webp'])
   await a.waitForFunction(()=>document.querySelectorAll('.schreibmedium img').length===2 &&
     [...document.querySelectorAll('.schreibmedium img')].every(b=>b.naturalWidth))
   const mitBildern=await grund.inputValue()
@@ -410,12 +577,13 @@ try {
   await a.keyboard.insertText('Nach den Bildern')
   const original=mitBildern+'Nach den Bildern'
   assert.equal(await grund.inputValue(),original)
-  const miniaturen=a.locator('#fragen-editor .anhaenge')
-  await miniaturen.locator('img').last().click()
+  assert.equal(await a.locator('#fragen-editor img').count(),2)
+  await entwurf.getByRole('button',{name:'Bild vergrößern · zeichen'}).click()
   await a.locator('dialog.medienvorschau img[alt=zeichen]').waitFor()
   await a.keyboard.press('Escape')
   assert.equal(await grund.inputValue(),original)
-  await miniaturen.getByRole('button',{name:'Bild entfernen · favicon'}).click()
+  await entwurf.locator('.schreibmedium').first().hover()
+  await entwurf.getByRole('button',{name:'Bild entfernen · favicon'}).click()
   assert.equal(await entwurf.locator('img').count(),1)
   assert.doesNotMatch(await grund.inputValue(),/favicon/)
   await a.keyboard.press('Control+z')
@@ -818,6 +986,9 @@ try {
   assert.equal(await d.evaluate(()=>daten.nachrichten.length),0)
   await lesestellePruefen(a)
   await antwortenPruefen(a,b)
+  await formatgrenzenPruefen(a)
+  await umfrageEntwurfPruefen(a)
+  await startbeitragPruefen(a,b)
   // Browser-Tabs bleiben beim Wechsel der Oberfläche unverändert.
   await oeffnen(a,'fragen')
   await a.evaluate(async()=>{

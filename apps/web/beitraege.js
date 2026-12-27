@@ -73,17 +73,6 @@ const beitraege = (() => {
   // Bilder aus Entwürfen bleiben bis zum Absenden im Arbeitsspeicher dieses Tabs.
   // Gespeicherte Fassungen verweisen auch in der Historie auf dieselbe Datei.
   const vorlaeufig = new Map()
-  // Anhänge eines Tickets bleiben beim Schreiben getrennt vom Text. Auch eine reine Bildantwort ist möglich.
-  const ticketDateien = new Map()
-  function mitAnhaengen(inhalt) {
-    if (seite!=='feedback') return inhalt
-    const teile=[inhalt.trimEnd(),...(ticketDateien.get(id)?.values()||[])]
-    return teile.filter(Boolean).join('\n\n')
-  }
-  function ticketLeeren(verwerfen=false) {
-    if (verwerfen) for (const key of ticketDateien.get(id)?.keys()||[]) vorlaeufig.delete(key)
-    ticketDateien.delete(id)
-  }
   function bildpaket(inhalt) {
     return [...vorlaeufig].filter(([id])=>inhalt.includes('bild:'+id) || inhalt.includes('video:'+id)).map(([id,datei])=>
       new Promise((resolve,reject)=>{
@@ -95,6 +84,39 @@ const beitraege = (() => {
   }
   function bestaetigen(bilder) {
     for (const {id} of bilder) vorlaeufig.delete(id)
+  }
+  async function bildPruefen(datei) {
+    const bild=new Image()
+    bild.src=URL.createObjectURL(datei)
+    try { await bild.decode() }
+    finally { URL.revokeObjectURL(bild.src) }
+  }
+  // Nur Bilder aus diesem Entwurf übernehmen. Fremde Kennungen dürfen keine
+  // bereits geöffneten Entwürfe überschreiben oder andere Anhänge mitschicken.
+  async function entwurfLaden(grund,bilder,alt='',form) {
+    if (!Array.isArray(bilder) || bilder.length>20) throw new Error()
+    const neu=new Map()
+    let groesse=0
+    for (const [treffer,,id] of grund.matchAll(verweis)) {
+      if (treffer.includes('](video:')) throw new Error()
+      if (neu.has(id) || alt.includes('](bild:'+id+')')) continue
+      const b=bilder.find(b=>b.id===id)
+      if (!b || !/^image\/(png|jpeg|webp|gif|avif)$/.test(b.format) || typeof b.inhalt!=='string') throw new Error()
+      const roh=atob(b.inhalt)
+      const bytes=new Uint8Array(roh.length)
+      for (let i=0;i<roh.length;i++) bytes[i]=roh.charCodeAt(i)
+      groesse+=bytes.length
+      if (!bytes.length || bytes.length>10*1024*1024 || groesse>25*1024*1024) throw new Error()
+      const datei=new Blob([bytes],{type:b.format})
+      await bildPruefen(datei)
+      neu.set(id,{id:neuId().replaceAll('-','').slice(0,16),datei})
+    }
+    if (!form.isConnected) throw new Error()
+    for (const n of neu.values()) {
+      vorlaeufig.set(n.id,n.datei)
+      form.entwurfsbilder.add(n)
+    }
+    return grund.replace(verweis,(treffer,name,id)=>neu.has(id)?`![${name}](bild:${neu.get(id).id})`:treffer)
   }
   const adressen = new Map()
   function bilderAnzeigen() {
@@ -165,10 +187,9 @@ const beitraege = (() => {
         <button type="button" data-format="markdown" aria-pressed="false" title="Markdown-Quelltext anzeigen" aria-label="Markdown-Quelltext anzeigen">${icon('code',16)}<span>Markdown</span></button>
       </div>`
     const vorschau = '<div class="schreibvorschau" hidden></div>'
-    const anhaenge = '<div class="anhaenge"></div>'
-    if (!senden) return `<div class="schreibfeld">${dateien}${eingabe}${vorschau}${anhaenge}${formatierung}</div>`
+    if (!senden) return `<div class="schreibfeld">${dateien}${eingabe}${vorschau}${formatierung}</div>`
     return `<div class="schreibfeld kurzbeitrag">
-      ${dateien}${anhaenge}
+      ${dateien}
       <div class="eingabezeile">
         <button type="button" data-format="bild" title="${titelBild}" aria-label="${titelBild}">${icon('plus',16)}</button>
         ${eingabe}${vorschau}
@@ -182,14 +203,9 @@ const beitraege = (() => {
   }
   function verbinden(rahmen) {
     const feld = rahmen.querySelector('textarea')
-    // Beim Bearbeiten stehen die Anhänge direkt im gespeicherten Markdown.
-    // Die noch nicht abgesendete Antwort behält ihre eigene Dateiliste.
     const entwurf=feld.form?.hasAttribute('data-korrektur') && korrekturen.get(schluessel(feld.form.dataset.korrektur))
     const ticket=seite==='feedback' && !entwurf
-    const dateiliste=ticketDateien.get(id) || new Map()
-    const volltext=()=>ticket?mitAnhaengen(feld.value):feld.value
     const dateien = rahmen.querySelector('input[type=file]')
-    const anhaenge = rahmen.querySelector('.anhaenge')
     const vorschau = rahmen.querySelector('.schreibvorschau')
     const vorschauKnopf = rahmen.querySelector('[data-format=vorschau]')
     const editor=schreibansicht.verbinden(feld,markdown,bildAnzeigen)
@@ -255,12 +271,23 @@ const beitraege = (() => {
         const ohne=auswahl.slice(zeichen.length,-zeichen.length)
         return einfuegen(ohne,[0,ohne.length])
       }
-      einfuegen(zeichen+inhalt+zeichen,[zeichen.length,zeichen.length+inhalt.length])
+      // Absatzgrenzen, Listennummern und Leerraum außerhalb der Markdown-Zeichen lassen.
+      const formatiert=inhalt.split('\n').map((zeile,i)=>{
+        const anfang=i || !feld.selectionStart || feld.value[feld.selectionStart-1]==='\n'
+        const prefix=anfang?zeile.match(/^\s*(?:>\s*)*(?:(?:\d+[.)]|[-+*]|#{1,6})\s+)?/)[0]:''
+        const kern=zeile.slice(prefix.length).trim()
+        if (!kern) return zeile
+        const pos=zeile.indexOf(kern,prefix.length)
+        return zeile.slice(0,pos)+zeichen+kern+zeichen+zeile.slice(pos+kern.length)
+      }).join('\n')
+      if (formatiert===inhalt) return
+      const beginn=formatiert.indexOf(zeichen)+zeichen.length
+      einfuegen(formatiert,[beginn,formatiert.lastIndexOf(zeichen)])
     }
     function umschalten(lesenAn) {
-      feld.hidden = anhaenge.hidden = lesenAn
+      feld.hidden = lesenAn
       vorschau.hidden = !lesenAn
-      vorschau.innerHTML = lesenAn ? lesen(volltext()) : ''
+      vorschau.innerHTML = lesenAn ? lesen(feld.value) : ''
       for (const taste of formatierung) taste.disabled = lesenAn
       vorschauKnopf.setAttribute('aria-pressed',String(lesenAn))
       vorschauKnopf.title = lesenAn ? 'Weiterschreiben' : 'Markdown-Vorschau'
@@ -282,6 +309,13 @@ const beitraege = (() => {
             hinweis('Bitte wähle eine Datei mit höchstens 10 MB.')
             continue
           }
+          if (feld.form?.id==='fragen-editor' || ticket) {
+            const vorhanden=[...vorlaeufig].filter(([id])=>feld.value.includes(':'+id+')'))
+            if (vorhanden.length>=20 || vorhanden.reduce((summe,[,bild])=>summe+bild.size,datei.size)>25*1024*1024) {
+              hinweis('Pro Beitrag sind höchstens 20 Dateien und insgesamt 25 MB möglich.')
+              continue
+            }
+          }
           if (video) {
             const kopf = new Uint8Array(await datei.slice(0,12).arrayBuffer())
             const lesbar = datei.type==='video/webm'
@@ -289,30 +323,15 @@ const beitraege = (() => {
               : String.fromCharCode(...kopf.slice(4,8))==='ftyp'
             if (!lesbar) { hinweis('Das Video konnte nicht gelesen werden.'); continue }
           } else {
-            const bild = new Image()
-            bild.src = URL.createObjectURL(datei)
-            try { await bild.decode() }
+            try { await bildPruefen(datei) }
             catch { hinweis('Das Bild konnte nicht gelesen werden.'); continue }
-            finally { URL.revokeObjectURL(bild.src) }
           }
           const dateiId = neuId().replaceAll('-','').slice(0,16)
-          const name = datei.name.replace(/\.[^.]+$/,'').replace(/[\[\]\\\r\n]/g,' ') || (video?'Video':'Bild')
+          const name = ticket?(video?'Video':'Bild'):datei.name.replace(/\.[^.]+$/,'').replace(/[\[\]\\\r\n]/g,' ') || (video?'Video':'Bild')
           if (!feld.isConnected) return
           if (feld.hidden) umschalten(false)
-          if (ticket) {
-            const groesse=[...dateiliste.keys()].reduce((summe,key)=>summe+vorlaeufig.get(key).size,datei.size)
-            if (dateiliste.size>=20 || groesse>20*1024*1024) {
-              hinweis('Pro Beitrag sind höchstens 20 Dateien und insgesamt 20 MB möglich.')
-              continue
-            }
-            vorlaeufig.set(dateiId,datei)
-            dateiliste.set(dateiId,video?`![Video](video:${dateiId})`:`![Bild](bild:${dateiId})`)
-            ticketDateien.set(id,dateiliste)
-            anpassen()
-            editor.fokus()
-            continue
-          }
           vorlaeufig.set(dateiId,datei)
+          feld.form?.entwurfsbilder?.add({id:dateiId})
           if (entwurf) entwurf.dateien.add(dateiId)
           const davor = feld.value.slice(0,feld.selectionStart)
           const trenner = davor && !davor.endsWith('\n') ? '\n' : ''
@@ -324,40 +343,24 @@ const beitraege = (() => {
         rahmen.ariaBusy='false'
       }
     }
-    let vorher = ''
+    let medienstand=''
     function anpassen() {
-      const inhalt=volltext()
+      const inhalt=feld.value
       vorschauKnopf.disabled = !laengePruefen(feld,inhalt,100000) || !inhalt.trim()
       if (entwurf) {
         entwurf.inhalt=inhalt
         feld.form.querySelector('[type=submit]').disabled=vorschauKnopf.disabled || entwurf.basis===inhalt ||
           feld.form.hasAttribute('data-konflikt')
       }
-      if (ticket) {
-        feld.required=!dateiliste.size
-        const antwort=rahmen.querySelector('[type=submit]')
-        if (antwort) antwort.disabled=!inhalt.trim()
-      }
       if (feld.rows<=2 && !CSS.supports('field-sizing','content')) {
         feld.style.height='auto'
         feld.style.height=feld.scrollHeight+'px'
       }
-      const bilder = [...inhalt.matchAll(verweis)]
-      const stand = bilder.map(b => b[0]).join('\n')
-      if (vorher===stand) return
-      vorher = stand
-      anhaenge.innerHTML = bilder.map(([treffer,name,id]) => {
-        const video=treffer.includes('](video:')
-        const art=video?'Video':'Bild'
-        const titel=text(name || art)
-        const vorschau=video?`<video data-bild="${id}" aria-label="${titel}" playsinline muted preload="metadata"></video>`
-          :`<img data-bild="${id}" alt="${titel}">`
-        return `<span class="anhang">
-          <button type="button" data-ansehen="${id}" title="${art} vergrößern" aria-label="${art} vergrößern · ${titel}">${vorschau}</button>
-          <button type="button" data-entfernen="${id}" title="${art} entfernen" aria-label="${art} entfernen · ${titel}">${icon('schliessen',15)}</button>
-        </span>`
-      }).join('')
-      bilderAnzeigen()
+      const stand=[...inhalt.matchAll(verweis)].map(t=>t[2]).join()
+      if (stand!==medienstand) {
+        medienstand=stand
+        bilderAnzeigen()
+      }
     }
     rahmen.addEventListener('click',e => {
       const ansehen=e.target.closest('[data-ansehen]')
@@ -366,18 +369,7 @@ const beitraege = (() => {
       if (!taste) return
       if (taste===formatwahl) return werkzeugeZeigen(leiste.hidden)
       const {format:name,entfernen} = taste.dataset
-      if (entfernen) {
-        if (ticket && dateiliste.delete(entfernen)) {
-          vorlaeufig.delete(entfernen)
-          anpassen()
-          return editor.fokus()
-        }
-        const stelle=[...anhaenge.querySelectorAll('[data-entfernen]')].indexOf(taste)
-        const bild = [...feld.value.matchAll(verweis)][stelle]
-        if (bild?.[2]!==entfernen) return
-        feld.setSelectionRange(bild.index,bild.index+bild[0].length)
-        return einfuegen('')
-      }
+      if (entfernen) return editor.mediumEntfernen(taste)
       if (name==='bild') dateien.click()
       else if (name==='vorschau') umschalten(vorschau.hidden)
       else if (name) format(name)
@@ -420,12 +412,12 @@ const beitraege = (() => {
       bilderHinzufuegen([...e.dataTransfer.files])
     })
     feld.form?.addEventListener('submit',e => {
-      const bilder=new Set([...volltext().matchAll(verweis)].map(treffer=>treffer[2]).filter(id=>vorlaeufig.has(id)))
+      const bilder=new Set([...feld.value.matchAll(verweis)].map(treffer=>treffer[2]).filter(id=>vorlaeufig.has(id)))
       const groesse=[...bilder].reduce((summe,id)=>summe+vorlaeufig.get(id).size,0)
-      if (rahmen.ariaBusy!=='true' && groesse<=20*1024*1024 && bilder.size<=20) return
+      if (rahmen.ariaBusy!=='true' && groesse<=25*1024*1024 && bilder.size<=20) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      hinweis(bilder.size>20?'Bitte füge höchstens 20 Dateien ein.':groesse>20*1024*1024?'Bitte füge höchstens 20 MB an Dateien auf einmal hinzu.':'Die Datei wird noch verarbeitet.')
+      hinweis(bilder.size>20?'Bitte füge höchstens 20 Dateien ein.':groesse>25*1024*1024?'Bitte füge höchstens 25 MB an Dateien auf einmal hinzu.':'Die Datei wird noch verarbeitet.')
     },true)
     anpassen()
   }
@@ -491,5 +483,5 @@ const beitraege = (() => {
     bilderAnzeigen()
   }
   const hatEntwurf=()=>umfrageanhaenge.hatEntwurf() || korrekturen.size>0 || vorlaeufig.size>0
-  return {hatEntwurf,lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}
+  return {hatEntwurf,lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,entwurfLaden,korrektur,bearbeiten,beenden,speichern}
 })()

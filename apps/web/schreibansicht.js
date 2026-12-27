@@ -166,17 +166,24 @@ const schreibansicht = (() => {
         for (const t of teile) {
           if (t.beschreibung) {
             const video=t.stil==='video'
-            let el=medien.find(e=>e.dataset.ansehen===t.adresse && e.lastElementChild?.localName===(video?'video':'img'))
+            const art=video?'Video':'Bild'
+            let el=medien.find(e=>e.querySelector(video?'video':'img')?.dataset.bild===t.adresse)
             if (!el) {
               el=document.createElement('span')
               el.className='schreibmedium'
               el.contentEditable='false'
-              el.dataset.ansehen=t.adresse
+              const ansehen=document.createElement('button'),entfernen=document.createElement('button')
+              ansehen.type=entfernen.type='button'
+              ansehen.dataset.ansehen=entfernen.dataset.entfernen=t.adresse
+              ansehen.title=video?'Video abspielen':'Bild vergrößern'
+              entfernen.title=art+' entfernen'
+              entfernen.innerHTML=icon('schliessen',16)
               const bild=document.createElement(video?'video':'img')
               bild.dataset.bild=t.adresse
               bild.draggable=false
               if (video) bild.muted=bild.playsInline=true
-              el.append(t.inhalt,bild)
+              ansehen.append(bild)
+              el.append(t.inhalt,ansehen,entfernen)
               // Erst nach dem Laden steht die Höhe fest. Die Schreibposition soll
               // unter dem neu eingefügten Bild auch ohne weitere Eingabe sichtbar sein.
               bild.addEventListener(video?'loadedmetadata':'load',()=>{
@@ -187,9 +194,10 @@ const schreibansicht = (() => {
               },{once:true})
               bildAnzeigen(bild)
             } else medien.splice(medien.indexOf(el),1)
-            el.title=t.beschreibung+' vergrößern'
-            if (video) el.lastElementChild.setAttribute('aria-label',t.beschreibung)
-            else el.lastElementChild.alt=t.beschreibung
+            for (const taste of el.children) taste.setAttribute('aria-label',taste.title+' · '+t.beschreibung)
+            const bild=el.firstElementChild.firstElementChild
+            if (video) bild.setAttribute('aria-label',t.beschreibung)
+            else bild.alt=t.beschreibung
             inhalt.append(el)
             continue
           }
@@ -208,10 +216,22 @@ const schreibansicht = (() => {
       if (hatteFokus && !feld.hidden && (sichtbar || document.activeElement!==feld)) fokus({preventScroll:true})
     }
 
+    // Schneidet die Auswahl einen Link oder eine Hervorhebung an, braucht das
+    // verbleibende Stück weiterhin beide Markdown-Ränder. Leerraum bleibt außen.
+    function rest(t,inhalt) {
+      const kern=inhalt.trim()
+      if (!kern) return inhalt
+      const zeichen=vorher.slice(t.von,t.von+t.rand)
+      const markiert=t.stil==='link'
+        ? '['+kern.replace(/[\\[\]]/g,'\\$&')+']('+t.adresse+')'
+        : zeichen+kern+zeichen
+      return inhalt.replace(kern,()=>markiert)
+    }
+
     // Nur den bearbeiteten Bereich ersetzen. Unbekannte Markdown-Syntax, Ziele und
     // Anhänge außerhalb der Auswahl bleiben dabei Zeichen für Zeichen erhalten.
     function ersetzen(start,ende,wert) {
-      let a=original(start,'links'),b=original(ende,'rechts')
+      let a=original(start,'links'),b=original(ende,'rechts'),position
       const t=teile.find(t=>t.start<=start && t.ende>=ende && t.rand && t.stil!=='erwaehnung')
       // Beim Überschreiben des Platzhalters bleiben weitere Buchstaben fett bzw. kursiv.
       // Leerzeichen stehen bis zum nächsten Wort hinter den abschließenden Sternchen.
@@ -232,7 +252,21 @@ const schreibansicht = (() => {
           weiterschreiben={position:a+wert.length,stelle:start+wert.length,rand:t.rand,abstand:''}
         }
       } else if (start===ende) b=a
+      else if (!t) {
+        const rand=pos=>teile.find(t=>t.rand && t.stil!=='erwaehnung' && t.start<pos && pos<t.ende)
+        const links=rand(start),rechts=rand(ende)
+        if (links) {
+          a=links.von
+          wert=rest(links,links.inhalt.slice(0,start-links.start))+wert
+        }
+        if (rechts) {
+          position=a+wert.length
+          wert+=rest(rechts,rechts.inhalt.slice(ende-rechts.start))
+          b=rechts.bis
+        }
+      }
       feld.setRangeText(wert,a,b,'end')
+      if (position!==undefined) feld.setSelectionRange(position,position)
       feld.dispatchEvent(new Event('input',{bubbles:true}))
     }
     function veraenderung() {
@@ -330,12 +364,20 @@ const schreibansicht = (() => {
       if (aktiv() && document.activeElement===ansicht) feld.dispatchEvent(new CustomEvent('verweissuche'))
     })
     zeichnen()
+    function mediumEntfernen(taste) {
+      // Bei mehrmals eingebundenen Medien nur das gewählte Vorkommen ersetzen.
+      const element=taste.closest('.schreibmedium')
+      const teil=teile[[...ansicht.childNodes].indexOf(element)]
+      if (!teil?.beschreibung || teil.adresse!==taste.dataset.entfernen) return
+      ersetzen(teil.start,teil.ende,'')
+      fokus()
+    }
     function formatBeenden(name) {
       const passt=weiterschreiben && name===(weiterschreiben.rand===2?'fett':'kursiv')
       weiterschreiben=null
       return passt
     }
-    return {ansicht,fokus,zeichnen,zeichenPosition,formatBeenden,wechsel(){roh=!roh;zeichnen(true)}}
+    return {ansicht,fokus,zeichnen,zeichenPosition,formatBeenden,mediumEntfernen,wechsel(){roh=!roh;zeichnen(true)}}
   }
   function fokussieren(feld,optionen) {
     if (feld?.editor) feld.editor.fokus(optionen)

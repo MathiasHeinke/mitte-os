@@ -35,6 +35,7 @@ test('Umfragen trennen Stimmen vom Diskussionsverlauf, auch bei gleichzeitiger T
   await assert.rejects(async()=>abstimmen(app,[1]),{status:403})
   await assert.rejects(async()=>umfrageErgebnis(pool,app,id),{status:403})
   await assert.rejects(setzen({...frage,umfrage:{...umfrage,ohneNamen:false}},1),{status:403})
+  await assert.rejects(setzen({...frage,titel:'Eine andere Frage?',bearbeitet:true},1),{status:403})
   const alt={...vorher[0],zustimmung:[lea.name]}
   delete alt.umfrage
   await setzen(alt,1)

@@ -32,6 +32,8 @@ function aufteilen(e) {
   const zusatz={}
   const gegenstimmen={}
   if (e.beitraege) {
+    if (e.bearbeitet) zusatz.startBearbeitet=true
+    delete inhalt.bearbeitet
     // Auch eine leere Liste wäre für die ältere Version ein unbekanntes Feld.
     if (e.ablehnung?.length) gegenstimmen[0]=e.ablehnung
     delete inhalt.ablehnung
@@ -59,6 +61,7 @@ function ergaenzen(inhalt,zusatz,gegenstimmen) {
   if (!zusatz) return inhalt
   if (zusatz.hilfe) inhalt.hilfe=zusatz.hilfe
   if (zusatz.vorstellung) inhalt.vorstellung=true
+  if (zusatz.startBearbeitet) inhalt.bearbeitet=true
   const beitraege=inhalt.beitraege??inhalt.kommentare
   for (const i of zusatz.bearbeitet??[]) beitraege[i].bearbeitet=true
   for (const [i,nummer] of zusatz.antworten??[]) inhalt.beitraege[i].antwortAuf=nummer
@@ -216,6 +219,13 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
   const alt=liste[i]
   bisherigeZeiten(wert,alt)
   const e=validieren(bereich,wert,alt,jetzt,profil)
+  if (bereich==='fragen' && alt && (alt.titel!==e.titel || alt.grund!==e.grund)) {
+    // Bei einer Namensänderung bleibt ausschließlich das ursprüngliche Konto berechtigt.
+    // Beide Dienste teilen die Datenbank. Die Frage einer Abstimmung bleibt auch in älteren Oberflächen unverändert.
+    const autor=await db.query(`SELECT 1 FROM mitte.eintrag e WHERE bereich='fragen' AND id=$1
+      AND autor=$2 AND to_jsonb(e)->>'umfrage' IS NULL`,[e.id,profil.id])
+    pruefe(autor.rowCount===1,403)
+  }
   const zeiten=zeitVergeben(e,alt)
   if (zeiten.length) (antwort.zeiten??={})[key]=zeiten
   if (bereich==='aufgaben' && !alt) {
@@ -382,13 +392,15 @@ export async function profilSpeichern(pool,profil,aenderung,speicher) {
 export async function speichern(pool,profil,anfrage,speicher,versand) {
   const {aenderungen,ort,bilder}=paket.parse(anfrage)
   const hochgeladen=[]
+  const eingang=bilder.reduce((summe,b)=>summe+Buffer.byteLength(b.inhalt,'base64'),0)
+  pruefe(eingang<=25*1024*1024,413)
   let groesse=0
   try {
     // Beim Hochladen bleibt die Datenbank für andere Mitglieder frei.
     for (const bild of bilder) {
       const b=await bildPruefen(bild,aenderungen)
       groesse+=b.puffer.length
-      pruefe(groesse<=20*1024*1024,413)
+      pruefe(groesse<=25*1024*1024,413)
       await speicher.schreiben(b)
       hochgeladen.push(b)
     }

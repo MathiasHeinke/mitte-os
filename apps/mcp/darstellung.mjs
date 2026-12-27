@@ -85,7 +85,7 @@ export function zeile(alles,ursprung,bereich,e) {
   if (bereich==='aufgaben') return {code:code(e),...kopf,status:e.status,release:releaseVon(daten,e),prioritaet:e.prioritaet,person:e.person||undefined,projekt,kommentare:e.kommentare.length||undefined}
   if (bereich==='projekte') return {...kopf,phase:phasen[e.phase],person:e.person||undefined,team:daten.teams.find(t=>t.id===e.team)?.name,
     offene_aufgaben:daten.aufgaben.filter(a=>a.projekt===e.id && !a.fertig && a.status!=='abgelehnt').length}
-  if (bereich==='diskussionen') return {...kopf,...bewertung(e,ich),zustand:zustand(e),ergebnis:beschluss(e)?.ergebnis,person:e.person,projekt,beitraege:e.beitraege.length,zeit:zeitpunkt(e.zeit),gemerkt:gemerkt(alles,e)||undefined}
+  if (bereich==='diskussionen') return {...kopf,...bewertung(e,ich),...e.bearbeitet && {bearbeitet:true},zustand:zustand(e),ergebnis:beschluss(e)?.ergebnis,person:e.person,projekt,beitraege:e.beitraege.length,zeit:zeitpunkt(e.zeit),gemerkt:gemerkt(alles,e)||undefined}
   if (bereich==='artikel') return {...kopf,person:e.fassungen.at(-1).person,zeit:zeitpunkt(e.fassungen.at(-1).zeit),fassungen:e.fassungen.length}
   if (bereich==='teams') return {id:e.id,name:e.name,mitglieder:e.mitglieder,meins:e.mitglieder.includes(ich)}
   if (bereich==='mitglieder') return {name:e.name,karma:karma(daten.fragen,e.name),ort:e.ort||undefined,beitrag:e.beitrag||undefined,verwaltung:e.verwaltung||undefined,
