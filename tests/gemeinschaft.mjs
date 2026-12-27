@@ -730,9 +730,18 @@ try {
   await b.waitForURL('**/os/neuigkeiten')
   // Nur im aktuellen Tab, ohne die zusätzlichen Artikel zu speichern.
   await b.evaluate(()=>{
+    const beispiel=[
+      'Treffen mit 100 Euro. Gültig mit 01.01.2027. Siehe MIT-1000.',
+      'Wir besprechen **KI**‑Modelle bei der Wochenplanung.',
+      'Prüfung gemeinsam planen.',
+      'Heute planen wir. '+'Später '.repeat(30)+'Prüfung planen.',
+      'Müll, Burg und Reis.'
+    ]
+    beispiel[79]='Sende eine kurze E-**Mail** zur Abschlussprüfung.'
+    beispiel[80]='Schritt 1 \uFE0F Prüfbegriff lesen.'
     for (let i=0;i<81;i++) daten.dokumente.push({id:'bericht'+i,kommentare:[],fassungen:[{
       id:'fassung',titel:'Bericht '+i,person:profil().name,zeit:Date.now(),
-      inhalt:'Die Projektbeschreibung Nordplan wird überarbeitet.'+(i===80?' Schritt 1 \uFE0F Prüfbegriff lesen.':i===79?' Sende eine kurze E-Mail zur Abschlussprüfung.':'')
+      inhalt:'Die Projektbeschreibung Nordplan wird überarbeitet. '+(beispiel[i]||'')
     }]})
   })
   for (const width of [320,1280]) {
@@ -763,8 +772,23 @@ try {
       await bericht.locator('mark').first().waitFor()
       assert.equal((await bericht.locator('mark').allInnerTexts()).join('|'),wort,wert)
     }
-    await b.fill('#suche','abschlussmeinungen')
-    await b.locator('#keine-treffer').waitFor()
+    await b.fill('#suche','KI-Modelle Wochenplanung')
+    assert.equal(await b.locator('#treffer-0 mark').first().innerText(),'KI‑Modelle')
+    await b.fill('#suche','Prüfungen planen')
+    assert.equal(await b.locator('#treffer-0 strong').innerText(),'Bericht 3')
+    assert.deepEqual(await b.locator('#treffer-0 mark').allInnerTexts(),['Prüfung','planen.'])
+    // „Bürgerbeteiligung“ aus Kims Vorstellung ist ein direkter Treffer, „Burg“ aus Bericht 4 keiner.
+    await b.fill('#suche','Bürger')
+    assert.deepEqual(await b.locator('#treffer strong').allInnerTexts(),['Hallo, ich bin Kim'])
+    assert.equal(await b.locator('#treffer-0 mark').innerText(),'Bürgerbeteiligung')
+    for (const wert of ['abschlussmeinungen','Müller','MIT-100','MIT 100']) {
+      await b.fill('#suche',wert)
+      assert.equal(await b.locator('#keine-treffer').isVisible(),true,wert)
+    }
+    const vorher=b.url()
+    await b.keyboard.press('Enter')
+    assert.equal(b.url(),vorher)
+    assert.equal(await b.locator('#suche').isVisible(),true)
     await b.fill('#suche','pruefbegriff')
     assert.equal(await b.locator('#treffer [aria-selected=true] strong').innerText(),'Bericht 80')
     await b.keyboard.press('Enter')

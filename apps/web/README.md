@@ -2,6 +2,7 @@
 
 Starte die Anwendung über die [Anleitung im Projektordner](../../README.md). Der Browser lädt die Oberfläche und alle benötigten Dateien vom lokalen Dienst.
 
+- Die [Befehlspalette](befehle.js) sammelt die Einträge aus dem geladenen Arbeitsbereich. Die [Wortsuche](wortsuche.js) vergleicht die Suchbegriffe, sortiert die Treffer und bestimmt die Auszüge.
 - [Navigation](navigation.js) merkt sich den Einstieg in eine Detailansicht im Link. Der Parameter `aus` enthält den Rückweg innerhalb der Anwendung.
 - „Mitte App laden“ verwendet [feste Browserlinks](../api/app-download.mjs) unter `/os/download/`. Die Versionsangaben stammen von `/os/download/stand`. Die vier Prozessorlinks funktionieren auch ohne diese Anzeige. Die Downloadseite startet die Übertragung direkt von GitHub und bietet einen erneuten Versuch an. Die Dateien werden nicht über den Webdienst übertragen.
 - [Bearbeitung](bearbeiten.js), [Beiträge](beitraege.js) und [Dokumentation](dokumentation.js) verwalten lokale Entwürfe. Der [Speicher](speicher.js) lädt und sichert bestätigte Änderungen.

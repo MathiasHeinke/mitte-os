@@ -348,6 +348,68 @@ test('Begriffe mit Bindestrich bleiben zusammen und heben nur sich selbst hervor
   assert.equal(ausfuehren('palettenEintraege')('MIT-01').length,1)
 })
 
+test('Aufgabenkürzel unterscheiden ganze Nummern von Beträgen, Datumsangaben und längeren Nummern',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  const ziele=q=>[...suche(q).map(e=>e.ziel)]
+  assert.deepEqual(ziele('MIT 100'),[])
+  ausfuehren(`
+    Object.assign(aufgaben[0],{nummer:1000,inhalt:'Treffen mit 01.01.2027 und mit 100 Euro'})
+    Object.assign(aufgaben[1],{nummer:100,status:'abgelehnt',titel:'Budget'})
+    aufgaben[2].inhalt='Siehe **MIT**-100.'
+  `)
+  for (const q of ['MIT-100','mit 100','MIT100','MIT‑100']) {
+    assert.deepEqual(ziele(q),['aufgabe/a2','aufgabe/a3'],q)
+    assert.match(ausfuehren('fundstelle')(suche(q)[1]),/<mark>MIT-100\.<\/mark>/)
+  }
+  assert.deepEqual(ziele('budget MIT 100'),['aufgabe/a2'])
+  assert.deepEqual(ziele('MIT-01'),[])
+  assert.deepEqual(ziele('MIT-10'),ziele('MIT 10'))
+  assert.equal(ziele('MIT-10').length,1)
+})
+
+test('Kurze Stämme verdrängen keine direkten Treffer im Text',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  ausfuehren(`Object.assign(aufgaben[0],{titel:'Müll entsorgen',inhalt:'Frau Müller organisiert die Abholung.'})
+    Object.assign(aufgaben[1],{titel:'Notiz',inhalt:'Müll, Burg und Reis.'})`)
+  for (const q of ['Müller','Bürger','Reise','Reisen']) {
+    assert.ok(!suche(q).some(e=>e.ziel==='aufgabe/a2'),q)
+  }
+  assert.match(ausfuehren('fundstelle')(suche('Mueller')[0]),/<mark>Müller<\/mark>/)
+  ausfuehren("aufgaben[0].inhalt='Das Passwort bleibt privat.';aufgaben[0].titel='Passwörter'")
+  assert.match(ausfuehren('fundstelle')(suche('Passwort').find(e=>e.ziel==='aufgabe/a1')),/<mark>Passwort<\/mark>/)
+})
+
+test('Auch bei Wortformen führt die vollständige Wortfolge in der Liste und im Auszug',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`
+    aufgaben[0].inhalt='Prüfung gemeinsam planen'
+    aufgaben[1].inhalt='Heute planen wir. '+'später '.repeat(30)+'Prüfung planen'
+    aufgaben[2].inhalt='Prüfungen gemeinsam planen'
+    aufgaben[3].titel='Prüfung gemeinsam planen'
+    aufgaben[4].titel='Prüfung planen'
+  `)
+  const liste=ausfuehren('palettenEintraege("Prüfungen planen")')
+  assert.deepEqual([...liste.map(e=>e.titel)].slice(1,3),['Prüfung planen','Prüfung gemeinsam planen'])
+  assert.deepEqual([...liste.map(e=>e.ziel)].filter(z=>['aufgabe/a1','aufgabe/a2','aufgabe/a3'].includes(z)),['aufgabe/a3','aufgabe/a2','aufgabe/a1'])
+  assert.match(ausfuehren('fundstelle')(liste.find(e=>e.ziel==='aufgabe/a2')),/<mark>Prüfung<\/mark> <mark>planen<\/mark>/)
+})
+
+test('Die Suche liest sichtbare Begriffe über Formatierung und geschützte Bindestriche hinweg',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`Object.assign(aufgaben[0],{titel:'Hinweise',inhalt:'**KI**-Modelle per E-**Mail**'})
+    aufgaben[1].inhalt='KI‑Modelle per E‑Mail'`)
+  for (const q of ['KI-Modelle','Email','E Mail','E-Mail','E‑Mail']) {
+    const liste=ausfuehren('palettenEintraege')(q)
+    for (const ziel of ['aufgabe/a1','aufgabe/a2']) {
+      const e=liste.find(e=>e.ziel===ziel)
+      assert.ok(e,q+' in '+ziel)
+      assert.match(ausfuehren('fundstelle')(e),q.startsWith('KI')?/<mark>KI[-‑]Modelle<\/mark>/:/<mark>E[-‑]Mail<\/mark>/)
+    }
+  }
+})
+
 test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags neben der Antwortzahl',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')
