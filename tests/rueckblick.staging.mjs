@@ -340,9 +340,14 @@ test('Eine Vorschau bleibt beim Verwaltungskonto und lässt den Montag frei',asy
   for (const brief of post) {
     for (const fassung of [brief.html,brief.text]) {
       assert.match(fassung,/Neu in MITTE OS/)
-      assert.match(fassung,/Gruppenchats mit mehreren Mitgliedern starten/)
-      if (brief===post[0]) assert.doesNotMatch(fassung,/Passkey|Mac und Windows/)
-      else assert.match(fassung,/Mac und Windows/)
+      if (brief===post[0]) {
+        assert.match(fassung,/Gruppenchats mit mehreren Mitgliedern starten/)
+        assert.doesNotMatch(fassung,/Passkey|Mac und Windows|MITTE Video/)
+      } else {
+        assert.match(fassung,/Mac und Windows/)
+        assert.match(fassung,/MITTE Video/)
+        assert.doesNotMatch(fassung,/Gruppenchats mit mehreren Mitgliedern starten/)
+      }
       assert.equal(fassung.split('/os/neuigkeiten').length,2)
     }
   }
