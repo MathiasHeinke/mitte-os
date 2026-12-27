@@ -108,7 +108,7 @@ const befehlspalette=(()=>{
     dialog=$('#befehle')
     dialog.innerHTML=`<div class="palette">
       <div class="suchleiste">${icon('suche',20)}
-        <input id="suche" type="text" role="combobox" aria-label="Suche" aria-autocomplete="list"
+        <input id="suche" type="text" maxlength="512" role="combobox" aria-label="Suche" aria-autocomplete="list"
           aria-controls="treffer" aria-expanded="true" autocomplete="off" spellcheck="false"
           placeholder="Suchen oder Befehl eingeben …" autofocus>
         <button type="button" aria-label="Schließen" title="Schließen (Escape)"><kbd>Esc</kbd></button>

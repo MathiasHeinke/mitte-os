@@ -203,6 +203,16 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(ausfuehren('location.href'),vorher)
 })
 
+test('Lange eingefügte Wörter bleiben ohne übergroßes Suchmuster auffindbar',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  assert.equal(suche('a'.repeat(100000)).length,0)
+  ausfuehren("aufgaben[0].inhalt='a'.repeat(120)")
+  const treffer=suche('a'.repeat(120))[0]
+  assert.equal(treffer.ziel,'aufgabe/a1')
+  assert.ok(ausfuehren('fundstelle')(treffer).includes('a'.repeat(120)))
+})
+
 test('Die Suche findet Wörter in beliebiger Reihenfolge und Umlaute in jeder Schreibweise',()=>{
   const {ausfuehren}=arbeitsbereich()
   const suche=ausfuehren('palettenEintraege')

@@ -54,6 +54,8 @@ const {suchanfrage,suchrang,suchfolge,fundstelle}=(()=>{
   }
   // Das Muster findet Stellen, an denen eine Form des Wortes stehen kann. Danach entscheidet das ganze Wort.
   function suchteil(wort) {
+    // Lange eingefügte Zeichenfolgen nur wörtlich suchen. Dafür kein Suchmuster erzeugen.
+    if (wort.length>80) return {}
     const fest=ohneWortformen.has(wort) || !/^[\p{L}\p{N}]+$/u.test(wort), formen=wortformen(wort), bekannt=new Map()
     const stamm=fest?wort:formen.reduce((kurz,form)=>form.stamm.length<kurz.length?form.stamm:kurz,wort)
     const muster=stamm.replace(/[^\p{L}\p{N}]/gu,'\\$&').replace(/ae|oe|ue|[aou]/g,vokal=>vokal[0]+'e?')
@@ -83,7 +85,7 @@ const {suchanfrage,suchrang,suchfolge,fundstelle}=(()=>{
   }
   // Prüft nur Wörter an passenden Stellen, damit lange Texte nicht vollständig zerlegt werden.
   function gebeugteStelle(inhalt,{teile,kennung},ab=0) {
-    if (kennung) return
+    if (kennung || teile.some(teil=>!teil.muster)) return
     const [erster,...weitere]=teile
     if (weitere.some(teil=>inhalt.search(teil.muster)<0)) return
     const muster=new RegExp(erster.muster,'g')
