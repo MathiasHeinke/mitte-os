@@ -475,6 +475,7 @@ function zeichnen(abgleich=false) {
   document.body.classList.toggle('gast',!angemeldet())
   if (angemeldet()) leiste()
   else {
+    glocke.schliessen()
     $('#navigation').replaceChildren()
     $('header').replaceChildren()
   }
@@ -517,6 +518,7 @@ function wechselSeite(zurueck=false) {
     if (raum) history.replaceState(null,'','/os/'+raum.ziel+location.search)
   }
   befehlspalette.schliessen()
+  glocke.schliessen()
   // Alte Direktlinks öffnen die Palette über der Aufgabenliste.
   const suchlink=weg()==='suche'
   if (suchlink) history.replaceState(null,'','/os/aufgaben')
@@ -721,6 +723,7 @@ document.addEventListener('click',e=>{
       break
     }
     case 'post-lesen': void persoenlichSpeichern({art:'post',nummern:neuePost().map(h=>h.id)}); break
+    case 'post-alle': navigieren('start'); $('.eingang')?.scrollIntoView(); break
     case 'info': navigieren('info'); break
     case 'release': releaseDialog(wert); break
     case 'app-laden': appLaden(); break

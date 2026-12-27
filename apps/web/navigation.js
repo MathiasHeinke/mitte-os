@@ -377,6 +377,7 @@ function leiste() {
   navigation.querySelector('a[href="/os/neuigkeiten"]').hidden=persoenlich().neuigkeiten===aktuelleVersion
   zaehlerAktualisieren($('.zahl.nachrichten'),gemeinsam.ungelesen())
   const pfad = navigationspfad()
+  const glockenfokus=glocke.fokussiert()
   $('header').innerHTML=`<div class="zeile pfad" role="navigation" aria-label="Seitenpfad">
     ${taste('menue','seite','Seitenleiste öffnen')}
     ${pfad.map(([titel,ziel],i)=>i<pfad.length-1?`<a class="kurz" href="/os/${text(ziel)}">${text(titel)}</a>`:`<span class="kurz" aria-current="page">${text(titel)}</span>`).join(icon('rechts',13))}
@@ -384,5 +385,6 @@ function leiste() {
   <div class="zeile oben">
     ${profil().testbetrieb?'<span class="markierung testbetrieb" title="Änderungen sind auch auf mitte.de sichtbar und können E-Mails auslösen.">Staging · Echte Daten</span>':''}
     ${taste('suche','suche','Suchen')}</div>`
+  glocke.aktualisieren(glockenfokus)
   anwesenheit.aktualisieren()
 }
