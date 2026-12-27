@@ -203,6 +203,218 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(ausfuehren('location.href'),vorher)
 })
 
+test('Die Suche findet Wörter in beliebiger Reihenfolge und Umlaute in jeder Schreibweise',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  const ziele=wert=>suche(wert).map(e=>e.ziel)
+  for (const wert of ['finanzieren','mitte finanzieren','  Jahr   FINANZIEREN ']) assert.equal(ziele(wert)[0],'frage/kosten',wert)
+  // Jedes Wort muss vorkommen.
+  assert.equal(ziele('finanzieren OhneTreffer123456').length,0)
+  for (const wert of ['Sara König','sara koenig','KOENIG sara','Sara Ko\u0308nig']) {
+    assert.equal(suche(wert)[0].titel,'Sara König',wert)
+  }
+  ausfuehren("aufgaben[0].titel='Straße für René prüfen'")
+  for (const wert of ['strasse','pruefen straße','rene']) assert.ok(ziele(wert).includes('aufgabe/a1'),wert)
+  // Titel stehen vor Text und zusammenhängende Wörter vor verstreuten oder getrennten Feldern.
+  ausfuehren(`Object.assign(aufgaben[0],{titel:'Apfel',inhalt:'Birne',kommentare:[]})
+    Object.assign(aufgaben[1],{titel:'Zweite',inhalt:'Apfel Birne',kommentare:[]})
+    Object.assign(aufgaben[2],{titel:'Birne mit Apfel',inhalt:'',kommentare:[]})
+    Object.assign(aufgaben[3],{titel:'Vierte',inhalt:'Birne und später Apfel',kommentare:[]})`)
+  assert.deepEqual([...ziele('Apfel Birne')],['aufgabe/a3','aufgabe/a2','aufgabe/a1','aufgabe/a4'])
+})
+
+test('Suchtreffer zeigen die Textstelle nur, wenn der Titel sie nicht erklärt',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const stelle=wert=>ausfuehren(`fundstelle(palettenEintraege(${JSON.stringify(wert)}).find(e=>e.ziel==='aufgabe/a1'))`)
+  ausfuehren(`Object.assign(aufgaben[0],{titel:'Bericht',inhalt:'Eine lange Einleitung steht vor dem **Müllerweg** & <img src=x onerror=alert(1)>',
+    kommentare:[{inhalt:'![Plan](bild:0123456789abcdef) Siehe [Kalender](https://example.org/geheim)'}]})`)
+  assert.equal(stelle('bericht'),'')
+  assert.equal(stelle('mit-01'),'')
+  // Der Text erscheint ohne Markdown und kann kein HTML einschleusen.
+  assert.equal(stelle('bericht muellerweg'),'… <span class="vorlauf">steht vor dem </span><mark>Müllerweg</mark> &amp; &lt;img src=x onerror=alert(1)&gt;')
+  assert.match(stelle('kalender'),/Siehe <\/span><mark>Kalender<\/mark>$/)
+  // Eine Linkadresse wird gefunden, verdeckt aber keine sichtbare Textstelle in einem Kommentar.
+  assert.equal(stelle('geheim'),'')
+  assert.equal(stelle('bild'),'')
+  // Bilder und Videos entfallen im Auszug. Der Name eines PDFs erklärt den Treffer.
+  ausfuehren(`Object.assign(aufgaben[0],{inhalt:'',kommentare:[{inhalt:'Anbei ![Satzung Entwurf.pdf](pdf:0123456789abcdef) und ![Clip](video:0123456789abcdef)'}]})`)
+  assert.equal(stelle('satzung'),'<span class="vorlauf">Anbei </span><mark>Satzung</mark> Entwurf.pdf und')
+  assert.equal(stelle('video'),'')
+  assert.equal(ausfuehren('beitraege.kurz(aufgaben[0].kommentare[0].inhalt)'),'Anbei Satzung Entwurf.pdf und Video')
+  ausfuehren(`Object.assign(aufgaben[0],{inhalt:'Siehe [Plan](https://example.org/kosten)',kommentare:[{inhalt:'Die Kosten sind noch offen.'}]})`)
+  assert.equal(stelle('kosten'),'<span class="vorlauf">Die </span><mark>Kosten</mark> sind noch offen.')
+  assert.equal(ausfuehren("fundstelle(palettenEintraege('Einladungslink')[0])"),'')
+})
+
+test('Einzelne Kombinationszeichen verschieben die Markierung der Suche nicht',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  for (const inhalt of ['Schritt 1 \uFE0F Prüfbegriff lesen','Prüfbegriff und \u0301 weiter']) {
+    ausfuehren(`aufgaben[0].inhalt=${JSON.stringify(inhalt)}`)
+    const treffer=ausfuehren('palettenEintraege("pruefbegriff")[0]')
+    assert.equal(treffer.ziel,'aufgabe/a1')
+    assert.match(ausfuehren('fundstelle')(treffer),/<mark>Prüfbegriff<\/mark>/)
+  }
+})
+
+test('Die sichtbare Wortfolge bestimmt Reihenfolge und Ausschnitt',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`
+    aufgaben[0].inhalt='Apfel mit Birne'
+    aufgaben[1].inhalt='Apfel '+ 'später '.repeat(30)+'**Apfel** Birne'
+    aufgaben[2].inhalt='Apfel  Birne'
+    aufgaben[3].inhalt='Apfel und Birne'
+    aufgaben[3].kommentare=[{inhalt:'[Apfel](https://example.org) Birne'}]
+  `)
+  const liste=ausfuehren('palettenEintraege("Apfel Birne")')
+  assert.deepEqual([...liste.map(e=>e.ziel)],['aufgabe/a2','aufgabe/a3','aufgabe/a4','aufgabe/a1'])
+  for (const eintrag of liste.slice(0,3)) {
+    assert.match(ausfuehren('fundstelle')(eintrag),/<mark>Apfel<\/mark> <mark>Birne<\/mark>/)
+  }
+})
+
+test('Die Suche erkennt deutsche Wortformen, Umlautwechsel und Bindestriche nachrangig zu direkten Treffern',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  const ziele=wert=>suche(wert).map(e=>e.ziel)
+  // Direkte Treffer bleiben vor gebeugten Formen.
+  const finanz=ziele('Finanzierung')
+  assert.equal(finanz[0],'projekt/finanzen')
+  assert.ok(finanz.includes('frage/kosten'))
+  assert.equal(ausfuehren("fundstelle(palettenEintraege('Finanzierung').find(e=>e.ziel==='frage/kosten'))"),'')
+  assert.ok(ziele('finanziert').includes('frage/kosten'))
+  assert.ok(ziele('Passwort').includes('frage/passwoerter'))
+  assert.ok(ziele('Aufgaben').includes('aufgabe/neu'))
+  // Bindestriche und Schrägstriche trennen Wörter wie Leerzeichen.
+  assert.equal(ziele('MIT 01')[0],'aufgabe/a1')
+  assert.ok(ziele('KI Modelle').includes('frage/modelle'))
+  assert.ok(ziele('E Mail').includes('mitglieder/einladen'))
+  // Umlautwechsel, gebeugte Wörter und Auszüge mit Bindestrichen davor.
+  ausfuehren(`
+    Object.assign(aufgaben[0],{titel:'Rückblick',inhalt:'Wir testen KI-Modelle und besprechen den Vorschlag zum Passwort.',kommentare:[{inhalt:'Die Änderungen betreffen zwei Entwürfe.'}]})
+    Object.assign(aufgaben[1],{titel:'Zugang',inhalt:'Prüfungen und Abstimmungen werden dokumentiert.',kommentare:[]})
+  `)
+  for (const [wert,ziel,mark] of [
+    ['Vorschläge','aufgabe/a1',/<mark>Vorschlag<\/mark>/],
+    ['Passwoerter','aufgabe/a1',/<mark>Passwort\.<\/mark>/],
+    ['ändern entwurf','aufgabe/a1',/<mark>Änderungen<\/mark>/],
+    ['KI Modelle','aufgabe/a1',/<mark>KI-Modelle<\/mark>/],
+    ['prüfen abstimmen','aufgabe/a2',/<mark>Prüfungen<\/mark>/]
+  ]) {
+    const eintrag=suche(wert).find(e=>e.ziel===ziel)
+    assert.ok(eintrag,wert)
+    assert.match(ausfuehren('fundstelle')(eintrag),mark,wert)
+  }
+  assert.ok(ziele('Zugänge').includes('aufgabe/a2'))
+  // Kurze Wörter und feste Substantive dürfen keine fremden Wörter treffen.
+  ausfuehren(`
+    Object.assign(aufgaben[0],{titel:'Notiz',inhalt:'Das zeigt sich öffentlich beim Rechnen mit neun starken Punkten.',kommentare:[]})
+  `)
+  for (const falsch of ['sichern','Licht','Recht','Start','neuen']) {
+    assert.ok(!ziele(falsch).includes('aufgabe/a1'),falsch)
+  }
+  assert.ok(suche('---').some(e=>e.gruppe==='Erstellen'))
+})
+
+test('Wortformen gelten für ganze Wörter und treffen keine fremden Wörter',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const treffer=(wert,inhalt)=>{
+    ausfuehren(`Object.assign(aufgaben[0],{titel:'Zzz',inhalt:${JSON.stringify(inhalt)},kommentare:[]})`)
+    return ausfuehren('palettenEintraege')(wert).some(e=>e.ziel==='aufgabe/a1')
+  }
+  for (const [wert,inhalt] of [
+    ['Meinung','allgemein und gemeinsam meine ich'],['Meinung','für meinen Vorschlag'],['Haltung','Inhalt anhalten enthalten'],
+    ['Zeitung','zu allen Zeiten viel Zeit'],['Richtung','Nachrichten und Berichte'],['Bildung','ein Bild und mehrere Bilder'],
+    ['Runde','Entscheidungen begründen'],['zählen','bezahlen und zahlen'],['schön','das ist schon fertig'],['schöne','schon'],
+    ['Seite','seit gestern'],['ändern','mit anderen und andere'],['ändern','alle Länder'],['fördern','fordern'],['Internet','nur intern'],['Vereine','wir vereinbaren']
+  ]) assert.equal(treffer(wert,inhalt),false,wert+' trifft '+inhalt)
+  for (const [wert,inhalt] of [
+    ['Meinungen','eine Meinung'],['Haltung','wir halten das so'],['Prüfung','bitte prüfen'],['Übung','wir üben'],['Änderung','etwas ändern'],
+    ['Ämter','das Amt'],['Räte','der Rat'],['Länder','ein Land'],['Ländern','ein Land'],['Themen','ein Thema'],['Rückschläge','ein Rückschlag'],
+    ['Sitzungen','die Teamsitzung'],['Modelle','ein Sprachmodell'],['Passwörter','kein Passwort.'],['finanziert','die Finanzierung'],
+    ['Email','per E-Mail'],['E-Mail','per Email'],['E-Mail','per E Mail'],['Email','E-Mail-Adresse'],['KI-Modelle','ein KI-Modell']
+  ]) assert.equal(treffer(wert,inhalt),true,wert+' findet '+inhalt)
+})
+
+test('Begriffe mit Bindestrich bleiben zusammen und heben nur sich selbst hervor',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const markiert=(wert,inhalt)=>{
+    ausfuehren(`Object.assign(aufgaben[0],{titel:'Zzz',inhalt:${JSON.stringify(inhalt)},kommentare:[]})`)
+    const eintrag=ausfuehren('palettenEintraege')(wert).find(e=>e.ziel==='aufgabe/a1')
+    return eintrag && [...ausfuehren('fundstelle')(eintrag).matchAll(/<mark>(.*?)<\/mark>/g)].map(m=>m[1]).join('|')
+  }
+  const satz='Bitte sende eine kurze E-Mail an alle Mitglieder der Gruppe, wenn der Termin steht.'
+  for (const wert of ['E-Mail','e-mail','E Mail','Email']) assert.equal(markiert(wert,satz),'E-Mail',wert)
+  assert.equal(markiert('E-Mail','Schreib per E Mail an eine Person'),'E|Mail')
+  assert.equal(markiert('MIT-02','Siehe MIT-02 und sprich mit Lea über die Mitte'),'MIT-02')
+  assert.equal(markiert('KI-Modelle','Die Kirche prüft ein KI-Modell'),'KI-Modell')
+  // Verstreute Bestandteile und Wortenden sind kein Treffer.
+  assert.equal(markiert('MIT-02','Treffen mit Lea am 2026-02-15'),undefined)
+  assert.equal(markiert('E-Mail','eine Mail'),undefined)
+  assert.equal(ausfuehren('palettenEintraege')('MIT-01').length,1)
+})
+
+test('Aufgabenkürzel unterscheiden ganze Nummern von Beträgen, Datumsangaben und längeren Nummern',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  const ziele=q=>[...suche(q).map(e=>e.ziel)]
+  assert.deepEqual(ziele('MIT 100'),[])
+  ausfuehren(`
+    Object.assign(aufgaben[0],{nummer:1000,inhalt:'Treffen mit 01.01.2027 und mit 100 Euro'})
+    Object.assign(aufgaben[1],{nummer:100,status:'abgelehnt',titel:'Budget'})
+    aufgaben[2].inhalt='Siehe **MIT**-100.'
+  `)
+  for (const q of ['MIT-100','mit 100','MIT100','MIT‑100']) {
+    assert.deepEqual(ziele(q),['aufgabe/a2','aufgabe/a3'],q)
+    assert.match(ausfuehren('fundstelle')(suche(q)[1]),/<mark>MIT-100\.<\/mark>/)
+  }
+  assert.deepEqual(ziele('budget MIT 100'),['aufgabe/a2'])
+  assert.deepEqual(ziele('MIT-01'),[])
+  assert.deepEqual(ziele('MIT-10'),ziele('MIT 10'))
+  assert.equal(ziele('MIT-10').length,1)
+})
+
+test('Kurze Stämme verdrängen keine direkten Treffer im Text',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  ausfuehren(`Object.assign(aufgaben[0],{titel:'Müll entsorgen',inhalt:'Frau Müller organisiert die Abholung.'})
+    Object.assign(aufgaben[1],{titel:'Notiz',inhalt:'Müll, Burg und Reis.'})`)
+  for (const q of ['Müller','Bürger','Reise','Reisen']) {
+    assert.ok(!suche(q).some(e=>e.ziel==='aufgabe/a2'),q)
+  }
+  assert.match(ausfuehren('fundstelle')(suche('Mueller')[0]),/<mark>Müller<\/mark>/)
+  ausfuehren("aufgaben[0].inhalt='Das Passwort bleibt privat.';aufgaben[0].titel='Passwörter'")
+  assert.match(ausfuehren('fundstelle')(suche('Passwort').find(e=>e.ziel==='aufgabe/a1')),/<mark>Passwort<\/mark>/)
+})
+
+test('Auch bei Wortformen führt die vollständige Wortfolge in der Liste und im Auszug',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`
+    aufgaben[0].inhalt='Prüfung gemeinsam planen'
+    aufgaben[1].inhalt='Heute planen wir. '+'später '.repeat(30)+'Prüfung planen'
+    aufgaben[2].inhalt='Prüfungen gemeinsam planen'
+    aufgaben[3].titel='Prüfung gemeinsam planen'
+    aufgaben[4].titel='Prüfung planen'
+  `)
+  const liste=ausfuehren('palettenEintraege("Prüfungen planen")')
+  assert.deepEqual([...liste.map(e=>e.titel)].slice(1,3),['Prüfung planen','Prüfung gemeinsam planen'])
+  assert.deepEqual([...liste.map(e=>e.ziel)].filter(z=>['aufgabe/a1','aufgabe/a2','aufgabe/a3'].includes(z)),['aufgabe/a3','aufgabe/a2','aufgabe/a1'])
+  assert.match(ausfuehren('fundstelle')(liste.find(e=>e.ziel==='aufgabe/a2')),/<mark>Prüfung<\/mark> <mark>planen<\/mark>/)
+})
+
+test('Die Suche liest sichtbare Begriffe über Formatierung und geschützte Bindestriche hinweg',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`Object.assign(aufgaben[0],{titel:'Hinweise',inhalt:'**KI**-Modelle per E-**Mail**'})
+    aufgaben[1].inhalt='KI‑Modelle per E‑Mail'`)
+  for (const q of ['KI-Modelle','Email','E Mail','E-Mail','E‑Mail']) {
+    const liste=ausfuehren('palettenEintraege')(q)
+    for (const ziel of ['aufgabe/a1','aufgabe/a2']) {
+      const e=liste.find(e=>e.ziel===ziel)
+      assert.ok(e,q+' in '+ziel)
+      assert.match(ausfuehren('fundstelle')(e),q.startsWith('KI')?/<mark>KI[-‑]Modelle<\/mark>/:/<mark>E[-‑]Mail<\/mark>/)
+    }
+  }
+})
+
 test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags neben der Antwortzahl',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')

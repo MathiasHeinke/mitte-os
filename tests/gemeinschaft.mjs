@@ -1016,6 +1016,72 @@ try {
   await b.fill('#suche','Changelog')
   await b.keyboard.press('Enter')
   await b.waitForURL('**/os/neuigkeiten')
+  // Nur im aktuellen Tab, ohne die zusätzlichen Artikel zu speichern.
+  await b.evaluate(()=>{
+    const beispiel=[
+      'Treffen mit 100 Euro. Gültig mit 01.01.2027. Siehe MIT-1000.',
+      'Wir besprechen **KI**‑Modelle bei der Wochenplanung.',
+      'Prüfung gemeinsam planen.',
+      'Heute planen wir. '+'Später '.repeat(30)+'Prüfung planen.',
+      'Müll, Burg und Reis.'
+    ]
+    beispiel[79]='Sende eine kurze E-**Mail** zur Abschlussprüfung.'
+    beispiel[80]='Schritt 1 \uFE0F Prüfbegriff lesen.'
+    for (let i=0;i<81;i++) daten.dokumente.push({id:'bericht'+i,kommentare:[],fassungen:[{
+      id:'fassung',titel:'Bericht '+i,person:profil().name,zeit:Date.now(),
+      inhalt:'Die Projektbeschreibung Nordplan wird überarbeitet. '+(beispiel[i]||'')
+    }]})
+  })
+  for (const width of [320,1280]) {
+    await b.setViewportSize({width,height:844})
+    await b.keyboard.press('Control+k')
+    await b.fill('#suche','GEMACHT einstieg')
+    await b.locator('#treffer mark').first().waitFor()
+    await b.fill('#suche','nordplan')
+    const letzter=b.locator('#treffer-80')
+    await letzter.scrollIntoViewIfNeeded()
+    await letzter.locator('mark').waitFor()
+    assert.equal(await letzter.locator('mark').innerText(),'Nordplan')
+    assert.equal(await letzter.locator('.treffertext small').evaluate(el=>getComputedStyle(el).fontWeight),'400')
+    assert.equal(await b.locator('#treffer .treffertext small').evaluateAll(stellen=>stellen.every(el=>{
+      const wort=el.querySelector('mark').getBoundingClientRect(),platz=el.getBoundingClientRect()
+      return wort.right<=platz.right+1 && wort.bottom<=platz.bottom+1
+    })),true,'Textstelle bei '+width)
+    assert.equal(await b.locator('#treffer').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Suche bei '+width)
+    await b.fill('#suche','Roadmap')
+    await b.fill('#suche','nordplan')
+    await b.keyboard.press('ArrowUp')
+    assert.equal(await letzter.getAttribute('aria-selected'),'true')
+    assert.equal(await letzter.locator('mark').innerText(),'Nordplan')
+    // Ein Bindestrich hält den Begriff zusammen, Wortformen gelten für ganze Wörter.
+    const bericht=b.locator('#treffer [role=option]',{has:b.locator('strong',{hasText:/^Bericht 79$/})})
+    for (const [wert,wort] of [['E-Mail kurze','kurze|E-Mail'],['Email','E-Mail'],['Abschlussprüfungen','Abschlussprüfung.']]) {
+      await b.fill('#suche',wert)
+      await bericht.locator('mark').first().waitFor()
+      assert.equal((await bericht.locator('mark').allInnerTexts()).join('|'),wort,wert)
+    }
+    await b.fill('#suche','KI-Modelle Wochenplanung')
+    assert.equal(await b.locator('#treffer-0 mark').first().innerText(),'KI‑Modelle')
+    await b.fill('#suche','Prüfungen planen')
+    assert.equal(await b.locator('#treffer-0 strong').innerText(),'Bericht 3')
+    assert.deepEqual(await b.locator('#treffer-0 mark').allInnerTexts(),['Prüfung','planen.'])
+    // „Bürgerbeteiligung“ aus Kims Vorstellung ist ein direkter Treffer, „Burg“ aus Bericht 4 keiner.
+    await b.fill('#suche','Bürger')
+    assert.deepEqual(await b.locator('#treffer strong').allInnerTexts(),['Hallo, ich bin Kim'])
+    assert.equal(await b.locator('#treffer-0 mark').innerText(),'Bürgerbeteiligung')
+    for (const wert of ['abschlussmeinungen','Müller','MIT-100','MIT 100']) {
+      await b.fill('#suche',wert)
+      assert.equal(await b.locator('#keine-treffer').isVisible(),true,wert)
+    }
+    const vorher=b.url()
+    await b.keyboard.press('Enter')
+    assert.equal(b.url(),vorher)
+    assert.equal(await b.locator('#suche').isVisible(),true)
+    await b.fill('#suche','pruefbegriff')
+    assert.equal(await b.locator('#treffer [aria-selected=true] strong').innerText(),'Bericht 80')
+    await b.keyboard.press('Enter')
+    await b.waitForURL('**/os/wissen/bericht80')
+  }
   for (const width of [320,390,510,768,1280]) {
     await b.setViewportSize({width,height:844})
     for (const pfad of ['start','fragen','fragen/vorstellungen','neuigkeiten','posteingang','aufgaben/mithelfen','frage/'+frage]) {
