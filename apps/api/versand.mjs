@@ -5,11 +5,9 @@ import { vorschauquelle, wortmarke } from './wortmarke.mjs'
 
 // Die Kalendereinladung ist auch ein eigener Teil der Nachricht, damit Kalenderprogramme direkt antworten können.
 export function kalendermail(mail,betreff,text,html,kalender,antwort,absender='MITTE <updates@mitte.de>') {
-  const logo=html?.includes(vorschauquelle)
   return new MailComposer({
     disableFileAccess:true,disableUrlAccess:true,from:absender,to:mail,replyTo:antwort,subject:betreff,text,
-    html:html?.replace(vorschauquelle,'cid:wortmarke@mitte.de'),
-    attachments:logo?[{filename:'wortmarke.png',content:wortmarke,cid:'wortmarke@mitte.de',contentType:'image/png'}]:[],
+    html,
     icalEvent:{method:kalender.includes('\r\nMETHOD:CANCEL\r\n')?'CANCEL':'REQUEST',filename:'mitte.ics',content:kalender}
   }).compile().build()
 }

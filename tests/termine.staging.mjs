@@ -206,6 +206,10 @@ test('Feste Termine erreichen auch die Organisation, die Terminfindung nur Gäst
   assert.deepEqual(post.slice(2).map(p=>p.mail),['kim@example.org','max@example.org','lea@example.org'])
   assert.match(post[2].text,/organisierst/)
   assert.match(post[2].optionen.kalender,/PARTSTAT=ACCEPTED/)
+  const organisation=post[2].optionen.kalender.replaceAll('\r\n ','')
+  assert.match(organisation,/CN="Max".*PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:max@example.org/)
+  assert.match(organisation,/CN="Lea".*PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:lea@example.org/)
+  assert.equal(await (await kim(pfad+'/kalender.ics')).text(),post[2].optionen.kalender)
   assert.match(post[3].text,/https:\/\/staging.mitte.de\/os\/konferenz\//)
   assert.match(post[3].html,/Zu- oder absagen/)
   const einladung=post[3].optionen.kalender.replaceAll('\r\n ','')
@@ -262,6 +266,26 @@ test('Gastwechsel im festen Termin ändert die Sichtbarkeit, schickt gezielte Ka
   assert.match(post[5].optionen.kalender,/SEQUENCE:2/)
   assert.match(post[5].optionen.kalender,/PARTSTAT=NEEDS-ACTION/)
   assert.equal((await lea(weg)).status,200)
+})
+
+test('Nachträglich eingeladene Gäste können über ihre eigene Kalenderfassung antworten',async t=>{
+  const {kim,lea,post,ausgang,terminschluessel,pool}=await umgebung(t,true,video,true)
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('jonas@example.org','Jonas',$1)",[randomUUID()])
+  const fest={...plan,fest:true,vorgang:randomUUID(),perMail:true}
+  const weg='/api/termine/'+fest.vorgang
+  assert.equal((await kim('/api/termine','POST',fest)).status,200)
+  await ausgang()
+  const aendern={aktion:'festlegen',ort,zeit,gaeste:[2,3],version:0,perMail:true}
+  assert.equal((await kim(weg,'PUT',aendern)).status,200)
+  await ausgang()
+  const einladung=post.find(p=>p.mail==='lea@example.org')
+  assert.match(einladung.optionen.kalender,/SEQUENCE:1/)
+  const {ses,roh}=testantwort(einladung,'ACCEPTED')
+  const antwort=await empfang(ses,roh,terminschluessel)
+  assert.equal((await lea('/api/termine/kalenderantwort','POST',antwort)).status,204)
+  const aktuell=await (await kim(weg+'/kalender.ics')).text()
+  assert.match(aktuell.replaceAll('\r\n ',''),/CN="Lea".*PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:lea@example.org/)
+  assert.equal((await (await kim(weg)).json()).teilnahmen[3].wahl,'ja')
 })
 
 for (const [praefix,domain] of [['t-','https://staging.mitte.de'],['l-','https://mitte.de']]) {

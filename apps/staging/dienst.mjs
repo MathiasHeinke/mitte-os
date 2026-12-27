@@ -301,14 +301,14 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
               mailvorschau(res)
               return html(terminVorschau(t,passkeys.ursprung,person?.name??'Ein Mitglied',profil.id))
             }
+            const {rows}=await pool.query('SELECT id,name,mail FROM mitte.konto WHERE id=ANY($1::int[]) AND aktiv AND uid IS NOT NULL',[t.kreis])
             if (teil==='kalender.ics') {
               const eintrag=t.von===profil.id && !t.abgesagt && url.searchParams.get('eintrag')==='1'
               res.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
               const rueckweg=kalenderweg(t,profil.id,profil.mail,terminschluessel,passkeys.ursprung)
-              return antwort(200,kalender(t,passkeys.ursprung,profil.mail,profil.id,rueckweg,eintrag),'text/calendar; charset=utf-8'+(eintrag?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
+              return antwort(200,kalender(t,passkeys.ursprung,profil.mail,profil.id,rueckweg,eintrag,rows),'text/calendar; charset=utf-8'+(eintrag?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
             }
             pruefe(!teil,405)
-            const {rows}=await pool.query('SELECT id,mail FROM mitte.konto WHERE id=ANY($1::int[]) AND aktiv AND uid IS NOT NULL',[t.kreis])
             return json({...t,teilnehmerMails:Object.fromEntries(rows.map(p=>[p.id,p.mail]))})
           }
           pruefe(headers['x-mitte-profil']===String(profil.id),401)

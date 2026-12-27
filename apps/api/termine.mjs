@@ -209,7 +209,7 @@ export function terminbrief(t,basis,organisator,vorschau=false,eigen=false,entfe
     'Du erhältst diese Nachricht als Gast eines Treffens in MITTE OS.')
   return {titel:(entfernt?'Einladung zurückgezogen':titel)+' · '+t.titel,
     text:[t.titel,einleitung,...absaetze,label+' → '+ziel,...zusatz?[zusatz.label+' → '+zusatz.ziel]:[],ende.text].join('\n\n'),
-    html:mailvorlage({titel,rubrik:titel,ueberschrift:t.titel,einleitung,absaetze,aktion:{ziel,label},zusatz,ende})}
+    html:mailvorlage({titel,textlogo:!!t.zeit,rubrik:titel,ueberschrift:t.titel,einleitung,absaetze,aktion:{ziel,label},zusatz,ende})}
 }
 
 export function terminVorschau(t,basis,organisator,konto) {
@@ -227,22 +227,38 @@ function falten(s) {
   }
   return fertig+zeile
 }
-export function kalender(t,basis,mail,konto,antwortadresse,eintrag=false) {
+// In der persönlichen Einladung der Organisation stehen auch die aktuellen Gäste.
+// Eine importierbare Kopie ohne Einladung bleibt frei von Teilnehmeradressen.
+function teilnehmerzeile(t,id,mail,name,antwort=false) {
+  const status=t.von===id?'ACCEPTED':({ja:'ACCEPTED',nein:'DECLINED',vielleicht:'TENTATIVE'})[t.teilnahmen?.[id]?.wahl]??'NEEDS-ACTION'
+  const anfordern=antwort && !t.abgesagt && status==='NEEDS-ACTION'
+  const anzeige=name?';CN="'+name.replace(/[\p{Cc}"]/gu,' ').trim()+'"':''
+  return 'ATTENDEE'+anzeige+';ROLE=REQ-PARTICIPANT;PARTSTAT='+status+';RSVP='+(anfordern?'TRUE':'FALSE')+':mailto:'+mail
+}
+
+export function kalender(t,basis,mail,konto,antwortadresse,eintrag=false,personen=[]) {
   pruefe(t.zeit,409)
   const ziel=basis+'/os/termine/'+t.id
   const ort=t.ort.art==='livekit'?basis+'/os/konferenz/'+t.id:t.ort.wert
   const absage=t.abgesagt
   pruefe(z.email().safeParse(mail).success && (!antwortadresse || z.email().safeParse(antwortadresse).success))
   const eigen=t.von===konto
-  const zustand=eigen?'ACCEPTED':({ja:'ACCEPTED',nein:'DECLINED',vielleicht:'TENTATIVE'})[t.teilnahmen?.[konto]?.wahl]??'NEEDS-ACTION'
-  const anfordern=!absage && !eigen && antwortadresse && zustand==='NEEDS-ACTION'
-  const teilnehmer='ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT='+zustand+';RSVP='+(anfordern?'TRUE':'FALSE')+':mailto:'+mail
+  const teilnehmer=[teilnehmerzeile(t,konto,mail,null,!!antwortadresse)]
+  if (eigen && !absage && !eintrag) {
+    const gaeste=new Map(personen.map(p=>[p.id,p]))
+    for (const id of t.kreis) {
+      const gast=gaeste.get(id)
+      if (id!==konto && gast && z.email().safeParse(gast.mail).success) {
+        teilnehmer.push(teilnehmerzeile(t,id,gast.mail,gast.name))
+      }
+    }
+  }
   return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MITTE//Termine//DE',
     ...eintrag?[]:['METHOD:'+(absage?'CANCEL':'REQUEST')],'BEGIN:VEVENT','UID:'+t.id+'@mitte.de','CLASS:PRIVATE',
     'SEQUENCE:'+(t.einladungen?.[konto]??t.folge),'DTSTAMP:'+datum(t.geaendert),'DTSTART:'+datum(t.zeit),
     'DTEND:'+datum(t.zeit+t.dauer*60000),'SUMMARY:'+wert(t.titel),
-    ...eintrag?[]:['ORGANIZER;CN=MITTE:mailto:'+(antwortadresse??'updates@mitte.de'),teilnehmer],
-    'STATUS:'+(absage?'CANCELLED':'CONFIRMED'),'URL:'+ziel,
-    ...absage?[]:['LOCATION:'+wert(ort),'DESCRIPTION:'+wert(ort+'\n'+ziel)],
+    ...eintrag?[]:['ORGANIZER;CN=MITTE:mailto:'+(antwortadresse??'updates@mitte.de'),...teilnehmer],
+    'STATUS:'+(absage?'CANCELLED':'CONFIRMED'),
+    ...absage?[]:['LOCATION:'+wert(ort),'DESCRIPTION:'+wert('Termindetails und Antworten in MITTE OS → '+ziel)],
     'END:VEVENT','END:VCALENDAR',''].map(falten).join('\r\n')
 }

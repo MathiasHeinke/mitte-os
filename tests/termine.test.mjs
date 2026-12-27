@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import ICAL from 'ical.js'
+import PostalMime from 'postal-mime'
+import {kalendermail} from '../apps/api/versand.mjs'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {registrierung} from './profil.mjs'
 import {lokalerDienst} from '../apps/api/dienst.mjs'
 import {konferenzZugang,einlass,wartebereich} from '../apps/api/konferenz.mjs'
-import {neuerTermin,terminAendern,kalender} from '../apps/api/termine.mjs'
+import {neuerTermin,terminAendern,kalender,terminbrief} from '../apps/api/termine.mjs'
 import {umfragePruefen} from '../apps/api/umfragen.mjs'
 import {umfrageVerweis} from '../apps/mcp/darstellung.mjs'
 
@@ -104,6 +107,31 @@ test('Einladungen behalten die Kennung bei Änderung und Absage. Der Link enthä
     assert.doesNotMatch(inhalt,/token|secret|livekit\.cloud/i)
   }
   assert.throws(()=>terminAendern(b,{...festlegen,version:3},1),{status:409})
+})
+
+test('Die Kalenderpost enthält jeden Link genau einmal, kein Bild und nur für die Organisation alle Gäste',async()=>{
+  const t=terminAendern(anlegen({gaeste:[2,3]}),festlegen,1)
+  const basis='https://example.org'
+  const personen=[{id:2,name:'Mäx, Beispiel',mail:'max@example.org'},
+    {id:3,name:'Lea"\r\nATTENDEE:abc',mail:'lea@example.org'}, {id:4,name:'Keine Einladung',mail:'andere@example.org'}]
+  const datei=(konto,mail)=>kalender(t,basis,mail,konto,'antwort@example.org',false,personen)
+  const inhalt=datei(1,'kim@example.org')
+  assert.ok(inhalt.split('\r\n').every(z=>Buffer.byteLength(z)<=75))
+  const eintrag=new ICAL.Component(ICAL.parse(inhalt)).getFirstSubcomponent('vevent')
+  const gaeste=eintrag.getAllProperties('attendee')
+  assert.deepEqual(gaeste.map(g=>g.getFirstValue()),['mailto:kim@example.org','mailto:max@example.org','mailto:lea@example.org'])
+  assert.deepEqual(gaeste.map(g=>g.getParameter('partstat')),['ACCEPTED','NEEDS-ACTION','NEEDS-ACTION'])
+  assert.equal(gaeste[1].getParameter('cn'),'Mäx, Beispiel')
+  assert.equal(eintrag.getFirstPropertyValue('location'),basis+'/os/konferenz/'+t.id)
+  assert.equal(eintrag.getFirstPropertyValue('description'),'Termindetails und Antworten in MITTE OS → '+basis+'/os/termine/'+t.id)
+  assert.equal(inhalt.replaceAll('\r\n ','').split(basis).length,3)
+  assert.doesNotMatch(inhalt,/RSVP=TRUE|andere@example/)
+  assert.doesNotMatch(datei(2,'max@example.org'),/kim@example|lea@example|andere@example/)
+  const brief=terminbrief(t,basis,'Kim',false,true)
+  const mail=await PostalMime.parse(await kalendermail('kim@example.org',brief.titel,brief.text,brief.html,inhalt,'antwort@example.org'))
+  assert.doesNotMatch(mail.html,/cid:|data:image|<img\b/)
+  assert.deepEqual(mail.attachments.map(a=>a.mimeType).sort(),['application/ics','text/calendar'])
+  assert.equal(mail.attachments.find(a=>a.mimeType==='text/calendar').method,'REQUEST')
 })
 
 test('Erst ab Terminende darf jede eingeladene Person den Eintrag für sich ausblenden',()=>{

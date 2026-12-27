@@ -57,7 +57,8 @@ export async function kalenderpost(pool,post,geheimnis,basis) {
     // Wiederholte, überholte und verspätete Zustellungen sind bereits erledigt.
     if (t.von===gast.id || !t.zeit || t.abgesagt || m.folge!==(t.einladungen?.[gast.id]??t.folge) || t.zeit+t.dauer*60000<=jetzt ||
         m.stand<Math.floor((t.terminstand??t.geaendert)/1000)*1000) return
-    const neu=teilnahmeSetzen(t,gast.id,m.wahl,m.folge,jetzt,m.stand)
+    // Die persönliche Folge wurde oben geprüft. Später Eingeladene haben eine eigene Nummer.
+    const neu=teilnahmeSetzen(t,gast.id,m.wahl,t.folge,jetzt,m.stand)
     if (neu!==t) await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[t.id,neu])
   })
 }
@@ -83,7 +84,9 @@ async function beanspruchen(pool,live) {
     if (entfernt && !t.kreis.includes(ziel)) {
       return {t:{...t,...entfernt,abgesagt:true},ziel,gast,entfernt:true}
     }
-    return {t,ziel,gast:t.kreis.includes(ziel) && (t.zeit || ziel!==t.von) && gast}
+    const personen=gast && ziel===t.von && t.zeit && !t.abgesagt
+      ?(await db.query('SELECT id,name,mail FROM mitte.konto WHERE id=ANY($1::int[]) AND aktiv AND uid IS NOT NULL',[t.kreis])).rows:[]
+    return {t,ziel,personen,gast:t.kreis.includes(ziel) && (t.zeit || ziel!==t.von) && gast}
   })
 }
 
@@ -105,7 +108,7 @@ export function terminpost(pool,versand,basis,geheimnis) {
           const brief=terminbrief(t,basis,gast.name,false,ziel===t.von,eintrag.entfernt)
           const antwort=kalenderweg(t,ziel,gast.mail,geheimnis,basis)
           await versand.senden(gast.mail,brief.titel,brief.text,brief.html,{
-            hinweis:true,antwort,kalender:t.zeit?kalender(t,basis,gast.mail,ziel,antwort):undefined
+            hinweis:true,antwort,kalender:t.zeit?kalender(t,basis,gast.mail,ziel,antwort,false,eintrag.personen):undefined
           })
         } catch (fehler) {
           fehlgeschlagen=true
