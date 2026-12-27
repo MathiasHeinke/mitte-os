@@ -125,7 +125,7 @@ function beitragsbild(kennung) {
   const github='https://github.com/'+kennung
   // Eine geprüfte Zuordnung bleibt auch nach einer Umbenennung erhalten.
   const fest=daten?.konten?.find(k=>k.status==='aktiv' && k.beitragskonto===kennung.toLowerCase())
-  const person=fest || (zuordnung.profilname && mitgliedskonto(zuordnung.profilname)) || mitgliedskonto(zuordnung.name)
+  const person=zuordnung.nurInitiale?null:fest || (zuordnung.profilname && mitgliedskonto(zuordnung.profilname)) || mitgliedskonto(zuordnung.name)
   const profil=person?.kontakt?.github?.toLowerCase().replace(/\/$/,'')
   const passt=person && (person===fest || (!person.beitragskonto && (!profil || profil===github)))
   const name=passt && !zuordnung.gitNameAnzeigen?person.name:zuordnung.name

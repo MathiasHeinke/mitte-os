@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { neuerTermin, terminAendern } from '../api/termine.mjs'
 import { transaktion, sitzungPruefen } from './daten.mjs'
-import { planeTerminpost, ohnePost } from './terminpost.mjs'
+import { planeTerminpost, planeAntwortpost, ohnePost } from './terminpost.mjs'
 import { pruefe } from './regeln.mjs'
 
 const eingeladen="(inhalt->'kreis') @> jsonb_build_array($1::int)"
@@ -57,7 +57,8 @@ export function terminverwaltung(pool,live=false) {
             kontext={profil,daten,mitglieder}
           }
           const neu=terminAendern(alt,befehl,profil.id,Date.now(),kontext)
-          if (!['antwort','teilnahme','ausblenden'].includes(befehl.aktion)) planeTerminpost(neu,perMail,alt)
+          if (befehl.aktion==='teilnahme') planeAntwortpost(neu,alt,profil.id)
+          else if (!['antwort','ausblenden'].includes(befehl.aktion)) planeTerminpost(neu,perMail,alt)
           await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[id,neu])
           return ohnePost(neu)
         }

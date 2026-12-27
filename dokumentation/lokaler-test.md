@@ -47,8 +47,8 @@ Die Tests `node --test tests/termine.test.mjs` und `node tests/termine-browser.m
 
 ### Kalendereinladungen und Antworten
 
-1. Öffne in der gemeinsamen Vorschau unter **Termine** das **Testpostfach**. Kim organisiert die beiden festen Beispieltermine. Kim und Max erhalten jeweils eine eigene Mail. Du kannst sie im Browser öffnen oder im Originalformat `.eml` herunterladen. Die Adressen unter `example.org` sind erfunden.
-2. Wähle im Testpostfach von Max eine Kalenderantwort. Die Vorschau erzeugt eine Antwortmail und verarbeitet sie lokal wie eine eingegangene Kalenderantwort mit simulierten Zustellprüfungen. In Kims geöffnetem Termin erscheint das Ergebnis innerhalb von etwa 15 Sekunden. Vergleiche es mit der direkten Antwort von Max über **Zu- oder absagen** in der Mail. Der bloße Aufruf des Links ändert nichts.
+1. Öffne in der gemeinsamen Vorschau unter **Termine** das **Testpostfach**. Kim organisiert die beiden festen Beispieltermine. Kim und Max erhalten jeweils eine eigene Mail. Du kannst sie im Browser öffnen oder im Originalformat `.eml` herunterladen. Die Adressen unter `example.org` sind erfunden. Prüfe in der Kalendermail, dass kein Bild anhängt. Der Raumlink steht einmal im Ort, der beschriftete Terminlink einmal in der Notiz. Nur Kims Kalenderdatei enthält beide Personen.
+2. Wähle im Testpostfach von Max eine Kalenderantwort. Die Vorschau erzeugt eine Antwortmail und verarbeitet sie lokal wie eine eingegangene Kalenderantwort mit simulierten Zustellprüfungen. In Kims geöffnetem Termin erscheint das Ergebnis innerhalb von etwa 15 Sekunden. Vergleiche es mit der direkten Antwort von Max über **Zu- oder absagen** in der Mail. Der bloße Aufruf des Links ändert nichts. Öffne Kims Testpostfach nach 30 bis 60 Sekunden erneut. Prüfe, dass nur Kim eine Aktualisierung mit derselben Terminkennung und dem neuen Antwortstatus erhält.
 3. Ändere als Kim die Uhrzeit. Max muss wieder als **Offen** erscheinen. Frühere Kalendereinladungen dürfen keine neue Antwort mehr auslösen. Bei einer reinen Ortsänderung bleibt der Status erhalten. Nach einer Absage bekommen beide eine Kalenderabsage. Prüfe auch das Abschalten der Terminmails unter **Benachrichtigungen**. Aus der Vorschau wird keine Nachricht ins Internet verschickt.
 
 ### LiveKit Cloud mit zwei Browserfenstern ausprobieren
@@ -93,7 +93,12 @@ default_tools_approval_mode = "writes"
 
 ## Wege durch die Anwendung
 
-Mit ⌘ K oder Strg K öffnest du die Befehlspalette. Die Pfeiltasten wechseln den Treffer, die Eingabetaste öffnet ihn. Mit Escape kehrst du zur Eingabe zurück. Prüfe das während des Schreibens und suche anschließend nach „MIT-01“. Die Zurück-Taste des Browsers führt von der Aufgabe direkt zur vorherigen Seite.
+Mit ⌘K oder Strg+K öffnest du die Befehlspalette. Die Pfeiltasten wechseln den Treffer. Mit der Eingabetaste öffnest du ihn. Mit Escape kehrst du zur Eingabe zurück. Prüfe das während des Schreibens.
+
+- Suche nach „jahr finanzieren“, „koenig“ und „passwort“. Die Suche findet auch die umgekehrte Wortfolge, „König“ und „Passwörter“.
+- „KI Modelle“ sucht beide Wörter im Eintrag. „KI-Modelle“ hält sie zusammen. „Email“ und „E Mail“ finden auch „E-Mail“.
+- Bei „quelle prüfen“ siehst du unter mehreren Titeln die passende Textstelle. Beim Scrollen erscheinen weitere Auszüge.
+- In den unveränderten Beispieldaten liefert „MIT 100“ keine Treffer. Die Eingabetaste lässt die Suche offen. „MIT 01“ und „MIT-01“ führen zur gleichen Aufgabe. Öffne sie mit der Eingabetaste. Mit der Zurück-Taste des Browsers gelangst du zur vorherigen Seite.
 
 1. **Rückweg prüfen.** Öffne [Diskussionen](http://127.0.0.1:4322/os/fragen) direkt und lade die Seite neu. Auch nach der Anmeldung bleibt das Ziel erhalten. Öffne [MIT-01 direkt](http://127.0.0.1:4322/os/aufgabe/a1). Oben führt „Aufgaben“ zur Liste. Gehe anschließend über „Modellvergleich“ in dieselbe Aufgabe. Jetzt führt der Projektname zurück zu den Aufgaben des Projekts. Wiederhole die Prüfung über „Meine Aufgaben“ mit einer selbst angelegten Aufgabe und lade die Detailseite neu. Der Filter bleibt im Rückweg erhalten.
 2. **Ohne Projekt arbeiten.** Lege unter „Meine Aufgaben“ eine Aufgabe an. Dein Profil ist vorausgewählt und das Projekt bleibt frei. Die Zahl in der Seitenleiste und bei „Meine Aufgaben“ steigt um eins. Sie zählt deine offenen Aufgaben und die Aufgaben in Arbeit. Setzt du den Status auf „Erledigt“, sinken beide Zahlen wieder. Füge einen Kommentar mit `**Fettdruck**` und über das Plus ein Testbild hinzu.

@@ -62,6 +62,19 @@ async function starten(t) {
   u.post.length=0
   return {...u,a,b,c}
 }
+test('Für einen Beitrag ohne Fotofreigabe genügt die Initiale aus dem öffentlichen Namen',async t=>{
+  const {browser,speicher}=await starten(t)
+  const gast=browser()
+  const abruf=t.mock.method(speicher,'lesen')
+  const bild=await gast('/updates/mitwirkende/arthurliebhardt.webp')
+  assert.equal(bild.status,200)
+  const daten=sharp(Buffer.from(await bild.arrayBuffer()))
+  const {format,width,height}=await daten.metadata()
+  assert.deepEqual([format,width,height],['webp',96,96])
+  assert.ok((await daten.stats()).channels.some(k=>k.stdev>10))
+  assert.equal(abruf.mock.callCount(),0)
+})
+
 test('Nur verknüpfte Mitwirkende mit öffentlichem Beitrag haben ein aktuelles kleines Porträt',async t=>{
   const {a,browser,pool,speicher}=await starten(t)
   const gast=browser()

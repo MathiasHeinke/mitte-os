@@ -78,6 +78,8 @@ Beschreibe im Pull Request die zutreffenden Fälle mit kurzen Testschritten und 
 
 Die [Versionsbeiträge](apps/web/neuerungen.js) versorgen den internen Changelog, den Morgenüberblick und die [öffentliche Website](https://mitte.de/updates/). Bei einer neuen Version zuerst die Reihenfolge festlegen. Erst `oeffentlich:true` gibt alle Beiträge dieser Version einschließlich GitHub-Namen und Verweisen zur Veröffentlichung frei. Texte als Klartext eintragen, Verweise gesondert angeben.
 
+Ohne Freigabe für ein Profilfoto kann ein Beitrag unter dem öffentlichen GitHub-Namen mit `nurInitiale:true` erscheinen. Webdienst und Changelog zeigen dann ausschließlich den Anfangsbuchstaben. Entferne die Einstellung erst nach der Freigabe und der Zuordnung des Kontos.
+
 Bei der ersten Mitwirkung prüft die Verwaltung gemeinsam mit der Person die Zuordnung zum MITTE-Konto und die Freigabe des Profilfotos. Sie hinterlegt den GitHub-Namen in Kleinbuchstaben einmalig in `mitte.konto.beitragskonto`. Ein selbst eingetragener Profillink reicht dafür nicht aus. Die Website zeigt nur bei einem öffentlichen Beitrag das aktuelle Profilfoto als 96 × 96 Pixel große Vorschau. Die Zuordnung lässt sich mit `NULL` aufheben. Fotografien, Kontonummern und interne Bildadressen gehören nicht ins Repository.
 
 Nach der Veröffentlichung auf Staging prüft `node tests/beitragsbilder.mjs` jeden Beitrag und jedes Bild ohne Anmeldung. Vor der Übernahme in den Livebetrieb fehlende Zuordnungen klären. Nach dem Wechsel auf `main` mit `node tests/beitragsbilder.mjs https://mitte.de` nachprüfen, sobald die öffentliche Versionsliste aktuell ist.
