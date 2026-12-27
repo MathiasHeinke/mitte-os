@@ -64,8 +64,9 @@ const beitraege = (() => {
     }
     return html+text(inhalt.slice(anfang))
   }
-  function kurz(inhalt='') {
-    const abschnitte = markdown.parse(inhalt.replace(verweis,(_t,name,art)=>art==='pdf'?name||'PDF':art==='video'?'Video':'Bild'), {})
+  // Die Suche blendet Bilder und Videos aus. Der Name eines PDFs bleibt immer lesbar.
+  function kurz(inhalt='',platzhalter) {
+    const abschnitte = markdown.parse(inhalt.replace(verweis,(_t,name,art)=>art==='pdf'?name||'PDF':platzhalter??(art==='video'?'Video':'Bild')), {})
     return abschnitte.map(a => a.children
       ? a.children.map(t => t.type.endsWith('break') ? ' ' : t.content).join('')
       : a.content).filter(Boolean).join(' ').trim()

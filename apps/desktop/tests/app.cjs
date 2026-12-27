@@ -212,6 +212,18 @@ async function pruefen() {
       assert.ok(await inhalt('document.title.endsWith(" · Mitte")'))
     }
     await bild('Arbeitsbereich', webfenster())
+    if (!datenbank) {
+      const seite = webfenster()
+      await seite.keyboard.press('Control+k')
+      await seite.fill('#suche', 'koenig')
+      assert.equal(await seite.locator('#treffer-0 strong').innerText(), 'Sara König')
+      await seite.locator('#treffer mark').first().waitFor()
+      await seite.fill('#suche', 'jahr finanzieren')
+      await seite.keyboard.press('Enter')
+      await seite.waitForURL('**/os/frage/kosten')
+      await seite.goBack()
+      await webseite('!!document.querySelector("#navigation .zahl.nachrichten")')
+    }
     if (datenbank) {
       // Eine ältere Oberfläche mit einem noch nicht gesendeten Kommentar im Hintergrund.
       const oberflaeche = await inhalt('document.documentElement.dataset.oberflaeche')

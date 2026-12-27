@@ -185,7 +185,7 @@ function mailauswahl() {
   }
   return `<section class="mailwahl"><h2>Sofort per E-Mail</h2>
     ${option('direkt','Direkt- und Gruppennachrichten')}${option('erwaehnung','Persönliche Erwähnungen')}
-    ${profil().terminversand?option('termin','Einladungen, Änderungen und Absagen zu Terminen'):''}
+    ${profil().terminversand?option('termin','Einladungen, Antworten, Änderungen und Absagen zu Terminen'):''}
     ${option('diskussion','Neue Diskussionen unter „Allgemein“ und in meinen Projekten')}
     ${option('antwort','Antworten auf meine Beiträge und in abonnierten Diskussionen')}
     ${option('zuweisung','Mir zugewiesene Aufgaben')}${option('aufgabe','Änderungen an meinen Aufgaben')}

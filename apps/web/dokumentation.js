@@ -25,13 +25,11 @@ const dokumentation = (() => {
     const artikel = finden(id)
     return artikel ? aktuell(artikel).titel : ''
   }
-  function treffer(wert='') {
-    const suche = wert.trim().toLowerCase()
-    return daten.dokumente.filter(artikel => {
+  function suchbar() {
+    return daten.dokumente.map(artikel => {
       const {titel,inhalt,person} = aktuell(artikel)
-      return [titel,inhalt,person].join(' ').toLowerCase().includes(suche) ||
-        artikel.kommentare?.some(k=>k.inhalt.toLowerCase().includes(suche))
-    }).map(artikel => ['wissen/'+artikel.id, aktuell(artikel).titel, 'Dokumentation'])
+      return ['wissen/'+artikel.id, titel, [titel,inhalt,person,...(artikel.kommentare||[]).map(k=>k.inhalt)]]
+    })
   }
 
   function autor(fassung) {
@@ -191,5 +189,5 @@ const dokumentation = (() => {
     return reiter === 'bearbeiten' ? bearbeiten(id,artikel) : lesen(artikel,reiter)
   }
   const hatEntwurf=()=>entwuerfe.size>0
-  return {hatEntwurf,initialisieren,seite,nachher,aktion,treffer,titel}
+  return {hatEntwurf,initialisieren,seite,nachher,aktion,suchbar,titel}
 })()

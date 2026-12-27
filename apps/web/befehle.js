@@ -1,7 +1,6 @@
 // Befehle und Ziele teilen sich die Tastaturauswahl. Der Fokus bleibt im Suchfeld.
-function palettenEintraege(wert='') {
-  const suche=wert.trim().toLowerCase()
-  const passt=(...felder)=>felder.join(' ').toLowerCase().includes(suche)
+function palettenEintraege(wert='',auszuege) {
+  const {suche,bewerten}=suchanfrage(wert,auszuege)
   const aktionen=[
     ['aufgabe/neu','Neue Aufgabe','aufgaben','Aufgabe erstellen'],
     ['frage/neu','Neue Frage','diskussion','Diskussion starten'],
@@ -11,8 +10,7 @@ function palettenEintraege(wert='') {
     ['mitglieder/einladen','Mitglied einladen','team','Einladung Einladungslink E-Mail'],
     ...(bewerbungen.verfuegbar()?[['mitglieder/bewerbungen/neu','Bewerbung eintragen','team','Bewerbungen Aufnahme']]:[]),
     ['nachrichten/neu','Neue Nachricht','post','Nachricht schreiben']
-  ].filter(([,titel,,begriffe])=>passt(titel,begriffe))
-    .map(([ziel,titel,symbol])=>({ziel,titel,symbol,art:'Befehl',gruppe:'Erstellen'}))
+  ].map(([ziel,titel,symbol,stichworte])=>({ziel,titel,symbol,stichworte,art:'Befehl',gruppe:'Erstellen'}))
   const seiten=[...hauptbereiche(profil()),'entscheidungen','projekte','teams','nachrichten','neuigkeiten']
     .map(ziel=>({ziel,titel:bereiche[ziel][0],symbol:bereiche[ziel][1],art:'Bereich',gruppe:'Bereiche'}))
   const nachAufgaben=seiten.findIndex(e=>e.ziel==='aufgaben')+1
@@ -20,42 +18,45 @@ function palettenEintraege(wert='') {
   seiten.splice(nachAufgaben,0,{ziel:'aufgaben/meine',titel:'Meine Aufgaben',symbol:'person',art:'Bereich',gruppe:'Bereiche'})
   if (!suche) return [...aktionen,...seiten]
 
-  const liste=[...aktionen,...seiten.filter(e=>passt(e.titel))]
-  const hinzufuegen=(ziel,titel,symbol,art)=>liste.push({ziel,titel,symbol,art})
-  for (const p of projekte) {
-    if (passt(p.titel,p.ziel,p.person)) hinzufuegen('projekt/'+p.id,p.titel,projektmotiv(p),'Projekt')
+  const liste=[]
+  function hinzufuegen(eintrag,texte,kuerzel) {
+    const treffer=bewerten(eintrag.titel,texte,kuerzel)
+    if (treffer) liste.push({...eintrag,...treffer,mitAuszug:!eintrag.gruppe && treffer.mitAuszug})
   }
+  const inhalt=(ziel,titel,symbol,art,texte=[titel],kuerzel)=>hinzufuegen({ziel,titel,symbol,art},texte,kuerzel)
+  for (const {stichworte,...aktion} of aktionen) hinzufuegen(aktion,[aktion.titel,stichworte])
+  for (const bereich of seiten) hinzufuegen(bereich,[bereich.titel])
+  for (const p of projekte) inhalt('projekt/'+p.id,p.titel,projektmotiv(p),'Projekt',[p.titel,p.ziel,p.person])
   for (const a of aufgaben) {
-    if (passt(kuerzel(a),a.titel,a.person,a.inhalt,...a.kommentare.map(k=>k.inhalt))) {
-      hinzufuegen('aufgabe/'+a.id,a.titel,'aufgaben',kuerzel(a)+(a.status==='abgelehnt'?' · Abgelehnt':''))
-    }
+    const nummer=kuerzel(a)
+    inhalt('aufgabe/'+a.id,a.titel,'aufgaben',nummer+(a.status==='abgelehnt'?' · Abgelehnt':''),
+      [nummer,a.titel,a.person,a.inhalt,...a.kommentare.map(k=>k.inhalt)],nummer)
   }
   for (const f of fragen) {
-    if (!passt(f.titel,f.grund,f.person,...f.beitraege.map(a=>a.inhalt),...f.verlauf.map(b=>b.ergebnis+' '+b.grund))) continue
+    const texte=[f.titel,f.grund,f.person,...f.beitraege.map(a=>a.inhalt),...f.verlauf.flatMap(b=>[b.ergebnis,b.grund])]
     const entscheidung=beschluss(f)
-    if (entscheidung) hinzufuegen('entscheidung/'+f.id,entscheidung.ergebnis,'entscheidung','Entscheidung')
-    else hinzufuegen('frage/'+f.id,f.titel,'diskussion',istAbgeschlossen(f)?'Abgeschlossen':'Offene Frage')
+    if (entscheidung) inhalt('entscheidung/'+f.id,entscheidung.ergebnis,'entscheidung','Entscheidung',texte)
+    else inhalt('frage/'+f.id,f.titel,'diskussion',istAbgeschlossen(f)?'Abgeschlossen':'Offene Frage',texte)
   }
-  for (const [ziel,titel,art] of dokumentation.treffer(suche)) hinzufuegen(ziel,titel,'buch',art)
-  for (const t of daten.teams) if (passt(t.name)) hinzufuegen('teams/'+t.id,t.name,'teams','Team')
-  for (const n of teamnamen()) {
-    if (n!==profil().name && passt(n)) hinzufuegen(gemeinsam.direkt(n),n,'post','Direktnachricht')
-  }
-  beispiele.forEach((gruppe,g)=>gruppe.forEach(([titel,,inhalt],t)=>{
-    if (passt(titel,inhalt)) hinzufuegen('entwurf/'+g+'/'+t,titel,'vorschau','Entwurf · '+kapitel[g])
-  }))
-  // Ein passender Titel geht einem beiläufigen Vorkommen im Text vor.
-  function rang(e) {
-    const titel=e.titel.toLowerCase()
-    if (titel===suche || e.art.toLowerCase()===suche && e.ziel.startsWith('aufgabe/')) return 0
-    if (titel.startsWith(suche)) return 1
-    return titel.includes(suche)?2:3
-  }
-  return liste.sort((a,b)=>rang(a)-rang(b))
+  for (const [ziel,titel,texte] of dokumentation.suchbar()) inhalt(ziel,titel,'buch','Dokumentation',texte)
+  for (const t of daten.teams) inhalt('teams/'+t.id,t.name,'teams','Team')
+  for (const n of teamnamen()) if (n!==profil().name) inhalt(gemeinsam.direkt(n),n,'post','Direktnachricht')
+  beispiele.forEach((gruppe,g)=>gruppe.forEach(([titel,,entwurf],t)=>
+    inhalt('entwurf/'+g+'/'+t,titel,'vorschau','Entwurf · '+kapitel[g],[titel,entwurf])))
+  return liste.sort(suchrang)
 }
 
 const befehlspalette=(()=>{
-  let dialog,feld,liste,eintraege,auswahl
+  let dialog,feld,liste,eintraege,auswahl,beobachter
+  const auszuege=new Map()
+  // Erst beim Annähern an den sichtbaren Bereich auswerten, auch am Ende langer Listen.
+  function ergaenzen(zeile) {
+    if (!zeile.isConnected || !zeile.hasAttribute('data-auszug')) return
+    beobachter.unobserve(zeile)
+    zeile.removeAttribute('data-auszug')
+    const stelle=fundstelle(eintraege[zeile.dataset.index])
+    if (stelle) zeile.querySelector('.treffertext').insertAdjacentHTML('beforeend',`<small class="kurz">${stelle}</small>`)
+  }
   function markieren(index) {
     if (!eintraege.length) return
     const zuvor=liste.querySelector('[aria-selected="true"]')
@@ -66,22 +67,27 @@ const befehlspalette=(()=>{
     auswahl=nummer
     eintrag.setAttribute('aria-selected','true')
     feld.setAttribute('aria-activedescendant',eintrag.id)
+    ergaenzen(eintrag)
     eintrag.scrollIntoView({block:'nearest'})
   }
   function suchen() {
-    const suche=feld.value.trim()
-    eintraege=palettenEintraege(suche)
+    const suche=suchfolge(feld.value)
+    beobachter.disconnect()
+    const treffer=palettenEintraege(feld.value,auszuege)
     auswahl=0
     feld.removeAttribute('aria-activedescendant')
     let gruppe=''
-    liste.innerHTML=eintraege.map(({titel,symbol,art,gruppe:rubrik},i)=>{
+    liste.innerHTML=treffer.map((eintrag,i)=>{
+      const {titel,symbol,art,gruppe:rubrik}=eintrag
       const kopf=!suche && gruppe!==rubrik?`<div role="presentation" class="befehlsgruppe">${rubrik}</div>`:''
       gruppe=rubrik
-      return `${kopf}<div id="treffer-${i}" role="option" data-index="${i}" aria-selected="false">
-        ${icon(symbol,17,art==='Projekt')}<span class="kurz">${text(titel)}</span>
+      return `${kopf}<div id="treffer-${i}" role="option" data-index="${i}"${eintrag.mitAuszug?' data-auszug':''} aria-selected="false">
+        ${icon(symbol,17,art==='Projekt')}<span class="treffertext"><strong class="kurz">${text(titel)}</strong></span>
         ${suche?`<small>${text(art)}</small>`:''}</div>`
     }).join('')
+    eintraege=treffer
     liste.scrollTop=0
+    for (const zeile of liste.querySelectorAll('[data-auszug]')) beobachter.observe(zeile)
     const leer=!eintraege.length
     $('#keine-treffer').hidden=!leer
     $('#tastenhilfe').hidden=leer
@@ -102,7 +108,7 @@ const befehlspalette=(()=>{
     dialog=$('#befehle')
     dialog.innerHTML=`<div class="palette">
       <div class="suchleiste">${icon('suche',20)}
-        <input id="suche" type="text" role="combobox" aria-label="Suche" aria-autocomplete="list"
+        <input id="suche" type="text" maxlength="512" role="combobox" aria-label="Suche" aria-autocomplete="list"
           aria-controls="treffer" aria-expanded="true" autocomplete="off" spellcheck="false"
           placeholder="Suchen oder Befehl eingeben …" autofocus>
         <button type="button" aria-label="Schließen" title="Schließen (Escape)"><kbd>Esc</kbd></button>
@@ -113,6 +119,16 @@ const befehlspalette=(()=>{
     </div>`
     feld=$('#suche')
     liste=$('#treffer')
+    beobachter=new IntersectionObserver(eintraege=>{
+      for (const e of eintraege) if (e.isIntersecting) ergaenzen(e.target)
+    },{root:liste,rootMargin:'200px 0px'})
+    dialog.addEventListener('close',()=>{
+      if (dialog.open) return
+      beobachter.disconnect()
+      liste.replaceChildren()
+      eintraege=[]
+      auszuege.clear()
+    })
     feld.addEventListener('input',suchen)
     feld.addEventListener('keydown',e=>{
       if (e.isComposing || !['ArrowUp','ArrowDown','Enter'].includes(e.key)) return

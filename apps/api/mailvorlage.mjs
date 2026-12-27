@@ -31,9 +31,10 @@ function codefeld(code) {
   </tr></table>`
 }
 
-function mailkopf(kontext) {
+function mailkopf(kontext,textlogo) {
   const [breite,hoehe]=kontext?[104,24]:[130,30]
-  const logo=`<img src="${vorschauquelle}" width="${breite}" height="${hoehe}" alt="MITTE." style="display:block;font:bold 20px/24px Arial,sans-serif;color:#1b1a18">`
+  const logo=textlogo?'<strong style="font:bold 20px/24px Arial,sans-serif;color:#1b1a18">MITTE.</strong>'
+    :`<img src="${vorschauquelle}" width="${breite}" height="${hoehe}" alt="MITTE." style="display:block;font:bold 20px/24px Arial,sans-serif;color:#1b1a18">`
   if (!kontext) return logo
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
     <td width="${breite}" valign="middle">${logo}</td>
@@ -41,7 +42,7 @@ function mailkopf(kontext) {
   </tr></table>`
 }
 
-export function mailvorlage({titel,rubrik,ueberschrift,einleitung,absaetze=[],aktion,zusatz,code,hinweis,bild,ende}) {
+export function mailvorlage({titel,rubrik,ueberschrift,einleitung,absaetze=[],aktion,zusatz,code,hinweis,bild,ende,textlogo}) {
   const inhalt=`
           <h1 style="margin:22px 0 14px;font-size:38px;letter-spacing:-1.6px;line-height:43px;overflow-wrap:break-word">${sicher(ueberschrift)}</h1>
           <p style="margin:0 0 ${absaetze.length?16:24}px">${sicher(einleitung)}</p>
@@ -51,10 +52,10 @@ export function mailvorlage({titel,rubrik,ueberschrift,einleitung,absaetze=[],ak
           ${hinweis?`<p style="margin:12px 0 0;color:#6b655c;font-size:13px;line-height:19px">${sicher(hinweis)}</p>`:''}
           ${bild?`<img width="518" src="${sicher(bild.quelle)}" alt="${sicher(bild.text)}" style="display:block;margin-top:26px;width:100%;max-width:518px;height:auto;border-radius:12px;border:1px solid #e8e3da">`:''}
           <p style="margin:21px 0 0;text-align:center;font-size:15px;letter-spacing:-.3px;font-weight:bold">Mitdenken. Mitreden. Mitgestalten.</p>`
-  return rahmen({titel,vorschau:einleitung,kurz:!!code,kontext:sicher(rubrik),inhalt,ende})
+  return rahmen({titel,vorschau:einleitung,kurz:!!code,textlogo,kontext:sicher(rubrik),inhalt,ende})
 }
 
-export function rahmen({titel,vorschau,kurz,kontext,inhalt,ende}) {
+export function rahmen({titel,vorschau,kurz,kontext,inhalt,ende,textlogo}) {
   return `<!doctype html>
 <html lang="de">
 <head>
@@ -83,7 +84,7 @@ export function rahmen({titel,vorschau,kurz,kontext,inhalt,ende}) {
     <tr><td class="rand" align="center" style="padding:32px 12px">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#fffefa;border:1px solid #e6e1d8;border-radius:20px">
         <tr><td class="brief" style="padding:28px 40px 32px;font-family:Arial,Helvetica,sans-serif;color:#1b1a18;font-size:16px;line-height:25px">
-          ${mailkopf(kontext)}
+          ${mailkopf(kontext,textlogo)}
           ${inhalt}
         </td></tr>
       </table>

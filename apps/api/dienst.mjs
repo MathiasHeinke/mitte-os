@@ -279,13 +279,13 @@ export function lokalerDienst(datei,website=nachbarseite) {
             const person=konten.mitglieder().find(p=>p.konto===t.von)
             return html(terminVorschau(t,'http://'+host,person?.name??'Ein Mitglied',profil.id))
           }
+          const personen=db.prepare('SELECT id,name,mail FROM zugang WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(t.kreis))
           if (teil==='kalender.ics') {
             const eintrag=t.von===profil.id && !t.abgesagt && url.searchParams.get('eintrag')==='1'
             antwort.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
-            return senden(200,kalender(t,'http://'+host,profil.mail,profil.id,undefined,eintrag),'text/calendar; charset=utf-8'+(eintrag?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
+            return senden(200,kalender(t,'http://'+host,profil.mail,profil.id,undefined,eintrag,personen),'text/calendar; charset=utf-8'+(eintrag?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
           }
           if (teil) return senden(405)
-          const personen=db.prepare('SELECT id,mail FROM zugang WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(t.kreis))
           return json({...t,teilnehmerMails:Object.fromEntries(personen.map(p=>[p.id,p.mail]))})
         }
         if (teil==='wartebereich' && methode==='POST') {
