@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { validieren } from '../apps/staging/regeln.mjs'
 import { lokaleKommentareGueltig } from '../apps/api/kommentare.mjs'
 import { benachrichtigungen } from '../apps/api/benachrichtigungen.mjs'
+import { ausfuehrlich, zeile } from '../apps/mcp/darstellung.mjs'
 
 const mitglieder=['Kai','Lea','Kim'].map((name,i)=>({name,konto:i+1}))
 const ich={name:'Kai',id:1}
@@ -71,6 +72,39 @@ for (const [bereich,objekt] of Object.entries(faelle)) {
     assert.match(nachricht[0].ziel,/\?kommentar=1$/)
   })
 }
+
+test('Nur die eigene offene Diskussion darf mit Kennzeichnung korrigiert werden',()=>{
+  const alt={...faelle.fragen,person:'Kai',grund:'Hallo @Lea',zustimmung:['Lea'],beitraege:[
+    {person:'Kim',zeit:2,inhalt:'Antwort',anzahl:0,zustimmung:[]}]}
+  const neu={...alt,titel:'Korrektur',grund:'Hallo @Lea und @Kim',bearbeitet:true}
+  const stand=f=>({...basis,fragen:[f]})
+  const pruefen=(vorher,nachher,wer,erlaubt)=>{
+    const speichern=()=>validieren('fragen',nachher,vorher,{...basis,projekte:[{id:nachher.projekt}]},wer)
+    if (erlaubt) assert.deepEqual(speichern(),nachher)
+    else assert.throws(speichern,{status:403})
+    assert.equal(lokaleKommentareGueltig(stand(vorher),stand(nachher),wer.name),erlaubt)
+  }
+  pruefen(alt,neu,ich,true)
+  pruefen(neu,{...neu,titel:'Zweite Korrektur'},ich,true)
+  pruefen(alt,neu,admin,false)
+  pruefen(alt,{...alt,grund:'Ohne Kennzeichnung'},ich,false)
+  pruefen(alt,{...alt,bearbeitet:true},ich,false)
+  for (const extra of [{person:'Lea'},{zeit:5},{zustimmung:[]},{beitraege:[]},{projekt:randomUUID()}]) {
+    pruefen(alt,{...neu,...extra},ich,false)
+  }
+  for (const ende of [{abgeschlossen:true},{ergebnis:'Beschlossen',grund:'Grund'}]) {
+    const verlauf=[{person:'Kai',zeit:3,...ende}]
+    pruefen({...alt,verlauf},{...neu,verlauf},ich,false)
+    pruefen(alt,{...neu,verlauf},ich,false)
+  }
+  const meldungen=benachrichtigungen(stand(alt),stand(neu),ich,mitglieder)
+  assert.deepEqual(meldungen.map(h=>[h.konto,h.art,h.ziel]),[[3,'erwaehnung','frage/'+alt.id]])
+  const kontext={ich:ich.name,profil:ich,daten:stand(neu)}
+  for (const lesen of [zeile,ausfuehrlich]) {
+    assert.equal(lesen(kontext,'https://example.org','diskussionen',alt).bearbeitet,undefined)
+    assert.equal(lesen(kontext,'https://example.org','diskussionen',neu).bearbeitet,true)
+  }
+})
 
 test('Abonnierte Diskussionen melden jede neue Antwort einmal, Korrekturen bleiben still',()=>{
   const mitAbos=mitglieder.map(k=>({...k,abos:[eintrag.id]}))

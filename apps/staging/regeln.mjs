@@ -3,7 +3,7 @@ import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
 import { releases, releaseplanungPruefen } from '../api/releaseplanung.mjs'
 import { aufgabenstatusGueltig } from '../api/aufgabenstatus.mjs'
 import { stimmenErgaenzen, stimmenGueltig, mitStimmenVon } from '../api/zustimmung.mjs'
-import { antwortbezugGueltig, kommentarGueltig } from '../api/kommentare.mjs'
+import { antwortbezugGueltig, kommentarGueltig, startbeitragGueltig } from '../api/kommentare.mjs'
 import { z } from 'zod'
 import { isDeepStrictEqual as gleich } from 'node:util'
 
@@ -34,7 +34,7 @@ const formate={
   aufgaben:z.strictObject({id,nummer:z.number().int().positive(),titel,inhalt,person,erstelltVon:person,projekt:optionalerBezug,
     prioritaet:z.enum(['hoch','normal','niedrig']),status:z.enum(['offen','arbeit','fertig','abgelehnt']),release:optionalerBezug.optional(),
     fertig:z.boolean(),hilfe:hilfe.optional(),frage:bezug,kommentare:z.array(kommentar)}),
-  fragen:z.strictObject({id,titel,grund:inhalt,vorstellung:z.literal(true).optional(),projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
+  fragen:z.strictObject({id,titel,grund:inhalt,bearbeitet:z.literal(true).optional(),vorstellung:z.literal(true).optional(),projekt:optionalerBezug,person,zeit,entwurf:z.literal(''),
     verlauf:z.array(schritt),beitraege:z.array(beitrag),zustimmung:z.array(person).optional(),ablehnung:z.array(person).optional()}),
   feedback:z.strictObject({id,titel,person,zeit,art:z.enum(['fehler','wunsch']),inhalt:inhalt.min(1),
     erledigt:z.boolean(),kommentare:z.array(kommentar)}),
@@ -63,11 +63,13 @@ function kommentarePruefen(alt,neu,ich) {
 function fragePruefen(f,alt,profil) {
   const ich=profil.name
   if (f.vorstellung) pruefe(!f.projekt && f.grund.trim())
+  // Ältere Clients dürfen beim Antworten das Kennzeichen nicht entfernen.
+  if (alt?.bearbeitet) f.bearbeitet=true
+  pruefe(startbeitragGueltig(alt,f,ich),403)
   if (!alt) {
     pruefe(f.person===ich && !f.verlauf.length && !f.beitraege.length && !f.zustimmung?.length && !f.ablehnung?.length,403)
     return
   }
-  for (const k of ['titel','grund','projekt','person','vorstellung']) pruefe(alt[k]===f[k],403)
   // Ältere Diskussionen und Oberflächen kennen die Stimmen dagegen und die Zustimmung zum Ausgangsbeitrag noch nicht.
   stimmenErgaenzen(f,alt,ich)
   f.beitraege.forEach((b,i)=>stimmenErgaenzen(b,alt.beitraege[i],ich))

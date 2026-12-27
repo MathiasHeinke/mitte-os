@@ -386,6 +386,10 @@ body:is([data-seite=aufgabe],[data-seite=frage],[data-seite=beschluss],[data-sei
 }
 .objekttitel::placeholder {color:color-mix(in srgb,var(--leise) 78%,var(--rechts))}
 .objekt-editor .aktionen {gap:20px;margin-top:16px}
+#fragen-editor .aktionen {flex-wrap:wrap;gap:8px 14px}
+#fragen-editor :is([data-oeffnen],[data-sichern]) {margin-right:auto;font-size:12px}
+.entwurfsfehler {margin-top:14px;line-height:1.55}
+.fragenkopf .bearbeitet {font-size:12px}
 .objekt-editor>.schreibfeld textarea {min-height:145px;field-sizing:content;max-height:52dvh}
 .eigenschaften {gap:8px;margin:14px 0 23px;font-size:13px;color:var(--schrift)}
 .eigenschaften label {max-width:100%;margin:0;position:relative;font-size:13px;font-weight:445;gap:8px}

@@ -130,7 +130,7 @@ Die Angaben liegen im Profileintrag unter `kontakt`. Bestehende Profile funktion
 
 Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.
 
-Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 20 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
+Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 25 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
 
 ## Geöffnete Desktop-App aktualisieren
 

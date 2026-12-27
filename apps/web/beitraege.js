@@ -96,6 +96,39 @@ const beitraege = (() => {
   function bestaetigen(bilder) {
     for (const {id} of bilder) vorlaeufig.delete(id)
   }
+  async function bildPruefen(datei) {
+    const bild=new Image()
+    bild.src=URL.createObjectURL(datei)
+    try { await bild.decode() }
+    finally { URL.revokeObjectURL(bild.src) }
+  }
+  // Nur Bilder aus diesem Entwurf übernehmen. Fremde Kennungen dürfen keine
+  // bereits geöffneten Entwürfe überschreiben oder andere Anhänge mitschicken.
+  async function entwurfLaden(grund,bilder,alt='',form) {
+    if (!Array.isArray(bilder) || bilder.length>20) throw new Error()
+    const neu=new Map()
+    let groesse=0
+    for (const [treffer,,id] of grund.matchAll(verweis)) {
+      if (treffer.includes('](video:')) throw new Error()
+      if (neu.has(id) || alt.includes('](bild:'+id+')')) continue
+      const b=bilder.find(b=>b.id===id)
+      if (!b || !/^image\/(png|jpeg|webp|gif|avif)$/.test(b.format) || typeof b.inhalt!=='string') throw new Error()
+      const roh=atob(b.inhalt)
+      const bytes=new Uint8Array(roh.length)
+      for (let i=0;i<roh.length;i++) bytes[i]=roh.charCodeAt(i)
+      groesse+=bytes.length
+      if (!bytes.length || bytes.length>10*1024*1024 || groesse>25*1024*1024) throw new Error()
+      const datei=new Blob([bytes],{type:b.format})
+      await bildPruefen(datei)
+      neu.set(id,{id:neuId().replaceAll('-','').slice(0,16),datei})
+    }
+    if (!form.isConnected) throw new Error()
+    for (const n of neu.values()) {
+      vorlaeufig.set(n.id,n.datei)
+      form.entwurfsbilder.add(n)
+    }
+    return grund.replace(verweis,(treffer,name,id)=>neu.has(id)?`![${name}](bild:${neu.get(id).id})`:treffer)
+  }
   const adressen = new Map()
   function bilderAnzeigen() {
     const bilder = alle('[data-bild]')
@@ -197,7 +230,18 @@ const beitraege = (() => {
         return einfuegen(link,[link.length-9,link.length-1])
       }
       const zeichen = name==='fett' ? '**' : '*'
-      einfuegen(zeichen+inhalt+zeichen,[zeichen.length,zeichen.length+inhalt.length])
+      // Absatzgrenzen, Listennummern und Leerraum außerhalb der Markdown-Zeichen lassen.
+      const formatiert=inhalt.split('\n').map((zeile,i)=>{
+        const anfang=i || !feld.selectionStart || feld.value[feld.selectionStart-1]==='\n'
+        const prefix=anfang?zeile.match(/^\s*(?:>\s*)*(?:(?:\d+[.)]|[-+*]|#{1,6})\s+)?/)[0]:''
+        const kern=zeile.slice(prefix.length).trim()
+        if (!kern) return zeile
+        const pos=zeile.indexOf(kern,prefix.length)
+        return zeile.slice(0,pos)+zeichen+kern+zeichen+zeile.slice(pos+kern.length)
+      }).join('\n')
+      if (formatiert===inhalt) return
+      const beginn=formatiert.indexOf(zeichen)+zeichen.length
+      einfuegen(formatiert,[beginn,formatiert.lastIndexOf(zeichen)])
     }
     function umschalten(lesenAn) {
       feld.hidden = anhaenge.hidden = lesenAn
@@ -224,6 +268,13 @@ const beitraege = (() => {
             hinweis('Bitte wähle eine Datei mit höchstens 10 MB.')
             continue
           }
+          if (feld.form?.id==='fragen-editor') {
+            const vorhanden=[...vorlaeufig].filter(([id])=>feld.value.includes('bild:'+id))
+            if (vorhanden.length>=20 || vorhanden.reduce((summe,[,bild])=>summe+bild.size,datei.size)>25*1024*1024) {
+              hinweis('Das Bild passt nicht mehr dazu. Pro Beitrag sind bis zu 20 neue Bilder mit zusammen 25 MB möglich.')
+              continue
+            }
+          }
           if (video) {
             const kopf = new Uint8Array(await datei.slice(0,12).arrayBuffer())
             const lesbar = datei.type==='video/webm'
@@ -231,11 +282,8 @@ const beitraege = (() => {
               : String.fromCharCode(...kopf.slice(4,8))==='ftyp'
             if (!lesbar) { hinweis('Das Video konnte nicht gelesen werden.'); continue }
           } else {
-            const bild = new Image()
-            bild.src = URL.createObjectURL(datei)
-            try { await bild.decode() }
+            try { await bildPruefen(datei) }
             catch { hinweis('Das Bild konnte nicht gelesen werden.'); continue }
-            finally { URL.revokeObjectURL(bild.src) }
           }
           const dateiId = neuId().replaceAll('-','').slice(0,16)
           const name = datei.name.replace(/\.[^.]+$/,'').replace(/[\[\]\\\r\n]/g,' ') || (video?'Video':'Bild')
@@ -243,8 +291,8 @@ const beitraege = (() => {
           if (feld.hidden) umschalten(false)
           if (ticket) {
             const groesse=[...dateiliste.keys()].reduce((summe,key)=>summe+vorlaeufig.get(key).size,datei.size)
-            if (dateiliste.size>=20 || groesse>20*1024*1024) {
-              hinweis('Pro Beitrag sind höchstens 20 Dateien und insgesamt 20 MB möglich.')
+            if (dateiliste.size>=20 || groesse>25*1024*1024) {
+              hinweis('Pro Beitrag sind höchstens 20 Dateien und insgesamt 25 MB möglich.')
               continue
             }
             vorlaeufig.set(dateiId,datei)
@@ -255,6 +303,7 @@ const beitraege = (() => {
             continue
           }
           vorlaeufig.set(dateiId,datei)
+          feld.form?.entwurfsbilder?.add({id:dateiId})
           if (entwurf) entwurf.dateien.add(dateiId)
           const davor = feld.value.slice(0,feld.selectionStart)
           const trenner = davor && !davor.endsWith('\n') ? '\n' : ''
@@ -355,10 +404,10 @@ const beitraege = (() => {
     feld.form?.addEventListener('submit',e => {
       const bilder=new Set([...volltext().matchAll(verweis)].map(treffer=>treffer[2]).filter(id=>vorlaeufig.has(id)))
       const groesse=[...bilder].reduce((summe,id)=>summe+vorlaeufig.get(id).size,0)
-      if (rahmen.ariaBusy!=='true' && groesse<=20*1024*1024 && bilder.size<=20) return
+      if (rahmen.ariaBusy!=='true' && groesse<=25*1024*1024 && bilder.size<=20) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      hinweis(bilder.size>20?'Bitte füge höchstens 20 Dateien ein.':groesse>20*1024*1024?'Bitte füge höchstens 20 MB an Dateien auf einmal hinzu.':'Die Datei wird noch verarbeitet.')
+      hinweis(bilder.size>20?'Bitte füge höchstens 20 Dateien ein.':groesse>25*1024*1024?'Bitte füge höchstens 25 MB an Dateien auf einmal hinzu.':'Die Datei wird noch verarbeitet.')
     },true)
     anpassen()
   }
@@ -424,5 +473,5 @@ const beitraege = (() => {
     bilderAnzeigen()
   }
   const hatEntwurf=()=>korrekturen.size>0 || vorlaeufig.size>0
-  return {hatEntwurf,lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}
+  return {hatEntwurf,lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,entwurfLaden,mitAnhaengen,ticketLeeren,korrektur,bearbeiten,beenden,speichern}
 })()

@@ -317,7 +317,7 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
             return stand?json(stand):antwort(204)
           }
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
-          const inhalt=await lesen(req,32*1024*1024)
+          const inhalt=await lesen(req,40*1024*1024)
           let paket
           try { paket=JSON.parse(inhalt) } catch { pruefe(false) }
           const stand=await speichern(pool,profil,paket,speicher,versand)

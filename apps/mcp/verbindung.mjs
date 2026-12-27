@@ -8,7 +8,7 @@ const meldungen={
   403:'Dafür fehlt dir die Berechtigung.',
   404:'Nicht gefunden.',
   409:'Der Stand hat sich gerade geändert. Bitte lies den Eintrag neu und versuche es erneut.',
-  413:'Die Dateien sind zu groß. Möglich sind 10 MB je Datei und 20 MB insgesamt.'
+  413:'Die Dateien sind zu groß. Möglich sind 10 MB je Datei und 25 MB insgesamt.'
 }
 
 export function verbindung(ursprung,ablage) {
