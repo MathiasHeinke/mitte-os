@@ -186,21 +186,21 @@ export function lokaleTermine(db) {
   }
 }
 
-export function terminbrief(t,basis,organisator,vorschau=false,eigen=false,entfernt=false) {
-  const titel=t.abgesagt?'Abgesagt':!t.zeit?'Termin finden':t.folge?'Termin geändert':eigen?'Dein Termin':'Einladung'
+export function terminbrief(t,basis,organisator,vorschau=false,eigen=false,entfernt=false,aktualisierung=false) {
+  const titel=aktualisierung?'Gästeliste aktualisiert':t.abgesagt?'Abgesagt':!t.zeit?'Termin finden':t.folge?'Termin geändert':eigen?'Dein Termin':'Einladung'
   const video=t.zeit && !t.abgesagt && t.ort.art==='livekit'
   const ziel=basis+'/os/termine'+(entfernt?'':'/'+t.id)
   const antwort=t.zeit && !eigen && !t.abgesagt
   const zeit=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'full',timeStyle:'short',timeZone:'Europe/Berlin'})
   const wer=eigen?'Du hast':organisator+' hat'
-  const einleitung=entfernt?'Deine Einladung zu diesem Termin wurde zurückgezogen.':t.abgesagt?wer+' das Treffen abgesagt.':t.zeit
+  const einleitung=aktualisierung?'Die Gästeliste oder eine Antwort hat sich geändert. Die Uhrzeit bleibt gleich.':entfernt?'Deine Einladung zu diesem Termin wurde zurückgezogen.':t.abgesagt?wer+' das Treffen abgesagt.':t.zeit
     ?wer+(t.folge?' den Termin geändert.':' den Termin festgelegt.'):organisator+' möchte wissen, wann du Zeit hast.'
   const absaetze=t.abgesagt?[]:[
     ...t.zeit?[zeit(t.zeit)]:t.zeiten.map(zeit),
     t.dauer+' Minuten · Berliner Zeit',
     t.ort.art==='livekit'?'MITTE Video · Der Raum öffnet 15 Minuten vor Beginn.':t.ort.wert,
-    ...eigen && t.zeit?['Du hast bereits zugesagt. Fehlt der Eintrag in deinem Kalender? Öffne den Termin und wähle „In Kalender eintragen“.']:[],
-    ...antwort?['Alle Eingeladenen sehen deine Antwort in MITTE OS.']:[]
+    ...eigen && t.zeit && !aktualisierung?['Du hast bereits zugesagt. Fehlt der Eintrag in deinem Kalender? Öffne den Termin und wähle „In Kalender eintragen“.']:[],
+    ...antwort?['Alle Eingeladenen sehen deine Antwort in MITTE OS. Bei aktivierten Terminmails erhält die Organisation auch eine Kalenderaktualisierung.']:[]
   ]
   const label=entfernt?'Alle Termine':antwort?'Zu- oder absagen':t.zeit||t.abgesagt?'Termin ansehen':'Verfügbarkeit angeben'
   const zusatz=video?{ziel:basis+'/os/konferenz/'+t.id,label:'Zum Videoanruf'}:null
@@ -255,7 +255,7 @@ export function kalender(t,basis,mail,konto,antwortadresse,eintrag=false,persone
   }
   return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MITTE//Termine//DE',
     ...eintrag?[]:['METHOD:'+(absage?'CANCEL':'REQUEST')],'BEGIN:VEVENT','UID:'+t.id+'@mitte.de','CLASS:PRIVATE',
-    'SEQUENCE:'+(t.einladungen?.[konto]??t.folge),'DTSTAMP:'+datum(t.geaendert),'DTSTART:'+datum(t.zeit),
+    'SEQUENCE:'+(t.einladungen?.[konto]??t.folge),'DTSTAMP:'+datum(eigen?(t.kalenderstand??t.geaendert):t.geaendert),'DTSTART:'+datum(t.zeit),
     'DTEND:'+datum(t.zeit+t.dauer*60000),'SUMMARY:'+wert(t.titel),
     ...eintrag?[]:['ORGANIZER;CN=MITTE:mailto:'+(antwortadresse??'updates@mitte.de'),...teilnehmer],
     'STATUS:'+(absage?'CANCELLED':'CONFIRMED'),

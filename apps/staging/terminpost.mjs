@@ -4,14 +4,17 @@ import {kalender,teilnahmeSetzen,terminbrief} from '../api/termine.mjs'
 import {pruefe} from './regeln.mjs'
 import {transaktion} from './daten.mjs'
 
-// Nur die jüngste Einladung je Termin zählt. Antworten ändern die Warteschlange nicht.
+// Nur die jüngste Einladung je Termin zählt.
 // Termine ohne ausdrücklichen Versandauftrag bleiben auch nach der Freischaltung still.
 export function planeTerminpost(termin,aktiv,alt) {
   delete termin.post
+  delete termin.statusAb
+  delete termin.kalenderstand
   if (!aktiv) return
+  if (termin.zeit && !termin.abgesagt) termin.kalenderstand=termin.geaendert
   const nurGaeste=alt && !termin.abgesagt && alt.zeit===termin.zeit && alt.folge===termin.folge
   const offen=termin.kreis.filter(id=>(termin.zeit || id!==termin.von) &&
-    (!nurGaeste || !alt.kreis.includes(id) || alt.post?.offen.includes(id)))
+    (!nurGaeste || id===termin.von || !alt.kreis.includes(id) || alt.post?.offen.includes(id)))
   // Absagen enthalten ausschließlich den bisher bekannten Zeitpunkt, nie neue Termindaten.
   const absagen={...alt?.post?.absagen}
   for (const id of termin.kreis) delete absagen[id]
@@ -19,10 +22,17 @@ export function planeTerminpost(termin,aktiv,alt) {
     if (!termin.kreis.includes(id)) absagen[id]={zeit:alt.zeit,folge:termin.kalenderNr??termin.folge}
   }
   offen.push(...Object.keys(absagen).map(Number))
-  if (offen.length) termin.post={offen,ab:Date.now(),versuch:0,absagen}
+  if (offen.length) termin.post={offen,ab:Date.now(),versuch:0,absagen,...nurGaeste && termin.zeit && {aktualisierung:true}}
 }
 
-export function ohnePost({post,live,ausgeblendet,...termin}) {
+// Kurz aufeinanderfolgende Antworten nur für die Organisation bündeln.
+// Ein bereits beanspruchter Versand darf später eingegangene Antworten nicht löschen.
+export function planeAntwortpost(neu,alt,konto) {
+  if (!alt.kalenderstand || neu.teilnahmen?.[konto]?.wahl===alt.teilnahmen?.[konto]?.wahl) return
+  neu.statusAb??=Date.now()+30000
+}
+
+export function ohnePost({post,statusAb,live,ausgeblendet,...termin}) {
   return termin
 }
 
@@ -59,6 +69,7 @@ export async function kalenderpost(pool,post,geheimnis,basis) {
         m.stand<Math.floor((t.terminstand??t.geaendert)/1000)*1000) return
     // Die persönliche Folge wurde oben geprüft. Später Eingeladene haben eine eigene Nummer.
     const neu=teilnahmeSetzen(t,gast.id,m.wahl,t.folge,jetzt,m.stand)
+    planeAntwortpost(neu,t,gast.id)
     if (neu!==t) await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[t.id,neu])
   })
 }
@@ -66,16 +77,23 @@ export async function kalenderpost(pool,post,geheimnis,basis) {
 async function beanspruchen(pool,live) {
   return transaktion(pool,async db=>{
     const {rows:[zeile]}=await db.query(`SELECT inhalt FROM mitte.termin
-      WHERE inhalt ? 'post' AND COALESCE((inhalt->>'live')::boolean,false)=$2 AND (inhalt#>>'{post,ab}')::bigint<=$1
-      ORDER BY (inhalt#>>'{post,ab}')::bigint LIMIT 1 FOR UPDATE SKIP LOCKED`,[Date.now(),live])
+      WHERE (inhalt ? 'post' OR inhalt ? 'statusAb') AND COALESCE((inhalt->>'live')::boolean,false)=$2
+        AND COALESCE(inhalt#>>'{post,ab}',inhalt->>'statusAb')::bigint<=$1
+      ORDER BY COALESCE(inhalt#>>'{post,ab}',inhalt->>'statusAb')::bigint LIMIT 1 FOR UPDATE SKIP LOCKED`,[Date.now(),live])
     if (!zeile) return
     const t=zeile.inhalt
+    t.post??={offen:[t.von],aktualisierung:true,versuch:0}
     const post=t.post
+    const [ziel]=post.offen
+    if (ziel===t.von && t.statusAb!==undefined) {
+      delete t.statusAb
+      // Dieselbe UID und SEQUENCE, aber ein neuer Zeitstempel für die Statusänderung.
+      t.kalenderstand=Math.max(Date.now(),t.kalenderstand+1000)
+    }
     post.kennung=randomUUID()
     post.ab=Date.now()+180000
     post.versuch++
-    await db.query("UPDATE mitte.termin SET inhalt=jsonb_set(inhalt,'{post}',$2) WHERE id=$1",[t.id,JSON.stringify(post)])
-    const [ziel]=post.offen
+    await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[t.id,t])
     const {rows:[gast]}=await db.query(`SELECT g.mail,v.name
       FROM mitte.konto g JOIN mitte.konto v ON v.id=$2
       WHERE g.id=$1 AND g.aktiv AND g.uid IS NOT NULL AND v.aktiv AND v.uid IS NOT NULL
@@ -105,7 +123,7 @@ export function terminpost(pool,versand,basis,geheimnis) {
       const aktuell=t.abgesagt || (t.zeit?t.zeit+t.dauer*60000:t.zeiten.at(-1))>Date.now()
       if (gast && aktuell && versand.erlaubt(gast.mail)) {
         try {
-          const brief=terminbrief(t,basis,gast.name,false,ziel===t.von,eintrag.entfernt)
+          const brief=terminbrief(t,basis,gast.name,false,ziel===t.von,eintrag.entfernt,ziel===t.von && post.aktualisierung)
           const antwort=kalenderweg(t,ziel,gast.mail,geheimnis,basis)
           await versand.senden(gast.mail,brief.titel,brief.text,brief.html,{
             hinweis:true,antwort,kalender:t.zeit?kalender(t,basis,gast.mail,ziel,antwort,false,eintrag.personen):undefined

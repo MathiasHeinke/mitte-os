@@ -19,7 +19,7 @@ const termine=(()=>{
   const versandhinweis=(fest,absage=false)=>{
     if (profil().terminTestpost) return 'Lokaler Test. Die E-Mails bleiben im Testpostfach.'
     if (!profil().terminversand) return 'Es wird keine E-Mail verschickt.'
-    return fest?'Du und deine Gäste erhalten je nach Einstellung '+(absage?'eine Absage per E-Mail.':'eine persönliche Kalendereinladung.'):'Die Gäste erhalten je nach Einstellung eine E-Mail.'
+    return fest?'Du und deine Gäste erhalten je nach Einstellung '+(absage?'eine Absage per E-Mail.':'eine persönliche Kalendereinladung. Bei Antworten erhältst du eine Aktualisierung.'):'Die Gäste erhalten je nach Einstellung eine E-Mail.'
   }
   const rahmen=(art='',quelle='')=>`<div data-termine="${art}" data-quelle="${text(quelle)}"></div>`
   let liste=[],konto,abfrage=0,uhr
@@ -173,7 +173,7 @@ const termine=(()=>{
         ${Object.entries({ja:'Zusagen',vielleicht:'Vielleicht',nein:'Ablehnen'}).map(([wahl,titel])=>
           `<button type="button" data-teilnahme="${wahl}" aria-pressed="${wahl===wert}">${titel}</button>`).join('')}
       </div>
-      <small>Alle Eingeladenen sehen deine Antwort.</small>
+      <small>Alle Eingeladenen sehen deine Antwort.${t.kalenderstand?' Die Organisation erhält sie auch im Kalender.':''}</small>
       <p class="termin-fehler" role="status"></p>
     </div>`
   }
@@ -607,7 +607,7 @@ const termine=(()=>{
       if (weg.length) info.push('Du entfernst '+weg.map(name).join(', ')+'.')
       if (t.zeit && !wahl.size) info.push('Nur du bleibst im Termin.')
       if (!gleich || !profil().terminversand || profil().terminTestpost) info.push(versandhinweis(!nurGaeste))
-      else if (t.zeit) info.push('Je nach Einstellung erhalten neue Gäste eine Einladung und entfernte Gäste eine Absage.')
+      else if (t.zeit) info.push('Je nach Einstellung erhältst du die neue Gästeliste, neue Gäste eine Einladung und entfernte Gäste eine Absage.')
       else info.push('Nur neue Gäste erhalten je nach Einstellung eine E-Mail.')
       meldung.textContent=info.join(' ')
       form.querySelector('[type=submit]').disabled=!!gleich && !hinzu.length && !weg.length
