@@ -6,7 +6,7 @@ import { fileTypeFromBuffer } from 'file-type'
 import sharp from 'sharp'
 import { Hinweis } from './sitzung.mjs'
 
-const jeDatei=10*1024*1024, zusammen=20*1024*1024
+const jeDatei=10*1024*1024, zusammen=25*1024*1024
 const bildarten=['image/png','image/jpeg','image/webp','image/gif','image/avif']
 const videoarten=['video/mp4','video/quicktime','video/webm']
 
@@ -33,7 +33,7 @@ export async function anhaengen(text,pfade=[],videos=false) {
   for (const p of pfade) {
     const {name,format,inhalt}=await datei(p,videos?[...bildarten,...videoarten]:bildarten)
     groesse+=inhalt.length
-    if (groesse>zusammen) throw new Hinweis('Zusammen dürfen die Dateien höchstens 20 MB groß sein.')
+    if (groesse>zusammen) throw new Hinweis('Zusammen dürfen die Dateien höchstens 25 MB groß sein.')
     const id=randomUUID().replaceAll('-','').slice(0,16), video=format.startsWith('video/')
     bilder.push({id,format,inhalt:inhalt.toString('base64')})
     verweise.push({ziel:(video?'video:':'bild:')+id,name:video?'Video':name||'Bild',benutzt:false})

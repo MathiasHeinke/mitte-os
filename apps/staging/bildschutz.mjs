@@ -11,7 +11,9 @@ export async function bereinigen(puffer,format) {
     const meta=await bild.metadata()
     pruefe(meta.width*meta.height<=50000000,413)
     // Aus Pixeln neu erzeugen. Auch unbekannte Textfelder und angehängte Daten entfallen.
-    const optionen=typ==='jpeg'?{quality:96,chromaSubsampling:'4:4:4'}:
+    // Bei PNG pro Zeile den günstigsten Filter wählen. Die Pixel bleiben unverändert.
+    const optionen=typ==='png'?{adaptiveFiltering:true}:
+      typ==='jpeg'?{quality:96,chromaSubsampling:'4:4:4'}:
       ['webp','avif'].includes(typ)?{lossless:true}:{}
     ausgabe=await bild.autoOrient().toFormat(typ,optionen).toBuffer()
     const neu=await sharp(ausgabe,{animated:true}).metadata()

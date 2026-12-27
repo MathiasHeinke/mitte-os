@@ -27,7 +27,8 @@ function editorStart() {
   }
   const key=entwurfSchluessel()
   const aufgabe=aufgaben.find(a=>a.id===id)
-  const quelle=()=>seite==='aufgabe'?aufgabe:seite==='beschluss'?frage?.verlauf:seite==='projekt'?findeProjekt(id):null
+  const quelle=()=>seite==='aufgabe'?aufgabe:seite==='beschluss'?frage?.verlauf:seite==='projekt'?findeProjekt(id):
+    seite==='frage' && frage?[frage.titel,frage.grund]:null
   const stand=objektEntwuerfe.get(key)?.stand ?? JSON.stringify(quelle())
   function werte() {
     const daten=Object.fromEntries(new FormData(form))
@@ -38,7 +39,18 @@ function editorStart() {
     if (form.elements.bezug) daten.bezug=form.elements.bezug.checked
     return daten
   }
-  form.oninput=()=>objektEntwuerfe.set(key,{stand,inhalt:werte()})
+  const entwurf=objektEntwuerfe.get(key) || {stand}
+  form.oninput=e=>{
+    if (e?.target.type==='file') return
+    const beginn=!entwurf.inhalt
+    entwurf.inhalt=werte()
+    if (form.id==='fragen-editor') {
+      entwurf.frageId??=frage?.id || neuId()
+      if (beginn) frageStatus(form,entwurf)
+    }
+    objektEntwuerfe.set(key,entwurf)
+  }
+  if (seite==='frage') frageVerbinden(form,entwurf)
   form.onkeydown=e=>{
     if (e.isComposing) return
     if (e.key==='Enter' && e.target.name==='titel' && !(e.metaKey||e.ctrlKey)) {
@@ -52,6 +64,8 @@ function editorStart() {
   }
   form.onsubmit=e=>{
     e.preventDefault()
+    if (form.inert || entwurf.sendet) return
+    if (form.querySelector('.schreibfeld[aria-busy=true]')) return hinweis('Die Bilder werden noch eingefügt. Bitte warte kurz.')
     if (stand!==JSON.stringify(quelle())) return hinweis('Der Inhalt hat sich inzwischen geändert. Prüfe die aktuelle Fassung, bevor du speicherst.')
     for (const feld of form.querySelectorAll('[required]')) {
       if (!feld.value.trim()) {
@@ -64,7 +78,11 @@ function editorStart() {
     const umfrage=umfrageanhaenge.holen(form)
     if (umfrage) inhalt.umfrage=umfrage
     for (const key of Object.keys(inhalt)) if (typeof inhalt[key]==='string' && key!=='ziel') inhalt[key]=['inhalt','grund'].includes(key)?inhalt[key].trimEnd():inhalt[key].trim()
-    const ziel=({feedback:speichereTicket,aufgabe:speichereAufgabe,frage:speichereFrage,projekt:speichereProjekt,beschluss:speichereBeschluss})[seite](inhalt)
+    if (seite==='frage') {
+      form.oninput()
+      return speichereFrage(inhalt,form,key,entwurf)
+    }
+    const ziel=({feedback:speichereTicket,aufgabe:speichereAufgabe,projekt:speichereProjekt,beschluss:speichereBeschluss})[seite](inhalt)
     if (!ziel) return
     sichern()
     umfrageanhaenge.entfernen(form)
@@ -80,6 +98,7 @@ function verwerfen() {
   if (!zurueck) return
   if (seite==='feedback') beitraege.ticketLeeren(true)
   umfrageanhaenge.entfernen($('form[data-editor]'))
+  if (seite==='frage') beitraege.bestaetigen($('#fragen-editor').entwurfsbilder)
   objektEntwuerfe.delete(entwurfSchluessel())
   ersetzeSeite(zurueck)
 }
@@ -347,15 +366,16 @@ function frageQuelle() {
 }
 function fragenEditor() {
   const {bezug,thema,zurueck}=frageQuelle()
-  const zentral=thema!=='vorstellungen' && new URLSearchParams(location.search).has('abstimmung')
-  const f=vorlage() || {projekt:thema,bezug:true,mitUmfrage:zentral,zentral}
-  const vorstellung=thema==='vorstellungen'
+  const zentral=!frage && thema!=='vorstellungen' && new URLSearchParams(location.search).has('abstimmung')
+  const f=vorlage() || frage || {projekt:thema,bezug:true,mitUmfrage:zentral,zentral}
+  const vorstellung=frage?frage.vorstellung:thema==='vorstellungen'
+  const ziel=frage?mitEinstieg('frage/'+frage.id):zurueck
   const [g,t]=bezug.split('/')
-  return `<form class="objekt-editor" data-editor id="fragen-editor" data-zurueck="${zurueck}">
+  return `<form class="objekt-editor" data-editor id="fragen-editor" data-zurueck="${ziel}">
     ${titelFeld(vorstellung?'Titel deiner Vorstellung':zentral?'Worüber möchtest du abstimmen?':'Was möchtest du klären?',f.titel??(vorstellung?'Hallo, ich bin '+profil().name:''))}
     <div class="metadaten eigenschaften">
-      ${vorstellung?'<span>Vorstellungen · Für alle Mitglieder sichtbar</span>':eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
-      ${vorstellung || zentral?'':umfragen.schalter(f)}
+      ${vorstellung?'<span>Vorstellungen · Für alle Mitglieder sichtbar</span>':frage?projektname(frage.projekt):eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
+      ${frage || vorstellung || zentral?'':umfragen.schalter(f)}
       ${bezug?`<label class="zeile" ${f.projekt!=='agenten'?'hidden':''}><input type="checkbox" name="bezug" ${f.bezug?'checked':''}> Mit Entwurf „${beispiele[g][t][0]}“ verbinden</label>`:''}
     </div>
     ${vorstellung?`<section id="vorstellungsfragen">
@@ -368,14 +388,102 @@ function fragenEditor() {
       </ul>
     </section>`:''}
     ${vorstellung?editorText('grund','Deine Vorstellung …',f.grund,true,'vorstellungsfragen'):editorText('grund','Hintergrund der Frage (optional)',f.grund)}
-    ${vorstellung?'':umfragen.editor(f,false,zentral)}
-    ${editorAktionen(vorstellung?'Vorstellung teilen':zentral?'Abstimmung starten':'Frage stellen')}
+    ${frage || vorstellung?'':umfragen.editor(f,false,zentral)}
+    <div class="entwurfsfehler" role="alert" hidden></div>
+    <div class="aktionen">
+      <input type="file" accept=".json,application/json" hidden aria-label="Gesicherten Entwurf auswählen" data-entwurf>
+      <button type="button" class="weiter" data-oeffnen>Entwurf öffnen</button>
+      <button type="button" class="weiter" data-sichern hidden>Entwurf sichern</button>
+      ${knopf('verwerfen','Abbrechen','','weiter')}
+      <button type="submit" class="primaer"><span>${frage?'Änderungen speichern':vorstellung?'Vorstellung teilen':zentral?'Abstimmung starten':'Frage stellen'}</span> ${icon('pfeil',15)}</button>
+    </div>
   </form>`
 }
-function speichereFrage(eingabe) {
+function frageVerbinden(form,entwurf) {
+  form.entwurfsbilder=entwurf.bilder??=new Set()
+  const auswahl=form.querySelector('[data-entwurf]')
+  const alt=frage
+  form.querySelector('[data-oeffnen]').onclick=()=>auswahl.click()
+  auswahl.onchange=async()=>{
+    const datei=auswahl.files[0]
+    auswahl.value=''
+    if (!datei || form.inert) return
+    if (entwurf.inhalt) return hinweis('Sichere oder verwirf zuerst den aktuellen Entwurf.')
+    form.inert=true
+    try {
+      if (datei.size>40*1024*1024) throw new Error()
+      const {aenderungen,bilder}=JSON.parse(await datei.text())
+      const teile=aenderungen.filter(e=>e.bereich==='fragen')
+      if (teile.length!==1) throw new Error()
+      const {wert,fassung,basis}=teile[0]
+      const u=wert.umfrageEntwurf
+      if (u && (alt || !form.elements.antwortoption || !Array.isArray(u.antworten) ||
+        u.antworten.length<2 || u.antworten.length>10 || u.antworten.some(a=>typeof a!=='string' || a.length>100))) throw new Error()
+      if (wert.umfrage || (!u && form.elements.zentral?.disabled && form.elements.zentral.checked)) throw new Error()
+      if (alt?wert.id!==alt.id || !fassung:fassung!==0 || findeFrage(wert.id)) throw new Error()
+      if (alt && basis!==entwurf.stand) return hinweis('Der Startbeitrag hat sich geändert. Vergleiche die Sicherung mit dem aktuellen Beitrag.')
+      if (typeof wert.titel!=='string' || wert.titel.length>160 || typeof wert.grund!=='string' || wert.grund.length>100000 ||
+          !!wert.vorstellung!==!!(alt?.vorstellung || reiter==='vorstellungen')) throw new Error()
+      if (!alt && wert.projekt && !findeProjekt(wert.projekt)) throw new Error()
+      const grund=await beitraege.entwurfLaden(wert.grund,bilder,alt?.grund,form)
+      if (!form.isConnected) return
+      if (!alt && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(wert.id)) entwurf.frageId=wert.id
+      form.elements.titel.value=wert.titel
+      if (form.elements.projekt) form.elements.projekt.value=wert.projekt||''
+      form.elements.grund.value=grund
+      form.elements.grund.dispatchEvent(new Event('input',{bubbles:true}))
+      if (u) {
+        Object.assign(entwurf.inhalt,{mitUmfrage:true,antworten:u.antworten,mehrfach:!!u.mehrfach,
+          ohneNamen:!!u.ohneNamen,zentral:!!u.zentral || form.elements.zentral.disabled,frist:String(u.frist||'')})
+        zeichnen()
+      }
+      hinweis('Entwurf geöffnet. Prüfe ihn vor dem Absenden.')
+    } catch { hinweis('Wähle die JSON-Sicherung eines passenden Diskussionsentwurfs.') }
+    finally { form.inert=false }
+  }
+  form.querySelector('[data-sichern]').onclick=async()=>{
+    if (form.querySelector('.schreibfeld[aria-busy=true]')) return hinweis('Die Bilder werden noch eingefügt. Bitte warte kurz.')
+    const {titel,grund,projekt}=entwurf.inhalt
+    const wert={id:entwurf.frageId,titel,grund,projekt:alt?.projekt??projekt,vorstellung:alt?.vorstellung || reiter==='vorstellungen'}
+    const {mitUmfrage,antworten,mehrfach,ohneNamen,zentral,frist}=entwurf.inhalt
+    if (mitUmfrage) wert.umfrageEntwurf={antworten,mehrfach,ohneNamen,zentral,frist}
+    const fassung=alt?(fassungen['fragen/'+alt.id]??version):0
+    try {
+      const bilder=await Promise.all(beitraege.bildpaket(grund))
+      sicherungSpeichern({aenderungen:[{bereich:'fragen',wert,fassung,basis:alt?entwurf.stand:undefined}],bilder})
+    } catch { hinweis('Die Sicherung ist fehlgeschlagen. Lass den Entwurf geöffnet und versuche es erneut.') }
+  }
+  frageStatus(form,entwurf)
+}
+function frageStatus(form,entwurf) {
+  const fehler=form.querySelector('.entwurfsfehler')
+  fehler.hidden=!entwurf.fehler
+  fehler.textContent=entwurf.fehler||''
+  form.querySelector('[data-oeffnen]').hidden=!!entwurf.inhalt
+  form.querySelector('[data-sichern]').hidden=!entwurf.inhalt
+  form.inert=!!entwurf.sendet
+  form.ariaBusy=String(form.inert)
+  const titel=form.querySelector('[type=submit] span')
+  titel.dataset.titel??=titel.textContent
+  const beschriftung=form.inert?'Wird gespeichert …':titel.dataset.titel
+  if (titel.textContent!==beschriftung) titel.textContent=beschriftung
+}
+async function speichereFrage(eingabe,form,key,entwurf) {
   const {titel,grund,projekt,bezug}=eingabe
+  const alt=frage
+  if (alt && (istAbgeschlossen(alt) || mitAbstimmung(alt) || alt.person!==profil().name)) return hinweis('Diese Diskussion kann nicht mehr geändert werden.')
+  if (alt && titel===alt.titel && grund===alt.grund) return verwerfen()
   const quelle=frageQuelle()
-  const f={id:neuId(),titel,grund,projekt,entwurf:bezug && projekt==='agenten'?quelle.bezug:'',
+  // Dieselbe Kennung auch dann verwenden, wenn nur die Antwort auf das Speichern verloren ging.
+  const gespeichert=!alt && findeFrage(entwurf.frageId)
+  if (gespeichert) {
+    if (gespeichert.person!==profil().name || gespeichert.titel!==titel || gespeichert.grund!==grund || gespeichert.projekt!==(projekt??''))
+      return hinweis('Die Diskussion wurde bereits mit anderem Inhalt gespeichert. Sichere deinen Entwurf und prüfe den Beitrag.')
+    beitraege.bestaetigen(entwurf.bilder)
+    objektEntwuerfe.delete(key)
+    return ersetzeSeite(mitEinstieg('frage/'+gespeichert.id))
+  }
+  const f=alt?{...alt,titel,grund,bearbeitet:true}:{id:entwurf.frageId,titel,grund,projekt,entwurf:bezug && projekt==='agenten'?quelle.bezug:'',
     person:profil().name,zeit:Date.now(),beitraege:[],verlauf:[]}
   if (quelle.thema==='vorstellungen') { f.vorstellung=true; f.projekt='' }
   if (eingabe.mitUmfrage && !f.vorstellung) {
@@ -383,8 +491,23 @@ function speichereFrage(eingabe) {
     if (!f.umfrage) return
   }
   if (quelle.ansicht && projekt==='werkstatt') f.ansicht=true
-  fragen.unshift(f)
-  return mitEinstieg('frage/'+f.id+(zumThema(quelle.thema)(f)?themenpfad(quelle.thema):''))
+  const ziel=mitEinstieg('frage/'+f.id+(!alt && zumThema(quelle.thema)(f)?themenpfad(quelle.thema):''))
+  entwurf.sendet=true
+  entwurf.fehler=''
+  frageStatus(form,entwurf)
+  entwurf.fehler=await frageUebertragen(f,alt)
+  entwurf.sendet=false
+  if (!entwurf.fehler) {
+    beitraege.bestaetigen(entwurf.bilder)
+    objektEntwuerfe.delete(key)
+  }
+  if (entwurfSchluessel()!==key) return
+  if (!entwurf.fehler) return ersetzeSeite(ziel)
+  const aktuell=$('#fragen-editor')
+  if (aktuell) {
+    frageStatus(aktuell,entwurf)
+    aktuell.querySelector('.entwurfsfehler').scrollIntoView({block:'nearest'})
+  }
 }
 function entscheidungsEditor() {
   const b=beschluss(frage)

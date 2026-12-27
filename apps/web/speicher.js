@@ -312,6 +312,44 @@ async function stimmenAbgleichen(paket,versuche) {
   return true
 }
 
+// Der Startbeitrag bleibt bis zur Bestätigung im Editor. Erst dann darf er in
+// der Liste auftauchen, Antworten erhalten oder mit anderen Daten gesendet werden.
+async function frageUebertragen(f,alt) {
+  if (offen || schreibt || konflikt) return 'Bitte warte, bis deine anderen Änderungen gespeichert sind.'
+  schreibt=true
+  try {
+    const key='fragen/'+f.id
+    const bilder=await Promise.all(beitraege.bildpaket(f.grund))
+    const paket=profil().staging
+      ? {aenderungen:[{bereich:'fragen',wert:f,fassung:alt?fassungen[key]:0}],bilder}
+      : {version,daten:{...daten,fragen:alt?fragen.map(e=>e.id===f.id?f:e):[f,...fragen]},bilder}
+    const antwort=await schreiben(paket)
+    if (antwort.status===413) return 'Die Anhänge sind nach der Verarbeitung zu groß. Entferne oder verkleinere ein Bild und versuche es erneut.'
+    if (antwort.status===409) return 'Der Stand hat sich geändert. Prüfe die Diskussion vor einem weiteren Versuch.'
+    if (antwort.status===401) return 'Deine Sitzung ist abgelaufen. Sichere deinen Entwurf vor der erneuten Anmeldung.'
+    if (antwort.status===403) return 'Du kannst diese Diskussion gerade nicht ändern.'
+    if ([400,415,422].includes(antwort.status)) return 'Bitte prüfe deine Eingaben und die Bilddateien.'
+    if (!antwort.ok) throw new Error()
+    const ergebnis=await antwort.json()
+    if (profil().staging) {
+      if (!ergebnis.fassungen?.[key]) throw new Error()
+      for (const [feld,,,zeit] of ergebnis.zeiten?.[key]||[]) if (!feld) f.zeit=zeit
+      fassungen[key]=ergebnis.fassungen[key]
+      grundstand.set(key,JSON.stringify(f))
+    } else version=ergebnis.version
+    abgleich++
+    if (alt) Object.assign(alt,f)
+    else fragen.unshift(f)
+    beitraege.bestaetigen(bilder)
+  } catch {
+    return 'Keine Bestätigung erhalten. Prüfe deine Verbindung und versuche es erneut.'
+  } finally {
+    schreibt=false
+    if (offen && !konflikt) speichern()
+    else planen(300)
+  }
+}
+
 // Schnell aufeinanderfolgende Änderungen werden nacheinander bestätigt.
 async function speichern() {
   let versuche=0
@@ -331,7 +369,7 @@ async function speichern() {
       if ([400,403,409,413,422].includes(antwort.status)) {
         konflikt=true
         offen=true
-        const grund=antwort.status===413?'Die Übertragung ist zu groß. Insgesamt sind 32 MB möglich, davon bis zu 20 MB für Anhänge und 10 MB je Datei.':
+        const grund=antwort.status===413?'Die Übertragung ist zu groß. Insgesamt sind 40 MB möglich, davon bis zu 25 MB für Anhänge und 10 MB je Datei.':
           antwort.status===409?'Eine neuere Fassung liegt vor.':antwort.status===403?'Die Berechtigung fehlt.':'Bitte prüfe deine Eingaben und Anhänge.'
         fehlerZeigen(grund+' Deine Änderungen wurden nicht gespeichert. Sichere sie vor dem Neuladen.',()=>{
           offen=false
@@ -414,16 +452,17 @@ async function aktualisieren() {
 }
 
 window.addEventListener('beforeunload',e=>{
-  if (!verlassen && (schreibt || offen)) {
+  if (!verlassen && (schreibt || offen || [...objektEntwuerfe.values()].some(e=>e.frageId))) {
     e.preventDefault()
     e.returnValue=true
   }
 })
 
-document.querySelector('#sicherung').onclick=async()=>{
+function sicherungSpeichern(paket) {
   const link=document.createElement('a')
   link.download='mitte-ungespeicherte-aenderungen.json'
-  link.href=URL.createObjectURL(new Blob([JSON.stringify(await paketBauen(),null,2)],{type:'application/json'}))
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(paket,null,2)],{type:'application/json'}))
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
+document.querySelector('#sicherung').onclick=async()=>sicherungSpeichern(await paketBauen())

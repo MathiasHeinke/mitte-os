@@ -67,7 +67,8 @@ Mit ⌘ K oder Strg K öffnest du die Befehlspalette. Die Pfeiltasten wechseln d
 6. **Feedback testen.** Erstelle unter „Feedback“ ein Ticket mit Bild oder Video. Antworte mit dem zweiten Testkonto. Schließe das Ticket und öffne es unter „Abgeschlossen“ erneut. Unter „Mitglieder → Einladen“ können beide Testkonten die Willkommensmail ansehen. Es wird keine E-Mail verschickt. [Bewerbungen](staging.md#bewerbungen) gibt es in der lokalen Version nicht. Ihren Ablauf prüft `npm run test:browser` mit einer eigenen Testdatenbank.
 7. **Profil ergänzen.** Öffne „Mitglieder“ und wähle in deiner Zeile den Stift. Trage unter „Kontakt und Links“ einen erfundenen Namen bei GitHub und eine Website ein. Gib bei LinkedIn einen Link zu einer anderen Domain an. Der Dienst lehnt ihn ab, und deine Eingaben bleiben stehen. Leere das Feld und speichere. Öffne dein Profil anschließend mit dem zweiten Testkonto über deinen Namen in der Mitgliederliste. Es zeigt nur die ausgefüllten Felder.
 8. **Mit @ verweisen.** Tippe in einem Kommentar `@` und die ersten Buchstaben eines Mitglieds. Wähle es mit den Pfeiltasten und der Eingabetaste aus. Verweise danach auf einen Artikel und wähle ihn per Klick. Sende den Kommentar, lade die Seite neu und öffne beide Links. Benenne den Artikel um: Der Verweis zeigt den neuen Titel. Schreibe zum Vergleich `kim@example.org`. Dabei öffnet sich keine Suche.
-9. **Neustart prüfen.** Beende den Dienst mit Strg+C und starte ihn erneut. Gespeicherte Einträge und Bilder bleiben verfügbar. Ungespeicherte Eingaben bleiben beim Wechsel der Ansicht im Tab und gehen beim Neuladen verloren.
+9. **Entwurf prüfen.** Schreibe eine neue Frage mit Bild. Wähle „Entwurf sichern“, brich ab und lade die Seite neu. Öffne die Datei über „Entwurf öffnen“ in einer neuen Frage. Prüfe Titel, Text und Bild. Sende die Frage ab und ändere den Titel über den Stift. Am Startbeitrag steht jetzt „bearbeitet“. Nach dem Abschließen verschwindet der Stift.
+10. **Neustart prüfen.** Beende den Dienst mit Strg+C und starte ihn erneut. Gespeicherte Einträge und Bilder bleiben verfügbar. Ungespeicherte Eingaben bleiben beim Wechsel der Ansicht im Tab und gehen beim Neuladen verloren.
 
 ## Speicherung und Grenzen
 
@@ -75,7 +76,7 @@ Alle lokalen Konten teilen dieselben Arbeitsdaten. Auch Direktnachrichten sind i
 
 Für den lokalen Test verwenden wir eine zentrale SQLite-Datei. So können mehrere Browser denselben Stand lesen und der Start benötigt keine zusätzliche Datenbankinstallation. Ein reiner Browserspeicher würde die Browser voneinander trennen. Ein externer Dienst würde Einrichtung und Betrieb erfordern.
 
-Text und Verweise bilden eine gemeinsame Fassung. Bilder und Videos werden separat in derselben Datei abgelegt und zusammen mit dem Text gespeichert. Eine Datei darf höchstens 10 MB groß sein, pro Beitrag sind 20 MB neue Anhänge möglich. Die gesamte Übertragung ist auf 32 MB begrenzt.
+Text und Verweise bilden eine gemeinsame Fassung. Bilder und Videos werden separat in derselben Datei abgelegt und zusammen mit dem Text gespeichert. Eine Datei darf höchstens 10 MB groß sein, pro Beitrag sind 25 MB neue Anhänge möglich. Die gesamte Übertragung ist auf 40 MB begrenzt.
 
 Bei gleichzeitigen Änderungen kann auch die Bearbeitung verschiedener Aufgaben einen Versionskonflikt auslösen. Dann kannst du den ungespeicherten Stand als Datei herunterladen, neu laden und deine Änderungen anhand der Datei von Hand übertragen. Die Datei enthält den gesamten Textbestand und die noch ungespeicherten Bilder. Behandle sie als privat.
 
