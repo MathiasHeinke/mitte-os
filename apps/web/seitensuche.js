@@ -10,8 +10,8 @@ const seitensuche = (() => {
     if (!el) return false
     if (cache.has(el)) return cache.get(el)
     let ok = true
-    if (typeof el.checkVisibility === 'function') ok = el.checkVisibility()
-    else ok = el.getClientRects().length > 0
+    if (typeof el.checkVisibility === 'function') ok = el.checkVisibility({visibilityProperty: true})
+    else ok = el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
     cache.set(el, ok)
     return ok
   }
@@ -183,7 +183,7 @@ const seitensuche = (() => {
     kasten.setAttribute('aria-label', 'Auf Seite suchen')
     kasten.hidden = true
     kasten.innerHTML = `<svg class="lupe" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.2 3.2"/></svg>
-      <input id="seitensuche-feld" type="text" aria-label="Suchbegriff" placeholder="Auf Seite suchen …" autocomplete="off" spellcheck="false">
+      <input id="seitensuche-feld" type="text" maxlength="${maxBegriff}" aria-label="Suchbegriff" placeholder="Auf Seite suchen …" autocomplete="off" spellcheck="false">
       <span id="seitensuche-stand" aria-hidden="true"></span>
       <span id="seitensuche-ansage" class="nur-vorlesen" role="status" aria-live="polite"></span>
       <span class="trenner" aria-hidden="true"></span>

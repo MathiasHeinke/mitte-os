@@ -789,6 +789,7 @@ function abgleichen(alt,neu) {
 }
 // Nach einem Abgleich kann das ursprüngliche Feld durch ein neues ersetzt sein.
 function fokusMerken(fokus) {
+  if (!(fokus instanceof HTMLElement) || fokus === document.body) return ()=>null
   const formular=fokus.closest('main form')?.id
   const position=fokus.selectionStart, ende=fokus.selectionEnd, richtung=fokus.selectionDirection
   const feldposition=fokus.scrollTop
@@ -829,7 +830,7 @@ function uebernehmen(stand,konto) {
     const neu=$('.gruppenmitglieder, .mithelfenhinweis')
     if (neu) neu.open=details.open
   }
-  if (!fokus.isConnected) {
+  if (!fokus?.isConnected) {
     const eingabe=wiederherstellen()
     if (verweis && eingabe) verweise.fortsetzen(eingabe,verweis)
   }

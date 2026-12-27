@@ -1205,10 +1205,32 @@ async function seitensuchePruefen(a,weg) {
     assert.ok(kasten.x>=0 && kasten.x+kasten.width<=width && kasten.y>=(width<=600?52:0))
   }
   await a.setViewportSize(vorher)
-  // Escape schließt die Suche und räumt die Hervorhebung auf.
+  // Escape schließt die Suche, räumt die Hervorhebung auf und fokussiert main statt body.
   await a.keyboard.press('Escape')
   await leiste.waitFor({state:'hidden'})
   assert.equal(await a.evaluate(()=>CSS.highlights.has('mitte-suche') || CSS.highlights.has('mitte-suche-aktiv')),false)
+  await a.evaluate(()=>document.activeElement?.blur())
+  assert.equal(await a.evaluate(()=>document.activeElement===document.body),true)
+  await a.keyboard.press('Control+f')
+  await leiste.waitFor({state:'visible'})
+  await a.keyboard.press('Escape')
+  await leiste.waitFor({state:'hidden'})
+  assert.equal(await a.evaluate(()=>document.activeElement===document.querySelector('main')),true)
+
+  // Mit visibility:hidden ausgeblendeter Text wird nicht als Treffer gezählt und lange Eingaben auf 500 Zeichen begrenzt.
+  await a.evaluate(()=>{
+    const p=document.createElement('p')
+    p.style.visibility='hidden'
+    p.textContent='VersteckterTestbegriff777'
+    document.querySelector('#seite').append(p)
+  })
+  await a.keyboard.press('Control+f')
+  await feld.fill('VersteckterTestbegriff777')
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  await feld.fill('a'.repeat(550))
+  assert.equal((await feld.inputValue()).length,500)
+  await a.keyboard.press('Escape')
+  await leiste.waitFor({state:'hidden'})
 
   await weg(a,'aufgabe/neu')
   const editor=a.locator('#aufgaben-editor')
