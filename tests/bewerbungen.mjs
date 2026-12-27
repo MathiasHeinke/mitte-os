@@ -156,6 +156,33 @@ try {
   await bild('liste')
   await a.setViewportSize({width:1280,height:900})
 
+  // Die persönliche Bestätigung gilt nur für die konkret angezeigte Nachricht.
+  await a.goto(eva)
+  await knopf('Prüfung beginnen').click()
+  await stand('In Prüfung')
+  const id=Number(eva.split('/').pop())
+  const vorbereiten=async()=>{
+    const r=await a.request.put(ort+'/api/bewerbungen/mcp?app=Beispiel',{headers:{Origin:ort,'X-Mitte-Profil':'1'},
+      data:{id,stand:2,art:'zusage',nachricht:'Wir freuen uns auf deine Ideen.'}})
+    assert.equal(r.status(),200)
+    await knopf('Aktualisieren').click()
+    await a.locator('.ki-entwurf').waitFor()
+    assert.match(await a.locator('.ki-entwurf').innerText(),/eva@example.org/)
+  }
+  await vorbereiten()
+  await knopf('Entwurf verwerfen').click()
+  await a.locator('.ki-entwurf').waitFor({state:'detached'})
+  assert.equal(post.length,0)
+  await a.setViewportSize({width:320,height:760})
+  await vorbereiten()
+  assert.ok(await a.locator('.ki-entwurf').evaluate(el=>el.scrollWidth<=el.clientWidth))
+  await knopf('Zusage bestätigen und senden').click()
+  await stand('Zugesagt')
+  assert.equal(post.length,1)
+  assert.match(post[0].text,/Wir freuen uns auf deine Ideen/)
+  await a.getByText('Entwurf von Lokal · Beispiel bestätigt.').waitFor()
+  await a.setViewportSize({width:1280,height:900})
+
   // Ohne Verwaltung sind weder Verweis noch Inhalt sichtbar.
   await b.goto(ort+'/os/mitglieder')
   await b.locator('h1').waitFor()

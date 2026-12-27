@@ -6,6 +6,7 @@ import { sesVersand } from '../api/versand.mjs'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { dienst } from './dienst.mjs'
 import { anbieter } from './supabase.mjs'
+import { guardDuty } from './virenpruefung.mjs'
 import { adresse } from './zugang.mjs'
 
 const env=process.env
@@ -53,7 +54,11 @@ try {
   await pool.query('SELECT p.ursprung,v.rechte,e.wert FROM mitte.mcp_programm p,mitte.mcp_verbindung v,mitte.mcp_verbraucht e LIMIT 0')
   const passkeys=await pool.query("SELECT 1 WHERE to_regclass('mitte.passkey') IS NOT NULL")
   if (!passkeys.rowCount) throw Object.assign(new Error('Datenbank für Passkeys fehlt.'),{code:'SCHEMA_FEHLT'})
-  const speicher=await supabase?.speicher({einrichten:!testbetrieb})
+  const pruefen=guardDuty(env)
+  const speicher=await supabase?.speicher({einrichten:!testbetrieb,
+    pdfStand:testbetrieb && pruefen?env.MITTE_STAGING_PDF_STAND:undefined})
+  if (speicher) speicher.pruefen=pruefen
+  if (!pruefen) console.warn('Virenprüfung fehlt. Neue PDFs und Videos sind gesperrt.')
   let beenden,versand
   const testversand=testbetrieb && env.MITTE_TESTVERSAND==='aktiv'
   if (!testbetrieb || testversand) {
@@ -82,7 +87,9 @@ try {
     await pool.query('SELECT e.umfrage,t.inhalt FROM mitte.eintrag e,mitte.termin t LIMIT 0')
     if (Object.keys(env).some(k=>k.startsWith('LIVEKIT_')) && (!video || video.lokal)) throw new Error('Videozugang prüfen.')
   }
-  const server=dienst({pool,video,weiterleitung:env.MITTE_WEITERLEITUNG,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,testversand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
+  const terminschluessel=testversand?env.MITTE_TERMINPOST_GEHEIMNIS:undefined
+  if (terminschluessel && terminschluessel.length<32) throw new Error('Empfangsschlüssel für Kalenderantworten prüfen.')
+  const server=dienst({pool,video,terminschluessel,weiterleitung:env.MITTE_WEITERLEITUNG,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,testversand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
     // Der Browser sieht die eigene Domain, nicht die Adresse des Dienstes hinter Cloudflare.
     passkeys:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}})
   const stoppen=!testbetrieb && supabase?rueckblickStarten(pool,versand,server.postausgang):null

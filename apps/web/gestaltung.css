@@ -223,19 +223,26 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
 .pfad a {font-weight:425}
 .pfad>svg {opacity:.7}
 .oben {gap:4px;margin-left:auto}
-#apphinweis {display:flex;align-items:center;justify-content:flex-end;gap:9px;font-size:12px;line-height:16px;color:var(--schrift)}
-#apphinweis .sekundaer {font-size:12px;min-height:28px;padding:4px 10px;border-radius:8px}
-#apphinweis .symbol {color:var(--leise)}
-@media (max-width:1100px) {
-  body:has(#apphinweis) {grid-template-rows:auto minmax(0,1fr)}
-  header:has(#apphinweis) {flex-wrap:wrap;row-gap:0}
-  header:has(#apphinweis) .pfad {height:var(--oben)}
-  #apphinweis {width:100%;gap:6px;padding-bottom:8px}
+#anwesend:not([hidden]) {display:flex;align-items:center;padding:4px 6px;gap:0;white-space:nowrap;border-radius:20px}
+#anwesend:hover {background:var(--hover)}
+#anwesend .person,#anwesend .weitere {width:27px;height:27px;border:2px solid var(--rechts);border-radius:50%;font-size:10px}
+#anwesend .person+.person,#anwesend .weitere {margin-left:-7px}
+#anwesend .weitere {display:grid;place-items:center;min-width:27px;width:auto;padding-inline:5px;background:var(--feld)}
+#anwesend .onlinetext {display:flex;gap:5px;align-items:center;margin-left:7px;font-size:12px}
+#anwesend .onlinetext::before {content:"";width:6px;height:6px;background:var(--gruen);border-radius:50%}
+@media (max-width:620px) {
+  #anwesend .onlinetext {font-size:0;gap:0;margin-left:3px}
+  #anwesend .person,#anwesend .weitere {width:23px;height:23px}
+  #anwesend .weitere {width:auto}
 }
-@media (max-width:480px) {
-  #apphinweis .symbol {width:28px}
-  #apphinweis img {width:24px;height:24px}
-}
+.onlinefenster {width:min(380px,92vw);max-height:76dvh;padding:18px 22px 10px;border:none;border-radius:16px;background:var(--rechts);color:var(--schrift)}
+.onlinefenster::backdrop {background:#17161466}
+.onlinefenster h2 {margin:0;font-size:18px}
+.onlinefenster p {line-height:1.55;margin:5px 0 12px}
+.onlinefenster ul {margin:0;padding:0;list-style:none}
+.onlinefenster li {display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:8px;border-top:1px solid var(--linie)}
+.onlinefenster li a:first-child {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;min-width:0}
+.onlinefenster li a:hover {color:var(--gruen)}
 .oben .testbetrieb {white-space:nowrap;line-height:18px;color:#704715;background:#fff0cd;border-color:#e4c990}
 @media(max-width:480px) {
   header:has(.testbetrieb) .pfad a,header:has(.testbetrieb) .pfad>svg {display:none}
@@ -422,10 +429,10 @@ body[data-seite=aufgabe] .autor strong {color:var(--schrift)}
   background:var(--schrift);color:var(--rechts);font-size:12px;font-weight:450;
   white-space:nowrap;z-index:2;pointer-events:none;border-radius:6px
 }
-body[data-seite=aufgaben] .reiter {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.reiter.listenfilter {flex-wrap:wrap;gap:0 20px}
+.reiter .profilfilter {max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .vorgang .person.frei {background:none;border:1px dashed var(--linie);color:var(--leise)}
 .vorgang>a:hover .person.frei {border-color:var(--leise)}
-body[data-seite=aufgaben] .reiter a {flex-shrink:0}
 
 /* Am Desktop stehen die Aktionen gegenüber der Bewertung. */
 .autor.fragenkopf {flex-wrap:nowrap;justify-content:space-between}
@@ -568,12 +575,12 @@ body[data-seite=info] #seite {max-width:calc(700px + 2 * var(--rand))}
   .kontozugang {flex-wrap:wrap}
   .kontaktfelder {grid-template-columns:minmax(0,1fr)}
 }
-@container(max-width:540px) {
-  body[data-seite=aufgaben] .reiter {display:grid;grid-template-columns:repeat(4,auto);gap:0 4px}
-  body[data-seite=aufgaben] .reiter a {justify-self:center;padding:9px 0}
+@container(max-width:840px) {
+  .reiter.listenfilter {column-gap:14px}
+  .reiter.listenfilter a {padding:9px 0}
 }
 @container(max-width:360px) {
-  body[data-seite=aufgaben] .reiter {font-size:12px}
+  .reiter.listenfilter {font-size:12px;column-gap:12px}
 }
 body.gast {grid-template-columns:0 1fr}
 body.gast :is(header,#navigation) {display:none}

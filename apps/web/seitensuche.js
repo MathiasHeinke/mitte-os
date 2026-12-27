@@ -39,7 +39,8 @@ const seitensuche = (() => {
         if (k.nodeType === Node.ELEMENT_NODE) {
           if (k.tagName === 'BR') return NodeFilter.FILTER_ACCEPT
           // Textknoten in Eingabefeldern enthalten Vorgaben, etwa den alten Entwurf.
-          if (k.matches('[hidden], .nur-vorlesen, script, style, noscript, template, svg, textarea, input, select')) return NodeFilter.FILTER_REJECT
+          // Die formatierte Schreibansicht gehört ebenfalls zum Entwurf.
+          if (k.matches('[hidden], .nur-vorlesen, script, style, noscript, template, svg, textarea, input, select, [contenteditable]')) return NodeFilter.FILTER_REJECT
           return NodeFilter.FILTER_SKIP
         }
         return k.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT

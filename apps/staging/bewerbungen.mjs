@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { sitzungPruefen, transaktion } from './daten.mjs'
 import { pruefe } from './regeln.mjs'
+import { vorschlag } from '../mcp/bewerbungen.mjs'
 import { adresse } from './zugang.mjs'
 
 // Die einzige Stelle, die festlegt, wer Bewerbungen sehen und bearbeiten darf.
@@ -35,20 +36,83 @@ export function bewerbungen(pool,einladen,post) {
   const festhalten=(db,profil,bewerbung,aktion,notiz='')=>db.query(
     'INSERT INTO mitte.bewerbungsverlauf(bewerbung,konto,aktion,notiz) VALUES($1,$2,$3,$4)',[bewerbung,profil.id,aktion,notiz])
 
-  async function liste(profil) {
+  async function liste(profil,db=pool) {
     berechtigt(profil)
-    return (await pool.query(`SELECT ${felder} FROM mitte.bewerbung b LEFT JOIN mitte.konto k ON k.id=b.konto
+    return (await db.query(`SELECT ${felder} FROM mitte.bewerbung b LEFT JOIN mitte.konto k ON k.id=b.konto
       ORDER BY b.eingang DESC,b.id DESC`)).rows
   }
-  async function einzeln(profil,wert) {
+  async function mitVerlauf(db,profil,wert) {
     berechtigt(profil)
     const nummer=id.parse(Number(wert))
-    const {rows:[bewerbung]}=await pool.query(`SELECT ${felder},b.inhalt,b.profil FROM mitte.bewerbung b
+    const {rows:[bewerbung]}=await db.query(`SELECT ${felder},b.inhalt,b.profil,
+      to_regclass('mitte.bewerbungsentwurf') IS NOT NULL AS entwuerfe FROM mitte.bewerbung b
       LEFT JOIN mitte.konto k ON k.id=b.konto WHERE b.id=$1`,[nummer])
     pruefe(bewerbung,404)
-    const {rows}=await pool.query(`SELECT v.zeit,v.aktion,v.notiz,k.name AS person FROM mitte.bewerbungsverlauf v
+    const {rows}=await db.query(`SELECT v.zeit,v.aktion,v.notiz,k.name AS person FROM mitte.bewerbungsverlauf v
       LEFT JOIN mitte.konto k ON k.id=v.konto WHERE v.bewerbung=$1 ORDER BY v.id`,[nummer])
-    return {...bewerbung,direkt:post.direkt,verlauf:rows.map(v=>({...v,person:v.person??bewerbung.name}))}
+    return {...bewerbung,verlauf:rows.map(v=>({...v,person:v.person??bewerbung.name}))}
+  }
+
+  async function einzeln(profil,wert) {
+    const {entwuerfe,...bewerbung}=await mitVerlauf(pool,profil,wert)
+    const ergebnis={...bewerbung,direkt:post.direkt}
+    // Vor der separaten Freigabe der Migration bleibt die manuelle Bearbeitung verfügbar.
+    if (!entwuerfe) return ergebnis
+    const {rows:[entwurf]}=await pool.query(`SELECT e.id,e.art,e.nachricht,e.app,e.bis FROM mitte.bewerbungsentwurf e
+      JOIN mitte.sitzung s ON s.kennung=e.sitzung LEFT JOIN mitte.mcp_verbindung v ON v.id=e.freigabe
+      WHERE e.bewerbung=$1 AND e.konto=$2 AND e.stand=$3 AND e.mail=$4 AND e.bis>now() AND s.bis>now()
+      AND (e.freigabe IS NULL OR (v.gueltig>now() AND v.bis>now() AND v.rechte @> ARRAY['mitte.bewerbungen','mitte.schreiben']))`,
+      [bewerbung.id,profil.id,bewerbung.verlauf.length,bewerbung.mail])
+    return {...ergebnis,entwurf}
+  }
+
+  async function mcp(p,nummer,daten,lokal) {
+    berechtigt(p)
+    const web=!!p.freigabe
+    pruefe(web?p.rechte.includes('mitte.bewerbungen'):!!lokal,403)
+    const app=web?new URL(p.ziel).host:'Lokal · '+z.string().trim().min(1).max(80).regex(/^[^\p{C}]+$/u).parse(lokal)
+    return transaktion(pool,async db=>{
+      await sitzungPruefen(db,p)
+      const protokoll=(aktion,ziel)=>db.query('INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,$2,$3)',
+        [p.id,aktion,JSON.stringify({app,freigabe:p.freigabe,...ziel})])
+      if (daten===undefined) {
+        if (!nummer) {
+          await protokoll('bewerbung-mcp-lesen',{})
+          return (await liste(p,db)).map(({id,name,eingang,zustand})=>({id,name,eingang,zustand}))
+        }
+        // Nur diese Angaben gehen an die App. Entwurf, Bestätigungskennung und Foto bleiben lokal.
+        const {id,name,mail,eingang,zustand,inhalt,verlauf}=await mitVerlauf(db,p,nummer)
+        await protokoll('bewerbung-mcp-lesen',{id})
+        return {id,name,mail,eingang,zustand,inhalt,verlauf,stand:verlauf.length}
+      }
+      pruefe(!web || p.rechte.includes('mitte.schreiben'),403)
+      const f=vorschlag.parse(daten)
+      const {rows:[b]}=await db.query('SELECT mail,zustand FROM mitte.bewerbung WHERE id=$1 FOR UPDATE',[f.id])
+      pruefe(b,404)
+      pruefe(['pruefung','rueckfrage'].includes(b.zustand),409)
+      const {rows:[stand]}=await db.query('SELECT count(*)::int AS zahl FROM mitte.bewerbungsverlauf WHERE bewerbung=$1',[f.id])
+      pruefe(stand.zahl===f.stand,409)
+      await db.query('DELETE FROM mitte.bewerbungsentwurf WHERE bis<=now() OR (bewerbung=$1 AND konto=$2)',[f.id,p.id])
+      const {rows:[e]}=await db.query(`INSERT INTO mitte.bewerbungsentwurf(bewerbung,konto,sitzung,freigabe,app,stand,mail,art,nachricht)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,bis`,[f.id,p.id,p.kennung,p.freigabe,app,f.stand,b.mail,f.art,f.nachricht])
+      await protokoll('bewerbung-mcp-entwurf',{id:f.id,art:f.art,entwurf:e.id})
+      return {id:f.id,art:f.art,bis:e.bis}
+    })
+  }
+
+  async function bestaetigen(db,p,f) {
+    const {rows:[e]}=await db.query(`DELETE FROM mitte.bewerbungsentwurf WHERE id=$1 AND konto=$2 AND bewerbung=$3
+      AND bis>clock_timestamp() RETURNING *`,[f.entwurf,p.id,f.id])
+    pruefe(e,409)
+    if (f.aktion==='verwerfen') return
+    try {
+      await sitzungPruefen(db,{...p,kennung:e.sitzung,freigabe:e.freigabe,rechte:['mitte.bewerbungen','mitte.schreiben']})
+    } catch (fehler) {
+      // Nur die App-Sitzung kann hier abgelaufen sein. Die Browseranmeldung bleibt gültig.
+      if (fehler.status===401) pruefe(false,409)
+      throw fehler
+    }
+    return e
   }
 
   async function einladungSenden(profil,nummer) {
@@ -66,6 +130,10 @@ export function bewerbungen(pool,einladen,post) {
 
   async function ausfuehren(profil,wert) {
     berechtigt(profil)
+    if (['bestaetigen','verwerfen'].includes(wert?.aktion)) {
+      const f=z.strictObject({aktion:z.enum(['bestaetigen','verwerfen']),id,entwurf:z.uuid()}).parse(wert)
+      return post.entwurf(profil,f,db=>bestaetigen(db,profil,f))
+    }
     if (wert?.aktion==='senden') return post.senden(profil,wert)
     const b=befehl.parse(wert)
     if (b.aktion==='einladung') {
@@ -96,5 +164,5 @@ export function bewerbungen(pool,einladen,post) {
       return {id:b.id}
     })
   }
-  return {liste,einzeln,ausfuehren}
+  return {liste,einzeln,ausfuehren,mcp}
 }

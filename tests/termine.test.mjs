@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {registrierung} from './profil.mjs'
 import {lokalerDienst} from '../apps/api/dienst.mjs'
-import {konferenzZugang,einlass} from '../apps/api/konferenz.mjs'
+import {konferenzZugang,einlass,wartebereich} from '../apps/api/konferenz.mjs'
 import {neuerTermin,terminAendern,kalender} from '../apps/api/termine.mjs'
 import {umfragePruefen} from '../apps/api/umfragen.mjs'
 import {umfrageVerweis} from '../apps/mcp/darstellung.mjs'
@@ -72,6 +72,23 @@ test('Gleichzeitige Antworten bleiben erhalten. Nur die einladende Person darf d
   assert.throws(()=>terminAendern(fest,{aktion:'absagen',version:3},3),{status:404})
 })
 
+test('Feste Termine trennen Teilnahme von der Umfrage und behalten Zusagen nur bei gleicher Zeit',()=>{
+  const t=terminAendern(anlegen(),festlegen,1)
+  const ja={aktion:'teilnahme',wahl:'ja',vorher:null,version:1,folge:0}
+  assert.throws(()=>terminAendern(t,ja,1),{status:403})
+  assert.throws(()=>terminAendern(t,ja,3),{status:404})
+  assert.throws(()=>terminAendern(t,{...ja,konto:1},2),{status:400})
+  assert.throws(()=>terminAendern(t,ja,2,t.zeit+t.dauer*60000),{status:409})
+  const zugesagt=terminAendern(t,ja,2)
+  assert.equal(terminAendern(zugesagt,ja,2).version,2)
+  assert.throws(()=>terminAendern(zugesagt,{...ja,wahl:'nein'},2),{status:409})
+  const verlegt=terminAendern(zugesagt,{...festlegen,version:2,ort:{art:'adresse',wert:'Forum'}},1)
+  assert.equal(verlegt.teilnahmen[2].wahl,'ja')
+  const verschoben=terminAendern(verlegt,{...festlegen,version:3,zeit:zeit+60000},1)
+  assert.equal(verschoben.teilnahmen,undefined)
+  assert.throws(()=>terminAendern(verschoben,ja,2),{status:409})
+})
+
 test('Einladungen behalten die Kennung bei Änderung und Absage. Der Link enthält keinen Zugangsschlüssel',()=>{
   const t=terminAendern(anlegen({titel:'Änderung, '+'ü'.repeat(80)}),festlegen,1)
   const a=terminAendern(t,{...festlegen,zeit:zeit+60000,version:1},1)
@@ -103,8 +120,64 @@ test('Der LiveKit-Zugang gilt nur für die Person, den Raum und eine kurze Beitr
   assert.equal(daten.video.room,'termin-'+t.id+'-0')
   assert.equal(daten.video.roomJoin,true)
   assert.ok(!daten.video.roomAdmin)
+  assert.equal(daten.video.canPublishData,true)
   assert.equal(daten.sub,'mitglied-1')
   assert.ok(daten.exp*1000<=Date.now()+120000)
+})
+
+test('Gäste ändern erfordert die Organisation, die aktuelle Fassung und bei Chats die ursprüngliche Runde',()=>{
+  const t=anlegen()
+  const befehl={aktion:'gaeste',gaeste:[3],version:0}
+  const kontext={profil:ich,mitglieder:leute}
+  const aendern=(t,b,k=1,ctx=kontext)=>terminAendern(t,b,k,Date.now(),ctx)
+  assert.throws(()=>aendern(t,befehl,2),{status:403})
+  for (const gaeste of [[],[1],[2,2],[6]]) assert.throws(()=>aendern(t,{...befehl,gaeste}),{status:400})
+  assert.throws(()=>aendern(t,{...befehl,gaeste:[2,3]},1,{...kontext,profil:{...ich,verwaltung:false}}),{status:403})
+  const daten={nachrichten:[{id:'a',von:ich.name,an:leute[1].name}]}
+  const chat=anlegen({quelle:{art:'chat',id:'a'}},daten)
+  assert.throws(()=>aendern(chat,befehl,1,{...kontext,daten}),{status:403})
+  const antwort=aendern(t,{aktion:'antwort',werte:['ja','nein'],version:0},2)
+  assert.throws(()=>aendern(antwort,befehl),{status:409})
+  const neu=aendern(antwort,{...befehl,version:1})
+  assert.deepEqual(neu.kreis,[1,3])
+  assert.deepEqual(neu.antworten,{})
+  const fest=anlegen({fest:true,zeiten:[zeit]})
+  const alleine=aendern(fest,{...festlegen,gaeste:[]})
+  assert.deepEqual(alleine.kreis,[1])
+  assert.equal(alleine.terminstand,fest.geaendert)
+  assert.throws(()=>aendern(alleine,{aktion:'teilnahme',wahl:'ja',version:1,vorher:null,folge:0},2),{status:404})
+})
+
+test('Nur Eingeladene im Anruf dürfen Einlass gewähren. Die Freigabe ist persönlich, einmalig und auf den Raum begrenzt',async()=>{
+  const zugang={key:'test',secret:randomUUID(),url:'ws://127.0.0.1:7880',lokal:true}
+  let t=anlegen({fest:true,zeiten:[zeit]})
+  const max={id:2,name:'Max'},lea={id:3,name:'Lea'}
+  const live={getParticipant:async(raum,id)=>({state:id==='mitglied-2'?2:3})}
+  const w=wartebereich(zugang,()=>t,live)
+  const r=(wer,aktion,anfrage)=>w.bearbeiten(t.id,wer,{aktion,anfrage})
+  const {anfrage}=await r(lea,'anfragen')
+  assert.deepEqual((await r(max,'liste')).anfragen,[{anfrage,name:'Lea'}])
+  await assert.rejects(r(ich,'zulassen',anfrage),{status:403})
+  await assert.rejects(r(lea,'zulassen',anfrage),{status:403})
+  await assert.rejects(r(max,'status',anfrage),{status:404})
+  const ergebnis=await Promise.allSettled([r(max,'zulassen',anfrage),r(max,'ablehnen',anfrage)])
+  assert.deepEqual(ergebnis.map(e=>e.status),['fulfilled','rejected'])
+  const {raum}=await r(lea,'status',anfrage)
+  assert.deepEqual(raum,{folge:0,schluss:zeit+60*60000})
+  const karte=await r(lea,'beitreten',anfrage)
+  const daten=JSON.parse(Buffer.from(karte.token.split('.')[1],'base64url'))
+  assert.equal(daten.sub,'mitglied-3')
+  assert.equal(daten.video.room,'termin-'+t.id+'-0')
+  assert.ok(!daten.video.roomAdmin)
+  await assert.rejects(r(lea,'beitreten',anfrage),{status:403})
+  assert.deepEqual(t.kreis,[1,2])
+  t={...t,folge:1}
+  await assert.rejects(r(lea,'status',anfrage),{status:404})
+  const neu=await r(lea,'anfragen')
+  await r(max,'ablehnen',neu.anfrage)
+  await assert.rejects(r(lea,'beitreten',neu.anfrage),{status:403})
+  t={...t,abgesagt:true}
+  await assert.rejects(r(lea,'anfragen'),{status:404})
 })
 
 test('Lokale Einladungen sind privat, doppelte Eingaben erzeugen keinen zweiten Termin',async t=>{
@@ -128,7 +201,11 @@ test('Lokale Einladungen sind privat, doppelte Eingaben erzeugen keinen zweiten 
   const erstellt=await (await a(url,'POST',befehl)).json()
   const pfad=url+'/'+erstellt.id
   assert.equal((await (await a(url,'POST',befehl)).json()).id,erstellt.id)
-  assert.equal((await (await b(url)).json()).length,1)
+  const liste=await (await b(url)).json()
+  assert.equal(liste.length,1)
+  assert.equal(liste[0].teilnehmerMails,undefined)
+  assert.deepEqual((await (await b(pfad)).json()).teilnehmerMails,{1:'test1@example.org',2:'test2@example.org'})
+  assert.equal((await c(pfad)).status,404)
   assert.deepEqual(await (await c(url)).json(),[])
   assert.equal((await b(pfad,'PUT',festlegen)).status,403)
   assert.equal((await a(pfad,'PUT',festlegen)).status,200)

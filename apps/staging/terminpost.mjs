@@ -1,16 +1,65 @@
-import {randomUUID} from 'node:crypto'
-import {kalender,terminbrief} from '../api/termine.mjs'
+import {createHmac,randomUUID,timingSafeEqual} from 'node:crypto'
+import {z} from 'zod'
+import {kalender,teilnahmeSetzen,terminbrief} from '../api/termine.mjs'
+import {pruefe} from './regeln.mjs'
 import {transaktion} from './daten.mjs'
 
 // Nur die jüngste Einladung je Termin zählt. Antworten ändern die Warteschlange nicht.
 // Termine ohne ausdrücklichen Versandauftrag bleiben auch nach der Freischaltung still.
-export function planeTerminpost(termin,aktiv) {
+export function planeTerminpost(termin,aktiv,alt) {
   delete termin.post
-  if (aktiv) termin.post={offen:termin.kreis.filter(id=>id!==termin.von),ab:Date.now(),versuch:0}
+  if (!aktiv) return
+  const nurGaeste=alt && !termin.abgesagt && alt.zeit===termin.zeit && alt.folge===termin.folge
+  const offen=termin.kreis.filter(id=>(termin.zeit || id!==termin.von) &&
+    (!nurGaeste || !alt.kreis.includes(id) || alt.post?.offen.includes(id)))
+  // Absagen enthalten ausschließlich den bisher bekannten Zeitpunkt, nie neue Termindaten.
+  const absagen={...alt?.post?.absagen}
+  for (const id of termin.kreis) delete absagen[id]
+  if (alt?.zeit) for (const id of alt.kreis) {
+    if (!termin.kreis.includes(id)) absagen[id]={zeit:alt.zeit,folge:termin.kalenderNr??termin.folge}
+  }
+  offen.push(...Object.keys(absagen).map(Number))
+  if (offen.length) termin.post={offen,ab:Date.now(),versuch:0,absagen}
 }
 
 export function ohnePost({post,...termin}) {
   return termin
+}
+
+// Die individuelle Antwortadresse bleibt bei Verschiebungen und Absagen stabil.
+// Die Zustellung an diese Adresse allein berechtigt nicht zur Änderung eines Termins.
+export function kalenderweg(t,konto,mail,geheimnis,basis) {
+  if (!t.zeit || !geheimnis || geheimnis.length<32) return
+  const domain=basis.startsWith('http://127.0.0.1:')?'antwort.example.org':'antwort.mitte.de'
+  const kennung=createHmac('sha256',geheimnis).update(JSON.stringify(['termin',t.id,konto,mail.toLowerCase()])).digest('hex').slice(0,48)
+  return 't-'+kennung+'@'+domain
+}
+
+const rueckmeldung=z.strictObject({
+  art:z.literal('termin'),id:z.uuid(),von:z.email(),ziel:z.email(),folge:z.number().int().nonnegative(),
+  wahl:z.enum(['ja','vielleicht','nein']),zeit:z.number().int(),stand:z.number().int().positive()
+})
+
+export async function kalenderpost(pool,post,geheimnis,basis) {
+  pruefe(geheimnis?.length>=32 && typeof post?.daten==='string' && typeof post.signatur==='string' &&
+    /^[a-f0-9]{64}$/.test(post.signatur),403)
+  const erwartet=createHmac('sha256',geheimnis).update(post.daten).digest()
+  pruefe(timingSafeEqual(erwartet,Buffer.from(post.signatur,'hex')),403)
+  const m=rueckmeldung.parse(JSON.parse(post.daten))
+  const jetzt=Date.now()
+  pruefe(Math.abs(jetzt-m.zeit)<300000 && m.stand<=jetzt+300000,403)
+  await transaktion(pool,async db=>{
+    const {rows:[zeile]}=await db.query('SELECT inhalt FROM mitte.termin WHERE id=$1 FOR UPDATE',[m.id])
+    const t=zeile?.inhalt
+    pruefe(t,404)
+    const {rows:[gast]}=await db.query('SELECT id FROM mitte.konto WHERE mail=$1 AND aktiv AND uid IS NOT NULL AND id=ANY($2::int[])',[m.von,t.kreis])
+    pruefe(gast && kalenderweg(t,gast.id,m.von,geheimnis,basis)===m.ziel,403)
+    // Wiederholte, überholte und verspätete Zustellungen sind bereits erledigt.
+    if (t.von===gast.id || !t.zeit || t.abgesagt || m.folge!==(t.einladungen?.[gast.id]??t.folge) || t.zeit+t.dauer*60000<=jetzt ||
+        m.stand<Math.floor((t.terminstand??t.geaendert)/1000)*1000) return
+    const neu=teilnahmeSetzen(t,gast.id,m.wahl,m.folge,jetzt,m.stand)
+    if (neu!==t) await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[t.id,neu])
+  })
 }
 
 async function beanspruchen(pool) {
@@ -30,11 +79,15 @@ async function beanspruchen(pool) {
       FROM mitte.konto g JOIN mitte.konto v ON v.id=$2
       WHERE g.id=$1 AND g.aktiv AND g.uid IS NOT NULL AND v.aktiv AND v.uid IS NOT NULL
       AND COALESCE(g.persoenlich#>'{mail,termin}','true'::jsonb)='true'::jsonb`,[ziel,t.von])
-    return {t,gast:t.kreis.includes(ziel) && ziel!==t.von && gast}
+    const entfernt=post.absagen?.[ziel]
+    if (entfernt && !t.kreis.includes(ziel)) {
+      return {t:{...t,...entfernt,abgesagt:true},ziel,gast,entfernt:true}
+    }
+    return {t,ziel,gast:t.kreis.includes(ziel) && (t.zeit || ziel!==t.von) && gast}
   })
 }
 
-export function terminpost(pool,versand,basis) {
+export function terminpost(pool,versand,basis,geheimnis) {
   let lauf,erneut
   async function leeren() {
     do {
@@ -43,24 +96,31 @@ export function terminpost(pool,versand,basis) {
       const eintrag=await beanspruchen(pool)
       if (!eintrag) continue
       erneut=true
-      const {t,gast}=eintrag
+      const {t,gast,ziel}=eintrag
       const post=t.post
       let fehlgeschlagen=false
       const aktuell=t.abgesagt || (t.zeit?t.zeit+t.dauer*60000:t.zeiten.at(-1))>Date.now()
       if (gast && aktuell && versand.erlaubt(gast.mail)) {
         try {
-          const brief=terminbrief(t,basis,gast.name)
+          const brief=terminbrief(t,basis,gast.name,false,ziel===t.von,eintrag.entfernt)
+          const antwort=kalenderweg(t,ziel,gast.mail,geheimnis,basis)
           await versand.senden(gast.mail,brief.titel,brief.text,brief.html,{
-            hinweis:true,kalender:t.zeit?kalender(t,basis,gast.mail):undefined
+            hinweis:true,antwort,kalender:t.zeit?kalender(t,basis,gast.mail,ziel,antwort):undefined
           })
-        } catch {
+        } catch (fehler) {
           fehlgeschlagen=true
-          console.error('Terminmail konnte nicht zugestellt werden.',post.versuch)
+          const status=fehler?.$metadata?.httpStatusCode
+          console.error('Terminmail konnte nicht zugestellt werden.',post.versuch,
+            Number.isInteger(status)?'SES '+status:'Kein Statuscode')
         }
       }
       post.ab=Date.now()
       if (fehlgeschlagen && post.versuch<5) post.ab+=30000*post.versuch
-      else {post.offen.shift();post.versuch=0}
+      else {
+        post.offen.shift()
+        if (post.absagen) delete post.absagen[ziel]
+        post.versuch=0
+      }
       // Weder parallele Antworten noch eine neue Terminversion überschreiben.
       await pool.query(`UPDATE mitte.termin SET inhalt=CASE WHEN $3::jsonb IS NULL
         THEN inhalt-'post' ELSE jsonb_set(inhalt,'{post}',$3::jsonb) END

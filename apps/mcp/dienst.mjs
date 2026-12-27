@@ -3,6 +3,7 @@ import { bibliothek } from './bibliothek.mjs'
 import { lesewerkzeuge } from './lesen.mjs'
 import { schreibwerkzeuge } from './schreiben.mjs'
 import { fahrplan } from './roadmap.mjs'
+import { bewerbungswerkzeuge } from './bewerbungen.mjs'
 import { umfrageWerkzeuge } from './umfragen.mjs'
 import { Hinweis } from './sitzung.mjs'
 import { verbindung } from './verbindung.mjs'
@@ -27,7 +28,7 @@ const vorlagen=[
   ['fahrplan','Woran arbeiten wir als Nächstes?','Rufe roadmap ab und zeige Fortschritt, offene Aufgaben und Zieltermine mit Links. Unterscheide laufende, geplante und noch nicht zugewiesene Arbeit.']
 ]
 
-export function mcpDienst({ursprung,ablage,nurLesen=true,quellen=bibliothek(),v=verbindung(ursprung,ablage),erlaubt,privat=true,umfragen=false,releases=false,privateUmfragen=false}) {
+export function mcpDienst({ursprung,ablage,nurLesen=true,quellen=bibliothek(),v=verbindung(ursprung,ablage),erlaubt,privat=true,bewerbungen,umfragen=false,releases=false,privateUmfragen=false}) {
   return ()=>{
     const server=new McpServer({name:'mitte-os',title:'MITTE OS',version:'0.1.0'},{instructions:nurLesen?anleitung+'\n- Diese Verbindung erlaubt nur Lesen.':anleitung})
     const einstiege=umfragen?[...vorlagen,['umfragen','Welche Umfragen enden bald?','Rufe umfragen_auflisten für gemeinsame Inhalte ab. Zeige die nächsten Fristen und verlinke die Umfragen zur persönlichen Teilnahme.']]:vorlagen
@@ -59,6 +60,7 @@ export function mcpDienst({ursprung,ablage,nurLesen=true,quellen=bibliothek(),v=
     const chatUmfragen=umfragen && privat && privateUmfragen
     lesewerkzeuge(werkzeug,{v,quellen,umfragen,chatUmfragen,nurLesen:nurLesen || !!erlaubt})
     fahrplan(werkzeug,{v,planen:releases && !nurLesen})
+    if (bewerbungen) bewerbungswerkzeuge(werkzeug,{v,bewerbungen,nurLesen,app:()=>server.server.getClientVersion()?.name})
     if (umfragen) umfrageWerkzeuge(werkzeug,{v,privat:chatUmfragen})
     if (!nurLesen) schreibwerkzeuge(werkzeug,{v,umfragen,chatUmfragen})
     return server

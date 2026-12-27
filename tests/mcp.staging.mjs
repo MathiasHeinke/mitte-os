@@ -45,7 +45,7 @@ async function starten(t,weitere=[]) {
     antworten=[mail,passwort,'000000','123 456']
     await anmelden(u.ort,sitzung,async()=>antworten.shift(),m=>meldungen.push(m))
     assert.equal(meldungen.length,1)
-    personen[name]={...await mcp(t,u.ort,konfiguration,{MITTE_SCHREIBEN:'1'}),sitzung}
+    personen[name]={...await mcp(t,u.ort,konfiguration,{MITTE_SCHREIBEN:'1'}),sitzung,konfiguration}
   }
   u.post.length=0
   return {...u,...personen}
@@ -210,4 +210,24 @@ test('Profil, Einladungen und Zugänge folgen den Regeln des Dienstes',async t=>
   assert.equal(await abmelden(ort,Kim.sitzung),true)
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM mitte.sitzung')).rows[0].n,vorher-1)
   await Kim.scheitert('ueberblick',{},/anmelden/)
+})
+
+test('Lokale KI-App braucht eigene Freigabe und Verwaltung, zum Vorbereiten auch Schreibrecht',async t=>{
+  const {Kim,Kai,ort,pool,post}=await starten(t)
+  const namen=async app=>(await app.client.listTools()).tools.map(w=>w.name).filter(n=>n.startsWith('bewerbung'))
+  assert.deepEqual(await namen(Kim),[])
+  const zugang={MITTE_BEWERBUNGEN:'1'}
+  const lesen=await mcp(t,ort,Kim.konfiguration,zugang)
+  assert.deepEqual(await namen(lesen),['bewerbungen_auflisten','bewerbung_lesen'])
+  const fremd=await mcp(t,ort,Kai.konfiguration,zugang)
+  await fremd.scheitert('bewerbungen_auflisten',{},/Berechtigung|verboten|Zugriff/i)
+  const app=await mcp(t,ort,Kim.konfiguration,{...zugang,MITTE_SCHREIBEN:'1'})
+  await pool.query("INSERT INTO mitte.bewerbung(name,mail,inhalt,eingang,zustand) VALUES ('Nora','nora@example.org','Hallo',now(),'pruefung')")
+  const [b]=await lesen.rufen('bewerbungen_auflisten')
+  const {stand}=await lesen.rufen('bewerbung_lesen',{id:b.id})
+  await app.rufen('bewerbung_vorbereiten',{id:b.id,stand,art:'absage',nachricht:'Danke fürs Mitmachen.'})
+  assert.equal((await pool.query('SELECT app FROM mitte.bewerbungsentwurf')).rows[0].app,'Lokal · pruefung')
+  assert.equal(post.length,0)
+  await abmelden(ort,Kim.sitzung)
+  assert.equal((await pool.query('SELECT * FROM mitte.bewerbungsentwurf')).rowCount,0)
 })
