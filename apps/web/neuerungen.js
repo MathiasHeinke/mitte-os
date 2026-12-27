@@ -13,8 +13,9 @@ const versionsfilme=new Map([
 ])
 
 // Die Freigabe für die Website gilt unabhängig von der Versionsmeldung im OS.
-const aktuelleVersion='0.3'
+const aktuelleVersion='0.4'
 const versionsfolge=[
+  {nummer:'0.4',oeffentlich:true,auswahl:['diskussion','team','rechner']},
   {nummer:'0.3',oeffentlich:true,auswahl:['rechner','schloss','code']},
   {nummer:'0.2',oeffentlich:true,auswahl:['start','team','lesezeichen']},
   {nummer:'0.1',oeffentlich:true,auswahl:['aufgaben','person','diskussion']}
@@ -26,6 +27,17 @@ const anleitungMcp='tree/main/apps/mcp#lokal-mit-codex-oder-claude-code-einricht
 function versionsbeitraege() {
   const ersteFassung02=['e99b409ec1841648fa650ca8c19eccc351c84578','christianreber']
   return [
+    {version:'0.4',tag:'2026-12-27',kurz:'Besser zusammenarbeiten mit Umfragen, privaten Terminen und MITTE Video',eintraege:[
+      ['Stimmt in Diskussionen, Aufgaben und Chats ab. Zentrale Meinungsbilder findet ihr unter „Abstimmungen“.','3dc1e43916fa448254cae19642987f6af827e1d2','christianreber',{symbol:'diskussion'}],
+      ['Findet einen gemeinsamen Termin oder ladet direkt zu einem privaten Treffen ein. Zusagen aus dem Kalender erscheinen am Termin.','cdd71190231267232a147062a2fc79ad84a84c80','christianreber',{symbol:'team'}],
+      ['In MITTE Video könnt ihr den Bildschirm teilen, chatten und zwischen Galerie und Sprecheransicht wechseln.','c7bf697a3eb9b304088fa5b69ed970cdaff676f2','christianreber',{symbol:'rechner'}],
+      ['Alle Eingeladenen im Anruf können weitere angemeldete Mitglieder über den Anruflink einlassen.','c6bc389b6d905dda653344fb5a3d59b5353e4ba8','christianreber'],
+      ['Vergangene Termine kannst du aus deiner eigenen Liste entfernen.','89590265d9d0906e24df8e12feddb9c387070e18','christianreber'],
+      ['Beim Schreiben siehst du Bilder, Videos und PDFs direkt im Text. In Diskussionen kannst du einzelne Textstellen zitieren.','06c90e40d6883553b91077d5116d42b875133324','christianreber'],
+      ['Suche Mitglieder nach Name oder Ort. Auf der Startseite siehst du, wer gerade online ist.','13dfc196318b3d6a032d769527ac809d980609d5','christianreber'],
+      ['Die Aufgaben öffnen mit der Roadmap. Unter „Von mir erstellt“ findest du deine Aufgaben und Diskussionen.','0766d0167f82274efd56db461b721a2c0f5b932c','christianreber'],
+      ['Die Verwaltung kann einer KI-App gesondert erlauben, Nachrichten zu Bewerbungen vorzubereiten. Sie prüft jede Nachricht vor dem Versand.','b3db20916d95dfd70ba0d092f9815a44f859baeb','christianreber'],
+    ]},
     {version:'0.3',tag:'2026-12-26',kurz:'MITTE OS für Mac und Windows mit automatischen Updates',eintraege:[
       ['MITTE OS gibt es für Mac und Windows. Beide Apps laden Updates automatisch.','ec85e8de7b4686470e0a93fbf83b5b719c3e6ee9','christianreber',{symbol:'rechner'}],
       ['Das signierte Installationsprogramm für Windows erkennt, welche Version dein PC braucht.','ddc5ab430429cca75f1d34e667cfb80002e5ce5b','christianreber',{pr:49}],

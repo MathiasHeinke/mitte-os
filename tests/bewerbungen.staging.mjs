@@ -31,6 +31,42 @@ async function starten(t) {
 }
 const schritte=b=>b.verlauf.map(v=>[v.aktion,v.person,v.notiz])
 
+test('Bei gestörtem Versand bleibt der genaue Entwurf erhalten, nach Ablauf ist er gesperrt',async t=>{
+  const u=await starten(t)
+  const id=await u.eintragen()
+  await u.tun('pruefung',id)
+  const vorschlag={id,art:'absage',stand:2,nachricht:'Vielen Dank für deine Zeit.'}
+  const vorbereiten=()=>u.kim('/api/bewerbungen/mcp?app=Test',vorschlag,1)
+  assert.equal((await vorbereiten()).status,200)
+  const f={id,aktion:'bestaetigen',entwurf:(await u.lesen(id)).entwurf.id}
+  const versenden=u.versand.senden
+  u.versand.senden=async()=>{throw new Error('Verbindung unterbrochen')}
+  assert.equal((await u.senden(f)).status,503)
+  const b=await u.lesen(id)
+  assert.equal(b.entwurf.id,f.entwurf)
+  assert.equal(b.verlauf.length,2)
+  assert.equal(b.zustand,'pruefung')
+  u.versand.senden=versenden
+  await u.pool.query("UPDATE mitte.bewerbungsentwurf SET bis=now()-interval '1 second'")
+  assert.equal((await u.senden(f)).status,409)
+  assert.equal((await u.lesen(id)).entwurf,undefined)
+  assert.equal(u.post.length,0)
+  await vorbereiten()
+  const e=(await u.lesen(id)).entwurf
+  assert.equal((await u.senden({...f,entwurf:e.id})).status,200)
+  assert.equal((await u.lesen(id)).zustand,'abgesagt')
+  assert.equal(u.post.length,1)
+  assert.match(u.post[0].text,/Vielen Dank für deine Zeit/)
+})
+
+test('Vor der Migration kann die Verwaltung bestehende Bewerbungen weiter bearbeiten',async t=>{
+  const u=await starten(t)
+  const id=await u.eintragen()
+  await u.pool.query('DROP TABLE mitte.bewerbungsentwurf')
+  assert.equal(await u.tun('pruefung',id),200)
+  assert.equal((await u.lesen(id)).zustand,'pruefung')
+})
+
 test('Eine Bewerbung führt über Rückfrage und Zusage erst mit einem eigenen Schritt zur Einladung',async t=>{
   const u=await starten(t)
   const id=await u.eintragen()

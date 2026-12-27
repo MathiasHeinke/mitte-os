@@ -48,6 +48,7 @@ function internerLink(e) {
   const link=e.target.closest('a[href^="/os/"]')
   if (!link || link.target || link.hasAttribute('download') || link.hash) return false
   e.preventDefault()
+  if (link.pathname==='/os/mitglieder' && link.closest('#navigation')) gemeinsam.mitgliedersortierungZuruecksetzen()
   const antwort=Number(link.dataset.antwort)||0
   navigieren(link.pathname.slice('/os/'.length)+link.search,antwort)
   return true
@@ -65,6 +66,7 @@ function einstieg() {
   if (bereich==='projekt' && findeProjekt(nummer) && Object.hasOwn(projektbereiche,teil)) return quelle
   if (!profil().staging && bereich==='entwurf' && /^[012]$/.test(nummer) && /^[0-3]$/.test(teil)) return quelle
   if (bereich==='aufgaben' && nummer==='roadmap' && teil && findeProjekt(teil)) return quelle
+  if (['fragen','aufgaben'].includes(bereich) && nummer==='erstellt' && gemeinsam.mitglied(teil)) return quelle
   if (teil) return ''
   if (bereich==='aufgaben' && Object.hasOwn(aufgabenfilter,nummer)) return quelle
   if (['fragen','abgeschlossen','entscheidungen','gespeichert'].includes(bereich) && (!nummer || nummer==='allgemein' || nummer==='vorstellungen' || findeProjekt(nummer))) return quelle
@@ -72,7 +74,7 @@ function einstieg() {
   if (bereich==='entscheidung' && findeFrage(nummer) && beschluss(findeFrage(nummer))) return quelle
   if (bereich==='teams' && daten.teams.some(t=>t.id===nummer)) return quelle
   if (quelle==='posteingang' || quelle==='posteingang/ungelesen') return 'start'
-  return ['start','projekte','teams','mitglieder'].includes(quelle)?quelle:''
+  return ['start','abstimmungen','projekte','teams','mitglieder'].includes(quelle)?quelle:''
 }
 function mitEinstieg(ziel,quelle=einstieg()) {
   return quelle?ziel+'?aus='+quelle:ziel
@@ -94,6 +96,7 @@ function rueckweg(quelle) {
   if (bereich==='entwurf') return [['Entwürfe','projekt/agenten/entwuerfe'],[beispiele[nummer][teil][0],quelle]]
   if (bereich==='frage') return [['Diskussionen','fragen'],[findeFrage(nummer).titel,quelle]]
   if (bereich==='entscheidung') return [['Entscheidungen','entscheidungen'],[beschluss(findeFrage(nummer)).ergebnis,quelle]]
+  if (nummer==='erstellt' && teil) return [[bereiche[bereich][0],bereich],[gemeinsam.mitglied(teil).name,quelle]]
   if (bereich==='aufgaben') return [[nummer==='alle'?'Aufgaben':aufgabenfilter[nummer],quelle]]
   if (quelle==='fragen/vorstellungen') return [['Diskussionen','fragen'],['Vorstellungen',quelle]]
   if (bereich==='gespeichert') return [['Diskussionen','fragen'+themenpfad(nummer)],['Gespeichert',quelle]]
@@ -103,6 +106,7 @@ function rueckweg(quelle) {
   return []
 }
 function navigationspfad() {
+  if (id==='erstellt' && ['fragen','aufgaben'].includes(seite)) return rueckweg(weg())
   if (seite==='feedback' && id && id!=='erledigt') {
     const ticket=daten.feedback.find(t=>t.id===id)
     const zurueck=einstieg()==='start'?['Start','start']:['Feedback',ticket?.erledigt?'feedback/erledigt':'feedback']
@@ -134,7 +138,7 @@ function navigationspfad() {
   }
   if (seite==='entwurf') return [...(pfad.length?pfad:[[projekt.titel,'projekt/agenten'],['Entwürfe','projekt/agenten/entwuerfe']]),[beispiele[id][reiter][0]]]
   if (seite==='entscheidung') return [...von('Entscheidungen','entscheidungen'),[beschluss(frage).ergebnis]]
-  if (seite==='frage' && id==='neu') return [...von('Diskussionen','fragen'),[reiter==='vorstellungen'?'Vorstellung':'Neue Frage']]
+  if (seite==='frage' && id==='neu') return [...von('Diskussionen','fragen'),[reiter==='vorstellungen'?'Vorstellung':einstieg()==='abstimmungen'?'Neue Abstimmung':'Neue Frage']]
   if (seite==='frage' && reiter==='bearbeiten') return [...von('Diskussionen','fragen'),[frage.titel,mitEinstieg('frage/'+id)],['Bearbeiten']]
   if (seite==='beschluss') {
     const b=beschluss(frage)
@@ -175,53 +179,6 @@ function profilSchliessen() {
 }
 
 const inDesktopApp=()=>navigator.userAgent.includes('Electron/') || !!$('#mac-verlauf')
-let appAnfrage,hinweisKonto
-async function desktopHinweis() {
-  const konto=profil().id
-  if (!konto || document.hidden || inDesktopApp() || appAnfrage===konto || persoenlich().apphinweise?.includes('desktop')) return
-  appAnfrage=konto
-  try {
-    const antwort=await fetch('/api/persoenlich',{
-      method:'PUT',headers:{'Content-Type':'application/json','X-Mitte-Profil':String(konto)},
-      body:JSON.stringify({art:'apphinweis',app:'desktop'})
-    })
-    if (!antwort.ok) throw new Error()
-    const {anzeigen,stand}=await antwort.json()
-    if (!anzeigen || profil().id!==konto || inDesktopApp()) return
-    // Der Hinweis allein soll beim nächsten Abgleich keinen offenen Editor neu zeichnen.
-    const bisher=persoenlich()
-    if (stand===(bisher.stand||0)+1) {
-      profil().persoenlich={...bisher,stand,apphinweise:[...(bisher.apphinweise||[]),'desktop']}
-    }
-    hinweisKonto=konto
-    appHinweisEinsetzen()
-  } catch {
-    // Ohne Verbindung beim nächsten Seitenwechsel erneut versuchen.
-    appAnfrage=undefined
-  }
-}
-function appHinweisEinsetzen() {
-  if (!hinweisKonto || hinweisKonto!==profil().id || $('#apphinweis')) return
-  const zeile=document.createElement('div')
-  zeile.id='apphinweis'
-  zeile.innerHTML=`<img width="28" height="28" src="/os/medien/desktop.png" alt="">
-    <span>Möchtest du die Desktop-App herunterladen?</span>
-    <button class="sekundaer" type="button" aria-haspopup="dialog">Download</button>
-    <button class="symbol" type="button" aria-label="App-Hinweis schließen">${icon('schliessen',15)}</button>`
-  zeile.onclick=e=>{
-    const taste=e.target.closest('button')
-    if (!taste) return
-    hinweisKonto=undefined
-    zeile.remove()
-    if (taste.matches('.sekundaer')) appLaden()
-    else hauptteil.focus({preventScroll:true})
-  }
-  $('header').append(zeile)
-}
-document.addEventListener('visibilitychange',()=>{
-  if (daten && angemeldet()) void desktopHinweis()
-})
-
 function appLaden() {
   const bisher=$('#app-laden')
   if (bisher?.open) return
@@ -290,14 +247,14 @@ function profilmenue(konto) {
     </div>
   </div>`
 }
-// Eingeklappte Bereiche bleiben pro Profil auch beim Seitenwechsel geschlossen.
-const gefaltet = new Set()
+// Geöffnete Bereiche bleiben pro Profil auch beim Seitenwechsel geöffnet.
+const offeneRubriken = new Set()
 function rubrikSchluessel(ziel) {
   return JSON.stringify([profil().name,ziel])
 }
 function rubrik(ziel,aktion,titel) {
   const name=bereiche[ziel][0]
-  const offen=!gefaltet.has(rubrikSchluessel(ziel))
+  const offen=offeneRubriken.has(rubrikSchluessel(ziel))
   return `<div class="rubrik">
     <button class="aufklappen" data-aktion="rubrik" aria-expanded="${offen}" aria-controls="liste-${ziel}" data-wert="${ziel}">${name}${icon('rechts',14)}</button>
     <a class="symbol" href="/os/${ziel}" aria-label="Alle ${name}" title="Alle ${name}">${icon('liste',16)}</a>
@@ -310,12 +267,12 @@ function rubrikUmschalten(knopf) {
   const liste=document.getElementById(knopf.getAttribute('aria-controls'))
   liste.hidden=!liste.hidden
   knopf.setAttribute('aria-expanded',String(!liste.hidden))
-  if (liste.hidden) gefaltet.add(key)
-  else gefaltet.delete(key)
-  try { sessionStorage.setItem('mitte-navigation',JSON.stringify([...gefaltet])) } catch {}
+  if (liste.hidden) offeneRubriken.delete(key)
+  else offeneRubriken.add(key)
+  try { sessionStorage.setItem('mitte-navigation-offen',JSON.stringify([...offeneRubriken])) } catch {}
 }
 try {
-  for (const key of JSON.parse(sessionStorage.getItem('mitte-navigation') || '[]')) gefaltet.add(key)
+  for (const key of JSON.parse(sessionStorage.getItem('mitte-navigation-offen') || '[]')) offeneRubriken.add(key)
 } catch {}
 
 function menueZiel() {
@@ -324,7 +281,7 @@ function menueZiel() {
   if (seite==='entwurf' || quelle==='entwurf') return 'projekt/agenten'
   if (quelle==='projekt') return 'projekt/'+nummer
   if (seite==='teams' && id) return 'teams/'+id
-  if (quelle==='entscheidung') return 'entscheidungen'
+  if (seite==='entscheidungen' || seite==='entscheidung' || quelle==='entscheidung' || quelle==='abstimmungen' || frage?.umfrage?.zentral) return 'abstimmungen'
   if (quelle==='frage') return 'fragen'
   const bereich = {
     beschluss:frage && beschluss(frage)?'entscheidungen':'fragen',frage:'fragen',
@@ -333,11 +290,12 @@ function menueZiel() {
   return bereich[seite] || seite
 }
 
+const seitenleistenZiel=ziel=>ziel==='aufgaben'?'aufgaben/roadmap':ziel
 function leisteAufbauen(navigation,konto) {
   function eintrag(ziel,titel) {
     const [name,symbol]=bereiche[ziel]
     const zaehler=['aufgaben','fragen','nachrichten'].includes(ziel)
-    return `<a href="/os/${ziel}" ${zaehler && ziel!=='nachrichten'?`aria-label="${name}"`:''}>${icon(symbol,18)} ${titel||name}${ziel==='neuigkeiten'?'<span class="neu-punkt" aria-hidden="true"></span>':''}
+    return `<a href="/os/${seitenleistenZiel(ziel)}" ${zaehler && ziel!=='nachrichten'?`aria-label="${name}"`:''}>${icon(symbol,18)} ${titel||name}${ziel==='neuigkeiten'?'<span class="neu-punkt" aria-hidden="true"></span>':''}
       ${zaehler?`<span class="zahl ${ziel}" hidden></span>`:''}</a>`
   }
   navigation.innerHTML=`<div class="marke">
@@ -345,7 +303,7 @@ function leisteAufbauen(navigation,konto) {
     <button class="suche" data-aktion="suche" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k" title="Suchen und Befehle" aria-label="Suchen und Befehle · ⌘ K">${icon('suche',16)} <kbd>⌘ K</kbd></button>
     ${taste('menue','seite','Seitenleiste schließen')}</div>
     <div class="gruppen">
-      <nav aria-label="Arbeitsbereich">${['start','aufgaben','fragen','entscheidungen','wissen','mitglieder','feedback'].map(ziel=>eintrag(ziel)).join('')}</nav>
+      <nav aria-label="Arbeitsbereich">${hauptbereiche(konto).map(ziel=>eintrag(ziel)).join('')}</nav>
       ${rubrik('projekte','projekt','Neues Projekt')}
       ${rubrik('teams','team-neu','Team erstellen')}
     </div>
@@ -413,7 +371,7 @@ function leiste() {
   leistenFoto=foto
   listeAbgleichen($('#liste-projekte'),sortierteProjekte(),'projekt/',zeichen)
   listeAbgleichen($('#liste-teams'),daten.teams,'teams/',teambild)
-  markiereMenue(navigation,menueZiel())
+  markiereMenue(navigation,seitenleistenZiel(menueZiel()))
   zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)
   zaehlerAktualisieren($('.zahl.fragen'),offene().filter(f=>!f.vorstellung).length)
   navigation.querySelector('a[href="/os/neuigkeiten"]').hidden=persoenlich().neuigkeiten===aktuelleVersion
@@ -424,8 +382,7 @@ function leiste() {
     ${pfad.map(([titel,ziel],i)=>i<pfad.length-1?`<a class="kurz" href="/os/${text(ziel)}">${text(titel)}</a>`:`<span class="kurz" aria-current="page">${text(titel)}</span>`).join(icon('rechts',13))}
   </div>
   <div class="zeile oben">
-    ${profil().testbetrieb?'<span class="markierung testbetrieb" title="Änderungen sind auch auf mitte.de sichtbar und können in Rückblicken erscheinen. Staging selbst verschickt keine E-Mails.">Staging · Echte Daten</span>':''}
+    ${profil().testbetrieb?'<span class="markierung testbetrieb" title="Änderungen sind auch auf mitte.de sichtbar und können E-Mails auslösen.">Staging · Echte Daten</span>':''}
     ${taste('suche','suche','Suchen')}</div>`
-  appHinweisEinsetzen()
-  void desktopHinweis()
+  anwesenheit.aktualisieren()
 }

@@ -30,9 +30,13 @@ function vorbereiten() {
   dokumentation.initialisieren()
 }
 
+function hauptbereiche(konto) {
+  return ['start',...(konto.konferenz?['termine']:[]),'abstimmungen','fragen','aufgaben','wissen','mitglieder']
+}
 const bereiche = {
   start:['Start','start'], neuigkeiten:['Changelog','verlauf'],
   projekte:['Projekte','projekte'], aufgaben:['Aufgaben','aufgaben'],
+  abstimmungen:['Abstimmungen','vergleich'], termine:['Termine','kalender'],
   fragen:['Diskussionen','diskussion'], entscheidungen:['Entscheidungen','entscheidung'], nachrichten:['Nachrichten','post'], wissen:['Dokumentation','buch'],
   mitglieder:['Mitglieder','team'], feedback:['Feedback','chat'], teams:['Teams','teams']
 }
@@ -88,7 +92,7 @@ function aufgabenliste(liste,plan) {
       <span title="${text(a.person||'Nicht zugewiesen')}">${a.person?bild(a.person):`<span class="person frei" aria-label="Nicht zugewiesen">${icon('person',14)}</span>`}</span>
     </a>${plan?.length?releaseWechsel(a,plan):''}</div>`).join('') || '<p class="leer">Keine Aufgaben in dieser Ansicht.</p>'}</div>`
 }
-const aufgabenfilter = {alle:'Alle',meine:'Meine Aufgaben',mithelfen:'Mithelfen',roadmap:'Roadmap',...aufgabenStatus}
+const aufgabenfilter = {roadmap:'Roadmap',alle:'Alle Aufgaben',meine:'Meine Aufgaben',mithelfen:'Mithelfen',...aufgabenStatus}
 function meineAufgaben() {
   const name=profil().name
   return aufgaben.filter(a=>a.person===name && a.status!=='fertig' && a.status!=='abgelehnt')
@@ -132,21 +136,23 @@ function mithelfenHinweis() {
 function aufgabenSeite() {
   const meine=meineAufgaben()
   const aktiv=id || 'alle'
+  const titel=kopf('Aufgaben',knopf('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer'))
+  const person=aktiv==='erstellt'?gemeinsam.mitglied(reiter):null
   function inhalt() {
+    if (person) return aufgabenliste(aufgaben.filter(a=>a.erstelltVon===person.name))
     if (aktiv==='roadmap') return roadmap()
     if (aktiv==='mithelfen') return mithelfenHinweis()+hilfegesuche(mitmachen())
     if (aktiv==='meine') return aufgabenliste(meine)
     return aufgabenliste(aufgaben.filter(a=>aktiv==='alle'?a.status!=='abgelehnt':a.status===aktiv))
   }
-  const reiter=Object.entries(aufgabenfilter).map(([ziel,titel])=>{
+  const tabs=Object.entries(aufgabenfilter).map(([ziel,titel])=>{
     const aktuell=aktiv===ziel?'aria-current="page"':''
-    if (ziel==='meine' && meine.length>0) {
-      return `<a href="/os/aufgaben/meine" ${aktuell} aria-label="${titel}" aria-description="${aufgabenHinweis(meine.length)}">${titel}<span class="zahl aufgaben">${meine.length}</span></a>`
-    }
-    return `<a href="/os/aufgaben/${ziel}" ${aktuell}>${titel}</a>`
+    const link=ziel==='meine' && meine.length>0
+      ?`<a href="/os/aufgaben/meine" ${aktuell} aria-label="${titel}" aria-description="${aufgabenHinweis(meine.length)}">${titel}<span class="zahl aufgaben">${meine.length}</span></a>`
+      :`<a href="/os/aufgaben/${ziel}" ${aktuell}>${titel}</a>`
+    return ziel==='meine'?link+erstelltFilter('aufgaben',person):link
   })
-  return kopf('Aufgaben',knopf('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer'))+
-    `<div class="reiter">${reiter.join('')}</div>`+inhalt()
+  return titel+`<div class="reiter listenfilter">${tabs.join('')}</div>`+inhalt()
 }
 
 function aufgabenseite() {
@@ -161,17 +167,18 @@ function aufgabenseite() {
     `<div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
     ${a.hilfe?`<section class="hilfeangabe" ${a.fertig || a.status==='abgelehnt'?'hidden':''}><strong>Hier wird Unterstützung gesucht</strong><small>${kontaktdaten(a.hilfe)}</small></section>`:''}
     ${a.inhalt?beitraege.lesen(a.inhalt):knopf('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
+    ${umfragen.rahmen(a,'aufgaben/'+a.id)}
     ${ursprung?`<a class="weiter ursprung" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}
     ${diskussionsverlauf(a.kommentare)}`
 }
 
 const handbuch = [
   ['aufgaben','Aufgaben erstellen und kommentieren','aufgaben',
-    'Wähle „Neue Aufgabe“ und gib der Aufgabe einen Titel. Eine kurze Beschreibung hilft anderen, das Ziel zu verstehen. Ein Projekt ist optional. „Meine Aufgaben“ zeigt und zählt deine offenen Aufgaben und die Aufgaben, die du gerade bearbeitest. Unter „Roadmap“ siehst du die geplanten Versionen eines Projekts. Wähle in einer Aufgabe zuerst das Projekt und dann das Release. „Abgelehnt“ nimmt sie aus der Planung. Unter „Abgelehnt“ kannst du sie wieder öffnen. Die Kommentare bleiben erhalten.',
+    'Wähle „Neue Aufgabe“ und gib der Aufgabe einen Titel. Eine kurze Beschreibung hilft anderen, das Ziel zu verstehen. Ein Projekt ist optional. Ein Klick auf „Aufgaben“ in der Seitenleiste öffnet die Roadmap. Unter „Alle Aufgaben“ findest du die bisherige Aufgabenliste. Der Reiter „Von mir erstellt“ zeigt in Aufgaben und Diskussionen deine eigenen Einträge. Im Profil eines Mitglieds findest du die entsprechenden Listen dieser Person. „Meine Aufgaben“ zeigt und zählt deine offenen Aufgaben und die Aufgaben, die du gerade bearbeitest. Unter „Roadmap“ siehst du die geplanten Versionen eines Projekts. Wähle in einer Aufgabe zuerst das Projekt und dann das Release. „Abgelehnt“ nimmt sie aus der Planung. Unter „Abgelehnt“ kannst du sie wieder öffnen. Die Kommentare bleiben erhalten.',
     'Wenn du Hilfe brauchst, markiere die Aufgabe beim Bearbeiten mit „Hier wird Unterstützung gesucht“. Sie erscheint unter „Mithelfen“, bis du das Häkchen entfernst, die Aufgabe erledigst oder sie ablehnst. Das Symbol vor einer Aufgabe zeigt ihren Status. Ein Klick wechselt von „Offen“ zu „In Arbeit“, dann zu „Erledigt“ und wieder zu „Offen“. In der Aufgabe kannst du jederzeit Projekt, Priorität und Zuständigkeit ändern.','/os/aufgaben','Zu den Aufgaben'],
   ['schreiben','Texte formatieren und Bilder einfügen','stift',
-    'In Artikeln, Aufgaben und Beiträgen kannst du Text mit Markdown formatieren. Mit `**wichtig**` schreibst du **wichtig**, mit `*Hinweis*` schreibst du *Hinweis*. Eine Zeile mit `- ` beginnt eine Liste. Eine Leerzeile trennt zwei Absätze.\n\nMit `@` verweist du auf ein Mitglied oder eine Seite. Tippe einen Teil des Namens oder Titels und wähle den Eintrag aus. Nach dem Senden erscheint er als Link. Erwähnte Mitglieder werden benachrichtigt.',
-    'Bei einem Kommentar oder einer Nachricht fügst du mit dem Plus ein Bild hinzu. „Aa“ öffnet die Formatierung und die Vorschau. In Artikeln und Beschreibungen gibt es dafür eine Werkzeugleiste. Du kannst eine Bilddatei auch ins Textfeld ziehen. Über den Stift kannst du eigene Kommentare bearbeiten. Bei abgeschlossenen Diskussionen bleibt der Verlauf unverändert. Den Text zwischen den eckigen Klammern kannst du durch eine Bildbeschreibung ersetzen. Die Eingabetaste beginnt eine neue Zeile. Mit ⌘ und Eingabe oder Strg und Eingabe sendest du einen Kommentar.','/os/wissen/neu','Artikel erstellen'],
+    'Beim Schreiben siehst du Bilder, Überschriften, Zitate, Fettschrift, Listen und Links direkt im Text. Klicke auf ein Bild, um es zu vergrößern. Öffne ein PDF, um zu blättern oder die Datei herunterzuladen. Videos kannst du direkt im Text abspielen. Mit Escape schließt du die Vorschau. Das × entfernt die Datei. Mit ⌘ Z oder Strg Z holst du es zurück. Über „Markdown“ kannst du den Quelltext einblenden und bearbeiten. Die Vorschau zeigt auch Tabellen. Mit `**wichtig**` schreibst du **wichtig**, mit `*Hinweis*` schreibst du *Hinweis*. Eine Zeile mit `- ` beginnt eine Liste. Eine Leerzeile trennt zwei Absätze.\n\nMit `@` verweist du auf ein Mitglied oder eine Seite. Tippe einen Teil des Namens oder Titels und wähle den Eintrag aus. Der Name oder Seitentitel steht sofort im Text. Erwähnte Mitglieder werden benachrichtigt.',
+    'Über das Plus fügst du Bilder, PDFs und Videos ein. Möglich sind bis zu 10 MB pro Datei und 25 MB zusammen. Beim Absenden prüft der gemeinsame Dienst neue PDFs und Videos mit Amazon GuardDuty in Frankfurt. Fehlt die Freigabe für eine Datei, wird der Beitrag nicht gespeichert. In der lokalen Testversion wird die Antwort nur simuliert. „Aa“ öffnet die Formatierung und die Vorschau. In Artikeln und Beschreibungen gibt es dafür eine Werkzeugleiste. Du kannst die Dateien auch ins Textfeld ziehen. Markiere in einer Diskussion eine Textstelle und wähle „Zitieren“, um sie mit einem Link zur Quelle in deine Antwort zu übernehmen. Mit „Entwurf sichern“ speicherst du deine Diskussion samt neuen Dateien und Umfrageoptionen als Datei. Wähle im leeren Editor „Entwurf öffnen“, um weiterzuschreiben. Über den Stift kannst du eigene Kommentare und in offenen Diskussionen ohne Umfrage auch deinen Startbeitrag bearbeiten. Bei abgeschlossenen Diskussionen bleibt der Verlauf unverändert. Im Markdown-Quelltext kannst du den Text zwischen den eckigen Klammern durch eine Bildbeschreibung ersetzen. Die Eingabetaste beginnt eine neue Zeile. Mit ⌘ und Eingabe oder Strg und Eingabe sendest du einen Kommentar.','/os/wissen/neu','Artikel erstellen'],
   ['projekte','Projekt und Aufgabe','projekte',
     'Klicke neben „Projekte“ auf das Plus. Gib einen Namen ein und bestätige mit der Eingabetaste. Das Ziel kannst du später ergänzen. Im Projekt siehst du, welches Team und welche Person zuständig sind. „In Arbeit“, „Als Nächstes“ und „Später“ zeigen die Reihenfolge. Der Fortschritt berechnet sich aus dem Anteil erledigter Aufgaben.',
     'Wählst du in einem Projekt „Neue Aufgabe“, ist dieses Projekt vorausgewählt. Du kannst die Zuordnung vor oder nach dem Erstellen ändern.','/os/projekte','Zu den Projekten'],
@@ -179,6 +186,6 @@ const handbuch = [
     'Unter „Vorstellungen“ kannst du dich der Gruppe vorstellen. Für Fragen zu mehreren Projekten wähle „Allgemein“. Bei neuen allgemeinen Diskussionen erhalten die anderen Mitglieder eine E-Mail, bei Projektfragen das Team und die Projektleitung. Unter „Mein Profil → Benachrichtigungen“ kannst du diese Mails abbestellen. Sobald die Frage geklärt ist, kannst du sie abschließen. Unter „Abgeschlossen“ findest du die Beiträge und kannst die Diskussion bei Bedarf wieder öffnen.',
     'Ein Abschluss allein ist noch kein Beschluss. Die Verwaltung kann mit „Entscheidung festhalten“ das Ergebnis und die Begründung dokumentieren. Unter „Entscheidungen“ lässt sich daraus eine Aufgabe oder ein Projekt anlegen. Öffnet die Verwaltung die Frage wieder, bleibt die frühere Entscheidung im Verlauf erhalten.','/os/fragen','Zu den Diskussionen'],
   ['teams','Teams, Nachrichten und Zugang','team',
-    'Unter „Nachrichten“ kannst du eine oder mehrere Personen auswählen. Alle in der Gruppe sehen die Antworten. Unter „Mitglieder“ kannst du einer Person direkt schreiben. Ein Klick auf den Namen öffnet das Profil. Dein eigenes bearbeitest du mit dem Stift in deiner Zeile oder unter „Mein Profil“. Dort kannst du auch Links und Kontaktdaten ergänzen. Ein Team bündelt Mitglieder und Projekte. Wer dazugehört, kann seine Zusammensetzung bearbeiten.',
+    'Unter „Nachrichten“ kannst du eine oder mehrere Personen auswählen. Alle in der Gruppe sehen die Antworten. Unter „Mitglieder“ suchst du nach Namen oder Orten. Beides lässt sich kombinieren, etwa „Lena Hamburg“. Die Liste ist nach Anzeigenamen sortiert. Wähle Name, Rolle, Karma oder Ort, um die Reihenfolge zu ändern. Ein zweiter Klick kehrt sie um. Über „Mitglieder“ in der Seitenleiste sortierst du wieder von A bis Z. Deine Suche bleibt erhalten. Über das Briefsymbol schreibst du der Person direkt. Ein Klick auf den Namen öffnet das Profil. Dein eigenes bearbeitest du mit dem Stift in deiner Zeile oder unter „Mein Profil“. Dort kannst du auch Links und Kontaktdaten ergänzen. Ein Team bündelt Mitglieder und Projekte. Wer dazugehört, kann seine Zusammensetzung bearbeiten.',
     'Im Profil unten links siehst du dein Konto und kannst dich abmelden. Alle Mitglieder sehen die gemeinsamen Inhalte, auch frühere Dokumentfassungen und Feedback mit Anhängen. Persönliche Nachrichten sehen nur die Beteiligten.','/os/teams','Zu den Teams']
 ]

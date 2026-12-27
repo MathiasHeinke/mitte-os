@@ -15,15 +15,15 @@ const testdienst = 'Testversion veröffentlichen und vergleichen'
 const klein = [
   /^(?:README|AGENTS|CONTRIBUTING|dokumentation\/[a-z-]+)\.md$/,
   /^apps\/[a-z]+\/README\.md$/,
-  /^apps\/web\/(?:auswahl|befehle|beitraege|bildzeichen|dokumentation|gemeinsam|gestaltung|releaseplanung|start|verweise)\.css$/,
+  /^apps\/web\/(?:auswahl|befehle|beitraege|bildzeichen|dokumentation|gemeinsam|gestaltung|releaseplanung|start|termine|verweise)\.css$/,
   /^apps\/web\/medien\/(?:favicon\.png|zeichen\.webp)$/,
   /^tests\/browser\.mjs$/
 ]
 const standard = [
-  /^apps\/web\/(?:arbeit|auswahl|bearbeiten|befehle|beitraege|bildzeichen|dokumentation|eingaben|feedback|gemeinsam|lesestand|navigation|releaseplanung|verweise)\.js$/,
+  /^apps\/web\/(?:arbeit|auswahl|bearbeiten|befehle|beitraege|bildzeichen|dokumentation|eingaben|feedback|gemeinsam|lesestand|navigation|releaseplanung|termine|verweise)\.js$/,
   /^apps\/mcp\/(?:darstellung|lesen|schreiben)\.mjs$/,
   /^apps\/staging\/(?:posteingang|rueckblick|zeitangaben)\.mjs$/,
-  /^tests\/(?:dialog|gemeinschaft|navigation\.test|kommentare\.test|mcp\.test|mcp\.staging|mcp-browser)\.mjs$/
+  /^tests\/(?:dialog|gemeinschaft|navigation\.test|kommentare\.test|mcp\.test|mcp\.staging|mcp-browser|roadmap-vorschau|termine-browser)\.mjs$/
 ]
 
 export function umfang(dateien) {

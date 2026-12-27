@@ -1,4 +1,5 @@
 import { registrierung } from './profil.mjs'
+import { beispielPdf } from './pdf.mjs'
 import sharp from 'sharp'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -142,7 +143,7 @@ test('Die Website bietet je nach Sitzung den Zugang oder das Dashboard an',async
     assert.match(html,/href="\/registrieren">Bewerben/)
     assert.doesNotMatch(html,/Dashboard|\/abmelden/)
     if (weg==='/updates/') {
-      assert.match(html,/id="v0-3"[^>]*class="aktuell"[\s\S]*Aktuelle Version[\s\S]*2026-12-26[\s\S]*id="v0-2"[^>]*class="frueher"/)
+      assert.match(html,/id="v0-4"[^>]*class="aktuell"[\s\S]*Aktuelle Version[\s\S]*2026-12-27[\s\S]*id="v0-3"[^>]*class="frueher"/)
       assert.match(antwort.headers.get('content-security-policy'),/frame-src https:\/\/www\.youtube-nocookie\.com/)
     }
     if (weg==='/') {
@@ -442,6 +443,99 @@ test('Staging teilt Inhalte, lässt offene Versandaufträge in Ruhe und versende
   assert.deepEqual(post,[])
   const {rows}=await pool.query('SELECT status,versuche FROM mitte.hinweis ORDER BY id')
   assert.deepEqual(rows,[{status:'offen',versuche:0},{status:'vorschau',versuche:0}])
+})
+
+test('Aktiver Testversand plant Sofortmails für den gemeinsamen Versand genau einmal',async t=>{
+  const {pool,browser,konten,ausgang,post}=await pruefumgebung(t,0,false,true,'127.0.0.1',undefined,undefined,true)
+  for (const [adresse,name] of [[mail,'Kim'],[zweite,'Kai']]) {
+    const uid=randomUUID()
+    konten.set(uid,passwort)
+    await pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',[adresse,name,uid])
+  }
+  const a=browser()
+  assert.equal((await a('/gesundheit/versand')).status,200)
+  await a('/anmelden',{mail,passwort})
+  await a('/zweiter-faktor',{code:'123456'})
+  const m={id:randomUUID(),von:'Kim',an:'Kai',inhalt:'Nur ein Test',zeit:Date.now(),gelesen:[]}
+  assert.equal((await schreiben(a,1,'nachrichten',m)).status,200)
+  await ausgang.warten()
+  assert.deepEqual(post,[])
+  const {rows}=await pool.query('SELECT konto,status,versuche FROM mitte.hinweis')
+  assert.deepEqual(rows,[{konto:2,status:'offen',versuche:0}])
+  assert.equal((await a('/api/einladung',{mail:dritte},1)).status,204)
+  assert.equal(post.length,1)
+  assert.equal(post[0].mail,dritte)
+  assert.equal((await a('/verwaltung',{mail})).status,403)
+})
+
+test('Die Online-Liste ist nur mit eigener Sitzung erreichbar. Abmelden entfernt den Eintrag.',async t=>{
+  const {a,b}=await starten(t)
+  const pfad='/api/anwesenheit'
+  assert.equal((await a(pfad,{},2)).status,401)
+  assert.deepEqual(await (await a(pfad,{},1)).json(),[1])
+  assert.deepEqual(await (await b(pfad,{},2)).json(),[1,2])
+  await b('/abmelden',{})
+  assert.equal((await b(pfad,{},2)).status,401)
+  assert.deepEqual(await (await a(pfad,{},1)).json(),[1])
+})
+
+test('Virenprüfung vor dem Speichern der ganzen Nachricht, auch für bisherige Clients',async t=>{
+  const {b,c,speicher,dateien,pool,post}=await starten(t)
+  const pdf={id:'1234567890abcdef',format:'application/pdf',inhalt:beispielPdf().toString('base64')}
+  const bild={id:'1234567812345678',format:'image/png',inhalt:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'}
+  const m={id:randomUUID(),von:'Kai',an:'Lea',inhalt:'![Bild](bild:'+bild.id+') ![Plan](pdf:'+pdf.id+')',zeit:Date.now(),gelesen:[]}
+  const senden=(id=2)=>schreiben(b,id,'nachrichten',m,0,[bild,pdf])
+  const anzahl=dateien.size
+  const unveraendert=async()=>{
+    assert.equal(dateien.size,anzahl)
+    assert.equal((await c('/api/bilder/'+pdf.id)).status,404)
+    assert.equal((await pool.query('SELECT 1 FROM mitte.eintrag WHERE id=$1',[m.id])).rowCount,0)
+    assert.equal((await pool.query('SELECT 1 FROM mitte.hinweis')).rowCount,0)
+    assert.equal(post.length,0)
+  }
+  let aufrufe=0
+  speicher.pruefen=async()=>{aufrufe++; return 'THREATS_FOUND'}
+  assert.equal((await senden(3)).status,401)
+  assert.equal(aufrufe,0)
+  const fund=await senden()
+  assert.equal(fund.status,422)
+  assert.equal(fund.headers.get('X-Mitte-Dateipruefung'),'fund')
+  assert.equal(aufrufe,1)
+  await unveraendert()
+  speicher.pruefen=async()=>{throw new Error('interner Fehler')}
+  const fehler=await senden()
+  assert.equal(fehler.status,503)
+  assert.doesNotMatch(await fehler.text(),/interner Fehler/)
+  await unveraendert()
+  let bestaetigen,gestartet
+  const wartet=new Promise(resolve=>{gestartet=resolve})
+  speicher.pruefen=async puffer=>{
+    gestartet(puffer)
+    return new Promise(resolve=>{bestaetigen=resolve})
+  }
+  const laufend=senden()
+  assert.deepEqual(await wartet,beispielPdf())
+  await unveraendert()
+  bestaetigen('NO_THREATS_FOUND')
+  assert.equal((await laufend).status,200)
+  assert.equal((await c('/api/bilder/'+pdf.id)).status,200)
+  assert.equal(dateien.size,anzahl+2)
+})
+
+test('PDF in einer Nachricht nur für Beteiligte, kein fremdes oder unvollständiges Format',async t=>{
+  const {a,b,c}=await starten(t)
+  const id='aa11223344556677'
+  const pdf={id,format:'application/pdf',inhalt:beispielPdf().toString('base64')}
+  const m={id:randomUUID(),von:'Kai',an:'Lea',inhalt:'![Plan.pdf](pdf:'+id+')',zeit:Date.now(),gelesen:[]}
+  for (const falsch of [{format:'video/mp4'},{inhalt:Buffer.from('%PDF-1.7 ohne Ende').toString('base64')}]) {
+    assert.equal((await schreiben(b,2,'nachrichten',m,0,[{...pdf,...falsch}])).status,400)
+  }
+  assert.equal((await schreiben(b,2,'nachrichten',m,0,[pdf])).status,200)
+  assert.equal((await a('/api/bilder/'+id)).status,404)
+  const antwort=await c('/api/bilder/'+id)
+  assert.equal(antwort.headers.get('content-type'),'application/pdf')
+  assert.match(antwort.headers.get('content-disposition'),/^attachment/)
+  assert.deepEqual(Buffer.from(await antwort.arrayBuffer()),beispielPdf())
 })
 
 test('Nachricht, Anhang und Benachrichtigung bleiben privat. Fremde Profilkennung wird abgelehnt',async t=>{

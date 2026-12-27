@@ -59,7 +59,7 @@
 }
 .schreibfeld:focus-within {border-color:var(--fokus)}
 .schreibfeld[aria-busy=true] {cursor:progress}
-.schreibfeld textarea,.schreibvorschau {
+.schreibfeld textarea,.schreibansicht,.schreibvorschau {
   background:none;
   margin:0;
   padding:12px 14px 6px;
@@ -69,6 +69,25 @@
   line-height:20px;
   scrollbar-width:thin;
 }
+.schreibfeld textarea.mit-schreibansicht {display:none}
+.schreibansicht {min-width:0;width:100%;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:38dvh;
+  min-height:60px;cursor:text;caret-color:var(--schrift)}
+.schreibansicht strong {font-weight:600}
+.schreibansicht :is(.link,.adresse,.erwaehnung) {color:var(--blau);text-decoration:underline;text-underline-offset:3px}
+.schreibansicht .punkt {font-weight:550;padding-left:.55em}
+.schreibansicht code {font-size:.92em;background:var(--hover);padding:.1em .3em;border-radius:4px}
+.schreibansicht .schreibblock:not(.schreibzitat,.zitatbeginn) {font-size:1.08em;font-weight:620;line-height:1.35}
+.schreibansicht .schreibblock.titel1 {font-size:1.28em}
+.schreibansicht .schreibblock.titel2 {font-size:1.16em}
+.schreibansicht .schreibzitat {color:var(--leise)}
+.schreibansicht .zitatbeginn {border-left:3px solid var(--kontur);padding-left:.95em}
+[data-diskussionspost] {display:block;font-size:12px;line-height:1.5;margin:10px 0 0}
+.objekt-editor>.schreibfeld .schreibansicht {min-height:145px;max-height:52dvh}
+#artikel-editor .schreibansicht {min-height:44vh;max-height:65dvh;padding:15px}
+.linkeingabe {margin:auto;padding:22px;border-radius:16px;width:min(400px,92vw);border:1px solid var(--linie);background:#faf7ef;color:var(--schrift)}
+.linkeingabe::backdrop {background:#19171445}
+.linkeingabe form,.linkeingabe label {display:grid;gap:8px;min-width:0}
+.linkeingabe .aktionen {display:flex;justify-content:end;gap:12px;margin-top:8px}
 .schreibfeld textarea::placeholder {color:#76746d}
 .schreibfeld textarea:is([rows="1"],[rows="2"]),.schreibvorschau {max-height:38dvh;overflow:auto;resize:none}
 .schreibleiste {display:flex;align-items:center;gap:1px;padding:3px 7px 7px;flex-wrap:wrap}
@@ -76,31 +95,82 @@
 .schreibleiste button[data-format]:hover {background:var(--aktiv);color:var(--schrift)}
 .schreibleiste button[data-format=bild] {margin-right:5px}
 .schreibleiste button[data-format=bild] svg {width:18px;height:18px}
-.schreibleiste button[data-format=vorschau] span {display:none}
+.schreibleiste button:is([data-format=vorschau],[data-format=markdown]) span {display:none}
 .schreibleiste button[data-format][aria-pressed=true] {background:var(--aktiv);color:var(--blau)}
 .schreibleiste button[type=submit] {margin-left:auto}
-.anhaenge {display:flex;gap:8px;overflow:auto}
-.anhaenge:not(:empty) {padding:6px 12px}
-.anhaenge button {position:relative;flex:none}
-.anhaenge img, .anhaenge video {width:56px;height:56px;border-radius:7px;object-fit:cover}
-.anhaenge svg {
-  background:var(--rechts);
-  color:var(--schrift);
-  padding:2px;
-  height:17px;
-  width:17px;
-  border-radius:50%;
-  position:absolute;
-  top:3px;
-  right:3px;
+.zitieren {position:fixed;z-index:30;box-shadow:0 3px 14px #19191926;padding:7px 13px;font-size:13px}
+/* Platz für die Einfügemarke auf beiden Seiten, auch bei voller Breite. */
+.medienzeile {white-space:nowrap}
+.schreibmedium {
+  position:relative;display:inline-block;vertical-align:middle;max-width:calc(100% - 16px);margin-inline:6px;white-space:normal;
+  font-size:0;line-height:0
 }
+.schreibmedium [data-ansehen] {
+  display:block;position:relative;max-width:100%;min-width:36px;min-height:36px;
+  padding:0;border-radius:9px;overflow:hidden;cursor:zoom-in
+}
+.schreibmedium [data-entfernen] {
+  position:absolute;right:5px;top:5px;display:grid;place-items:center;
+  width:28px;height:28px;min-height:0;padding:0;border-radius:50%;
+  color:var(--schrift);background:var(--rechts);box-shadow:0 1px 5px #18181536
+}
+.schreibmedium [data-entfernen]:hover {color:var(--orange)}
+@media (hover:hover) and (pointer:fine) {
+  .schreibmedium:not(:hover,:focus-within,:has(.pdfblock)) [data-entfernen] {opacity:0;pointer-events:none}
+}
+.schreibmedium :is(img,video) {display:inline-block;width:auto;height:auto;max-width:100%;max-height:42dvh;object-fit:contain;border-radius:9px}
+.kurzbeitrag .schreibmedium :is(img,video) {max-height:22dvh}
+.schreibmedium:has(.pdfblock) {
+  display:inline-flex;align-items:center;width:min(360px,100%);line-height:0;gap:4px;
+  padding-right:8px;border:1px solid var(--linie);border-radius:11px;background:var(--rechts)
+}
+.schreibmedium .pdfblock,.lesefassung .pdfblock {
+  display:inline-grid;vertical-align:middle;align-items:center;gap:12px;
+  grid-template-columns:auto minmax(0,1fr) auto;width:min(360px,100%);max-width:100%;
+  border:1px solid var(--linie);border-radius:11px;padding:12px 14px;
+  background:var(--rechts);color:var(--schrift);text-align:left;
+  font:460 13px/18px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;white-space:normal
+}
+.pdfblock>.motiv-seite {color:var(--orange)}
+.pdfblock>.motiv-vorschau {color:var(--leise)}
+.pdfblock:hover {border-color:var(--kontur);background:var(--links)}
+.pdfblock::before,.pdfblock span::after {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdfblock::before {content:attr(data-name);grid-area:1/2;align-self:start}
+.pdfblock span {grid-area:1/2;min-width:0;padding-top:18px}
+.pdfblock span::after {content:attr(data-groesse);color:var(--leise);font-weight:400;font-size:12px}
+.schreibmedium .pdfblock {flex:1;min-width:0;border:0;grid-template-columns:auto minmax(0,1fr)}
+.schreibmedium .pdfblock>.motiv-vorschau {display:none}
+.schreibmedium .pdfblock + [data-entfernen] {position:static;flex:none;opacity:1;pointer-events:auto;background:transparent;box-shadow:none}
+.schreibmedium .pdfblock + [data-entfernen]:hover {background:var(--hover)}
+.schreibmedium .fehlt {font-size:13px;line-height:20px}
+.medienvorschau {
+  margin:auto;max-width:94vw;max-height:94dvh;padding:0;border:0;border-radius:16px;
+  background:var(--rechts);color:var(--schrift);box-shadow:0 12px 48px #0003
+}
+.medienvorschau::backdrop {background:#171614a6}
+.medienvorschau>div {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 6px 4px 16px}
+.medienvorschau span {font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70vw}
+.medienvorschau button {display:grid;place-items:center;width:40px;height:40px;border-radius:50%}
+.medienvorschau button:hover {background:var(--hover)}
+.medienvorschau :is(img,video) {display:block;margin:auto;max-width:94vw;max-height:calc(94dvh - 48px);object-fit:contain}
+.pdfvorschau {width:min(780px,94vw)}
+.pdfvorschau>div {gap:4px}
+.pdfvorschau>div span {flex:1;min-width:0}
+.pdfvorschau a:not([hidden]) {display:grid;place-items:center;width:40px;height:40px;color:var(--blau);border-radius:50%}
+.pdfvorschau a:hover {background:var(--hover)}
+.pdfvorschau section {max-height:calc(94dvh - 100px);overflow:auto;background:var(--feld);padding:10px}
+.pdfvorschau canvas:not([hidden]) {display:block;width:100%;height:auto;background:white;box-shadow:0 1px 5px #18181526}
+.pdfvorschau p {text-align:center;padding:24px;color:var(--leise)}
+.pdfvorschau footer:not([hidden]) {display:flex;align-items:center;justify-content:center;gap:16px;padding:4px}
+.pdfvorschau footer button:first-child {transform:rotate(180deg)}
+.pdfvorschau button:disabled {opacity:.4}
 @container (max-width:300px) {
   .schreibleiste button[data-format] {width:25px}
   .schreibleiste {gap:0}
 }
 @container (min-width:420px) {
-  .schreibleiste button[data-format=vorschau] {width:auto;padding-inline:8px;gap:6px}
-  .schreibleiste button[data-format=vorschau] span {display:inline;font-size:12px}
+  .schreibleiste button:is([data-format=vorschau],[data-format=markdown]) {width:auto;padding-inline:8px;gap:6px}
+  .schreibleiste button:is([data-format=vorschau],[data-format=markdown]) span {display:inline;font-size:12px}
 }
 
 /* In Gesprächen bleibt die erste Zeile frei für den Text. */
@@ -113,10 +183,10 @@
   display:grid;
   grid-template-columns:var(--taste) minmax(0,1fr) auto var(--taste);
   gap:9px;
-  align-items:end;
+  align-items:start;
   padding:var(--abstand) 9px;
 }
-.eingabezeile textarea,.eingabezeile .schreibvorschau {
+.eingabezeile textarea,.eingabezeile .schreibansicht,.eingabezeile .schreibvorschau {
   min-width:0;
   padding:2px 0;
   border-radius:0;
@@ -125,7 +195,7 @@
   line-height:20px;
 }
 .eingabezeile textarea {field-sizing:content}
-.eingabezeile button {
+.eingabezeile>button {
   height:var(--taste);
   min-height:0;
   border-radius:999px;
@@ -145,22 +215,18 @@
 .eingabezeile button[type=submit]:disabled {opacity:.45}
 .kurzbeitrag .schreibleiste {margin:0 12px;padding:5px 0;border-top:1px solid var(--linie);gap:3px}
 .kurzbeitrag .schreibleiste [data-format=vorschau] {margin-left:auto}
-.kurzbeitrag .anhaenge:not(:empty) {padding:10px 12px 0}
 @media (max-width:760px), (pointer:coarse) {
   .kurzbeitrag {--taste:32px;--abstand:6px}
   .eingabezeile {padding-inline:6px;gap:7px}
-  .eingabezeile textarea {font-size:16px;line-height:22px;padding-block:5px}
+  .eingabezeile textarea,.eingabezeile .schreibansicht {font-size:16px;line-height:22px;padding-block:5px}
   .eingabezeile .schreibvorschau {padding-block:6px}
   .kurzbeitrag .schreibleiste button[data-format] {min-height:34px;min-width:34px}
 }
 
-.anhaenge button:has(video)::after {
-  content:"▶";position:absolute;bottom:4px;left:4px;font-size:10px;
-  color:white;background:#181818c9;width:18px;line-height:18px;border-radius:50%
-}
+.schreibmedium video {vertical-align:middle;border-radius:9px;background:var(--schrift)}
 #feedback-editor>.schreibfeld+small {margin-top:9px}
 #feedback-editor .schreibleiste [data-format=bild] {width:auto;gap:6px;padding:0 6px}
-#feedback-editor .schreibleiste [data-format=bild]::after {content:"Bild oder Video";font-size:12px}
+#feedback-editor .schreibleiste [data-format=bild]::after {content:"Datei";font-size:12px}
 
 /* Die Korrektur bleibt direkt am Kommentar. Das Antwortfeld darunter bleibt unabhängig. */
 .beitragskopf .bearbeitet {margin-top:0;color:var(--leise);font-size:12px}

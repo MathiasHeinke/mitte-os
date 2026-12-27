@@ -10,10 +10,11 @@ Nutze einen kurzen Arbeitszweig mit einem beschreibenden Namen, etwa `diskussion
 git submodule update --init quellen/mitte.de
 npm ci --ignore-scripts
 export MITTE_WEBSITE="$PWD/quellen/mitte.de/website"
-npm test
 ```
 
-Mit `npm start` öffnest du den [lokalen Prototyp](dokumentation/lokaler-test.md). Die vereinfachte Anmeldung und die lokale Speicherung eignen sich zum Ausprobieren der Oberfläche. Für Berechtigungen, E-Mails und Anmeldung nutze die folgenden Tests mit PostgreSQL und Chrome.
+Starte für die Entwicklung mit dem betroffenen Ablauf. Bei den Termindetails genügen zum Beispiel `node --test tests/termine.test.mjs` für die Terminregeln und `node tests/termine-browser.mjs` für die Oberfläche in Chrome. Die [lokale Vorschau](dokumentation/lokaler-test.md) bietet Testkonten zum Ausprobieren.
+
+Für Änderungen an Berechtigungen, E-Mails und Anmeldung führe auch die betroffenen Tests mit PostgreSQL aus. Für einen vollständigen lokalen Lauf verwende `npm test` und die beiden Befehle im folgenden Block. Einen einzelnen Datenbanktest kannst du im selben Block direkt aufrufen, etwa `node --test tests/termine.staging.mjs`.
 
 Führe den Block im selben Terminal aus. Die Datenbank läuft kurzzeitig in einem eigenen Ordner und ist nur lokal erreichbar. Die Tests legen eigene Konten an und fangen E-Mails ab.
 
@@ -48,7 +49,7 @@ Die [automatische Qualitätssicherung](.github/workflows/pruefen.yml) prüft die
 
 - Nutze die Systemschrift aus `apps/web/gestaltung.css`. Die gemeinsame Regel `font-synthesis-weight: none` verhindert, dass Chrome auf dem Mac Zeichen künstlich verdickt. Lass sie auch für neue Ansichten, Dialoge und Schaltflächen gelten.
 - Listentitel wie Aufgaben und Releases verwenden die gemeinsame `strong`-Regel mit Gewicht 460. Beschreibungen bleiben bei 400. Nutze 550 für Überschriften. Bewusste Hervorhebungen wie ungelesene Beiträge behalten ihren eigenen Stil.
-- Vergleiche bei Änderungen die Darstellung in Chrome und Safari auf dem Mac mit der Aufgabenliste, jeweils schmal und breit. Prüfe in den Entwicklerwerkzeugen die tatsächlich berechneten Schriftwerte. Ergänze bei neuen Listen den Vergleich in `tests/browser.mjs` und starte `npm run test:browser` mit der lokalen Testdatenbank.
+- Vergleiche bei Änderungen die Darstellung in Chrome und Safari auf dem Mac mit der Aufgabenliste, jeweils schmal und breit. Prüfe in den Entwicklerwerkzeugen die tatsächlich berechneten Schriftwerte. Ergänze bei neuen Listen den Vergleich in `tests/browser.mjs` und führe diese Datei mit der lokalen Testdatenbank aus.
 
 ## Änderungen prüfen
 
@@ -60,6 +61,8 @@ Die [automatische Qualitätssicherung](.github/workflows/pruefen.yml) prüft die
 | Gemeinsame Daten | Alte und neue Versionen lesen und ändern dieselben Einträge, ohne unbekannte Felder zu verlieren. Gleichzeitige Änderungen bleiben erhalten oder führen zu einem verständlichen Konflikt. |
 | [KI-Apps über MCP](apps/mcp/) | Prüfe bei jeder Codeänderung beide Zugänge (lokal und per Link). Bleiben Ergebnisse, Links und Rechte korrekt? Teste bei Änderungen auch den reinen Lesezugriff, getrennte Freigaben und den Widerruf. Dokumentiere die Auswirkungen oder begründe kurz, warum es keine gibt. |
 | Desktop | Eine geöffnete App erkennt Änderungen an der Oberfläche. Entwürfe, laufende Übertragungen und die Sitzung bleiben geschützt. |
+
+Der Abschnitt **Auswirkungen auf KI-Apps (MCP)** in der [Vorlage](.github/pull_request_template.md) ist bei jeder Codeänderung Pflicht. Nenne für beide Zugänge die Änderung oder kurz den Grund, warum sie unberührt bleiben. Prüfe neue Werkzeuge mit den bisherigen Freigaben und danach mit den neuen. Ergänze bei Bedarf die [Anleitung](apps/mcp/README.md), den [lokalen Test](tests/mcp.test.mjs) und die [Prüfung des Webzugangs](tests/mcp-zugang.staging.mjs). Die regulären Tests führen diese Prüfungen bei jedem Pull Request aus.
 
 Beschreibe im Pull Request die zutreffenden Fälle mit kurzen Testschritten und Ergebnis. Ein Vorher-Nachher-Bild mit Beispieldaten hilft bei visuellen Änderungen. Melde Sicherheitsprobleme vertraulich an die Projektverwaltung. Persönliche Daten, Schlüssel und echte Bewerbungen bleiben außerhalb von GitHub.
 

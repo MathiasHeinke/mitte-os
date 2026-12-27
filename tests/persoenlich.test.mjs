@@ -77,8 +77,9 @@ test('PR #10 zeigt das Foto aus dem Kurzprofil und weiterhin den vollständigen 
 
 test('v0.3 ist veröffentlicht und nennt die Beiträge zu beiden Desktop-Apps',()=>{
   const {ausfuehren}=arbeitsbereich()
-  const vorschau=ausfuehren('neuigkeiten()').split('</section>')[0]
-  assert.equal(ausfuehren('aktuelleVersion'),'0.3')
+  const [aktuell,vorschau]=ausfuehren('neuigkeiten()').split('</section>')
+  assert.equal(ausfuehren('aktuelleVersion'),'0.4')
+  assert.match(aktuell,/MITTE Video/)
   assert.match(vorschau,/<h2>v0\.3/)
   assert.doesNotMatch(vorschau,/In Entwicklung/)
   assert.match(vorschau,/signierte Installationsprogramm für Windows[\s\S]*pull\/49"[\s\S]*commit\/ddc5ab4/)
@@ -287,7 +288,7 @@ test('Der Changelog bleibt auffindbar und verweist nur bei bekanntem Stand auf d
   ausfuehren('document.documentElement={dataset:{stand:"ungültig"}}')
   assert.doesNotMatch(ausfuehren('neuigkeiten()'),/\/compare\//)
   ausfuehren('document.documentElement.dataset.stand="a".repeat(40)')
-  assert.match(ausfuehren('neuigkeiten()'),/\/compare\/b6465e705be9eaf731ae05e6e2e996e2d1f9de78\.\.\.a{40}"/)
+  assert.match(ausfuehren('neuigkeiten()'),/\/compare\/7520f1e327423f20dd0b17d61369b1d07040e9ce\.\.\.a{40}"/)
 })
 
 test('Öffnen bestätigt alle bisherigen Hinweise des sichtbaren Themas und lässt spätere Hinweise stehen',()=>{

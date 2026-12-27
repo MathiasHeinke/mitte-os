@@ -4,6 +4,7 @@ const bewerbungen = (() => {
   const geladen=new Map(), entwuerfe=new Map()
   const zustaende={eingegangen:'Eingegangen',pruefung:'In Prüfung',rueckfrage:'Rückfrage offen',zugesagt:'Zugesagt',abgesagt:'Abgesagt'}
   const verlaufstexte={eingereicht:'Bewerbung eingereicht',webantwort:'Antwort über MITTE',mailantwort:'Antwort per E-Mail',
+    'mcp-bestaetigt':'KI-Entwurf bestätigt','post-zusage':'Zusage gesendet',
     'post-frage':'Rückfrage gesendet','post-absage':'Absage gesendet','post-nachricht':'Nachricht gesendet',eingang:'Bewerbung eingetragen',pruefung:'Prüfung begonnen',rueckfrage:'Rückfrage vermerkt',antwort:'Antwort eingetragen',
     zusage:'Zugesagt',absage:'Abgesagt',oeffnen:'Entscheidung wieder geöffnet',einladung:'Einladung verschickt'}
   let laeuft=false, anfrage=0
@@ -88,6 +89,24 @@ const bewerbungen = (() => {
       <div class="aktionen">${b.eingeladen?'':oeffnen}${senden('einladung',b.eingeladen?'Einladung erneut senden':'Einladung senden',b.eingeladen?'sekundaer':'primaer')}</div>${mail}`
   }
 
+  function vorschlag(b) {
+    const e=b.entwurf
+    if (!e) return ''
+    const art={frage:'Rückfrage',zusage:'Zusage',absage:'Absage'}[e.art]
+    const folge={frage:'Der Stand wechselt zu „Rückfrage offen“.',zusage:'Du sagst zu. Die Einladung zur Registrierung verschickst du separat.',
+      absage:'Du sagst ab. Die Bewerbung wird geschlossen.'}[e.art]
+    return `<section class="bewerbungspost ki-entwurf">
+      <h2>${art} prüfen</h2>
+      <p class="leise">Entwurf von ${text(e.app)} · gültig bis ${new Date(e.bis).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr</p>
+      <strong>An ${text(b.name)} · ${text(b.mail)}</strong>
+      <p class="brieftext">Hallo ${text(b.name)},\n\n${text(e.nachricht)}\n\nViele Grüße vom MITTE-Team</p>
+      <small>MITTE ergänzt einen persönlichen Antwortlink. ${folge}</small>
+      <div class="aktionen">
+        <button type="button" class="primaer" data-entwurf="bestaetigen">${art} bestätigen und senden</button>
+        <button type="button" class="sekundaer" data-entwurf="verwerfen">Entwurf verwerfen</button>
+      </div></section>`
+  }
+
   function einzeln(b) {
     return kontoinhalt(b.name,`
       ${b.profil?.foto?`<img class="bewerbungsfoto" src="data:image/jpeg;base64,${text(b.profil.foto)}" alt="">`:''}
@@ -98,6 +117,7 @@ const bewerbungen = (() => {
         <div><dt>Eingegangen am</dt><dd>${tag(b.eingang)}</dd></div>
         <div><dt>Bewerbungstext</dt><dd>${text(b.inhalt)}</dd></div>
       </dl>
+      ${vorschlag(b)}
       <section class="bewerbungsschritt"><h2>Nächster Schritt</h2>${schritte(b)}
         <p role="alert" id="bewerbungsmeldung"></p></section>
       <div class="verteilt zeile"><h2>Verlauf</h2><button class="quelle" type="button" id="verlauf-aktualisieren">Aktualisieren</button></div>
@@ -133,6 +153,7 @@ const bewerbungen = (() => {
 
   function fehlertext(status,aktion) {
     if (status===400) return 'Bitte überprüfe deine Angaben.'
+    if (['bestaetigen','verwerfen'].includes(aktion) && [403,409].includes(status)) return 'Der Entwurf oder die Freigabe ist nicht mehr aktuell. Prüfe den Verlauf und fordere bei Bedarf einen neuen Entwurf an.'
     if (status===403) return 'Nur die Verwaltung kann Bewerbungen bearbeiten.'
     if (status===404) return 'Diese Bewerbung gibt es nicht mehr.'
     if (status===422) return 'Diese Adresse ist für den Versand nicht freigegeben.'
@@ -141,7 +162,7 @@ const bewerbungen = (() => {
       einladung:'Zu dieser Adresse gibt es schon ein Konto oder der Stand hat sich geändert.',
       oeffnen:'Der Stand hat sich geändert oder zu dieser Adresse gibt es eine neuere offene Bewerbung.'}[aktion]||
       'Der Stand hat sich inzwischen geändert. Bitte prüfe ihn noch einmal.'
-    if (aktion==='senden') return 'Der Versand konnte nicht bestätigt werden. Prüfe den Verlauf und versuche es erneut.'
+    if (['senden','bestaetigen'].includes(aktion)) return 'Der Versand konnte nicht bestätigt werden. Prüfe den Verlauf und versuche es erneut.'
     return aktion==='einladung'?'Die Einladung wurde nicht verschickt. Bitte versuche es später erneut.':'Das hat nicht geklappt. Bitte versuche es erneut.'
   }
 
@@ -151,14 +172,17 @@ const bewerbungen = (() => {
     const nummer=reiter, key=schluessel(nummer), pfad=location.pathname
     const melden=inhalt=>{ if (location.pathname===pfad && $('#bewerbungsmeldung')) $('#bewerbungsmeldung').textContent=inhalt }
     if (!aktion) return
+    const vorschlag=['bestaetigen','verwerfen'].includes(aktion)
+    if (aktion==='bestaetigen' && (felder.nachricht?.trim() || felder.notiz?.trim())) return melden('Sichere zuerst deine eigenen Eingaben. Sie werden nicht mitgesendet.')
     if (aktion==='senden' && !felder.nachricht.trim()) return melden('Schreibe zuerst deine Nachricht.')
     if (aktion==='senden' && felder.notiz?.trim()) return melden('Bitte sichere oder entferne zuerst die interne Notiz. Sie wird nie mitgesendet.')
-    if (aktion!=='senden' && aktion!=='loeschen' && felder.nachricht?.trim()) return melden('Bitte sende oder entferne zuerst deinen E-Mail-Entwurf.')
+    if (!vorschlag && aktion!=='senden' && aktion!=='loeschen' && felder.nachricht?.trim()) return melden('Bitte sende oder entferne zuerst deinen E-Mail-Entwurf.')
     if (['rueckfrage','antwort'].includes(aktion) && !felder.notiz.trim()) {
       $('#konto-formular [name=notiz]').focus()
       return melden(aktion==='antwort'?'Bitte trage die Antwort ein.':'Bitte trage die Rückfrage ein.')
     }
     const befehl=aktion==='senden'?auftrag(key,felder):aktion==='eingang'?{aktion,...felder}:{aktion,id:Number(nummer),
+      ...(vorschlag?{entwurf:felder.entwurf}:{}),
       ...(['rueckfrage','antwort','zusage','absage'].includes(aktion)?{notiz:felder.notiz}:{})}
     const sperren=an=>{ if (location.pathname===pfad) document.querySelectorAll('#konto-formular :is(button,input,textarea,select)').forEach(k=>k.disabled=an) }
     laeuft=true
@@ -178,7 +202,7 @@ const bewerbungen = (() => {
       sperren(false)
       return melden(fehlertext(status,aktion))
     }
-    entwuerfe.delete(key)
+    if (aktion!=='verwerfen') entwuerfe.delete(key)
     if (aktion==='loeschen') geladen.delete(key)
     if (!hier) return
     if (aktion==='loeschen') {
@@ -200,6 +224,15 @@ const bewerbungen = (() => {
   function nachher() {
     if (!verfuegbar()) return
     const form=$('#konto-formular'), key=schluessel(reiter)
+    for (const taste of form?.querySelectorAll('[data-entwurf]')||[]) {
+      const entwurf=geladen.get(key).entwurf.id
+      taste.onclick=()=>{
+        const angaben=new FormData(form)
+        angaben.set('aktion',taste.dataset.entwurf)
+        angaben.set('entwurf',entwurf)
+        void absenden(angaben)
+      }
+    }
     if (form) form.oninput=()=>{
       $('#bewerbungsmeldung').textContent=''
       const f=Object.fromEntries(new FormData(form))

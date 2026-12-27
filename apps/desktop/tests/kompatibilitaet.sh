@@ -35,8 +35,8 @@ npm test
 npm run test:app
 node tests/passkey.cjs
 
-# Bei reinen Darstellungsänderungen genügt die aktuelle App auf jeder Plattform.
-if [[ "${MITTE_PRUEFUMFANG:-voll}" == klein ]]; then
+# Im Standardlauf genügt die aktuelle App. Frühere Fassungen brauchen den vollständigen Lauf.
+if [[ "${MITTE_PRUEFUMFANG:-voll}" == standard ]]; then
   echo "Aktuelle App und Passkeys geprüft. Ältere Fassungen folgen im Nachtlauf."
   exit 0
 fi

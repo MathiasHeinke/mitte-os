@@ -1,0 +1,193 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'MITTE OS - Kalenderantworten fuer beide Dienste in Frankfurt empfangen'
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+Rules:
+  Standort:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', eu-central-1]
+        AssertDescription: 'Nur in Frankfurt einrichten.'
+Parameters:
+  Paket:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(pakete/[a-f0-9]{64}\.zip)?$'
+    Description: 'Beim ersten Aufbau leer lassen, danach den Pfad der hochgeladenen Funktion angeben.'
+Conditions:
+  MitEmpfang: !Not [!Equals [!Ref Paket, '']]
+
+Resources:
+  Postfach:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'SES legt die Nachricht vor der Auswertung ab.'
+        must: ['Privat und verschlüsselt, Rohpost nach einem Tag zur Löschung markieren.']
+    Properties:
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: Rohpost
+            Status: Enabled
+            Prefix: eingang/
+            ExpirationInDays: 1
+
+  Postzugang:
+    Type: AWS::S3::BucketPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Nur die Kalenderregel darf Rohpost ablegen.'
+        must: ['An Konto und Empfangsregel binden, unverschlüsselten Transport sperren.']
+    Properties:
+      Bucket: !Ref Postfach
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt Postfach.Arn, !Sub '${Postfach.Arn}/*']
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+          - Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub '${Postfach.Arn}/eingang/*'
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !Sub 'arn:aws:ses:${AWS::Region}:${AWS::AccountId}:receipt-rule-set/${AWS::StackName}:receipt-rule/kalender'
+
+  Schluessel:
+    Type: AWS::SecretsManager::Secret
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Signaturen für Kalenderantworten getrennt von Bewerbungspost.'
+        must: ['Nur in die Empfangsfunktion und den Staging-Dienst übernehmen.']
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  Liveschluessel:
+    Type: AWS::SecretsManager::Secret
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Eigene Signatur für die Kalenderantworten auf mitte.de.'
+        must: ['Nur in die Empfangsfunktion und den Produktivdienst übernehmen.']
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  Leser:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Die Funktion liest jeweils die von SES geprüfte Nachricht.'
+        must: ['Keine Rechte zum Auflisten, Schreiben oder Versenden.']
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: RohpostLesen
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${Postfach.Arn}/eingang/*'
+
+  Empfang:
+    Type: AWS::Lambda::Function
+    Condition: MitEmpfang
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Kalenderantworten prüfen und signiert an den zugehörigen Dienst übergeben.'
+        must: ['Kein Zugriff auf die Datenbank oder die Bewerbungsfunktion.']
+    Properties:
+      Role: !GetAtt Leser.Arn
+      Runtime: nodejs24.x
+      Handler: posteingang.handler
+      MemorySize: 256
+      Timeout: 35
+      Code:
+        S3Bucket: !Ref Postfach
+        S3Key: !Ref Paket
+      Environment:
+        Variables:
+          MITTE_POST_EIMER: !Ref Postfach
+          MITTE_LIVE_TERMINPOST_GEHEIMNIS: !Sub '{{resolve:secretsmanager:${Liveschluessel}:SecretString}}'
+          MITTE_TERMINPOST_GEHEIMNIS: !Sub '{{resolve:secretsmanager:${Schluessel}:SecretString}}'
+
+  Aufruf:
+    Type: AWS::Lambda::Permission
+    Condition: MitEmpfang
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Die Empfangsregel ruft die Auswertung auf.'
+        must: ['Nur die Regel dieser Installation zulassen.']
+    Properties:
+      FunctionName: !Ref Empfang
+      Action: lambda:InvokeFunction
+      Principal: ses.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:aws:ses:${AWS::Region}:${AWS::AccountId}:receipt-rule-set/${AWS::StackName}:receipt-rule/kalender'
+
+  Regeln:
+    Type: AWS::SES::ReceiptRuleSet
+    Condition: MitEmpfang
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Eigenständiger Satz für den ersten Empfang in Frankfurt.'
+        must: ['Vor Aktivierung sicherstellen, dass kein aktiver Regelsatz ersetzt wird.']
+    Properties:
+      RuleSetName: !Ref AWS::StackName
+
+  Kalender:
+    Type: AWS::SES::ReceiptRule
+    Condition: MitEmpfang
+    DependsOn: [Aufruf, Postzugang]
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: 'Die Originalnachricht vor der Auswertung privat ablegen.'
+        must: ['Nur antwort.mitte.de, Spam- und Virenprüfung aktiv.']
+    Properties:
+      RuleSetName: !Ref Regeln
+      Rule:
+        Name: kalender
+        Enabled: true
+        ScanEnabled: true
+        Recipients: [antwort.mitte.de]
+        Actions:
+          - S3Action:
+              BucketName: !Ref Postfach
+              ObjectKeyPrefix: eingang/
+          - LambdaAction:
+              FunctionArn: !GetAtt Empfang.Arn
+              InvocationType: Event
+Outputs:
+  Speicher:
+    Value: !Ref Postfach
+  Empfaenger:
+    Condition: MitEmpfang
+    Value: !Ref Empfang
