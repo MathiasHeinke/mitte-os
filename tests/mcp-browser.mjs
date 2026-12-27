@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { randomUUID, createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
+import { vorschlagImWeb } from './vorschlaege-web.mjs'
 import { pruefumgebung } from './pruefumgebung.mjs'
 
 const ende=[],fehler=[]
@@ -46,6 +47,7 @@ try {
     await p.locator('[name=releases]').focus()
     await p.keyboard.press('Space')
     await p.locator('[name=umfragen]').check()
+    await p.locator('[name=vorschlaege]').check()
     await pruefen(p,'freigabe-'+width)
     await p.focus('[name=morgen]')
     await p.keyboard.press('Space')
@@ -59,7 +61,9 @@ try {
     assert.equal(token.status,200)
     const {access_token,scope}=await token.json()
     assert.ok(scope.includes('mitte.umfragen') && scope.includes('mitte.releases'))
+    assert.ok(scope.includes('mitte.vorschlaege'))
     assert.ok(!scope.includes('mitte.nachrichten'))
+    await vorschlagImWeb(p,u.ort,access_token,width)
     await p.goto(u.ort+'/os/konto/sicherheit')
     await p.locator('#sitzungen').waitFor()
     assert.equal(await p.locator('main a[href="/os/verbindungen"]').count(),0)
@@ -71,7 +75,7 @@ try {
     await p.getByRole('heading',{name:'MCP-Verbindungen'}).waitFor()
     const trennen=p.getByRole('button',{name:/trennen/i})
     await trennen.waitFor()
-    await p.getByText(/Umfragen · Releaseplanung/).waitFor()
+    await p.getByText(/Umfragen · Vorschläge · Releaseplanung/).waitFor()
     await pruefen(p,'verbindungen-'+width)
     await trennen.click()
     await p.getByText('Du hast noch keine App verbunden.').waitFor()

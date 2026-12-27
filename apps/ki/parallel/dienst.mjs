@@ -27,7 +27,19 @@ const zustand='Die Ansicht ist nicht mehr aktuell. Bitte neu laden.'
 
 export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,codex=codexLauf,fluechtig=false}) {
   const {db,lesen,mitglieder}=api
-  const einzeln=werkbank(api,{konten,modelle,probe})
+  // Der normale lokale Entwurf nutzt dieselbe Codex-Schnittstelle wie
+  // die früheren Testprofile. Keine Anmeldedaten im gemeinsamen Dienst.
+  const einzelmodelle={
+    auswahl:(...args)=>modelle.auswahl(...args),
+    async rufen(id,prompt,signal,art,kontext) {
+      if(art!=='entwurf' || modellInfo(id)?.familie!=='openai')
+        return modelle.rufen(id,prompt,signal,art,kontext)
+      const kopie=arbeitskopie(join(ordner,'entwurf'),rekonstruktion(kontext.entwurf))
+      return codex({id,prompt,signal,ordner:kopie,sitzung:kontext.sitzung,art,fluechtig,
+        auswahl:kontext.auswahl,quelle:kontext.quelle,schritt:()=>{}})
+    }
+  }
+  const einzeln=werkbank(api,{konten,modelle:einzelmodelle,probe})
   const raum=raeume(db,lesen)
   const pfad=join(ordner,'parallel')
   mkdirSync(pfad,{recursive:true,mode:0o700})
@@ -300,7 +312,7 @@ export function mitTeam(api,{ordner,konten,modelle=anbieter(),probe=bildprobe,co
     async starten() {
       if(existsSync(join(pfad,'konferenz.json'))) await netzStart().catch(()=>{})
     },
-    seite:html=>einzeln.seite(html).replace('  <script defer src="/os/werkbank.js">',
+    seite:(html,ich)=>einzeln.seite(html).replace('<html lang="de">',lokal({id:ich})?'<html lang="de" data-eigene-ki>':'<html lang="de">').replace('  <script defer src="/os/werkbank.js">',
       '  <link rel="stylesheet" href="/os/parallel.css">\n  <script defer src="/os/parallel.js"></script>\n  <script defer src="/os/werkbank.js">'),
     async befehl(roh,profil,sitzung) {
       if(roh?.aktion!=='parallel') return einzeln.befehl(roh,profil,sitzung)

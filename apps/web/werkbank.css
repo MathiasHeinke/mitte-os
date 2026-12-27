@@ -1,6 +1,6 @@
 /* Wie in der Aufgabe: eine ruhige Spalte, dieselben Felder und Tasten. */
 header .ki-ort {font-size:12px;color:var(--leise);white-space:nowrap;max-width:28vw;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:520px) {header .ki-ort {max-width:92px}}
+@media (max-width:520px) {header .ki-ort span {display:none}}
 .werkbank {margin:14px 0 22px;max-width:100%;font-size:1rem;line-height:20px;letter-spacing:normal}
 .werkbank>.weiter {gap:7px;color:var(--blau)}
 .werkbank>.weiter:hover {text-decoration:underline;text-underline-offset:3px}

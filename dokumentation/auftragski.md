@@ -4,9 +4,7 @@ Der lokale KI-Start öffnet dieselbe Desktop-App, die du aus MITTE OS kennst. Di
 
 ## Was wir für MIT-16 ausprobieren
 
-Im geöffneten Kontomenü soll über „Mein Profil“ ein Bild mit Namen stehen. Eine Person beschreibt den Wunsch, eine zweite prüft die schmale Vorschau und bessert bei Bedarf nach. Beim [parallelen Versuch](parallel.md) bearbeiten beide dieselbe Aufgabe mit eigenen Sitzungen. Sie teilen eine konkrete Fassung, nicht das Konto oder den privaten Chat. Die lokale Übergabe eines laufenden Auftrags ist ein separater Versuch.
-
-MITTE verwaltet Auftrag, Rechte, Fassungen und die begründete Auswahl. Für das Modell, die isolierte Arbeitskopie und die Bildprobe nutzen wir vorhandene Werkzeuge. Die Bildprobe ist noch kein interaktiver Browserlink. Ein gemeinsamer Cloud-Dienst, das Pausieren eines fremden Agenten über Gerätegrenzen hinweg und die Zuordnung einer späteren Codeübernahme zu einem Merge sind nicht Bestandteil dieses Tests.
+Die [gemeinsamen Vorschläge](vorschlaege.md) sind direkt an der Aufgabe zu finden. Lass das vorhandene Profilbild zusammen mit dem Namen im geöffneten Menü anzeigen. Du kannst einen eigenen Text schreiben oder in der lokalen App mit deiner KI arbeiten. Das Ergebnis ist vor dem Teilen privat. Die geteilte Git-Fassung lässt sich in MITTE ausprobieren und kommentieren. Der [frühere lokale Versuch](parallel.md) ist für vorhandene Testdaten weiter erreichbar, aber kein zweiter gemeinsamer Verlauf.
 
 **Kosten:** Das einstellbare Limit zählt Aufrufe, keine Euro. Die verwendeten Geräte und Abos gehören den Teilnehmenden. Für einen gemeinsamen Betrieb fehlen insbesondere ein finanziertes Monatsbudget, eine Ausgabenübersicht und ein automatischer Stopp an der Kostengrenze (MIT-90). Der lokale Test schaltet auf mitte.de keine KI-Funktion frei.
 
@@ -27,7 +25,7 @@ Beim ersten Start legt die App ein lokales Projekt, die Aufgabe **MIT-16** und z
 
 ## Eine Änderung ausprobieren
 
-1. Öffne **Mit KI umsetzen**. Wähle das Modell und den Bereich der Oberfläche, etwa **Kontomenü**. Ein zusätzlicher Hinweis ist optional.
+1. Öffne **Vorschlag machen → Mit KI entwerfen**. Wähle Modell und Ansicht, etwa **Kontomenü**. Bei einem früheren Entwurf kannst du ihn öffnen oder neu ansetzen. Für die private Arbeit an einer geteilten Fassung wähle dort **Eigene Variante** oder **Weiterbearbeiten**. Mit **Als Vorschlag teilen** erscheint die Fassung nach deiner Bestätigung bei den Beteiligten. Die optionale technische Gegenprüfung ist von dieser fachlichen Auswahl getrennt.
 2. **Entwurf erstellen** leitet die Aufgabe lokal weiter. Bei einem Abo zeigt **Eingabe prüfen** erst Anbieter, Inhalt, Quelltextdateien und die vollständige Eingabe. Erst der zweite Klick sendet sie an den Anbieter. Auch **Gegenprüfen** ist ein eigener, bewusster Lauf.
 3. Bei einem Einwand: präzisiere oder begründe deinen Wunsch. Bei einem Entwurf: vergleiche **Vorher** mit **Nachher**, am **Desktop** und auf dem **Handy**. Ein Klick öffnet das Bild in Originalgröße. **Quelltext** zeigt den Unterschied zum Ausgangsstand. Du kannst einen unbestätigten Entwurf kopieren.
 4. Über **Nachbessern** arbeitest du am letzten Entwurf weiter. Der Prüfer erhält Aufgabe, Arbeitsziel, Gesamtänderung und passende Quelltextstellen, nicht den Dialog mit dem Autorenmodell. Prüfen kann nur eine Modellfamilie, die an keiner Fassung dieses Entwurfs mitgeschrieben hat. Erst danach kann das erste Profil die Fassung bestätigen und als `.patch` speichern. Das ist keine Merge- oder Releasefreigabe.
@@ -35,15 +33,9 @@ Beim ersten Start legt die App ein lokales Projekt, die Aufgabe **MIT-16** und z
 
 Ein zweiter Versuch ohne Profilbezug: Lege eine Aufgabe an, die die Überschrift „Hier wird Unterstützung gesucht“ in einer einzelnen Aufgabe persönlicher formulieren soll. Wähle **Aufgabe** als Ansicht. Bitte anschließend um eine kürzere Formulierung.
 
-## Parallel oder nacheinander?
+## Frühere Teststände
 
-Bei **Parallel arbeiten** verwendet jedes Mitglied eine eigene Arbeitskopie und das auf seinem Gerät angemeldete Codex-Konto. Die Entwürfe sind zunächst privat. [Mitglieder einladen, Fassungen vergleichen und auswählen](parallel.md).
-
-## Zu zweit nacheinander
-
-Öffne **Zusammenarbeiten**, teile den Entwurf und biete die Bearbeitung an. Öffne über **Fenster → Zweites Testprofil öffnen** das andere Profil an derselben Aufgabe. Alternativ starten mit `npm run mitte:ki -- --zu-zweit`. Mit **Übernehmen** kann das andere Profil den Auftrag weiterbearbeiten. Danach gibt es die Bearbeitung zurück. Nach einer Unterbrechung kann das andere Profil die letzte abgeschickte Anweisung bewusst übernehmen. Nicht abgeschickte Eingaben bleiben im jeweiligen Fenster. Das erste Profil kann den Zugriff wieder beenden.
-
-Beide Fenster haben getrennte MITTE-Sitzungen. Das zweite Profil kann nur lokale Modelle einsetzen. Eigene Fragen und Abos werden nicht geteilt. Das ist ein Test auf einem Rechner, keine Anmeldung eines zweiten Menschen über das Internet. Die lokalen Profile sind keine Sicherheitsgrenze zwischen Personen mit Zugriff auf dasselbe Betriebssystemkonto.
+Der ältere Ablauf für die Übergabe am selben Gerät und die lokale Testgruppe ist über `npm run mitte:ki -- --vorab` (im lokalen Browser `?ki=1`) erreichbar. Der reguläre Start zeigt stattdessen **Vorschläge**. Private Git-Entwürfe bleiben im lokalen Verzeichnis. Ein zweites lokales Testprofil erhält niemals das Abo des ersten. [Lokale Vorabstände](parallel.md).
 
 ## Welche Modelle?
 
@@ -63,7 +55,7 @@ Die erlaubten lokalen Dienste und Modell-IDs stehen in [modelle.mjs](../apps/ki/
 - **KI fragen** ist auch an Diskussionen, Entscheidungen, Projekten, Artikeln und Feedback verfügbar. Ein Klick auf eine Antwort veröffentlicht sie nicht. Es gibt keinen Zugriff auf Direktnachrichten. Kommentare zu einem Eintrag sind optional; die Auswahl gilt beim Weiterarbeiten für die ganze Fassung.
 - Nur Testdaten verwenden. Bei einem Abo verlassen die ausgewählten Texte und Quelltextausschnitte den Rechner. Auch ein externer Dienst mit Abo ist kein EU-Selbstbetrieb. Für ausschließlich lokale Nutzung nur lokale Modelle wählen. Ein Entwurf lässt sich auch ohne zweite Modellfamilie zur manuellen Prüfung kopieren.
 - Die Daten liegen getrennt vom Standardbetrieb unter `daten/auftragski/`, einschließlich Testanmeldungen, Arbeitsständen, Verlauf, Modellantworten und Bildproben. Nicht weitergeben. `npm start`, Staging und die gepackte App aktivieren diese Erweiterung nicht.
-- Die Leseansicht wird mit dem vorhandenen [MCP-Modul](../apps/mcp/darstellung.mjs) geteilt. Weder der lokale noch der webbasierte MCP-Zugang bekommen weitere Werkzeuge, Leserechte oder Schreibrechte. Die KI ändert nicht den synchronisierten Arbeitsstand.
+- Der vorhandene [MCP-Server](../apps/mcp/README.md) stellt Vorschläge nur nach gesonderter Freigabe bereit. Er kann keinen privaten Entwurf, Chat oder lokalen KI-Lauf öffnen.
 - Das Modell darf nur ausgewählte Zeilen der unterstützten JS- und CSS-Dateien vorschlagen. Keine API-, Datenbank- oder Paketänderungen. Ein geänderter Ausgangsstand erfordert einen neuen Ansatz. Die App prüft Syntax und `git apply --check`. Für die Bildprobe laufen die Vorlagen mit Beispieldaten in QuickJS/WASM ohne Host-Funktionen. Ein separater, netzloser Browser erhält bereinigtes HTML, kein ausführbares JavaScript. Die App erhält nur Bilder. Das ersetzt keine Funktionsprüfung.
 - Für eine Übernahme den Patch und die tatsächlichen Abläufe separat prüfen. Erst danach gehört eine Änderung in einen eigenen Branch und ggf. in einen Pull Request gegen `staging`.
 

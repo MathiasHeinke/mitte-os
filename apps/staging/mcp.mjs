@@ -1,4 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server'
+import { werkzeuge, lesend } from '../api/vorschlaege.mjs'
+import { vorschlaege } from './vorschlaege.mjs'
 import { mcpDienst } from '../mcp/dienst.mjs'
 import { Hinweis } from '../mcp/sitzung.mjs'
 import { umfrageOrt } from '../api/umfragen.mjs'
@@ -20,7 +22,11 @@ function arbeitsbereich({pool,profil,versand,speicher,senden,ursprung}) {
   const privat=profil.rechte.includes('mitte.nachrichten')
   const umfragen=profil.rechte.includes('mitte.umfragen')
   const releases=profil.rechte.includes('mitte.releases')
+  const vorschlag=profil.rechte.includes('mitte.vorschlaege')
   const erlaubt=new Set(lesenErlaubt)
+  if (vorschlag) for (const [name,aktion] of Object.entries(werkzeuge)) {
+    if (lesend(aktion) || schreiben) erlaubt.add(name)
+  }
   if (umfragen) {
     erlaubt.add('umfragen_auflisten')
     erlaubt.add('umfrage_lesen')
@@ -40,6 +46,7 @@ function arbeitsbereich({pool,profil,versand,speicher,senden,ursprung}) {
   }
   const v={
     ursprung,lesen:stand,vergessen(){},
+    vorschlag:z=>vorschlaege(pool,profil,z),
     async holen(pfad,{method='GET',body}={}) {
       const ort=umfragen && method==='GET' && umfrageOrt(pfad)
       if (ort) return Response.json(await umfrageErgebnis(pool,profil,ort.id,undefined,ort.bereich,ort.nr))
@@ -69,7 +76,7 @@ function arbeitsbereich({pool,profil,versand,speicher,senden,ursprung}) {
       return {...alles,ergebnis,nummern:nummern||{}}
     }
   }
-  return {v,nurLesen:!schreiben,erlaubt,privat,umfragen,releases,privateUmfragen:privat}
+  return {v,nurLesen:!schreiben,erlaubt,privat,umfragen,releases,vorschlaege:vorschlag,privateUmfragen:privat}
 }
 
 export async function mcpAnfrage(req,res,body,kontext) {

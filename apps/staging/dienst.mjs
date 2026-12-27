@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises'
+import { vorschauPfad, vorschau } from '../api/vorschau.mjs'
+import { vorschlaege } from './vorschlaege.mjs'
 import { terminverwaltung } from './termine.mjs'
 import { terminpost } from './terminpost.mjs'
 import { kalender, terminVorschau } from '../api/termine.mjs'
@@ -220,6 +222,17 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (vorschauPfad.test(pfad)) {
+          return html(await vorschau(req,res,url,profil,z=>vorschlaege(pool,profil,z)))
+        }
+        if (pfad==='/api/vorschlaege') {
+          pruefe(method==='POST',405)
+          pruefe(headers['x-mitte-profil']===String(profil.id),401)
+          pruefe(headers['content-type']==='application/json',415)
+          let z
+          try { z=JSON.parse(await lesen(req,256*1024)) } catch(e) { pruefe(false,e.status||400) }
+          return json(await vorschlaege(pool,profil,z))
+        }
         if (pfad==='/api/morgen' && lesenAnfrage) return json(await morgenueberblick(pool))
         if (pfad==='/api/sitzungen' && lesenAnfrage) return json(await konto.sitzungen(profil))
         const beenden=abmeldepfad.exec(pfad)
@@ -406,7 +419,7 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
           konferenzKopf(res,konferenz)
           return html(datei.inhalt.toString().replace('data-konto=""','data-konto="'+profil.id+'"'))
         }
-        videoseite(res)
+        videoseite(res,false,ursprung)
         return html(oberflaeche)
       }
       pruefe(lesenAnfrage || method==='POST')
@@ -430,7 +443,7 @@ export function dienst({pool,weiterleitung,postschluessel,anbieter,speicher,vers
       const referenz=status===503?protokoll(req,e,testbetrieb):null
       if (referenz) res.setHeader('X-Mitte-Referenz',referenz)
       const meldung=meldungen[status]||'Der Dienst ist vorübergehend nicht erreichbar. Referenz '+referenz
-      if (req.url.startsWith('/api/')) return antwort(status,meldung)
+      if (req.url.startsWith('/api/')) return antwort(status,e.vorschlag?e.message:meldung)
       return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
     }
   })

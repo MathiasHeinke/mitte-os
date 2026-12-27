@@ -4,8 +4,8 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import { transaktion } from './daten.mjs'
 
 const pruefsumme=puffer=>createHash('sha256').update(puffer).digest('base64')
-// Ältere Sicherungen enthalten noch keine Bewerbungen oder Termine und bleiben einlesbar.
-const spaeter=['bewerbung','bewerbungsverlauf','termin']
+// Ältere Sicherungen enthalten noch keine Bewerbungen, Termine oder Vorschläge und bleiben einlesbar.
+const spaeter=['bewerbung','bewerbungsverlauf','termin','vorschlag']
 const tabellen=['konto','eintrag','bild','hinweis',...spaeter]
 
 export function ziel(env) {
@@ -30,6 +30,10 @@ export function sichern(pool,speicher,schreiben) {
     const pfad='mitte/'+tag+'/'+randomUUID()+'/'
     const daten={format:1,tag,pruefsummen:{}}
     for (const t of tabellen) {
+      if(t==='vorschlag' && !(await db.query("SELECT to_regclass('mitte.vorschlag') AS t")).rows[0].t) {
+        daten[t]=[]
+        continue
+      }
       // Ersetzte Profilfotos sind im Speicher bereits gelöscht.
       const abfrage=t==='bild'?`SELECT b.* FROM mitte.bild b JOIN mitte.eintrag e ON e.bereich=b.bereich AND e.id=b.eintrag
         WHERE b.bereich<>'profil' OR b.id=e.inhalt->>'foto'`

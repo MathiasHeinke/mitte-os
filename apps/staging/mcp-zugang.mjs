@@ -7,7 +7,7 @@ import { seite } from './zugang.mjs'
 
 const neu=()=>randomBytes(32).toString('base64url')
 const hash=wert=>createHash('sha256').update(wert).digest('base64url')
-const rechte=['mitte.lesen','mitte.schreiben','mitte.nachrichten','mitte.umfragen','mitte.releases','offline_access']
+const rechte=['mitte.lesen','mitte.schreiben','mitte.nachrichten','mitte.umfragen','mitte.releases','mitte.vorschlaege','offline_access']
 const verfahren=['none','client_secret_post','client_secret_basic']
 const uniq=(p)=>{
   pruefe(new Set(p.keys()).size===p.size)

@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
 import {lokal} from './lokal.mjs'
+import {testanschluss} from './testanschluss.mjs'
 
 const ordner=fileURLToPath(new URL('../../daten/auftragski/',import.meta.url))
 const desktop=fileURLToPath(new URL('../desktop/',import.meta.url))
@@ -31,7 +32,7 @@ function oeffnen(w,index,ziel=w.ziel) {
     if(typeof pfad==='string' && /^aufgabe\/[a-z0-9-]{1,120}$/.test(pfad)) oeffnen(w,1,pfad)
   })
   kind.stdin.on('error',()=>{})
-  kind.stdin.end(JSON.stringify({cookie:profile[index].cookie,ziel,zweitprofil:index===1}))
+  kind.stdin.end(JSON.stringify({cookie:profile[index].cookie,ziel,zweitprofil:index===1,vorab:process.argv.includes('--vorab')}))
   const fertig=new Promise(ok=>{
     const ende=code=>{
       if(kinder.get(index)?.kind===kind) {
@@ -55,11 +56,18 @@ async function start() {
   const beenden=()=>{for(const {kind} of kinder.values()) if(kind.connected) kind.send('beenden')}
   process.once('SIGINT',beenden)
   process.once('SIGTERM',beenden)
+  let mcp
   try {
+    if(process.argv.includes('--mit-mcp')) {
+      mcp=await testanschluss(w)
+      const pfad=fileURLToPath(new URL('../mcp/start.mjs',import.meta.url))
+      console.log('Testprofil Kim Berger · Zugriff nur auf freigegebene Vorschläge in dieser lokalen Sitzung.')
+      console.log('MCP-Startbefehl (stdio): node '+JSON.stringify(pfad)+' test '+mcp.pfad)
+    }
     console.log('MITTE OS · lokaler Arbeitsbereich. Mit der App beenden. Keine Verbindung zu mitte.de.')
     oeffnen(w,0)
     if(process.argv.includes('--zu-zweit')) oeffnen(w,1)
     while(kinder.size) await Promise.race([...kinder.values()].map(k=>k.fertig))
-  } finally {await w.ende()}
+  } finally {await mcp?.ende();await w.ende()}
 }
 start().catch(e=>{console.error(e.message);process.exitCode=1})

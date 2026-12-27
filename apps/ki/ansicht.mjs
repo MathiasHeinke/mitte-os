@@ -32,7 +32,7 @@ const muster=`
   daten=ausgangslage()
   ;({projekte,fragen,aufgaben}=daten)
   const name=lang?'Alexandra von Winterstein-Bergmann':'Lea Sommer'
-  kontenLaden(daten,{id:1,name,verwaltung:false},[{konto:1,name,status:'aktiv',foto:lang?'':'0123456789abcdef'}])
+  kontenLaden(daten,{id:1,name,verwaltung:false},[{konto:1,name,status:'aktiv',foto:mitFoto?'0123456789abcdef':''}])
   vorbereiten()
   const eintrag=findeProjekt('werkstatt')
   aufgaben[2].inhalt='Was muss man beim ersten Besuch erkennen können?'
@@ -43,9 +43,9 @@ const muster=`
 const elemente=new Set('a article aside b blockquote br button code div details em fieldset form h1 h2 h3 h4 h5 h6 hr i img input label li main nav ol option p pre section select small span strong summary svg table tbody td textarea th thead time tr ul use'.split(' '))
 const attribute=new Set('class id hidden type role disabled checked value selected rows placeholder width height viewBox fill stroke stroke-width stroke-linecap stroke-linejoin aria-label aria-expanded aria-pressed aria-hidden aria-current data-aktion data-profil'.split(' '))
 
-// Nur passiver Text und die bekannten Bausteine von MITTE. Die App erhält
-// ausschließlich ein Bild aus der getrennten Vorschau, nie diese HTML-Fragmente.
-function saeubern(html,menue) {
+// Nur passive Bausteine für die getrennte Bildprobe oder ein eigenes
+// Sandbox-Dokument. Nie als HTML in den angemeldeten Arbeitsbereich setzen.
+function saeubern(html,menue,aufklappen) {
   pruefe(html.length<160000,'Vorschau zu groß.')
   const baum=parseFragment(html)
   let rest=3500
@@ -72,10 +72,35 @@ function saeubern(html,menue) {
     })
   }
   ebene(baum,0)
+  if(menue && aufklappen) {
+    // Die Aufklappfunktion gehört der Probe, nicht dem vorgeschlagenen Skript.
+    const hat=(el,name,wert)=>el.attrs?.some(a=>a.name===name && a.value.split(/\s+/).includes(wert))
+    function suchen(el,treffer) {
+      for(const kind of el?.childNodes??[]) {
+        const gefunden=treffer(kind)?kind:suchen(kind,treffer)
+        if(gefunden) return gefunden
+      }
+    }
+    const kopf=suchen(baum,k=>k.tagName==='div' && hat(k,'class','personenwahl'))
+    const taste=suchen(kopf,k=>k.tagName==='button' && hat(k,'id','profilknopf'))
+    const menuefeld=suchen(kopf,k=>hat(k,'id','profilmenue'))
+    pruefe(taste && menuefeld,'Das Profilmenü kann nicht aufgeklappt werden.')
+    // Bei einer zusätzlichen Hülle muss summary ein direktes Kind werden.
+    if(taste.parentNode!==kopf) {
+      const liste=taste.parentNode.childNodes
+      liste.splice(liste.indexOf(taste),1)
+      taste.parentNode=kopf
+      kopf.childNodes.unshift(taste)
+    }
+    kopf.nodeName=kopf.tagName='details'
+    kopf.attrs.push({name:'open',value:''})
+    taste.nodeName=taste.tagName='summary'
+    taste.attrs=taste.attrs.filter(a=>!['aria-expanded','type','disabled'].includes(a.name))
+  }
   return serialize(baum)
 }
 const bild=readFileSync(new URL('../web/medien/zeichen.webp',import.meta.url)).toString('base64')
-export async function zeichnen(quellen,ansicht,lang=false) {
+export async function zeichnen(quellen,ansicht,lang=false,mitFoto=!lang,aufklappen=false) {
   pruefe(Object.hasOwn(pfade,ansicht),'Unbekannte Ansicht.')
   const vm=await getQuickJS()
   const rt=vm.newRuntime()
@@ -99,8 +124,8 @@ export async function zeichnen(quellen,ansicht,lang=false) {
     } finally {wert.dispose()}
   }
   try {
-    lauf(vorlauf+'\nconst ansicht='+JSON.stringify(ansicht)+',lang='+JSON.stringify(lang)+';location.pathname="/os/"+'+JSON.stringify(pfade[ansicht]),'Vorbereitung')
+    lauf(vorlauf+'\nconst ansicht='+JSON.stringify(ansicht)+',lang='+JSON.stringify(lang)+',mitFoto='+JSON.stringify(!!mitFoto)+';location.pathname="/os/"+'+JSON.stringify(pfade[ansicht]),'Vorbereitung')
     for(const n of dateien) lauf(quellen[n]??fest[n],n)
-    return saeubern(lauf(muster,'Seitenaufbau',true),ansicht==='menue')
+    return saeubern(lauf(muster,'Seitenaufbau',true),ansicht==='menue',aufklappen)
   } finally {ctx.dispose();rt.dispose()}
 }

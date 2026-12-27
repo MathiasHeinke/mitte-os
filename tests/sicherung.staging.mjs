@@ -62,6 +62,13 @@ test('Tagesstand mit Historie, Medien und Konten ist vollständig und nur getren
   await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('dokumente',$1,2,1,$2)",[id,artikel])
   const termin={id:randomUUID(),kreis:[1],titel:'Testtermin',antworten:{1:['ja']}}
   await u.pool.query('INSERT INTO mitte.termin VALUES ($1,$2)',[termin.id,termin])
+  const {bearbeiten}=await import('../apps/api/vorschlaege.mjs')
+  const aufgabe={id:randomUUID(),titel:'Profilbild',inhalt:'Name im Menü'}
+  const kontext={aufgabe,autor:1,profil:{id:1},namen:new Map([[1,'Ada']])}
+  const {wert:uebersicht}=await bearbeiten(kontext,{id:aufgabe.id,aktion:'liste'})
+  const {verlauf,paket}=await bearbeiten(kontext,{id:aufgabe.id,aktion:'einreichen',stand:uebersicht.stand,
+    vorgang:randomUUID(),titel:'Kompakt',inhalt:'Nur im Menü'})
+  await u.pool.query('INSERT INTO mitte.vorschlag(aufgabe,verlauf,paket) VALUES($1,$2,$3)',[aufgabe.id,verlauf,paket])
   const gegenstimmen={0:['Ada'],1:['Ada']}
   const umfrage={vorgabe:{optionen:['Ja','Nein'],mehrfach:false,ohneNamen:true,frist:null},stimmen:{1:[0]}}
   await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt,gegenstimmen,umfrage) VALUES ('fragen',$1,2,1,$2,$3,$4)",
@@ -96,6 +103,11 @@ test('Tagesstand mit Historie, Medien und Konten ist vollständig und nur getren
   assert.deepEqual((await wert("SELECT gegenstimmen FROM mitte.eintrag WHERE bereich='fragen'")).gegenstimmen,gegenstimmen)
   assert.deepEqual((await wert("SELECT umfrage FROM mitte.eintrag WHERE bereich='fragen'")).umfrage,umfrage)
   assert.deepEqual((await wert('SELECT inhalt FROM mitte.termin')).inhalt,termin)
+  const restauriert=await wert('SELECT verlauf,paket FROM mitte.vorschlag')
+  assert.deepEqual(restauriert,JSON.parse(JSON.stringify({verlauf,paket})))
+  const {dateiLesen}=await import('../apps/api/vorschlagsgit.mjs')
+  const code=await dateiLesen(restauriert.paket,restauriert.verlauf,verlauf.fassungen[0].commit,'navigation.js')
+  assert.match(code,/profilmenue/)
   assert.equal((await wert('SELECT aktiv FROM mitte.konto')).aktiv,false)
   assert.equal((await wert('SELECT status FROM mitte.hinweis')).status,'gesperrt')
   assert.equal((await ziel.pool.query('SELECT * FROM mitte.sitzung')).rowCount,0)

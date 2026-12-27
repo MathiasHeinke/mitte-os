@@ -7,6 +7,7 @@ MITTE OS und Staging teilen sich einen Datenbestand. Ein Fehler auf einer der be
 - MITTE-Konten mit ihren bisherigen Zuordnungen, Profilen samt freiwilligen Kontaktangaben, Projekten, Aufgaben, Diskussionen, Entscheidungen, Nachrichten, Feedback und Dokumenten einschließlich ihrer Historie.
 - Alle zugehörigen Bilder und Videos, einschließlich des jeweils aktuellen Profilbilds. Eine [Datenbanksicherung von Supabase](https://supabase.com/docs/guides/platform/backups) allein erfasst die Dateien nicht.
 - Bewerbungen mit ihrem Verlauf. In der Anwendung gelöschte Bewerbungen bleiben in älteren Tagesständen, bis diese ablaufen.
+- Nach der gesonderten Migration 006: die Git-Pakete der Aufgaben, Beteiligte, Fassungen, Kommentare und Auswahl. Keine persönlichen KI-Arbeitsordner oder Modellanmeldungen. Ältere Sicherungen bleiben lesbar.
 - Die Benachrichtigungsliste. Beim Einlesen werden offene Versandaufträge gesperrt.
 
 Der Export enthält personenbezogene Angaben, Bewerbungen und Direktnachrichten. Zugang nur für die für Wiederherstellung zuständige Verwaltung. Keine Ablage im Repository, in öffentlichen Dateien oder im Chat.

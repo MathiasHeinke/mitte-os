@@ -48,6 +48,8 @@ Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs). Für Be
 
 Einladungen, Kontoverwaltung, Profileinstellungen und lokale Dateien bleiben über den Webzugang gesperrt. Die App kann dort auch keine Entscheidungen festhalten oder aufheben. Das gilt selbst für Verwaltungskonten.
 
+**Vorschläge zu Aufgaben** ist eine eigene Freigabe. Nur für Aufgaben, deren Vorschläge du in MITTE sehen darfst, kann die App die geteilten Fassungen samt Änderungen und Kommentaren lesen. Mit Schreibrecht darf sie eine Fassung einreichen oder kommentieren. Einladungen, Entzug und Auswahl bleiben in MITTE. [Ablauf und Grenzen](vorschlaege.md)
+
 Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) kannst du jede App einzeln trennen. Die Freigabe endet auch beim Abmelden der zugehörigen Browsersitzung oder spätestens nach 31 Tagen. Den Morgenüberblick per E-Mail schaltest du unabhängig davon unter [Benachrichtigungen](https://mitte.de/os/konto/benachrichtigungen) aus.
 
 **Lokal eingerichtete KI-Apps** nutzen eine eigene Sitzung mit deinen Kontorechten. Schon beim Lesen können sie auf deine Nachrichten zugreifen. Die Einstellung `MITTE_SCHREIBEN=1` schaltet zusätzliche Werkzeuge frei, etwa für Einladungen und bei Verwaltungskonten auch für Entscheidungen. Details stehen in der [Anleitung für den lokalen Zugang](../apps/mcp/README.md#was-der-lokale-agent-kann).

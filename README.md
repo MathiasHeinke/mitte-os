@@ -108,6 +108,8 @@ Für die Roadmap mit erfundenen Aufgaben und Releases nutze `MITTE_WEBSITE="$PWD
 
 Die [Anleitung zum lokalen Test](dokumentation/lokaler-test.md) beschreibt typische Wege, Speicherort und Grenzen der Version. Mit `npm test` prüfst du Anmeldung, Navigation und Speicherung unabhängig von deinem Arbeitsbereich.
 
+**Vorschläge zu Aufgaben (Entwurf MIT-16).** Mitglieder können Fassungen teilen, ausprobieren und kommentieren. Zu jeder Fassung gehören ein Git-Commit und ein eindeutiger Vorgänger. Die Auswahl ist kein Merge. [Ablauf, lokaler Test und Git-Export](dokumentation/vorschlaege.md).
+
 **Optional im lokalen Desktop-Client:** Mit `npm run mitte:ki` lässt sich eine Aufgabe direkt am Quelltext bearbeiten, zu zweit prüfen und als Patch übergeben. [Einrichtung, Modelle und Grenzen](dokumentation/auftragski.md). Keine Verbindung zum Arbeitsbereich auf mitte.de.
 
 [Parallel arbeiten](dokumentation/parallel.md): Mehrere Mitglieder können dieselbe Aufgabe mit ihrem jeweils eigenen Codex bearbeiten. Nur ausdrücklich geteilte Fassungen erscheinen im Vergleich.

@@ -84,7 +84,10 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
         } else if (method==='POST') {
           delete headers['content-type']
           body=new URLSearchParams(felder)
-        } else body=JSON.stringify(felder)
+        } else {
+          if (weg==='/api/vorschlaege') method='POST'
+          body=JSON.stringify(felder)
+        }
       } else if (felder) {
         method='POST'
         body=weg==='/einladung/abschliessen'?registrierung(felder):new URLSearchParams(felder)

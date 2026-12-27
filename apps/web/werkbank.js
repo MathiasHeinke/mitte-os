@@ -10,12 +10,11 @@ globalThis.werkbank=(()=>{
   const wann=zeit=>new Date(zeit).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
   const schutz=`<small>Nur auf diesem Rechner. Keine Änderung an der App oder auf GitHub.</small>`
 
-  function abschnitt(seite,id,profil,ich) {
+  function abschnitt(seite,id,profil,ich,labor,schluessel) {
     const aufgabe=seite==='aufgabe'
     const wurzel=document.createElement('section')
     wurzel.className='werkbank'
     wurzel.setAttribute('aria-label','KI-Unterstützung')
-    const schluessel=[profil,seite,id].join(':')
     let offen=false,art=aufgabe?'entwurf':'frage',s,modelle,fehler='',meldung='',versand
     let laedt=false,intervall,abfrage=0,bilder,bildId,archiv=false
     let schmal=matchMedia('(max-width: 580px)').matches,vorher=false,bearbeiten=false,details=false,fokus
@@ -43,7 +42,8 @@ globalThis.werkbank=(()=>{
       if(p.von!=null) el.setSelectionRange(p.von,p.bis)
     }
     function senden(aktion,mehr={}) {
-      const befehl={seite,id,art,aktion,version:s?.version,...mehr}
+      const git=aufgabe && !labor && !frage() && document.documentElement.hasAttribute('data-eigene-ki')
+      const befehl={seite,id,art,aktion,version:s?.version,...git?{git:true}:{},...mehr}
       return anfrage(runde?.platz?{aktion:'parallel',op:'privat',id,platz:runde.platz,befehl}:befehl)
     }
     async function anfrage(daten) {
@@ -139,7 +139,7 @@ globalThis.werkbank=(()=>{
       const extern=m&&!m.lokal
       const zurueck=e && !s.antwort && (!s.pruefung||s.pruefung.art==='geprueft')
       if(kontrolle && !modelleFuer('kontrolle').some(x=>x.bereit)) {
-        return `<p>Für die Gegenprüfung fehlt ein unabhängiges Modell. Den Entwurf kannst du unter „Quelltext“ kopieren.</p>
+        return `<p>Für eine technische Gegenprüfung fehlt ein unabhängiges Modell.</p>
           <div class="ki-zeile">${s.eigen?schalter('modelle','Erneut prüfen','sekundaer'):schalter('uebergeben','Zurückgeben','primaer')}
           ${schalter('anders','Nachbessern')}</div>`
       }
@@ -170,7 +170,7 @@ globalThis.werkbank=(()=>{
     function vorschau() {
       const q=versand
       const anliegen=JSON.parse(q.text),ein=anliegen.eintrag
-      const teile=[ein.titel,ein.inhalt,ein.entscheidung,ein.begruendung,anliegen.frage,anliegen.wunsch].filter(Boolean)
+      const teile=[ein.titel,ein.inhalt,ein.entscheidung,ein.begruendung,anliegen.vorlage?.titel,anliegen.vorlage?.inhalt,anliegen.frage,anliegen.wunsch].filter(Boolean)
       const ergaenzung=[ein.beitraege?.length?ein.beitraege.length+' Beiträge':'',anliegen.patch?'Änderungen':'',q.dateien.length?'Quelltext aus '+q.dateien.join(', '):''].filter(Boolean).join(' · ')
       return `<div class="ki-vorversand">
         <strong>${text(q.name)} · ${text(q.art)}</strong>
@@ -212,10 +212,10 @@ globalThis.werkbank=(()=>{
       return eingabe()
     }
     function zusammen() {
-      if(frage() || runde?.platz) return ''
+      if(!labor || frage() || runde?.platz) return ''
       const ein=s.einladbar[0]
       if(!s.partner && !ein) return ''
-      return `<details class="ki-teilen" ${details?'open':''}><summary>Zusammenarbeiten</summary>
+      return `<details class="ki-teilen" ${details?'open':''}><summary>Auf diesem Mac übergeben</summary>
         ${!s.partner?`<small>${text(ein.name)} darf Aufträge, Fassungen und Prüfungen lesen und Läufe anhalten. Fragen und Abos bleiben privat.</small>
           ${schalter('teilen','Mit '+text(ein.name)+' teilen','sekundaer')}`:
           `<small>Mit ${text(s.eigen?s.partner:s.auftraggeber)} geteilt · Bearbeitung: ${s.amZug?'Du':text(s.wer)}${s.angebot?' · Übergabe offen':''}</small>
@@ -243,7 +243,10 @@ globalThis.werkbank=(()=>{
       const code=aufgabe&&!frage()
       const problem=fehler||runde?.problem||s?.fehler
 
-      const titel=runde?.offen?'Parallel arbeiten':code?'Mit KI umsetzen':'KI fragen'
+      const geteilt=labor && code && !runde?.offen && s?.partner
+      const titel=runde?.offen?'Lokale Testgruppe':!code?'KI fragen':
+        geteilt?'Geteilt mit '+text(s.eigen?s.partner:s.auftraggeber):labor?'Lokaler Test':'Privater Entwurf'
+      wurzel.hidden=aufgabe&&!labor&&!offen
       if(!offen) {
         wurzel.innerHTML=schalter('oeffnen',icon(aufgabe?'code':'chat',17)+(aufgabe?'Mit KI umsetzen':titel)+
           (s?.lauf?' · läuft':s?.entwurf?' · Fassung '+s.entwurf.nummer:'')+icon('rechts',14),'weiter','aria-expanded="false"')
@@ -253,7 +256,7 @@ globalThis.werkbank=(()=>{
       wurzel.innerHTML=`<div class="ki-innen">
         <div class="ki-kopf ki-zeile">
           <strong>${icon(code?'code':'chat',17)}${titel}</strong>
-          ${runde&&code&&!versand?schalter(runde.offen?'runde-aus':'runde-liste',runde.offen?'Einzelarbeit':'Parallel arbeiten'):''}
+          ${labor&&runde&&code&&!versand?schalter(runde.offen?'runde-aus':'runde-liste',runde.offen?'Einzelarbeit':'Lokale Testgruppe'):''}
           ${aufgabe&&!runde?.offen?schalter('modus',code?'KI fragen':'Umsetzen'):''}
           ${schalter('schliessen',icon('schliessen',16),'symbol','aria-label="KI schließen"')}
         </div>
@@ -265,6 +268,8 @@ globalThis.werkbank=(()=>{
         ${runde?.offen && !runde.privat?runde.inhalt(s):geschlossen?'<p>Für die gemeinsame Bearbeitung muss der Auftraggeber die Entwürfe mit dir teilen.</p>':
           !s?fehler?schalter('laden','Erneut versuchen'):'<small role="status">Laden …</small>':
           `${versand?'':fassung(s.entwurf)+antwort(s.pruefung)+antwort(s.antwort)}
+            ${code && !labor && !runde?.offen && !versand && !s.lauf && !s.veraltet && s.entwurf && !s.entwurf.gitGeteilt && s.eigen && s.amZug && !s.angebot && !s.antwort && !bearbeiten?
+              '<div class="ki-zeile">'+schalter('vorschlag','Als Vorschlag teilen','primaer')+'<small>Die Auswahl trifft das Team in der Aufgabe.</small></div>':''}
             ${handlung()}
             ${runde?.platz && !versand?runde.fuss(s):''}
             ${!s.lauf && !versand?`<div class="ki-fuss">${verlauf()}${zusammen()}</div>`:''}`}
@@ -376,7 +381,12 @@ globalThis.werkbank=(()=>{
         offen=true;zeichnen()
         return laden()
       }
-      if(aktion==='schliessen') {offen=false;versand=null;zeichnen();finden('button').focus({preventScroll:true});return}
+      if(aktion==='schliessen') {
+        offen=false;versand=null;zeichnen()
+        const ziel=wurzel.hidden?document.querySelector('[data-vorschlag="neu"],[data-vorschlag="liste"]'):finden('button')
+        ziel?.focus({preventScroll:true})
+        return
+      }
       if(aktion==='anliegen') {
         const n=notiz()
         if(n.wunsch.trim()) throw Error('Deine Ergänzung bleibt erhalten. Leere sie zuerst, um die Anweisung zu übernehmen.')
@@ -411,6 +421,13 @@ globalThis.werkbank=(()=>{
         const q=versand
         versand=null
         return zeigen(await senden('start',{...q.ziel,freigabe:q.freigabe}))
+      }
+      if(aktion==='vorschlag') {
+        const version=s.version
+        const e=s.entwurf
+        globalThis.mitteVorschlaege?.teilen({...e,weiter:e.gitWeiter,
+          abgeben:abgabe=>senden('git-teilen',{version,kennung:e.kennung,abgabe}),aktuell:()=>da() && !s?.veraltet && s?.version===version && s.entwurf?.kennung===e.kennung})
+        return
       }
       if(aktion==='entwurf-kopieren') {
         await navigator.clipboard.writeText(s.entwurf.patch)
@@ -502,32 +519,80 @@ globalThis.werkbank=(()=>{
         wurzel.append(dialog);dialog.showModal()
       } else klicken(a)
     })
-    return {wurzel,schluessel,merken,zurueck,oeffnen:()=>klicken('oeffnen'),ende:()=>clearTimeout(intervall)}
+    async function beginnen({von,weiter,wunsch,aktion}) {
+      if(!da() || laedt || runde?.offen) throw Error('Bitte die lokale Bearbeitung zuerst abschließen.')
+      const privat=(aktion,mehr={})=>anfrage({seite,id,art:'entwurf',git:true,aktion,...mehr})
+      abfrage++
+      laedt=true
+      try {
+        const stand=await privat('stand')
+        if(!da()) return false
+        const vorhanden=stand.entwurf||stand.antwort||stand.lauf||stand.gitText||stand.veraltet||stand.fehler
+        if(vorhanden && !aktion) return {auswahl:true,version:stand.version}
+        if(aktion && aktion.version!==stand.version) throw Error('Der private Stand hat sich geändert. Bitte erneut öffnen.')
+        const behalten=aktion?.name==='behalten'
+        let neu=stand
+        if(!behalten) {
+          if(stand.lauf||stand.angebot||stand.geteilt||stand.gesperrt||!stand.amZug)
+            throw Error('Schließe zunächst die laufende Bearbeitung ab.')
+          if(von) neu=await privat('git-uebernehmen',{commit:von,weiter:!!weiter,version:stand.version})
+          else if(vorhanden) neu=await privat('zuruecklegen',{version:stand.version})
+        }
+        if(!da()) return false
+        const auswahl=await privat('modelle')
+        if(!da()) return false
+        if(art!=='entwurf') {art='entwurf';s=null;bilder=null}
+        if(!behalten) {
+          notiz().wunsch=wunsch||''
+          notiz().beitraege=false
+        }
+        offen=true
+        versand=null
+        modelle=auswahl
+        await zeigen(neu)
+        if(!da()) return false
+        bearbeiten=!!neu.entwurf && (!behalten || !!neu.entwurf.gitGeteilt)
+        fokus='textarea'
+        zeichnen()
+        wurzel.scrollIntoView({block:'center'})
+        return true
+      } finally {laedt=false;warten()}
+    }
+    return {wurzel,schluessel,merken,zurueck,beginnen,bereit:()=>aufgabe && !labor && document.documentElement.hasAttribute('data-eigene-ki') && !runde?.offen,
+      oeffnen:()=>klicken('oeffnen'),schliessen:()=>klicken('schliessen'),ende:()=>clearTimeout(intervall)}
   }
 
   return {
     merken(){position=aktiv?.merken()},
+    bereit:()=>aktiv?.bereit(),
+    beginnen:z=>aktiv.beginnen(z),
+    schliessen:()=>aktiv?.schliessen(),
     zeigen(seite,id,reiter,profil,ich) {
       const ort=document.querySelector('header .oben')
       if(ort && !ort.querySelector('.ki-ort')) {
         const name=document.createElement('span')
         name.className='ki-ort'
-        name.textContent='Lokal · '+ich
+        name.textContent='Lokal'
+        const person=document.createElement('span')
+        person.textContent=' · '+ich
+        name.append(person)
         name.title='Eigener Arbeitsbereich auf diesem Rechner. Keine Verbindung zum Konto auf mitte.de.'
         ort.prepend(name)
       }
-      const schluessel=[profil,seite,id].join(':')
+      const labor=new URLSearchParams(location.search).get('ki')==='1'
+      const schluessel=[profil,seite,id,labor?1:0].join(':')
       const ziel=document.querySelector(seite==='wissen'?'#seite article.doku-artikel':'#seite')
       const nutzbar=profil && id && id!=='neu' && !(seite==='feedback'&&id==='erledigt') && reiter!=='bearbeiten' && (seite!=='wissen'||!reiter||reiter==='kommentare') &&
         ['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(seite) && ziel?.querySelector(':scope > .kopf')
       if(!nutzbar || aktiv?.schluessel!==schluessel) {aktiv?.ende();aktiv=null}
       if(!nutzbar) return
       const neu=!aktiv
-      aktiv??=abschnitt(seite,id,profil,ich)
+      aktiv??=abschnitt(seite,id,profil,ich,labor,schluessel)
       const davor=ziel.querySelector(':scope > .austausch, :scope > .reiter, :scope > .optionen')
       ziel.insertBefore(aktiv.wurzel,davor)
       if(neu) {
-        if(new URLSearchParams(location.search).get('ki')==='1') aktiv.oeffnen()
+        if(labor) aktiv.oeffnen()
+        else if(seite==='aufgabe') aktiv.wurzel.hidden=true
         else aktiv.wurzel.innerHTML=schalter('oeffnen',icon(seite==='aufgabe'?'code':'chat',17)+(seite==='aufgabe'?'Mit KI umsetzen':'KI fragen')+icon('rechts',14),'weiter','aria-expanded="false"')
       }
       if(position && !neu) aktiv.zurueck(position)

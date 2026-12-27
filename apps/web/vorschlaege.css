@@ -1,0 +1,84 @@
+.vorschlaege {margin:22px 0 12px;border-top:1px solid var(--linie);padding-top:15px;overflow-wrap:anywhere}
+.vorschlaege.v-offen~.austausch {display:none}
+.vorschlaege h2,.vorschlaege h3 {font-size:15px;font-weight:550;margin:0}
+.vorschlaege h2 span,.vorschlaege small,.vorschlagsdialog small {color:var(--leise);font-size:12px;font-weight:400}
+.vorschlaege h2 span {margin-left:4px}
+.vorschlaege p {margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.vorschlaege .weiter,.vorschlagsdialog .vorschlag-wege .weiter {color:var(--blau)}
+.v-oben,.v-aktionen,.v-werkzeuge,.v-eintrag,.v-optionen,.vorschlag-wege,
+.vorschlagsdialog .vorschlag-treffer label {display:flex;align-items:center;gap:12px;min-width:0}
+.v-oben,.v-aktionen,.v-optionen,.v-werkzeuge,.vorschlag-wege {flex-wrap:wrap}
+.v-oben {justify-content:space-between;margin-bottom:8px}
+.v-oben select,.v-optionen select {max-width:100%;min-width:0}
+.v-oben>.v-aktionen,.v-optionen select,.v-eintrag>.weiter {margin-left:auto}
+.v-eintrag {padding:12px 0;border-bottom:1px solid var(--linie)}
+.v-eintrag .person,.v-eintrag .sekundaer {flex:none}
+.v-person {display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;min-width:0;flex:1}
+.v-titel {display:block;text-align:left;min-width:0;flex:0 1 auto}
+.v-anzahl {min-height:32px;font-size:12px;color:var(--blau);flex:none}
+.v-anzahl:hover {text-decoration:underline}
+.v-titel strong,.v-eintrag small {display:block;white-space:normal;overflow-wrap:anywhere}
+.v-titel strong {font-weight:460}
+.v-titel:hover strong {text-decoration:underline;text-underline-offset:3px}
+.v-werkzeuge {gap:6px 16px}
+.v-werkzeuge details[open] {width:100%}
+.v-werkzeuge .weiter,.v-werkzeuge summary,.v-technik summary {color:var(--leise);font-size:12px}
+.v-werkzeuge summary,.v-technik summary {padding:8px 0;cursor:pointer}
+.v-auswahl {margin:0 0 6px;padding:8px 12px;border-left:3px solid var(--blau);background:var(--hover)}
+.v-auswahl strong {font-weight:550;color:var(--blau)}
+.v-auswahl p {margin-bottom:0}
+.v-auswahl small {display:block}
+.v-meldung:not(:empty),.v-hinweis {color:var(--blau);padding:4px 0 12px}
+.v-meldung .weiter {text-decoration:underline}
+.v-optionen {margin:15px 0 9px}
+.v-optionen label {display:flex;align-items:center;gap:6px;margin:0;font:inherit;min-height:32px}
+.v-optionen input {flex:none;margin:0}
+.v-bilder {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:15px;justify-items:center}
+.v-bilder>div {width:100%;min-width:0}
+.v-bilder.v-schmal>div {max-width:320px}
+.v-bilder strong {display:block;font-weight:460;margin-bottom:6px}
+.v-rahmen {position:relative}
+.v-rahmen>span {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--leise);background:var(--links);border-radius:11px}
+.v-rahmen>span[hidden] {display:none}
+.v-bilder iframe {display:block;width:100%;height:380px;background:var(--links);border:1px solid var(--linie);border-radius:11px}
+.v-probe small {display:block;margin:6px 0 14px}
+.v-technik {margin:12px 0 20px}
+.v-technik pre,.vorschlagsdialog pre {overflow:auto;max-height:270px;white-space:pre;background:var(--links);padding:12px;border-radius:8px;font-size:12px}
+.v-technik .weiter {margin-right:12px}
+.v-kommentare article {border-top:1px solid var(--linie);margin-top:10px;padding-top:10px}
+.vorschlaege form {margin:12px 0}
+.vorschlaege form .v-oben {margin-top:8px}
+.vorschlaege form .v-oben small {flex:1;min-width:min(100%,200px)}
+.vorschlaege form textarea,.vorschlagsdialog textarea {display:block;width:100%;min-height:66px;resize:vertical}
+.vorschlagsdialog .vorschlag-treffer label {padding:9px 0;border-bottom:1px solid var(--linie);cursor:pointer}
+.vorschlagsdialog .vorschlag-treffer input {margin-left:auto}
+.vorschlagsdialog details summary {cursor:pointer;color:var(--leise)}
+.vorschlagsdialog details[open] summary {margin-bottom:8px}
+.vorschlagsdialog .vorschlag-wege {gap:6px 14px}
+.vorschlagsdialog .vorschlag-wege button {max-width:100%;white-space:normal}
+@media (max-width:540px) {
+  .v-oben,.v-aktionen,.v-eintrag,.v-optionen {gap:7px 10px}
+  .v-oben>.v-aktionen {width:100%;justify-content:space-between}
+  .v-oben select,.v-optionen select {max-width:100%;margin-left:0}
+  .v-oben button,.v-aktionen button,.v-eintrag button,.vorschlagsdialog .vorschlag-wege button {min-height:40px}
+  .v-werkzeuge .weiter {min-height:36px}
+  .v-eintrag .person {display:none}
+  .v-bilder iframe {height:368px}
+  .vorschlaege form .v-oben small {flex-basis:100%}
+  .vorschlaege form button {margin-left:auto}
+}
+
+.v-oben [data-vorschlag="liste"] svg {transform:rotate(180deg)}
+
+.vorschlaege {scroll-margin-top:calc(var(--oben) + 10px)}
+.v-oben:has(select[name=fassung])+.v-detailtitel {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.v-optionen input {accent-color:var(--schrift)}
+
+.v-werkzeuge summary {min-height:34px}
+@media (max-width:540px) {
+  .v-optionen label:has(input[name=handy]) {display:none}
+  .v-person {display:block}
+  .v-person .v-titel {width:100%}
+  .v-anzahl {min-height:28px}
+  .v-werkzeuge {gap:4px 8px}
+}

@@ -15,9 +15,10 @@ export function sicherheitskopf(antwort,pfad,https=false) {
 }
 
 // Der Arbeitsbereich kann den Changelog von jeder Unterseite aus ohne Neuladen öffnen.
-export function videoseite(antwort,startseite=false) {
+export function videoseite(antwort,startseite=false,ursprung='') {
   const skript=startseite?"; script-src 'self' 'sha256-BGG1u/6QeCwnMxXU3GnThZw4jYPEPvUC4mUNAyWRTR0='":''
-  antwort.setHeader('Content-Security-Policy',regeln+"; style-src 'self'; frame-src https://www.youtube-nocookie.com/embed/"+skript)
+  const probe=ursprung?' '+new URL(ursprung).origin+'/api/vorschau/':''
+  antwort.setHeader('Content-Security-Policy',regeln+"; style-src 'self'; frame-src https://www.youtube-nocookie.com/embed/"+probe+skript)
 }
 
 // Nur die unveränderte HTML-Mail braucht eingebettete Stile. Skripte bleiben dort gesperrt.

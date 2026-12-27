@@ -11,6 +11,7 @@
     "staging": "node apps/staging/start.mjs",
     "sicherung:pruefen": "node apps/staging/wiederherstellen.mjs",
     "test:staging": "node --test tests/*.staging.mjs",
+    "test:vorschlaege": "node tests/vorschlaege-browser.mjs",
     "test:parallel": "node tests/parallel-browser.mjs",
     "test:ki": "node tests/auftragski-browser.mjs",
     "test:browser": "node tests/browser.mjs && node tests/gemeinschaft.mjs && node tests/termine-browser.mjs && node tests/bewerbungen.mjs && node tests/dialog.mjs && node tests/passkey.mjs && node tests/mcp-browser.mjs",
@@ -22,21 +23,21 @@
     "@modelcontextprotocol/server": "2.6.0",
     "@simplewebauthn/server": "14.2.1",
     "@supabase/supabase-js": "2.121.0",
+    "diff": "10.0.1",
     "file-type": "22.4.0",
     "livekit-client": "2.26.3",
     "livekit-server-sdk": "2.21.0",
+    "parse5": "8.0.0",
     "pg": "8.23.1",
     "postal-mime": "4.3.0",
+    "postcss": "8.5.35",
     "qrcode": "1.5.4",
+    "quickjs-emscripten": "0.32.0",
     "sharp": "0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",
-    "diff": "10.0.1",
-    "parse5": "8.0.0",
-    "playwright-core": "1.66.1",
-    "postcss": "8.5.35",
-    "quickjs-emscripten": "0.32.0"
+    "playwright-core": "1.66.1"
   }
 }

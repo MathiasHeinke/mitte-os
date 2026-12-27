@@ -3,12 +3,12 @@
 import {z} from 'zod'
 import {randomUUID} from 'node:crypto'
 import {anbieter,modellInfo,pruefe,Hinweis} from './modelle.mjs'
-import {entwurf,auswerten,basis,ansichten,empfehlung,rekonstruktion} from './quellen.mjs'
+import {entwurf,auswerten,basis,ansichten,empfehlung,rekonstruktion,fremdeFassung} from './quellen.mjs'
 import {vorbereiten,eintrag,seiten,bezugsstand} from './auftrag.mjs'
 import {bildprobe,anwendbar,aktuell} from './probe.mjs'
 
 const aktionen=['stand','modelle','vorbereiten','start','stoppen','bilder','teilen','widerrufen','uebergeben',
-  'uebernehmen','zurueckholen','bestaetigen','export','zuruecklegen','wiederherstellen','behalten','limit']
+  'uebernehmen','zurueckholen','bestaetigen','export','zuruecklegen','wiederherstellen','behalten','limit','git-teilen','git-uebernehmen']
 const eingabe=z.strictObject({
   aktion:z.enum(aktionen),seite:z.enum(Object.keys(seiten)),id:z.string().regex(/^[a-z0-9-]{1,120}$/),
   art:z.enum(['frage','entwurf','kontrolle']).default('frage'),version:z.int().nonnegative().optional(),
@@ -16,6 +16,8 @@ const eingabe=z.strictObject({
   ansicht:z.enum(Object.keys(ansichten)).optional(),beitraege:z.boolean().default(false),
   kennung:z.string().max(80).optional(),freigabe:z.string().max(80).optional(),
   ziel:z.int().positive().optional(),limit:z.int().min(1).max(100).optional(),
+  git:z.boolean().optional(),weiter:z.boolean().optional(),commit:z.string().regex(/^[0-9a-f]{40}$/).optional(),
+  abgabe:z.strictObject({stand:z.string().length(64),vorgang:z.uuid(),titel:z.string().max(120),inhalt:z.string().max(6000)}).optional(),
   neu:z.boolean().optional(),grund:z.string().trim().max(280).optional()
 })
 const konflikt='Jemand war schneller. Bitte den aktuellen Stand prüfen.'
@@ -27,7 +29,8 @@ const satz=(s,wer,text,extra={})=>{
 }
 
 function laufVerwerfen(s) {
-  s.codex=null
+  // Eine getrennte Gegenprüfung hat die Autoren-Sitzung nicht fortgesetzt.
+  if(s.lauf?.art!=='kontrolle') s.codex=null
   // Der letzte Versuch kann sich auf andere Kommentare beziehen als die
   // letzte lesbare Antwort. Diese behält bei Abbruch ihren eigenen Bezug.
   const alt=s.antwort??s.entwurf
@@ -69,7 +72,17 @@ function protokoll(db) {
     laufVerwerfen(s)
     speichern(schluessel,s)
   }
-  return {speichern,lesen:k=>JSON.parse(laden.get(k)?.inhalt??'null'),
+  // Nur im synchronen Speicherabschnitt der gemeinsamen Git-Einreichung.
+  function verbinden(k,s,ergebnis) {
+    const e=s.entwurf
+    e.gitVon=ergebnis.commit
+    e.gitWeiter=true
+    e.gitZweig=ergebnis.zweig
+    e.gitGeteilt=ergebnis.commit
+    s.version++
+    pruefe(setzen.run(k,s.version,JSON.stringify(s)).changes===1,konflikt,409)
+  }
+  return {speichern,verbinden,lesen:k=>JSON.parse(laden.get(k)?.inhalt??'null'),
     bilder:(k,id)=>JSON.parse(holen.get(k,id)?.inhalt??'null')}
 }
 
@@ -79,13 +92,14 @@ function ablegen(s) {
     s.frueher=[s.entwurf,...s.frueher.filter(v=>v.kennung!==s.entwurf.kennung)].slice(0,5)
   }
   s.entwurf=null
+  s.gitText=null
   s.pruefung=null
   s.bestaetigt=null
   s.antwort=null
   s.fehler=''
 }
 
-export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=bildprobe,arbeitsplatz}) {
+export function werkbank({db,lesen,mitglieder,vorschlaege},{konten,modelle=anbieter(),probe=bildprobe,arbeitsplatz}) {
   const buch=protokoll(db)
   const freigaben=new Map()
   const erlaubt=id=>konten.has(id)
@@ -142,13 +156,15 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
         s=pruefen()
         const sichtbar=['schmal','breit'].filter(f=>fotos[f+'vorher']!==fotos[f+'nachher'])
         const bisher=s.entwurf
+        const grundlage=bisher??s.gitText
         arbeitsplatz?.sichern(a.neu)
         const autoren=bisher?(bisher.familien??[modellInfo(bisher.modell).familie]):[]
         const familien=[...new Set([...autoren,m.familie])]
         ablegen(s)
         const bezug=arbeitsplatz?{von:bisher?.quelle??bisher?.von??null,
           vorgaenger:bisher && !bisher.quelle?[bisher.nummer,...(bisher.vorgaenger??[])]:[]}:{}
-        s.entwurf={...antwort,familien,...bezug,auftrag:auftrag.arbeitsziel,nummer:++s.nummer,kennung:a.kennung,patch:a.patch,
+        s.entwurf={...antwort,familien,...bezug,gitVon:grundlage?.gitVon,gitWeiter:grundlage?.gitWeiter,
+          gitZweig:grundlage?.gitZweig,auftrag:auftrag.arbeitsziel,nummer:++s.nummer,kennung:a.kennung,patch:a.patch,
           dateien:a.dateien,ansicht:z.ansicht,sichtbar,basis,stand:s.stand,beitraege:s.beitraege}
       } else if(z.art==='kontrolle') {
         s.pruefung={...antwort,kennung:s.entwurf.kennung}
@@ -179,7 +195,11 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
   async function ausfuehren(z,profil,sitzung,importiert) {
     gueltig(profil,sitzung)
     const wer=profil.name,ich=profil.id,chef=ich===inhaber(),privat=z.art==='frage'
-    const k=privat?'privat:'+ich+':'+z.seite+':'+z.id:'aufgabe:'+z.id
+    // Der frühere Modus kann eine Bearbeitung an das zweite Profil
+    // übergeben. Er darf niemals einen neuen privaten Git-Entwurf sehen.
+    if(z.git) pruefe(chef && !arbeitsplatz && !privat && !['teilen','widerrufen','uebergeben','uebernehmen','zurueckholen'].includes(z.aktion),
+      'Ein privater Entwurf ist nicht übertragbar.',403)
+    const k=privat?'privat:'+ich+':'+z.seite+':'+z.id:z.git?'git:'+ich+':'+z.id:'aufgabe:'+z.id
     pruefe(privat || z.seite==='aufgabe','Quelltext ist nur an Aufgaben verfügbar.')
     const daten=lesen(),bisher=buch.lesen(k),ein=eintrag(daten,z,bisher?.beitraege)
     const s=bisher??{version:0,basis,stand:ein.stand,nummer:0,anzahl:0,limit:8,verlauf:[],frueher:[],
@@ -252,22 +272,54 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
       s.stand=eintrag(daten,z).stand
       return notiz('Neu angesetzt')
     }
-    pruefe(!ansicht().veraltet,'Stand veraltet. Bitte zuerst neu ansetzen.',409)
+    if(z.aktion==='git-uebernehmen') {
+      pruefe(z.git && z.commit && vorschlaege && chef,'Bitte den privaten Entwurf öffnen.',403)
+      const holen=()=>vorschlaege({id:z.id,aktion:'fassung',commit:z.commit},profil,sitzung)
+      const gitWeiter=z.weiter===true
+      const pruefeKopf=f=>pruefe(!gitWeiter || (f.autor.id===ich && f.kopf),'Bitte die aktuelle eigene Fassung wählen.',409)
+      const f=await holen()
+      pruefeKopf(f)
+      pruefe(f.basis===basis,'Bitte die Fassung mit derselben Codebasis öffnen.',409)
+      const paket=f.patch?fremdeFassung(f.patch):null
+      const fotos=paket?await probe(paket,f.ansicht,AbortSignal.timeout(100000)):null
+      pruefeKopf(await holen())
+      unveraendert()
+      importiert={paket,fotos,gitVon:f.commit,gitWeiter,gitZweig:f.zweig,familien:[],
+        titel:f.titel,inhalt:f.inhalt,autor:f.autor.name,ansicht:f.ansicht}
+    }
+    if(!importiert?.gitVon) pruefe(!ansicht().veraltet,'Stand veraltet. Bitte zuerst neu ansetzen.',409)
     if(!privat) aktuell()
     // Nur ein lokal rekonstruierter und neu geprüfter Stand darf die
     // private Kopie ersetzen. Dieser Aufruf existiert nicht im Web-Schema.
-    if(importiert && arbeitsplatz) {
+    if(importiert && (arbeitsplatz || importiert.gitVon)) {
+      pruefe(!s.geteilt,'Bitte die lokale Übergabe zuerst beenden.',409)
       const {paket,fotos,quelle,titel,autor,ansicht:bereich}=importiert
-      arbeitsplatz.sichern(paket.neu)
+      arbeitsplatz?.sichern(paket.neu)
       ablegen(s)
+      s.basis=basis
       s.letzte=null
-      s.entwurf={art:'aenderung',text:titel,wer:autor,name:'Übernommen',ansicht:bereich,
+      s.beitraege=false
+      s.stand=eintrag(daten,z).stand
+      const git={gitVon:importiert.gitVon,gitWeiter:importiert.gitWeiter,gitZweig:importiert.gitZweig}
+      if(!paket) {
+        s.gitText={...git,titel,inhalt:importiert.inhalt}
+        return notiz('Vorschlag von '+autor+' als Grundlage gewählt')
+      }
+      s.entwurf={art:'aenderung',...git,gitGeteilt:importiert.gitVon,text:titel,wer:autor,name:'Übernommen',ansicht:bereich,
         kennung:paket.kennung,patch:paket.patch,dateien:paket.dateien,quelle,auftrag:'',
         familien:importiert.familien,nummer:++s.nummer,basis,stand:s.stand,beitraege:false,
         sichtbar:['schmal','breit'].filter(f=>fotos[f+'vorher']!==fotos[f+'nachher'])}
       satz(s,wer,'Fassung von '+autor+' übernommen')
       buch.speichern(k,s,fotos)
       return ansicht()
+    }
+    if(z.aktion==='git-teilen') {
+      const e=s.entwurf
+      pruefe(z.git && z.abgabe && vorschlaege && chef,'Bitte den privaten Entwurf öffnen.',403)
+      pruefe(e && !s.antwort && e.kennung===z.kennung && !e.gitGeteilt,'Bitte überprüfe den aktuellen Entwurf.',409)
+      return vorschlaege({id:z.id,aktion:'einreichen',...z.abgabe,patch:e.patch,ansicht:e.ansicht,
+        von:e.gitVon,zweig:e.gitWeiter?e.gitZweig:undefined,gegen:'ausgang'},profil,sitzung,
+        ergebnis=>{unveraendert();buch.verbinden(k,s,ergebnis)})
     }
     if(z.aktion==='behalten') {
       pruefe(s.antwort && s.entwurf && z.kennung===s.entwurf.kennung,'Bitte den aktuellen Entwurf öffnen.',409)
@@ -346,7 +398,7 @@ export function werkbank({db,lesen,mitglieder},{konten,modelle=anbieter(),probe=
       if(!r.success) return {status:400,wert:{fehler:'Ungültige Eingabe.'}}
       try {return {status:200,wert:await ausfuehren(r.data,profil,sitzung)}}
       catch(e) {
-        return e instanceof Hinweis?{status:e.status,wert:{fehler:e.message}}:
+        return e.vorschlag || e instanceof Hinweis?{status:e.status,wert:{fehler:e.message}}:
           {status:500,wert:{fehler:'Der Auftrag konnte nicht verarbeitet werden.'}}
       }
     },

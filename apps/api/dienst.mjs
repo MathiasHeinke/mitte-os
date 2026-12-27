@@ -12,6 +12,8 @@ import { aufgabenstatusGueltig } from './aufgabenstatus.mjs'
 import { zustimmungenGueltig } from './zustimmung.mjs'
 import { lokaleKommentareGueltig } from './kommentare.mjs'
 import { einladung } from './einladung.mjs'
+import { vorschauPfad, vorschau } from './vorschau.mjs'
+import { lokaleVorschlaege } from './vorschlagsablage.mjs'
 import { oeffentlicheUpdates } from '../web/neuerungen.js'
 import { sicherheitskopf, mailvorschau, videoseite } from './sicherheitskopf.mjs'
 import { profilAenderung, profilFormular, profilPasst } from './profil.mjs'
@@ -186,6 +188,7 @@ export function lokalerDienst(datei,website=nachbarseite,erweiterung) {
         db.exec('ROLLBACK')
         return 409
       }
+      for (const a of paket.daten.aufgaben) if(!aufgaben.has(a.id)) vorschlagsablage.angelegt(a.id,profil.id)
       for (const bild of bilder) bildSpeichern.run(...bild)
       const ereignisse=benachrichtigungen(alt,paket.daten,profil,aktuell.map(k=>{
         const {abos,stumm}=privat(k.konto)
@@ -208,7 +211,10 @@ export function lokalerDienst(datei,website=nachbarseite,erweiterung) {
 
   // Nur im ausdrücklich gestarteten lokalen Arbeitsbereich. Keine KI im
   // normalen Dienst, im Staging oder auf dem gemeinsamen MCP-Zugang.
-  const werkbank=erweiterung?.({db,lesen:()=>JSON.parse(stand.get().inhalt),mitglieder:konten.mitglieder})
+  const datenLesen=()=>JSON.parse(stand.get().inhalt)
+  const vorschlagsablage=lokaleVorschlaege(db,datenLesen,konten.mitglieder)
+  const vorschlaege=vorschlagsablage.aufruf
+  const werkbank=erweiterung?.({db,lesen:datenLesen,mitglieder:konten.mitglieder,vorschlaege})
   const termine=lokaleTermine(db)
   const zugang=konferenzZugang()
   const download=appDownloads()
@@ -259,6 +265,16 @@ export function lokalerDienst(datei,website=nachbarseite,erweiterung) {
       }
       if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
       if (pfad.startsWith('/api/') && !profil) return senden(401)
+      if (vorschauPfad.test(pfad)) {
+        return html(await vorschau(anfrage,antwort,url,profil,z=>vorschlaege(z,profil,sitzung.gueltig)))
+      }
+      if (pfad==='/api/vorschlaege') {
+        if(anfrage.method!=='POST') return senden(405)
+        if(anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
+        if(anfrage.headers['content-type']!=='application/json') return senden(415)
+        const z=JSON.parse(await lesen(anfrage,256*1024))
+        return json(await vorschlaege(z,profil,sitzung.gueltig))
+      }
       if (werkbank && pfad==='/api/ki') {
         if (anfrage.method!=='POST') return senden(405)
         if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
@@ -387,8 +403,8 @@ export function lokalerDienst(datei,website=nachbarseite,erweiterung) {
         if (!profil) return weiter(unterseite?'/anmelden?weiter='+encodeURIComponent(pfad+url.search):'/anmelden')
         if (pfad!=='/os/' && !unterseite) return weiter('/os/'+url.search)
         const seite=await dateiLesen('/os/index.html',website)
-        videoseite(antwort)
-        return html(werkbank?.erlaubt(profil.id)?werkbank.seite(seite.inhalt.toString()):seite.inhalt)
+        videoseite(antwort,false,'http://'+host)
+        return html(werkbank?.erlaubt(profil.id)?werkbank.seite(seite.inhalt.toString(),profil.id):seite.inhalt)
       }
       if (pfad==='/api/stand') {
         if (anfrage.headers['x-mitte-profil'] && anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
@@ -424,6 +440,7 @@ export function lokalerDienst(datei,website=nachbarseite,erweiterung) {
       if (datei.oeffentlich) return html(integrieren(datei.inhalt.toString(),profil,false,'',pfad==='/'))
       return senden(200,datei.inhalt,datei.format)
     } catch (fehler) {
+      if (fehler.vorschlag) return senden(fehler.status,fehler.message)
       if (fehler.code==='ENOENT') return senden(404)
       if ([403,404,409].includes(fehler.status)) return senden(fehler.status)
       if (fehler instanceof SyntaxError || fehler.status===400) return senden(400)

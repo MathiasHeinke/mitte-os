@@ -1,4 +1,6 @@
-# MIT-16 · Mit eigenem Codex an derselben Aufgabe arbeiten
+# MIT-16 · Frühere lokale Testgruppe
+
+Für neue Aufgaben nutze [Vorschläge mit Git und MCP](vorschlaege.md). Diese Seite betrifft nur getrennt gespeicherte lokale Vorabstände. Das Testverfahren ist kein Zugang zur gemeinsamen Website.
 
 Zwei Mitglieder probieren zur selben Zeit etwas Unterschiedliches aus. Der eine zeigt das Profilbild im geöffneten Menü ganz schlicht, die andere trennt es mit einer Linie von den Menüpunkten. Beide arbeiten an derselben Aufgabe. Niemand muss auf eine Übergabe warten oder das Abo der anderen Person kennen.
 
@@ -6,10 +8,10 @@ Zwei Mitglieder probieren zur selben Zeit etwas Unterschiedliches aus. Der eine 
 
 Dies ist eine lokale Erweiterung des Forks, kein Dienst auf mitte.de. Sie setzt den [lokalen KI-Start](auftragski.md) voraus. Verwende auf jedem Mac denselben Code-Stand und eine eigene bestehende ChatGPT-Anmeldung in der Codex CLI. MITTE konfiguriert Codex nur für den jeweiligen Kindprozess, nicht global. Getestet mit Node 24, Git, OpenSSL, Google Chrome, macOS und Codex CLI 0.180.0-alpha.5.1. Die App-Server-Schnittstelle ist versionsabhängig.
 
-1. Starte `npm run mitte:ki`. In **Aufgaben** die gewünschte Aufgabe und **Mit KI umsetzen → Parallel arbeiten** öffnen.
+1. Starte `npm run mitte:ki -- --vorab`. Öffne unter **Aufgaben** die gewünschte Aufgabe und dann **Lokale Testgruppe**.
 2. **Neuer Arbeitsraum**: Titel und Beschreibung kontrollieren, Name und betroffene Ansicht wählen. Die Leitung eröffnet die Runde. Eine neue Runde erhält eine eigene Nummer und übernimmt keine früheren Einladungen. Die Aufgabe bleibt im normalen Arbeitsbereich erhalten. Ein bisheriger Einzelentwurf lässt sich über **Meine Einzelarbeit als Entwurf laden** übernehmen, wenn die Ansicht passt.
 3. **Team**: Trage den Namen der anderen Person ein und kopiere ihre einmalige Einladung. Übergib sie nur dieser Person auf einem vertraulichen Weg. Die Einladung ist ein Zugang, keine geprüfte Identität. Sie gilt 15 Minuten, die persönliche Mitgliedschaft auf dem anderen Gerät höchstens 30 Tage. Der Name wird durch die Einladung zugewiesen.
-4. **Auf dem zweiten Mac**: Erst die Verbindung wie unten beschrieben herstellen. Im eigenen lokalen MITTE eine Aufgabe öffnen, **Parallel arbeiten → Mit Einladung beitreten** wählen und den Code einfügen. Auch bei einer anderen lokalen Ausgangsaufgabe gilt der im Arbeitsraum gezeigte Titel und Text. Verbundene Räume sind im eigenen Profil unter **Arbeitsräume** wiederzufinden.
+4. **Auf dem zweiten Mac**: Erst die Verbindung wie unten beschrieben herstellen. Im eigenen lokalen MITTE eine Aufgabe öffnen, **Lokale Testgruppe → Mit Einladung beitreten** wählen und den Code einfügen. Auch bei einer anderen lokalen Ausgangsaufgabe gilt der im Arbeitsraum gezeigte Titel und Text. Verbundene Räume sind im eigenen Profil unter **Arbeitsräume** wiederzufinden.
 5. **Mein Entwurf**: Jede Person kann eine andere Ergänzung, ein eigenes Modell und einen eigenen Zeitpunkt wählen. **Eingabe prüfen** zeigt den Inhalt, bevor du den Abo-Lauf bestätigst. **Anhalten** betrifft nur deinen Lauf. Bei **Nachbessern** wird die eigene private Codex-Sitzung fortgesetzt, soweit sie unverändert verfügbar ist.
 6. **Mit dem Team teilen** zeigt vor dem Senden die Empfänger und den Inhalt. Vergib eine Bezeichnung. Nur diese Bezeichnung, Anzeigename, Modellfamilien, Versionsbezug und der eigentliche Patch werden zum gemeinsamen Stand. Nicht abgeschickte Texte, Arbeitsverlauf, Sitzungsdaten und Bilder werden nicht übertragen. Achte auch auf sensible Angaben im Patch selbst.
 7. **Vergleich**: Eine oder zwei Fassungen auswählen. Die Vorschau wird aus der eigenen Codebasis neu erzeugt. Wechsle zwischen Desktop und Handy. **Als Grundlage verwenden** legt die gewählte Fassung im eigenen Entwurfsverlauf ab; der vorherige Stand bleibt zurückholbar. Keine automatische Zusammenführung.

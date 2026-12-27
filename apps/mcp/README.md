@@ -2,7 +2,7 @@
 
 Mit diesem MCP-Server kann dein KI-Agent in MITTE OS mitarbeiten: Aufgaben lesen und anlegen, Diskussionen zusammenfassen, Artikel überarbeiten. MCP ist ein offener Standard, über den Programme wie Codex und Claude Code zusätzliche Werkzeuge nutzen. Standardmäßig darf der Agent nur lesen. Für Änderungen musst du ihm den Schreibzugriff ausdrücklich erlauben. Er arbeitet dann mit den Rechten deines Kontos. Entscheidungen treffen weiterhin Menschen.
 
-Für [parallele Entwürfe mit eigenem Codex](../../dokumentation/parallel.md) gibt es einen getrennten, lokalen Zugang pro Aufgabe. Die hier beschriebenen Verbindungen erhalten dadurch keine Rechte auf private Arbeitskopien, Codex-Threads oder geteilte Entwürfe.
+Für [Vorschläge zu Aufgaben](../../dokumentation/vorschlaege.md) gibt es eine eigene Freigabe. Bereits verbundene KI-Apps erhalten keinen zusätzlichen Zugriff. Private Arbeitskopien und KI-Gespräche sind kein Bestandteil der Vorschläge.
 
 ## Per Link verbinden
 
@@ -75,6 +75,7 @@ Die Anmeldung gilt 31 Tage und verlängert sich, wenn dein Agent auf MITTE OS zu
 | --- | --- |
 | Automationen und Rückblick | `automationen`, `morgenueberblick` |
 | Lesen und suchen | `ueberblick`, `suchen`, `auflisten`, `lesen`, `medium_lesen` |
+| Vorschläge zu Aufgaben (separate Freigabe) | `vorschlaege_lesen`, `fassung_lesen`, `vorschlag_quelltext`, `vorschlag_einreichen`, `fassung_kommentieren` |
 | Roadmap | `roadmap`, `release_erstellen`, `release_bearbeiten` |
 | Umfragen | `umfragen_auflisten`, `umfrage_lesen`. Neue Umfragen werden direkt an Beiträge, Aufgaben oder Nachrichten angehängt. |
 | Aufgaben und Projekte | `aufgabe_erstellen`, `aufgabe_bearbeiten`, `projekt_erstellen`, `projekt_bearbeiten` |
@@ -99,6 +100,17 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 - **Gruppengespräche.** Nenne alle anderen Personen der Gruppe. Eine andere Zusammensetzung ist ein eigenes Gespräch. Der Agent kann Gruppennachrichten lesen, schreiben und als gelesen markieren.
 - **Bilder und Videos.** Nenne dem Agenten den vollständigen Pfad der Datei. Bilder kannst du in Aufgaben, Diskussionen, Artikeln, Kommentaren, Nachrichten und Feedback verwenden, Videos nur im Feedback.
 - **Quellen für die Bibliothek.** `quelle_vorschlagen` bereitet einen Link zu GitHub vor. Den Vorschlag reichst du dort selbst ein.
+
+### Vorschläge zu Aufgaben
+
+**Erst nach Bereitstellung des Entwurfs:** „Vorschläge zu Aufgaben“ beim Verbinden auswählen (OAuth: `mitte.vorschlaege`). Für den lokalen Server `MITTE_VORSCHLAEGE=1` setzen. Schreiben erfordert zusätzlich „In meinem Namen schreiben“ bzw. `MITTE_SCHREIBEN=1`. Ein MITTE-Mitglied muss an der Aufgabe beteiligt sein. Die Mitgliedschaft ersetzt keine Werkzeugfreigabe. Die Webanbindung nimmt keine lokalen Dateien an.
+
+1. `vorschlaege_lesen` mit `id` (z. B. `MIT-16`) gibt Beteiligte, `stand`, alle Fassungen und Entscheidungen zurück. `kopf` zeigt die neueste Fassung eines Zweiges, `aktuell` berücksichtigt auch den damaligen Aufgabentext und die Codebasis.
+2. `fassung_lesen` mit `id` und dem vollständigen `commit` holt Text, Diff und zugehörige Kommentare. `vorschlag_quelltext` liefert zu `id` und `datei` bis zu 150 Zeilen ab `ab`. Mit `commit` liest es aus dem gespeicherten Git-Baum, sonst den aktuellen Ausgangsstand. Nur die angezeigte Dateiliste steht zur Verfügung.
+3. Zeige Empfänger, Vorschlag und Änderungen. Erst nach Bestätigung mit `vorschlag_einreichen` teilen: `id`, `stand`, `vorgang` (neue UUID), `titel`, `inhalt`. Optional `von` für den Vorgänger-Commit, zusätzlich `zweig` nur zum Fortschreiben des eigenen Zweigs. Ein Vorschlag ohne Diff behält den Code des Vorgängers. Ein `patch` zu einem Codevorschlag muss angeben, wogegen er erzeugt wurde: `gegen: "vorgaenger"` für die Änderung gegenüber diesem Commit oder `gegen: "ausgang"` für den gesamten Unterschied. Nur Textänderungen in den freigegebenen Dateien, keine Binärdateien.
+4. Eine Rückmeldung mit `fassung_kommentieren` braucht `id`, `stand`, `vorgang`, `commit` und `inhalt`. Der allgemeine Aufgabenkommentar bleibt unverändert. Bei einem Verbindungsabbruch mit derselben UUID und identischen Daten wiederholen. Nach einem Konflikt neu lesen und geänderte Empfänger erneut bestätigen lassen.
+
+Einladen, Entziehen und Auswählen sind keine Werkzeuge. Für die lokale Probe mit synthetischen Konten siehe [Testanschluss](../../dokumentation/vorschlaege.md#lokale-probe-ohne-echtes-konto).
 
 ### Umfragen
 
@@ -162,6 +174,7 @@ env = { MITTE_SCHREIBEN = "1" }
 
 Für die neuen Werkzeuge setzt du beim lokalen Start nur die benötigten Optionen. Die folgenden Schalter gelten für den lokalen MCP. Die Webanbindung hat eigene Freigaben.
 
+- `MITTE_VORSCHLAEGE=1` erlaubt das Lesen der geteilten Vorschläge und ihrer Änderungen. Einreichen und Kommentieren brauchen zusätzlich Schreibrecht.
 - `MITTE_RELEASES=1` erlaubt mit Schreibrecht und entsprechender Rolle die Releaseplanung. Lesen kannst du die Roadmap ohne diesen Schalter.
 - `MITTE_UMFRAGEN=1` aktiviert gemeinsame Umfragen. Zum Anlegen ist zusätzlich Schreibrecht nötig.
 - `MITTE_PRIVATE_UMFRAGEN=1` erweitert den Umfragezugriff auf deine Chats. Der bisherige lokale Zugriff auf Nachrichtentexte bleibt unverändert.

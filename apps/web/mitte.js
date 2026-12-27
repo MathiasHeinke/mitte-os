@@ -447,6 +447,7 @@ function diskussionAbgleichen(html) {
   return true
 }
 function zeichnen(abgleich=false) {
+  globalThis.mitteVorschlaege?.merken()
   globalThis.werkbank?.merken()
   const stelle=leseposition()
   const inhalt=seiteBestimmen()
@@ -480,6 +481,7 @@ function zeichnen(abgleich=false) {
   termine.anzeigen()
   beitraege.nachher(bleibt)
   globalThis.werkbank?.zeigen(seite,id,reiter,profil().id,profil().name)
+  globalThis.mitteVorschlaege?.zeigen(seite,id,reiter,profil().id)
   if (stelle) weiterlesen(stelle)
   lesenBeobachten()
   $('#seite [autofocus]')?.focus({preventScroll:true})

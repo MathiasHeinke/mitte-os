@@ -150,7 +150,7 @@ export function entwurf(alt,edits,auswahl) {
 
 function paket(alt,neu) {
   const geaendert=Object.keys(neu).filter(n=>neu[n]!==original[n])
-  pruefe(geaendert.length && geaendert.some(n=>neu[n]!==alt[n]),'Der Entwurf enthält keine neue Änderung.')
+  pruefe(geaendert.length && Object.keys(original).some(n=>neu[n]!==alt[n]),'Der Entwurf enthält keine neue Änderung.')
   for(const name of geaendert) {
     try {
       if(name.endsWith('.js')) new Script(neu[name],{filename:name})
@@ -176,20 +176,29 @@ export function rekonstruktion(stand) {
 
 // Niemals die eingehenden Pfade an Git oder das Dateisystem übergeben.
 // Erst aus den lokalen Originalen einen bytegleichen Patch nachbauen.
-export function fremdeFassung(patch) {
+export function fremdeFassung(patch,{git=false,ausgang=original}={}) {
   pruefe(typeof patch==='string' && patch.length<40000 && !/[\u0000\r]/.test(patch),'Ungültige geteilte Fassung.')
-  const neu={...original}
+  const neu={...ausgang}
   try {
     const teile=parsePatch(patch)
     pruefe(teile.length>0 && teile.length<=dateien.length,'Unbekannte Dateien.')
     for(const teil of teile) {
       const n=dateien.find(name=>teil.oldFileName==='a/apps/web/'+name && teil.newFileName==='b/apps/web/'+name)
-      pruefe(n && neu[n]===original[n] && teil.hunks.length<=100,'Nicht zugelassener Dateipfad.')
-      neu[n]=applyPatch(original[n],teil)
+      pruefe(n && neu[n]===ausgang[n] && teil.hunks.length<=100,'Nicht zugelassener Dateipfad.')
+      neu[n]=applyPatch(ausgang[n],teil)
       pruefe(typeof neu[n]==='string','Fassung passt nicht zur lokalen Basis.')
     }
-    const a=paket(original,neu)
-    pruefe(a.patch===patch,'Abweichender Quellstand.')
+    const zurueck=git && ausgang!==original && dateien.every(n=>neu[n]===original[n])
+    const a=zurueck?{neu,patch:undefined}:paket(ausgang,neu)
+    // Ein reguläres `git diff ausgang -- apps/web` hat andere Kopfzeilen.
+    // Auch dann nur das hier aus vollständigen Originaldateien erzeugte Delta speichern.
+    if(git && a.patch!==patch) {
+      const koepfe=patch.match(/^diff --git .+$/gm)||[]
+      pruefe(koepfe.length===teile.length && teile.every((t,i)=>
+        koepfe[i]==='diff --git '+t.oldFileName+' '+t.newFileName && t.hunks.length>0),
+        'Kein vollständiger Git-Diff.')
+      pruefe(!/^(?:old mode|new mode|new file|deleted file|rename |copy |GIT binary patch)/m.test(patch),'Nur Textänderungen sind möglich.')
+    } else pruefe(a.patch===patch,'Abweichender Quellstand.')
     return a
   } catch {throw new Hinweis('Diese Fassung passt nicht zum freigegebenen Quelltext.',409)}
 }

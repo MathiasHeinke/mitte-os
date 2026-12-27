@@ -55,6 +55,10 @@ export function vorbereiten(daten,ziel,profil,stand) {
   pruefe(m && (m.id!=='apple'||frageModus),'Apple steht für Fragen zum Inhalt zur Verfügung.')
   const kontext=lesen(daten,ziel,profil)
   const anliegen={eintrag:kontext}
+  if(stand.gitText && !frageModus) {
+    const {titel,inhalt}=stand.gitText
+    anliegen.vorlage={titel,inhalt}
+  }
   let auswahl,quelle='',arbeitsziel=''
   if(frageModus) {
     pruefe(ziel.wunsch,'Stelle zuerst eine Frage.')
