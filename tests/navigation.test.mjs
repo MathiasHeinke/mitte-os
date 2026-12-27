@@ -225,19 +225,46 @@ test('Die Suche findet Wörter in beliebiger Reihenfolge und Umlaute in jeder Sc
 
 test('Suchtreffer zeigen die Textstelle nur, wenn der Titel sie nicht erklärt',()=>{
   const {ausfuehren}=arbeitsbereich()
-  const stelle=wert=>ausfuehren(`fundstelle(palettenEintraege(${JSON.stringify(wert)}).find(e=>e.ziel==='aufgabe/a1'),${JSON.stringify(wert)})`)
+  const stelle=wert=>ausfuehren(`fundstelle(palettenEintraege(${JSON.stringify(wert)}).find(e=>e.ziel==='aufgabe/a1'))`)
   ausfuehren(`Object.assign(aufgaben[0],{titel:'Bericht',inhalt:'Eine lange Einleitung steht vor dem **Müllerweg** & <img src=x onerror=alert(1)>',
     kommentare:[{inhalt:'![Plan](bild:0123456789abcdef) Siehe [Kalender](https://example.org/geheim)'}]})`)
   assert.equal(stelle('bericht'),'')
   assert.equal(stelle('mit-01'),'')
   // Der Text erscheint ohne Markdown und kann kein HTML einschleusen.
-  assert.equal(stelle('bericht muellerweg'),'… steht vor dem <mark>Müllerweg</mark> &amp; &lt;img src=x onerror=alert(1)&gt;')
-  assert.match(stelle('kalender'),/Siehe <mark>Kalender<\/mark>$/)
+  assert.equal(stelle('bericht muellerweg'),'… <span class="vorlauf">steht vor dem </span><mark>Müllerweg</mark> &amp; &lt;img src=x onerror=alert(1)&gt;')
+  assert.match(stelle('kalender'),/Siehe <\/span><mark>Kalender<\/mark>$/)
   // Eine Linkadresse wird gefunden, verdeckt aber keine sichtbare Textstelle in einem Kommentar.
   assert.equal(stelle('geheim'),'')
+  assert.equal(stelle('bild'),'')
   ausfuehren(`Object.assign(aufgaben[0],{inhalt:'Siehe [Plan](https://example.org/kosten)',kommentare:[{inhalt:'Die Kosten sind noch offen.'}]})`)
-  assert.equal(stelle('kosten'),'Die <mark>Kosten</mark> sind noch offen.')
-  assert.equal(ausfuehren("fundstelle(palettenEintraege('Einladungslink')[0],'Einladungslink')"),'')
+  assert.equal(stelle('kosten'),'<span class="vorlauf">Die </span><mark>Kosten</mark> sind noch offen.')
+  assert.equal(ausfuehren("fundstelle(palettenEintraege('Einladungslink')[0])"),'')
+})
+
+test('Einzelne Kombinationszeichen verschieben die Markierung der Suche nicht',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  for (const inhalt of ['Schritt 1 \uFE0F Prüfbegriff lesen','Prüfbegriff und \u0301 weiter']) {
+    ausfuehren(`aufgaben[0].inhalt=${JSON.stringify(inhalt)}`)
+    const treffer=ausfuehren('palettenEintraege("pruefbegriff")[0]')
+    assert.equal(treffer.ziel,'aufgabe/a1')
+    assert.match(ausfuehren('fundstelle')(treffer),/<mark>Prüfbegriff<\/mark>/)
+  }
+})
+
+test('Die sichtbare Wortfolge bestimmt Reihenfolge und Ausschnitt',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  ausfuehren(`
+    aufgaben[0].inhalt='Apfel mit Birne'
+    aufgaben[1].inhalt='Apfel '+ 'später '.repeat(30)+'**Apfel** Birne'
+    aufgaben[2].inhalt='Apfel  Birne'
+    aufgaben[3].inhalt='Apfel und Birne'
+    aufgaben[3].kommentare=[{inhalt:'[Apfel](https://example.org) Birne'}]
+  `)
+  const liste=ausfuehren('palettenEintraege("Apfel Birne")')
+  assert.deepEqual([...liste.map(e=>e.ziel)],['aufgabe/a2','aufgabe/a3','aufgabe/a4','aufgabe/a1'])
+  for (const eintrag of liste.slice(0,3)) {
+    assert.match(ausfuehren('fundstelle')(eintrag),/<mark>Apfel<\/mark> <mark>Birne<\/mark>/)
+  }
 })
 
 test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags neben der Antwortzahl',()=>{

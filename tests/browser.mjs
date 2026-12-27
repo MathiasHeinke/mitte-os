@@ -1120,13 +1120,17 @@ async function roadmapPruefen(a,weg,absenden) {
   await absenden(a,()=>a.selectOption('[name=status]','fertig'))
   await a.getByRole('link',{name:'Roadmap',exact:true}).click()
   await a.getByText('1 von 1 erledigt').waitFor()
-  for (const ziel of ['.plantitel strong','.planaufgaben .vorgang strong','.releasestand']) {
+  await a.keyboard.press('Control+k')
+  await a.fill('#suche','Erste Aufgabe im Release')
+  for (const ziel of ['.plantitel strong','.planaufgaben .vorgang strong','.releasestand','#treffer strong']) {
     const schrift=await a.locator(ziel).first().evaluate(el=>{
       const stil=getComputedStyle(el)
       return [stil.fontSynthesisWeight,stil.fontWeight]
     })
     assert.deepEqual(schrift,['none',ziel==='.releasestand'?'470':'460'],ziel)
   }
+  await a.keyboard.press('Escape')
+  await a.locator('#treffer strong').first().waitFor({state:'detached'})
   await a.getByRole('button',{name:'v0.4 bearbeiten'}).click()
   await releaseEditor.locator('[name=version]').fill('v0.5')
   await absenden(a,()=>releaseEditor.locator('[type=submit]').click())

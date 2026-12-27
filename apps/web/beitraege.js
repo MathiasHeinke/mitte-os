@@ -63,8 +63,8 @@ const beitraege = (() => {
     }
     return html+text(inhalt.slice(anfang))
   }
-  function kurz(inhalt='') {
-    const abschnitte = markdown.parse(inhalt.replace(verweis, 'Bild'), {})
+  function kurz(inhalt='',platzhalter='Bild') {
+    const abschnitte = markdown.parse(inhalt.replace(verweis, platzhalter), {})
     return abschnitte.map(a => a.children
       ? a.children.map(t => t.type.endsWith('break') ? ' ' : t.content).join('')
       : a.content).filter(Boolean).join(' ').trim()

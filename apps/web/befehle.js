@@ -5,12 +5,14 @@ function suchform(wert) {
   if (!/[^\0-\x7f]/.test(klein)) return klein
   return klein.normalize('NFC').replace(/[äöüß]/g,z=>umschrift[z]).normalize('NFD').replace(/\p{M}/gu,'')
 }
-const suchworte=wert=>suchform(wert).split(/\s+/).filter(Boolean)
+const suchfolge=wert=>suchform(wert).trim().replace(/\s+/g,' ')
+// Ein Bildplatzhalter erklärt keinen Texttreffer.
+const auszug=inhalt=>beitraege.kurz(inhalt,' ')
 
 // Befehle und Ziele teilen sich die Tastaturauswahl. Der Fokus bleibt im Suchfeld.
 function palettenEintraege(wert='') {
   // Alle Wörter müssen vorkommen. Ihre Reihenfolge und die Stelle im Eintrag sind egal.
-  const worte=suchworte(wert), suche=worte.join(' ')
+  const suche=suchfolge(wert), worte=suche.split(' ')
   const aktionen=[
     ['aufgabe/neu','Neue Aufgabe','aufgaben','Aufgabe erstellen'],
     ['frage/neu','Neue Frage','diskussion','Diskussion starten'],
@@ -31,12 +33,18 @@ function palettenEintraege(wert='') {
   const liste=[]
   // Zusammenhängende Treffer gehen verstreuten Wörtern vor, Titel gehen dem übrigen Text vor.
   function hinzufuegen(eintrag,texte) {
-    const alles=suchform(texte.join('\n'))
+    const felder=texte.map(suchfolge), alles=felder.join('\n')
     if (!worte.every(w=>alles.includes(w))) return
-    const titel=suchform(eintrag.titel)
+    const titel=suchfolge(eintrag.titel)
+    // Feldgrenzen bleiben erhalten. Formatierung und zusätzliche Leerzeichen trennen keine Wortfolge.
+    const zusammen=()=>worte.length===1 || felder.some((roh,i)=>{
+      if (!worte.every(w=>roh.includes(w))) return false
+      const lesbar=/[*_~`[\\&<]/.test(roh) ? suchfolge(auszug(texte[i])) : roh
+      return lesbar.includes(suche)
+    })
     const rang=titel===suche || suchform(eintrag.art)===suche && eintrag.ziel.startsWith('aufgabe/')?0
-      :titel.startsWith(suche)?1:titel.includes(suche)?2:worte.every(w=>titel.includes(w))?3:alles.includes(suche)?4:5
-    liste.push({...eintrag,rang})
+      :titel.startsWith(suche)?1:titel.includes(suche)?2:worte.every(w=>titel.includes(w))?3:zusammen()?4:5
+    liste.push({...eintrag,rang,worte})
   }
   const inhalt=(ziel,titel,symbol,art,texte=[titel])=>hinzufuegen({ziel,titel,symbol,art,texte},texte)
   for (const {begriffe,...aktion} of aktionen) hinzufuegen(aktion,[aktion.titel,begriffe])
@@ -61,38 +69,53 @@ function palettenEintraege(wert='') {
 }
 
 // Zeigt die Textstelle, wenn Titel und Art allein den Treffer nicht erklären.
-function fundstelle({titel,art,texte},wert) {
-  const worte=suchworte(wert), sichtbar=suchform(titel+' '+art)
+function fundstelle({titel,art,texte,worte}) {
+  if (!texte) return ''
+  const sichtbar=suchform(titel+' '+art)
   const gesucht=worte.filter(w=>!sichtbar.includes(w))
-  if (!texte || !gesucht.length) return ''
-  let bestTeile, bestFormen, bestStelle=-1, max=0
+  if (!gesucht.length) return ''
+  const folge=worte.join(' ')
+  let quelle='', max=0, position=-1
   for (const eintrag of texte) {
     if (!eintrag) continue
     const roh=suchform(eintrag)
-    if (gesucht.filter(w=>roh.includes(w)).length<=max) continue
-    // Erst nach dem Entfernen von Markdown zählen, damit versteckte Links keine echte Textstelle verdecken.
-    const kurz=beitraege.kurz(eintrag), inhalt=suchform(kurz)
+    if (!gesucht.some(w=>roh.includes(w))) continue
+    const kurz=auszug(eintrag), inhalt=suchfolge(kurz)
+    // Die ganze Wortfolge geht einem einzelnen frühen Treffer vor, auch in einem späteren Kommentar.
+    const index=inhalt.indexOf(folge)
+    if (index>=0) {
+      quelle=kurz
+      position=inhalt.slice(0,index).split(' ').length-1
+      break
+    }
     const treffer=gesucht.filter(w=>inhalt.includes(w)).length
-    if (treffer<=max) continue
-    const formen=inhalt.split(/\s+/)
-    const stelle=formen.findIndex(f=>gesucht.some(w=>f.includes(w)))
-    if (stelle<0) continue
-    max=treffer
-    bestTeile=kurz.split(/\s+/)
-    bestFormen=formen
-    bestStelle=stelle
-    if (max===gesucht.length) break
+    if (treffer>max) {
+      quelle=kurz
+      max=treffer
+    }
   }
-  if (bestStelle<0) return ''
-  // Wenig Vorlauf, damit die Stelle auch in der schmalen Ansicht sichtbar bleibt.
-  let anfang=bestStelle, vorlauf=0
-  while (anfang && (vorlauf+=bestTeile[anfang-1].length+1)<=24) anfang--
-  return (anfang?'… ':'')+bestTeile.slice(anfang,bestStelle+24)
-    .map((t,i)=>worte.some(w=>bestFormen[anfang+i].includes(w))?`<mark>${text(t)}</mark>`:text(t)).join(' ')
+  if (!quelle) return ''
+  // Ein alleinstehendes Kombinationszeichen kann beim Normalisieren ganz entfallen.
+  const teile=quelle.split(/\s+/).map(wort=>({wort,form:suchform(wort)})).filter(t=>t.form)
+  if (position<0) position=teile.findIndex(t=>gesucht.some(w=>t.form.includes(w)))
+  let anfang=position, vorlauf=0
+  while (anfang>0 && (vorlauf+=teile[anfang-1].wort.length+1)<=24) anfang--
+  const markieren=({wort,form})=>worte.some(w=>form.includes(w))?`<mark>${text(wort)}</mark>`:text(wort)
+  const davor=teile.slice(anfang,position).map(t=>text(t.wort)).join(' ')
+  return (anfang?'… ':'')+(davor?`<span class="vorlauf">${davor} </span>`:'')+
+    teile.slice(position,position+24).map(markieren).join(' ')
 }
 
 const befehlspalette=(()=>{
-  let dialog,feld,liste,eintraege,auswahl
+  let dialog,feld,liste,eintraege,auswahl,beobachter
+  // Erst beim Annähern an den sichtbaren Bereich auswerten, auch am Ende langer Listen.
+  function ergaenzen(zeile) {
+    if (!zeile.isConnected || !zeile.hasAttribute('data-auszug')) return
+    beobachter.unobserve(zeile)
+    zeile.removeAttribute('data-auszug')
+    const stelle=fundstelle(eintraege[zeile.dataset.index])
+    if (stelle) zeile.querySelector('.treffertext').insertAdjacentHTML('beforeend',`<small class="kurz">${stelle}</small>`)
+  }
   function markieren(index) {
     if (!eintraege.length) return
     const zuvor=liste.querySelector('[aria-selected="true"]')
@@ -103,25 +126,27 @@ const befehlspalette=(()=>{
     auswahl=nummer
     eintrag.setAttribute('aria-selected','true')
     feld.setAttribute('aria-activedescendant',eintrag.id)
+    ergaenzen(eintrag)
     eintrag.scrollIntoView({block:'nearest'})
   }
   function suchen() {
     const suche=feld.value.trim()
-    eintraege=palettenEintraege(suche)
+    beobachter.disconnect()
+    const treffer=palettenEintraege(suche)
     auswahl=0
     feld.removeAttribute('aria-activedescendant')
     let gruppe=''
-    liste.innerHTML=eintraege.map((eintrag,i)=>{
-      // Bei vielen Treffern nur für die obersten Einträge, damit die Eingabe flüssig bleibt.
-      const {titel,symbol,art,gruppe:rubrik}=eintrag, stelle=suche && i<80 && fundstelle(eintrag,suche)
+    liste.innerHTML=treffer.map((eintrag,i)=>{
+      const {titel,symbol,art,gruppe:rubrik}=eintrag
       const kopf=!suche && gruppe!==rubrik?`<div role="presentation" class="befehlsgruppe">${rubrik}</div>`:''
       gruppe=rubrik
-      return `${kopf}<div id="treffer-${i}" role="option" data-index="${i}" aria-selected="false">
-        ${icon(symbol,17,art==='Projekt')}<span class="treffertext"><span class="kurz">${text(titel)}</span>
-        ${stelle?`<small class="kurz">${stelle}</small>`:''}</span>
+      return `${kopf}<div id="treffer-${i}" role="option" data-index="${i}"${eintrag.rang>=4?' data-auszug':''} aria-selected="false">
+        ${icon(symbol,17,art==='Projekt')}<span class="treffertext"><strong class="kurz">${text(titel)}</strong></span>
         ${suche?`<small>${text(art)}</small>`:''}</div>`
     }).join('')
+    eintraege=treffer
     liste.scrollTop=0
+    for (const zeile of liste.querySelectorAll('[data-auszug]')) beobachter.observe(zeile)
     const leer=!eintraege.length
     $('#keine-treffer').hidden=!leer
     $('#tastenhilfe').hidden=leer
@@ -153,6 +178,15 @@ const befehlspalette=(()=>{
     </div>`
     feld=$('#suche')
     liste=$('#treffer')
+    beobachter=new IntersectionObserver(eintraege=>{
+      for (const e of eintraege) if (e.isIntersecting) ergaenzen(e.target)
+    },{root:liste,rootMargin:'200px 0px'})
+    dialog.addEventListener('close',()=>{
+      if (dialog.open) return
+      beobachter.disconnect()
+      liste.replaceChildren()
+      eintraege=[]
+    })
     feld.addEventListener('input',suchen)
     feld.addEventListener('keydown',e=>{
       if (e.isComposing || !['ArrowUp','ArrowDown','Enter'].includes(e.key)) return

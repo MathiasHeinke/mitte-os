@@ -728,18 +728,38 @@ try {
   await b.fill('#suche','Changelog')
   await b.keyboard.press('Enter')
   await b.waitForURL('**/os/neuigkeiten')
-  // Das gefundene Wort bleibt in der Textstelle sichtbar, auch auf einem schmalen Bildschirm.
+  // Nur im aktuellen Tab, ohne die zusätzlichen Artikel zu speichern.
+  await b.evaluate(()=>{
+    for (let i=0;i<81;i++) daten.dokumente.push({id:'bericht'+i,kommentare:[],fassungen:[{
+      id:'fassung',titel:'Bericht '+i,person:profil().name,zeit:Date.now(),
+      inhalt:'Die Projektbeschreibung Nordplan wird überarbeitet.'+(i===80?' Schritt 1 \uFE0F Prüfbegriff lesen.':'')
+    }]})
+  })
   for (const width of [320,1280]) {
     await b.setViewportSize({width,height:844})
     await b.keyboard.press('Control+k')
     await b.fill('#suche','GEMACHT einstieg')
     await b.locator('#treffer mark').first().waitFor()
+    await b.fill('#suche','nordplan')
+    const letzter=b.locator('#treffer-80')
+    await letzter.scrollIntoViewIfNeeded()
+    await letzter.locator('mark').waitFor()
+    assert.equal(await letzter.locator('mark').innerText(),'Nordplan')
+    assert.equal(await letzter.locator('.treffertext small').evaluate(el=>getComputedStyle(el).fontWeight),'400')
     assert.equal(await b.locator('#treffer .treffertext small').evaluateAll(stellen=>stellen.every(el=>{
       const wort=el.querySelector('mark').getBoundingClientRect(),platz=el.getBoundingClientRect()
       return wort.right<=platz.right+1 && wort.bottom<=platz.bottom+1
     })),true,'Textstelle bei '+width)
     assert.equal(await b.locator('#treffer').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Suche bei '+width)
-    await b.keyboard.press('Escape')
+    await b.fill('#suche','Roadmap')
+    await b.fill('#suche','nordplan')
+    await b.keyboard.press('ArrowUp')
+    assert.equal(await letzter.getAttribute('aria-selected'),'true')
+    assert.equal(await letzter.locator('mark').innerText(),'Nordplan')
+    await b.fill('#suche','pruefbegriff')
+    assert.equal(await b.locator('#treffer [aria-selected=true] strong').innerText(),'Bericht 80')
+    await b.keyboard.press('Enter')
+    await b.waitForURL('**/os/wissen/bericht80')
   }
   for (const width of [320,390,510,768,1280]) {
     await b.setViewportSize({width,height:844})

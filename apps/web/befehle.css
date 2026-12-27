@@ -25,7 +25,7 @@
 #treffer [aria-selected=true] {background:var(--aktiv)}
 #treffer svg {color:var(--leise)}
 #treffer .treffertext {display:grid;min-width:0}
-#treffer .treffertext small {margin:0}
+#treffer .treffertext small {margin:0;font-weight:400}
 #treffer mark {background:none;color:var(--schrift);font-weight:460}
 #treffer [role=option]>small {flex-shrink:0;margin:0 0 0 auto;white-space:nowrap;max-width:42%;overflow:hidden;text-overflow:ellipsis}
 #keine-treffer {padding:34px 16px;color:var(--leise);text-align:center;margin:0}
@@ -37,7 +37,8 @@
   .suchleiste {padding:0 12px;gap:8px}
   #suche {font-size:16px;padding:13px 0}
   #treffer [role=option] {min-height:42px}
-  /* Zwei Zeilen, damit das gefundene Wort neben der Art noch Platz hat. */
+  /* Schmal direkt am Treffer beginnen, damit der Vorlauf ihn nicht verdrängt. */
+  #treffer .vorlauf {display:none}
   #treffer .treffertext small {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
 }
 @media (pointer:coarse) {
