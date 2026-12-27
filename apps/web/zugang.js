@@ -90,6 +90,7 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
     return kontoinhalt('Benachrichtigungen',`
       <p class="leise">${profil().versand?'Wähle, welche Nachrichten du zusätzlich per E-Mail erhalten möchtest.':'E-Mail-Vorschau · Es werden keine E-Mails verschickt.'}</p>
       ${profil().testbetrieb?'<p class="leise">Deine Einstellungen gelten auch auf mitte.de.</p>':''}
+      ${profil().terminTestpost?'<p><a class="textlink" href="/api/termine/testpost" target="_blank" rel="noopener">Lokales Testpostfach ↗</a></p>':''}
       ${mailauswahl()}
       ${profil().staging?`<div class="vorschauwahl">
         <label><input id="mailvorschau" type="checkbox" ${profil().mailvorschau?'checked':''} aria-describedby="vorschauhilfe">

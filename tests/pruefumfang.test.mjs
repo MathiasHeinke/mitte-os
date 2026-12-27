@@ -8,16 +8,18 @@ const pr = {base: {ref: 'main', sha: 'a'}, head: {ref: 'staging', sha: 'b', repo
 const ziel = {quelle: 'b', art: 'push', beleg: 'Testzweig klein baum marken'}
 
 test('Bekannte Pfade verkürzen nur gemeinsam den Prüfumfang', () => {
-  const schrift = ['AGENTS.md', 'CONTRIBUTING.md', 'apps/web/gestaltung.css', 'apps/web/releaseplanung.css', 'tests/browser.mjs']
+  const schrift = ['AGENTS.md', 'CONTRIBUTING.md', 'apps/web/gestaltung.css', 'apps/web/releaseplanung.css', 'apps/web/termine.css', 'tests/browser.mjs']
   assert.equal(umfang(schrift), 'klein')
   assert.equal(umfang(['apps/web/medien/favicon.png']), 'klein')
-  for (const datei of ['apps/web/beitraege.js', 'apps/mcp/lesen.mjs', 'apps/web/arbeit.js']) {
+  for (const datei of ['apps/web/beitraege.js', 'apps/mcp/lesen.mjs', 'apps/web/arbeit.js', 'apps/web/termine.js',
+    'tests/termine-browser.mjs', 'tests/roadmap-vorschau.mjs']) {
     assert.equal(umfang([...schrift, datei]), 'standard')
   }
   assert.equal(umfang([]), 'voll')
   for (const datei of ['apps/web/passkey.js', 'apps/desktop/menue.cjs', 'apps/staging/schema.sql', 'apps/mcp/anmeldung.mjs',
     'apps/staging/migrationen/004.sql', 'package-lock.json', '.github/workflows/pruefen.yml', 'quellen/mitte.de',
-    'apps/web/neuerungen.js', 'apps/web/konto.css', 'tests/schutz.test.mjs', 'anders/neu.css', 'thema\nREADME.md']) {
+    'apps/web/neuerungen.js', 'apps/web/konto.css', 'apps/staging/dienst.mjs', 'apps/api/dienst.mjs',
+    'tests/schutz.test.mjs', 'anders/neu.css', 'thema\nREADME.md']) {
     assert.equal(umfang(['apps/web/arbeit.js', datei, ...schrift]), 'voll', datei)
   }
 })

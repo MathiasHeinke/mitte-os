@@ -79,6 +79,12 @@ export function ersatzseite(profil) {
 }
 
 export async function dateiLesen(pfad,website) {
+  // PDF.js erst für die Vorschau laden. Keine freien Pfade in node_modules.
+  if (pfad==='/os/pdf.js' || pfad==='/os/pdf.worker.js') {
+    const name=pfad==='/os/pdf.js'?'pdf':'pdf.worker'
+    const quelle=new URL('../../node_modules/pdfjs-dist/legacy/build/'+name+'.min.mjs',import.meta.url)
+    return {format:formate['.js'],inhalt:await readFile(quelle)}
+  }
   const intern=pfad.startsWith('/os/') || ['/konto.css','/konto.js'].includes(pfad)
   let datei=pfad.replace(/^\/(?:os\/)?/,'')
   if (!datei || datei.endsWith('/')) datei+='index.html'

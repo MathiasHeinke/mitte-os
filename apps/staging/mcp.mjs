@@ -15,12 +15,19 @@ const schreibenErlaubt=['aufgabe_erstellen','aufgabe_bearbeiten','projekt_erstel
   'artikel_erstellen','artikel_bearbeiten','kommentieren','beitrag_korrigieren','team_erstellen','team_bearbeiten',
   'feedback_erstellen','feedback_abschliessen']
 
-function arbeitsbereich({pool,profil,versand,speicher,senden,ursprung}) {
+function arbeitsbereich({pool,profil,bewerbung,versand,speicher,senden,ursprung}) {
   const schreiben=profil.rechte.includes('mitte.schreiben')
   const privat=profil.rechte.includes('mitte.nachrichten')
   const umfragen=profil.rechte.includes('mitte.umfragen')
   const releases=profil.rechte.includes('mitte.releases')
   const erlaubt=new Set(lesenErlaubt)
+  const bewerbungen=bewerbung && profil.verwaltung && profil.rechte.includes('mitte.bewerbungen')
+    ? (id,daten)=>bewerbung.mcp(profil,id,daten) : null
+  if (bewerbungen) {
+    erlaubt.add('bewerbungen_auflisten')
+    erlaubt.add('bewerbung_lesen')
+    if (schreiben) erlaubt.add('bewerbung_vorbereiten')
+  }
   if (umfragen) {
     erlaubt.add('umfragen_auflisten')
     erlaubt.add('umfrage_lesen')
@@ -69,7 +76,7 @@ function arbeitsbereich({pool,profil,versand,speicher,senden,ursprung}) {
       return {...alles,ergebnis,nummern:nummern||{}}
     }
   }
-  return {v,nurLesen:!schreiben,erlaubt,privat,umfragen,releases,privateUmfragen:privat}
+  return {v,bewerbungen,nurLesen:!schreiben,erlaubt,privat,umfragen,releases,privateUmfragen:privat}
 }
 
 export async function mcpAnfrage(req,res,body,kontext) {

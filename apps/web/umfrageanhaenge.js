@@ -70,7 +70,7 @@ const umfrageanhaenge=(()=>{
     menue.id='hinzufuegen-'+neuId()
     menue.className='anhangmenue'
     menue.setAttribute('popover','auto')
-    menue.innerHTML=`<button type="button" data-format="bild">${icon('bild',16)} Bild hinzufügen</button>
+    menue.innerHTML=`<button type="button" data-format="bild">${icon('bild',16)} Bild, PDF oder Video</button>
       ${mitUmfrage?`<button type="button" data-umfrage-wahl>${icon('vergleich',16)} Umfrage hinzufügen</button>`:''}
       ${termin?`<button type="button" data-termin-wahl>${icon('kalender',16)} Termin planen</button>`:''}`
     delete plus.dataset.format

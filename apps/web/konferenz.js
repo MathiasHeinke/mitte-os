@@ -1,3 +1,6 @@
+import {raumchat} from './raumchat.js'
+import {raumgeraete} from './raumgeraete.js'
+
 ;(async()=>{
   const holen=id=>document.getElementById(id)
   const id=location.pathname.split('/').at(-1)
@@ -12,8 +15,68 @@
   }
   let termin
   try { termin=await laden() } catch { return melden('Der Termin ist nicht verfügbar.') }
-  holen('zurueck').href='/os/termine/'+termin.id
-  document.querySelector('h1').textContent=termin.titel
+  const konto=Number(headers['X-Mitte-Profil'])
+  const profile=new Map(JSON.parse(decodeURIComponent(document.body.dataset.profile||'[]')).map(p=>[p.konto,p]))
+  const symbol=pfad=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${pfad}"/></svg>`
+  const mikrofon=symbol('M9 5a3 3 0 016 0v6a3 3 0 01-6 0z M5 10v1a7 7 0 0014 0v-1 M12 18v4')
+  const lautlos=symbol('M9 5a3 3 0 016 0v5 M9 9v2a3 3 0 004.4 2.6 M5 10v1a7 7 0 0012 4.9 M19 12v-2 M12 18v4 M2 2l20 20')
+  const kamera=symbol('M4 5h10a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2z M16 10l6-4v12l-6-4')
+  const ohneBild=symbol('M9 5h5a2 2 0 012 2v3l6-4v12l-3-2 M16 16v1a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2h1 M2 2l20 20')
+  const teilen=symbol('M7 18H4a2 2 0 01-2-2V6a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2h-3 M12 21V9 M8 13l4-4 4 4')
+  const telefon=symbol('M2 13c4-6 16-6 20 0v3a1 1 0 01-1.3 1l-4-1.4a1 1 0 01-.7-1v-1.8a14 14 0 00-8 0v1.8a1 1 0 01-.7 1l-4 1.4A1 1 0 012 16z')
+  holen('verlassen').innerHTML=holen('aufgelegt').innerHTML=telefon
+  holen('stumm').innerHTML=lautlos
+  const einstieg=holen('einstieg')
+  const eigenbild=holen('eigenbild')
+  const hinweis=holen('hinweis')
+  function bild(nr,name) {
+    const kreis=document.createElement('span')
+    kreis.className='portrait'
+    kreis.setAttribute('aria-hidden','true')
+    kreis.dataset.farbe=String(nr%5)
+    kreis.textContent=name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
+    const foto=profile.get(nr)?.foto
+    if (/^[a-f0-9]{16}$/.test(foto)) {
+      const img=new Image()
+      img.alt=''
+      img.onload=()=>kreis.replaceChildren(img)
+      img.onerror=()=>img.remove()
+      img.src='/api/bilder/'+foto
+      kreis.append(img)
+    }
+    return kreis
+  }
+  function details() {
+    holen('zurueck').href=holen('termin').href='/os/termine/'+termin.id
+    holen('titel').textContent=holen('raumtitel').textContent=termin.titel
+    document.title=termin.titel+' · MITTE Video'
+    const zeit=new Date(termin.zeit)
+    holen('zeit').dateTime=zeit.toISOString()
+    holen('zeit').textContent=zeit.toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short',year:'numeric'})
+      .replace(',','').replace(/\. (?=\d{4}$)/,' ')+' · '+
+      zeit.toLocaleTimeString('de-DE',{timeStyle:'short'}).replace(/^0/,'').replace(/:00$/,'')+' Uhr · '+termin.dauer+' Min'
+    for (const nr of termin.kreis) {
+      const name=profile.get(nr)?.name??'Ehemaliges Mitglied'
+      const zeile=document.createElement('li')
+      zeile.append(bild(nr,name),name)
+      if (nr===konto) {
+        holen('vorschau').prepend(bild(nr,name))
+        holen('eigenname').textContent=name
+        const du=document.createElement('span')
+        du.textContent='(du)'
+        zeile.append(du)
+      }
+      holen('personen').append(zeile)
+    }
+    const q=termin.quelle
+    const ziel={frage:'Zur Diskussion',aufgabe:'Zur Aufgabe',wissen:'Zum Artikel'}[q?.art]
+    if (ziel) {
+      holen('quelle').href='/os/'+q.art+'/'+q.id
+      holen('quelle').textContent=ziel+' →'
+      holen('quelle').hidden=false
+    }
+  }
+  details()
   if (termin.abgesagt) return melden('Dieser Termin wurde abgesagt.')
   if (!window.LivekitClient) return melden('Der Videodienst konnte nicht geladen werden.')
   const {Room,RoomEvent,Track}=window.LivekitClient
@@ -21,33 +84,76 @@
   const ich=raum.localParticipant
   const runde=holen('runde')
   const kacheln=new Map(),spuren=new Map()
-  let fokus=null,seite=0,ersatz=null
+  const miniaturen=holen('miniaturen'),ansicht=holen('ansicht')
+  const raster=symbol('M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z')
+  const links=symbol('M3 4h18v16H3z M9 4v16 M3 12h6')
+  let fixiert=null,sprecher=null,galerie=false,seite=0,ersatz=null,wechsel,kandidat
   function anordnen() {
-    const quer=innerWidth>innerHeight
-    const andere=[...kacheln.values()].filter(k=>k!==fokus)
-    const proSeite=fokus?(quer?Math.max(1,Math.min(4,Math.floor(runde.clientHeight/130))):innerWidth<500?2:3):
-      (innerWidth<680 || innerHeight<500?4:9)
-    const seiten=Math.max(1,Math.ceil(andere.length/proSeite))
+    if (ersatz || document.fullscreenElement) return
+    const verdeckt=matchMedia('(max-width:540px)').matches && !!document.querySelector('aside:not([hidden])')
+    runde.inert=verdeckt
+    const alle=[...kacheln.values()]
+    const bildschirm=alle.findLast(k=>k.classList.contains('freigabe'))
+    const gross=galerie?null:fixiert || bildschirm || sprecher || alle.find(k=>!k.classList.contains('eigen')) || alle[0]
+    const klein=alle.filter(k=>k!==gross)
+    const quer=runde.clientWidth>runde.clientHeight
+    const proSeite=runde.clientWidth<680 || runde.clientHeight<400?4:9
+    const seiten=galerie?Math.max(1,Math.ceil(klein.length/proSeite)):1
     seite=Math.max(0,Math.min(seite,seiten-1))
-    const sichtbar=andere.slice(seite*proSeite,(seite+1)*proSeite)
-    holen('seiten').hidden=seiten===1
+    const sichtbar=galerie?klein.slice(seite*proSeite,(seite+1)*proSeite):klein
+    holen('seiten').hidden=verdeckt || seiten===1
     holen('seiten').querySelector('span').textContent=(seite+1)+' von '+seiten
     holen('vorher').disabled=seite===0
     holen('nachher').disabled=seite>=seiten-1
-    runde.classList.toggle('fokus',!!fokus && sichtbar.length>0)
+    ansicht.hidden=alle.length<2
+    ansicht.innerHTML=galerie?links+'Sprecher':raster+'Galerie'
+    runde.classList.toggle('fokus',!galerie && klein.length>0)
+    miniaturen.hidden=!klein.length
     const n=sichtbar.length
     const spalten=n<2?1:n===2?(quer?2:1):n<=4?2:quer?3:n<=6?2:3
-    runde.style.setProperty('--spalten',fokus?1:spalten)
-    runde.style.setProperty('--anzahl',Math.max(1,n))
-    for (const k of kacheln.values()) {
-      const gross=k===fokus
-      k.hidden=!gross && !sichtbar.includes(k)
-      k.classList.toggle('gross',gross)
+    miniaturen.style.setProperty('--spalten',spalten)
+    // Nur die beiden wechselnden Kacheln versetzen. Die übrigen behalten Video und Leseposition.
+    if (gross && gross.parentElement!==runde) versetzen(gross,runde)
+    klein.forEach((k,i)=>{
+      if (k.parentElement!==miniaturen) versetzen(k,miniaturen,miniaturen.children[i])
+    })
+    for (const k of alle) {
+      k.hidden=galerie && !sichtbar.includes(k)
+      k.classList.toggle('gross',k===gross)
       const taste=k.querySelector('[data-fokus]')
-      taste.hidden=kacheln.size<2
-      taste.setAttribute('aria-pressed',String(gross))
-      benennen(taste,gross?'Galerie anzeigen':'In den Fokus nehmen',k)
+      taste.hidden=alle.length<2
+      taste.setAttribute('aria-pressed',String(k===fixiert))
+      benennen(taste,k===fixiert?'Anheften lösen':'Anheften',k)
     }
+  }
+  function versetzen(k,ziel,vor=null) {
+    if (k.isConnected && ziel.moveBefore) ziel.moveBefore(k,vor)
+    else {
+      ziel.insertBefore(k,vor)
+      const video=k.querySelector('video')
+      if (video) video.play().catch(()=>{})
+    }
+  }
+  function sprechen(aktive) {
+    const ids=new Set(aktive.map(p=>'kamera:'+p.identity))
+    for (const [id,k] of kacheln) k.classList.toggle('spricht',ids.has(id))
+    const neu=kacheln.get(ids.values().next().value)
+    // Bei kurzen Geräuschen und Sprechpausen das Bild ruhig halten.
+    if (neu===kandidat) return
+    clearTimeout(wechsel)
+    kandidat=neu
+    if (!neu || neu===sprecher) return
+    wechsel=setTimeout(()=>{
+      if (!neu.isConnected) return
+      sprecher=neu
+      if (!galerie && !fixiert) anordnen()
+    },350)
+  }
+  ansicht.onclick=()=>{
+    galerie=!galerie
+    fixiert=null
+    seite=0
+    anordnen()
   }
   holen('vorher').onclick=()=>{seite--;anordnen()}
   holen('nachher').onclick=()=>{seite++;anordnen()}
@@ -64,10 +170,46 @@
       taste.setAttribute('aria-pressed',String(voll))
       benennen(taste,voll?'Vollbild verlassen':'Vollbild',k)
     }
+    if (!ersatz && !document.fullscreenElement) anordnen()
   }
   document.addEventListener('fullscreenchange',vollbildAktualisieren)
+  const chat=raumchat(raum,profile)
+  const geraeteLaden=raumgeraete(raum)
+  const schalter=[holen('chat'),holen('einstellungen')]
+  const schliessen=symbol('M6 6l12 12M6 18L18 6')
+  schalter[0].insertAdjacentHTML('afterbegin',symbol('M7 18l-4 3V6a3 3 0 013-3h12a3 3 0 013 3v9a3 3 0 01-3 3H7z M7 8h10M7 12h6'))
+  schalter[1].innerHTML=symbol('M3 6h3m5 0h10 M3 12h10m5 0h3 M3 18h3m5 0h10 M6 6a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0 M13 12a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0 M6 18a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0')
+  holen('senden').innerHTML=symbol('M12 20V4m-7 7 7-7 7 7')
+  function einblenden(taste) {
+    for (const t of schalter) {
+      holen(t.getAttribute('aria-controls')).hidden=t!==taste
+      t.setAttribute('aria-expanded',String(t===taste))
+    }
+    void geraeteLaden()
+    if (taste===schalter[0]) chat.oeffnen()
+    if (taste===schalter[1]) holen('auswahl').querySelector('button').focus()
+    anordnen()
+  }
+  for (const t of schalter) {
+    const feld=holen(t.getAttribute('aria-controls'))
+    t.onclick=()=>einblenden(feld.hidden?t:null)
+    const x=feld.querySelector('[data-schliessen]')
+    x.innerHTML=schliessen
+    x.onclick=()=>{einblenden(null);t.focus()}
+  }
+  const kombi=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ ⇧ ':'Strg + Umschalt + '
+  holen('kuerzel').textContent='Mikrofon  '+kombi+'A\nKamera  '+kombi+'V'
   addEventListener('keydown',e=>{
-    if (e.key==='Escape' && ersatz) {ersatz=null;vollbildAktualisieren()}
+    if (ende || !einstieg.hidden || e.defaultPrevented) return
+    if (e.key==='Escape') {
+      if (ersatz) {ersatz=null;vollbildAktualisieren()}
+      else if (!document.fullscreenElement) document.querySelector('aside:not([hidden]) [data-schliessen]')?.click()
+      return
+    }
+    if (e.repeat || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return
+    if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return
+    const taste={KeyA:'mikrofon',KeyV:'kamera'}[e.code]
+    if (taste) {e.preventDefault();holen(taste).click()}
   })
   async function vollbild(k) {
     if (ersatz) ersatz=null
@@ -78,37 +220,59 @@
     }
     vollbildAktualisieren()
   }
-  const symbol=pfad=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${pfad}"/></svg>`
   function kachel(p,freigabe=false) {
     const id=(freigabe?'bildschirm:':'kamera:')+p.identity
     if (kacheln.has(id)) return kacheln.get(id)
     const k=document.createElement('section')
-    const name=p.name||'Mitglied'
+    const nr=Number(p.identity.replace(/^mitglied-/,''))
+    const name=profile.get(nr)?.name||p.name||'Mitglied'
     k.className=freigabe?'kachel freigabe':'kachel'
-    k.innerHTML=`<span class="initialen" aria-hidden="true"></span><footer><span></span></footer>
-      <div class="aktionen"><button data-fokus>${symbol('M4 5h16v14H4z M14 5v14 M14 12h6')}</button>
+    k.innerHTML=`<footer class="name"><span class="netz" hidden></span><span class="stumm">${freigabe?teilen:lautlos}</span><span class="text"></span></footer>
+      <div class="aktionen"><button data-fokus>${symbol('M9 3h6m-5 0-1 7-3 3v2h12v-2l-3-3-1-7 M12 15v6')}</button>
       <button data-vollbild>${symbol('M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5')}</button></div>`
-    k.querySelector('.initialen').textContent=name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
+    if (!freigabe) k.prepend(bild(nr,name))
+    if (p===ich && !freigabe) k.classList.add('eigen')
     const label=(freigabe?'Bildschirm · ':'')+name+(p===ich?' (du)':'')
-    k.querySelector('footer span').textContent=label
+    k.querySelector('footer .text').textContent=label
     k.setAttribute('aria-label',label)
-    k.querySelector('[data-fokus]').onclick=()=>{fokus=fokus===k?null:k;seite=0;anordnen()}
+    const pin=k.querySelector('[data-fokus]')
+    pin.onclick=()=>{
+      fixiert=fixiert===k?null:k
+      galerie=false
+      anordnen()
+      pin.focus({preventScroll:true})
+    }
+    k.onclick=e=>{
+      if (!galerie && !k.classList.contains('gross') && !e.target.closest('button')) pin.click()
+    }
     k.querySelector('[data-vollbild]').onclick=()=>vollbild(k)
     k.ondblclick=e=>{if (!e.target.closest('button')) void vollbild(k)}
     kacheln.set(id,k)
-    runde.append(k)
-    if (freigabe) {fokus=k;seite=0}
-    anordnen()
+    miniaturen.append(k)
+    if (freigabe) {fixiert=null;galerie=false}
     vollbildAktualisieren()
     return k
   }
-  function person(p) { kachel(p) }
+  function netz(qualitaet,p) {
+    const feld=kacheln.get('kamera:'+p.identity)?.querySelector('.netz')
+    if (!feld) return
+    feld.hidden=qualitaet!=='poor' && qualitaet!=='lost'
+    feld.textContent=qualitaet==='lost'?'Getrennt':'Schwaches Netz'
+  }
+  function person(p) {
+    if (ende) return
+    kachel(p)
+    netz(p.connectionQuality,p)
+    beschriften()
+  }
   function loeschen(k) {
     if (!k) return
     if (ersatz===k) ersatz=null
     for (const [id,el] of kacheln) if (el===k) kacheln.delete(id)
     k.remove()
-    if (fokus===k) fokus=[...kacheln.values()].find(el=>el.classList.contains('freigabe'))??null
+    if (sprecher===k) sprecher=null
+    if (kandidat===k) {kandidat=null;clearTimeout(wechsel)}
+    if (fixiert===k) fixiert=null
     anordnen()
   }
   function zeigen(spur,p) {
@@ -139,29 +303,146 @@
     if (medium?.tagName==='VIDEO') medium.hidden=info.isMuted
     beschriften()
   }
-  function beschriften() {
-    for (const [id,aktiv] of [['mikrofon',ich.isMicrophoneEnabled],['kamera',ich.isCameraEnabled],['teilen',ich.isScreenShareEnabled]]) {
-      holen(id).setAttribute('aria-pressed',String(aktiv))
+  // Die lokalen Spuren verlassen die Vorschau erst nach dem ausdrücklichen Beitritt.
+  const geraete=[
+    {art:'audio',titel:'Mikrofon',an:mikrofon,aus:lautlos,taste:holen('tonprobe'),wahl:holen('mikrofone')},
+    {art:'video',titel:'Kamera',an:kamera,aus:ohneBild,taste:holen('bildprobe'),wahl:holen('kameras')}
+  ]
+  let verbindung=false
+  function aktualisieren() {
+    for (const g of geraete) {
+      g.taste.innerHTML=(g.spur?g.an:g.aus)+g.titel+(g.wartet?' …':g.spur?' an':' aus')
+      g.taste.setAttribute('aria-pressed',String(!!g.spur))
+      g.taste.disabled=g.wahl.disabled=verbindung || !!g.wartet
     }
-    holen('mikrofon').textContent=ich.isMicrophoneEnabled?'Stummschalten':'Mikrofon an'
-    holen('kamera').textContent=ich.isCameraEnabled?'Kamera aus':'Kamera an'
-    holen('teilen').textContent=ich.isScreenShareEnabled?'Freigabe beenden':'Bildschirm teilen'
+    holen('stumm').hidden=!!geraete[0].spur
+    eigenbild.hidden=!geraete[1].spur
+    beitreten.disabled=verbindung || Date.now()<beginn
+    const aktiv=geraete.filter(g=>g.spur).map(g=>g.titel)
+    holen('freigabe').textContent=aktiv.length?'Du trittst mit '+aktiv.join(' und ')+' bei.':''
+  }
+  function probeStoppen(g) {
+    if (!g.spur) return
+    const spur=g.spur
+    g.spur=null
+    if (g.art==='video') spur.detach(eigenbild)
+    spur.stop()
+  }
+  async function auswahl(g) {
+    const spur=g.spur
+    const liste=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind===g.art+'input' && d.deviceId)
+    if (!spur || spur!==g.spur || ende) return
+    g.wahl.replaceChildren(...liste.map((d,i)=>new Option(d.label||g.titel+' '+(i+1),d.deviceId)))
+    g.wahl.value=spur.mediaStreamTrack.getSettings().deviceId??''
+    g.wahl.parentElement.hidden=liste.length<2
+  }
+  async function probe(g,wechsel=false) {
+    if (g.wartet || verbindung || ende) return
+    hinweis.textContent=''
+    if (wechsel && !g.spur) return
+    if (g.spur && !wechsel) {
+      probeStoppen(g)
+      return aktualisieren()
+    }
+    const anfrage=Symbol()
+    g.wartet=anfrage
+    aktualisieren()
+    try {
+      const optionen=g.wahl.value?{deviceId:{exact:g.wahl.value}}:true
+      const [spur]=await window.LivekitClient.createLocalTracks({
+        video:g.art==='video' && optionen,audio:g.art==='audio' && optionen
+      })
+      if (ende || g.wartet!==anfrage) return spur.stop()
+      probeStoppen(g)
+      g.spur=spur
+      spur.mediaStreamTrack.addEventListener('ended',()=>{
+        if (g.spur!==spur) return
+        probeStoppen(g)
+        g.wahl.replaceChildren()
+        g.wahl.parentElement.hidden=true
+        hinweis.textContent=g.titel+' ist nicht mehr verfügbar.'
+        aktualisieren()
+      },{once:true})
+      if (g.art==='video') spur.attach(eigenbild)
+      void auswahl(g).catch(()=>{})
+    } catch {
+      if (g.wartet!==anfrage) return
+      probeStoppen(g)
+      g.wahl.replaceChildren()
+      g.wahl.parentElement.hidden=true
+      hinweis.textContent=g.titel+' nicht verfügbar. Prüfe das Gerät und die Berechtigung im Browser.'
+    } finally {
+      if (g.wartet===anfrage) {
+        g.wartet=null
+        aktualisieren()
+      }
+    }
+  }
+  for (const g of geraete) {
+    g.taste.onclick=()=>probe(g)
+    g.wahl.onchange=()=>probe(g,true)
+    g.wahl.parentElement.insertAdjacentHTML('beforeend',symbol('M6 9l6 6 6-6'))
+  }
+  async function uebernehmen(g) {
+    const spur=g.spur
+    if (!spur) return
+    if (g.art==='video') spur.detach(eigenbild)
+    try {
+      await ich.publishTrack(spur)
+      if (ende) spur.stop()
+      g.spur=null
+    } catch {
+      probeStoppen(g)
+      if (!ende) melden(g.titel+' konnte nicht eingeschaltet werden.')
+    }
+  }
+  function beschriften() {
+    for (const [id,aktiv,an,aus,aktion] of [
+      ['mikrofon',ich.isMicrophoneEnabled,mikrofon,lautlos,ich.isMicrophoneEnabled?'Stummschalten':'Mikrofon an'],
+      ['kamera',ich.isCameraEnabled,kamera,ohneBild,ich.isCameraEnabled?'Kamera aus':'Kamera an'],
+      ['teilen',ich.isScreenShareEnabled,teilen,teilen,ich.isScreenShareEnabled?'Freigabe beenden':'Bildschirm teilen']
+    ]) {
+      const taste=holen(id)
+      taste.setAttribute('aria-pressed',String(!!aktiv))
+      taste.innerHTML=aktiv?an:aus
+      taste.title=aktion+(id==='teilen'?'':' ('+kombi+(id==='mikrofon'?'A':'V')+')')
+      taste.setAttribute('aria-label',aktion)
+    }
+    void geraeteLaden()
+    for (const p of [ich,...raum.remoteParticipants.values()]) {
+      const ton=kacheln.get('kamera:'+p.identity)?.querySelector('.stumm')
+      if (ton) ton.hidden=!!p.isMicrophoneEnabled
+    }
   }
   let ende=false
   function beenden(meldung) {
     if (ende) return
     ende=true
+    clearTimeout(wechsel)
+    chat.beenden()
+    for (const g of geraete) probeStoppen(g)
     raum.disconnect()
     for (const spur of spuren.keys()) entfernen(spur)
     runde.replaceChildren()
     kacheln.clear()
-    fokus=ersatz=null
+    fixiert=sprecher=ersatz=null
+    holen('bereich').hidden=ansicht.hidden=holen('aufnahme').hidden=true
+    void geraeteLaden()
     holen('seiten').hidden=true
     holen('werkzeuge').hidden=holen('ton').hidden=beitreten.hidden=true
-    melden(meldung)
+    einstieg.hidden=holen('raumtitel').hidden=holen('status').hidden=holen('zurueck').hidden=true
+    document.body.classList.remove('gespraech')
+    holen('grund').textContent=meldung
+    holen('abschluss').hidden=false
+    holen('abschluss').querySelector('h1').focus()
   }
   raum.on(RoomEvent.ParticipantConnected,person)
     .on(RoomEvent.ParticipantDisconnected,weg)
+    .on(RoomEvent.ActiveSpeakersChanged,sprechen)
+    .on(RoomEvent.ConnectionQualityChanged,netz)
+    .on(RoomEvent.RecordingStatusChanged,aktiv=>{holen('aufnahme').hidden=ende || !aktiv})
+    .on(RoomEvent.TrackPublished,beschriften)
+    .on(RoomEvent.TrackUnpublished,beschriften)
     .on(RoomEvent.TrackMuted,stumm)
     .on(RoomEvent.TrackUnmuted,stumm)
     .on(RoomEvent.TrackSubscribed,(spur,info,p)=>zeigen(spur,p))
@@ -169,12 +450,21 @@
     .on(RoomEvent.LocalTrackPublished,info=>{zeigen(info.track,ich);beschriften()})
     .on(RoomEvent.LocalTrackUnpublished,info=>{entfernen(info.track);beschriften()})
     .on(RoomEvent.AudioPlaybackStatusChanged,()=>{holen('ton').hidden=raum.canPlaybackAudio})
-    .on(RoomEvent.Reconnecting,()=>melden('Die Verbindung wird wiederhergestellt …'))
-    .on(RoomEvent.Reconnected,()=>melden('Wieder verbunden'))
-    .on(RoomEvent.Disconnected,()=>beenden('Verbindung beendet. Über den Termin kannst du erneut beitreten.'))
+    .on(RoomEvent.Reconnecting,()=>{
+      chat.pausieren(true)
+      melden('Die Verbindung wird wiederhergestellt …')
+    })
+    .on(RoomEvent.Reconnected,()=>{
+      chat.pausieren(false)
+      melden('Wieder verbunden')
+      beschriften()
+    })
+    .on(RoomEvent.Disconnected,()=>{
+      if (einstieg.hidden) beenden('Verbindung beendet. Über den Termin kannst du erneut beitreten.')
+    })
   holen('ton').onclick=()=>raum.startAudio()
-  holen('verlassen').onclick=()=>beenden('Du hast den Raum verlassen.')
-  addEventListener('pagehide',()=>beenden('Du hast den Raum verlassen.'))
+  holen('verlassen').onclick=()=>beenden(termin.titel)
+  addEventListener('pagehide',()=>beenden(termin.titel))
   for (const [id,umschalten] of [
     ['mikrofon',()=>ich.setMicrophoneEnabled(!ich.isMicrophoneEnabled)],
     ['kamera',()=>ich.setCameraEnabled(!ich.isCameraEnabled)],
@@ -190,34 +480,52 @@
   }
   const beginn=termin.zeit-15*60000
   const schluss=termin.zeit+(termin.dauer+15)*60000
+  let frist
   function bereit() {
-    if (ende) return
+    if (ende || verbindung) return
+    clearTimeout(frist)
+    aktualisieren()
     if (Date.now()>=schluss) return beenden('Der Termin ist vorbei.')
     if (Date.now()<beginn) {
-      melden('Einlass ab '+new Date(beginn).toLocaleString('de-DE'))
-      setTimeout(bereit,Math.min(60000,beginn-Date.now()))
+      holen('einlass').textContent='Einlass ab '+new Date(beginn).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})+' Uhr'
+      frist=setTimeout(bereit,Math.min(60000,beginn-Date.now()))
       return
     }
-    melden('Mikrofon und Kamera bleiben zunächst aus. Die anderen sehen deinen Namen.')
-    beitreten.hidden=false
+    holen('einlass').textContent=''
+    frist=setTimeout(bereit,Math.min(60000,schluss-Date.now()))
   }
   beitreten.onclick=async()=>{
-    beitreten.disabled=true
-    melden('Verbindung wird aufgebaut …')
+    if (verbindung || ende || beitreten.disabled) return
+    verbindung=true
+    // Später erteilte Browserfreigaben dürfen beim Beitritt nichts mehr einschalten.
+    for (const g of geraete) g.wartet=null
+    aktualisieren()
+    holen('einlass').textContent='Verbindung wird aufgebaut …'
     try {
       const r=await fetch(pfad+'/einlass',{method:'POST',headers})
       if (!r.ok) throw new Error()
       const {url,token}=await r.json()
+      if (ende) return
       await raum.connect(url,token)
       if (ende) return raum.disconnect()
+      einstieg.hidden=true
+      document.body.classList.add('gespraech')
+      holen('raumtitel').hidden=holen('bereich').hidden=false
+      holen('aufnahme').hidden=!raum.isRecording
       person(ich)
       raum.remoteParticipants.forEach(person)
       beitreten.hidden=true
       holen('werkzeuge').hidden=false
+      for (const g of geraete) holen(g.art==='video'?'kamera':'mikrofon').disabled=!!g.spur
       beschriften()
       anordnen()
       holen('teilen').hidden=!navigator.mediaDevices?.getDisplayMedia
       melden('Verbunden · '+(url.startsWith('ws:')?'Lokaler Test':'LiveKit Cloud'))
+      await Promise.all(geraete.map(uebernehmen))
+      if (ende) return
+      holen('mikrofon').disabled=holen('kamera').disabled=false
+      if (document.activeElement===document.body) holen('mikrofon').focus()
+      beschriften()
       async function gueltig() {
         if (ende) return
         try {
@@ -228,9 +536,14 @@
       }
       gueltig()
     } catch {
-      melden('Verbindung fehlgeschlagen. Prüfe den Termin und versuche es erneut.')
-      beitreten.disabled=false
+      if (ende) return
+      if (einstieg.hidden) return beenden('Die Verbindung wurde unterbrochen.')
+      verbindung=false
+      bereit()
+      holen('einlass').textContent='Verbindung fehlgeschlagen. Prüfe den Termin und versuche es erneut.'
     }
   }
+  melden('')
+  einstieg.hidden=false
   bereit()
 })()

@@ -11,7 +11,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex')
 const inhalt=z.string().trim().min(1).max(20000)
 const zugang=z.string().regex(/^[a-f0-9]{48}$/)
 const tag=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Berlin'})
-const betreff={frage:'Eine Rückfrage zu deiner Bewerbung',absage:'Deine Bewerbung bei MITTE',nachricht:'Nachricht vom MITTE-Team'}
+const betreff={zusage:'Deine Zusage bei MITTE',frage:'Eine Rückfrage zu deiner Bewerbung',absage:'Deine Bewerbung bei MITTE',nachricht:'Nachricht vom MITTE-Team'}
 const auftrag=z.strictObject({aktion:z.literal('senden'),id:z.number().int().positive(),
   art:z.enum(['frage','absage','nachricht']),nachricht:inhalt,referenz:z.uuid(),stand:z.number().int().nonnegative()})
 
@@ -104,13 +104,19 @@ export function bewerbungspost(pool,versand,ursprung,geheimnis,begrenzen) {
     return {titel,html,text:[einleitung,nachricht,'Viele Grüße vom MITTE-Team',hinweis,link,ende.text].join('\n\n')}
   }
   async function senden(p,daten,vorschau=false) {
+    return verschicken(p,auftrag.parse(daten),vorschau)
+  }
+  async function verschicken(p,daten,vorschau,abholen) {
     pruefe(p.verwaltung,403)
-    const f=auftrag.parse(daten)
     if (!vorschau) begrenzen('bewerbung-versand'+p.id,30)
     return transaktion(pool,async db=>{
       await sitzungPruefen(db,p)
-      const {rows:[b]}=await db.query('SELECT * FROM mitte.bewerbung WHERE id=$1 FOR UPDATE',[f.id])
+      const {rows:[b]}=await db.query('SELECT * FROM mitte.bewerbung WHERE id=$1 FOR UPDATE',[daten.id])
       pruefe(b,404)
+      const e=await abholen?.(db)
+      if (abholen && !e) return {id:b.id}
+      if (e) pruefe(e.mail===b.mail,409)
+      const f=e?{...e,referenz:e.id}:daten
       const {rows:[stand]}=await db.query('SELECT count(*)::int AS zahl,bool_or(referenz=$2) AS erledigt FROM mitte.bewerbungsverlauf WHERE bewerbung=$1',[b.id,f.referenz])
       if (stand.erledigt && !vorschau) return {id:b.id}
       pruefe(stand.zahl===f.stand && (f.art==='nachricht'||['pruefung','rueckfrage'].includes(b.zustand)),409)
@@ -118,10 +124,12 @@ export function bewerbungspost(pool,versand,ursprung,geheimnis,begrenzen) {
       pruefe(versand.erlaubt(b.mail),422)
       const {link,antwort}=await weg(db,b.id)
       const mail=brief(b,f.art,f.nachricht,link)
-      const zustand={absage:'abgesagt',frage:'rueckfrage'}[f.art]||b.zustand
+      const zustand={zusage:'zugesagt',absage:'abgesagt',frage:'rueckfrage'}[f.art]||b.zustand
       await db.query('UPDATE mitte.bewerbung SET zustand=$2 WHERE id=$1',[b.id,zustand])
       await db.query('INSERT INTO mitte.bewerbungsverlauf(bewerbung,konto,aktion,notiz,referenz) VALUES($1,$2,$3,$4,$5)',
         [b.id,p.id,'post-'+f.art,f.nachricht,f.referenz])
+      if (e) await db.query("INSERT INTO mitte.bewerbungsverlauf(bewerbung,konto,aktion,notiz) VALUES($1,$2,'mcp-bestaetigt',$3)",
+        [b.id,p.id,'Entwurf von '+e.app+' bestätigt.'])
       await versand.senden(b.mail,mail.titel,mail.text,mail.html,{antwort})
       return {id:b.id}
     })
@@ -151,6 +159,7 @@ export function bewerbungspost(pool,versand,ursprung,geheimnis,begrenzen) {
     pruefe(Number.isSafeInteger(m.zeit) && Math.abs(Date.now()-m.zeit)<300000,403)
     await antworten(m.token,m.text,z.string().min(1).max(256).parse(m.id),adresse.parse(m.von))
   }
-  return {direkt,weg,senden,codeSenden,bestaetigen,freigabe,einreichen,empfangen,
+  const entwurf=(p,daten,abholen)=>verschicken(p,daten,false,abholen)
+  return {direkt,weg,senden,entwurf,codeSenden,bestaetigen,freigabe,einreichen,empfangen,
     antwort:f=>antworten(f.token,f.text,z.uuid().parse(f.id))}
 }

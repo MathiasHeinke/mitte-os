@@ -45,7 +45,10 @@ Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs). Für Be
 | **Verbinden** ohne Zusatz | Gemeinsame Inhalte und Mitgliederprofile lesen, einschließlich freiwilliger Kontaktangaben. |
 | **In meinem Namen schreiben** | Zum Beispiel Aufgaben ändern, Artikel bearbeiten, antworten und Beiträge bewerten. Änderungen sind sofort sichtbar und können E-Mails auslösen. |
 | **Private Nachrichten einbeziehen** | Deine Direkt- und Gruppengespräche lesen. |
-| Beide Zusätze zusammen | Zusätzlich Nachrichten senden und Gespräche als gelesen markieren. |
+| Schreiben und private Nachrichten | Zusätzlich Nachrichten senden und Gespräche als gelesen markieren. |
+| **Bewerbungen einbeziehen** (v0.4, lokale Vorschau) | Nur für die Verwaltung. Bewerbungstexte, Kontakt und Verlauf mit internen Notizen lesen. Mit Schreibrecht E-Mails zur persönlichen Bestätigung in MITTE OS vorbereiten. |
+
+Für [Bewerbungen](../apps/mcp/README.md#bewerbungen) braucht jede App eine eigene Freigabe. Bestehende Verbindungen erhalten keinen Zugriff. Auch der lokale MCP-Server benötigt die ausdrückliche Einstellung `MITTE_BEWERBUNGEN=1`.
 
 Einladungen, Kontoverwaltung, Profileinstellungen und lokale Dateien bleiben über den Webzugang gesperrt. Die App kann dort auch keine Entscheidungen festhalten oder aufheben. Das gilt selbst für Verwaltungskonten.
 

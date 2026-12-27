@@ -172,7 +172,7 @@ const dokumentation = (() => {
     queueMicrotask(() => {
       if (formular.isConnected && [document.body,hauptteil].includes(document.activeElement)) {
         const feld = id === 'neu' && !titel.value ? titel : inhalt
-        feld.focus({preventScroll:true})
+        schreibansicht.fokussieren(feld,{preventScroll:true})
       }
     })
   }

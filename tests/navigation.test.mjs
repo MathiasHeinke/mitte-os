@@ -236,6 +236,11 @@ test('Suchtreffer zeigen die Textstelle nur, wenn der Titel sie nicht erklärt',
   // Eine Linkadresse wird gefunden, verdeckt aber keine sichtbare Textstelle in einem Kommentar.
   assert.equal(stelle('geheim'),'')
   assert.equal(stelle('bild'),'')
+  // Bilder und Videos entfallen im Auszug. Der Name eines PDFs erklärt den Treffer.
+  ausfuehren(`Object.assign(aufgaben[0],{inhalt:'',kommentare:[{inhalt:'Anbei ![Satzung Entwurf.pdf](pdf:0123456789abcdef) und ![Clip](video:0123456789abcdef)'}]})`)
+  assert.equal(stelle('satzung'),'<span class="vorlauf">Anbei </span><mark>Satzung</mark> Entwurf.pdf und')
+  assert.equal(stelle('video'),'')
+  assert.equal(ausfuehren('beitraege.kurz(aufgaben[0].kommentare[0].inhalt)'),'Anbei Satzung Entwurf.pdf und Video')
   ausfuehren(`Object.assign(aufgaben[0],{inhalt:'Siehe [Plan](https://example.org/kosten)',kommentare:[{inhalt:'Die Kosten sind noch offen.'}]})`)
   assert.equal(stelle('kosten'),'<span class="vorlauf">Die </span><mark>Kosten</mark> sind noch offen.')
   assert.equal(ausfuehren("fundstelle(palettenEintraege('Einladungslink')[0])"),'')
