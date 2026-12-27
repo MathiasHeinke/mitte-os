@@ -38,7 +38,7 @@ async function zustellen(pool,versand,ursprung,speicher,h,cache) {
     // Die Warteschlange enthält bei Direktnachrichten nur die Kennungen.
     // Empfänger und Vorschau auch bei einer Wiederholung frisch prüfen.
     const direkt=h.art==='direkt'
-    const {rows:[empfang]}=await pool.query(`SELECT k.name,k.persoenlich->'mail' AS einstellungen,k.persoenlich->'stumm' AS stumm,
+    const {rows:[empfang]}=await pool.query(`SELECT k.name,COALESCE(k.persoenlich->'mail','{}'::jsonb) AS einstellungen,k.persoenlich->'stumm' AS stumm,
       e.weitere IS NOT NULL AS gruppe,CASE WHEN k.mailvorschau IS NOT FALSE THEN e.inhalt->>'inhalt' END AS inhalt
       FROM mitte.konto k LEFT JOIN mitte.eintrag e ON e.bereich='nachrichten' AND e.id=$3
         AND (e.empfang=k.id OR k.id=ANY(e.weitere)) AND e.autor=$4

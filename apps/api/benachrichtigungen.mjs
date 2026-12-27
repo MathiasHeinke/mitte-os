@@ -164,7 +164,7 @@ export function benachrichtigungen(vorher,jetzt,profil,mitglieder) {
     }
     const details={objekt:f.vorstellung?'Vorstellung':'Diskussion',titel:f.titel,projekt:projektbezug(projekte.get(f.projekt))}
     if (f.person===profil.name && veraendert(alt,f,['titel','grund'])) ereignis(ziel,alt?[]:[['diskussion',gruppe]],
-      {...details,typ:'diskussion',beschreibung:f.grund},f.titel+'\n'+f.grund,alt?alt.titel+'\n'+alt.grund:'')
+      {...details,typ:'diskussion',beschreibung:f.grund,...(f.vorstellung?{vorstellung:true}:{})},f.titel+'\n'+f.grund,alt?alt.titel+'\n'+alt.grund:'')
     kommentare(ziel,alt?.beitraege,f.beitraege,[['antwort',empfang]],{...details,typ:'antwort'})
     for (const eintrag of f.verlauf.slice(alt?.verlauf.length||0)) {
       if (eintrag?.ergebnis && profil.verwaltung) {
