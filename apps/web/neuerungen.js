@@ -1,6 +1,7 @@
 // Die Zuordnung folgt dem ursprünglichen Beitrag auf GitHub, auch bei späterer Übernahme.
 const mitwirkende={
   christianreber:{name:'Christian Reber'},
+  arthurliebhardt:{name:'Arthur Liebhardt',nurInitiale:true},
   peerrich:{name:'Peer Richelsen',profilname:'Peer',gitNameAnzeigen:true},
   shayansal:{name:'Schayan Salehi',profilname:'Shayan Salehi'}
 }
@@ -34,6 +35,7 @@ function versionsbeitraege() {
       ['Alle Eingeladenen im Anruf können weitere angemeldete Mitglieder über den Anruflink einlassen.','c6bc389b6d905dda653344fb5a3d59b5353e4ba8','christianreber'],
       ['Vergangene Termine kannst du aus deiner eigenen Liste entfernen.','89590265d9d0906e24df8e12feddb9c387070e18','christianreber'],
       ['Beim Schreiben siehst du Bilder, Videos und PDFs direkt im Text. In Diskussionen kannst du einzelne Textstellen zitieren.','06c90e40d6883553b91077d5116d42b875133324','christianreber'],
+      ['Mit ⌘K oder Strg+K findest du Wörter in beliebiger Reihenfolge und in anderen Wortformen. Unter dem Titel siehst du die passende Textstelle.','e3eb7b9f56975eaa97853377ebaa8b2368cf22ac','arthurliebhardt',{pr:62}],
       ['Suche Mitglieder nach Name oder Ort. Auf der Startseite siehst du, wer gerade online ist.','13dfc196318b3d6a032d769527ac809d980609d5','christianreber'],
       ['Die Aufgaben öffnen mit der Roadmap. Unter „Von mir erstellt“ findest du deine Aufgaben und Diskussionen.','0766d0167f82274efd56db461b721a2c0f5b932c','christianreber'],
       ['Die Verwaltung kann einer KI-App gesondert erlauben, Nachrichten zu Bewerbungen vorzubereiten. Sie prüft jede Nachricht vor dem Versand.','b3db20916d95dfd70ba0d092f9815a44f859baeb','christianreber'],
@@ -110,4 +112,4 @@ function oeffentlicheUpdates() {
   return {versionen,namen}
 }
 
-if (typeof module!=='undefined') module.exports={versionsbeitraege,oeffentlicheUpdates}
+if (typeof module!=='undefined') module.exports={versionsbeitraege,oeffentlicheUpdates,mitwirkende}

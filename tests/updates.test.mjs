@@ -21,6 +21,18 @@ test('Website und Changelog haben dieselbe Reihenfolge und dieselben öffentlich
   }
 })
 
+test('PR #62 ist mit dem ursprünglichen Beitrag und ohne private Profilzuordnung verlinkt',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const {versionen,namen}=oeffentlicheUpdates()
+  const beitrag=versionen.find(v=>v.nummer==='0.4').eintraege.find(e=>e.quellen.includes('pull/62'))
+  assert.equal(namen[beitrag.konto],'Arthur Liebhardt')
+  assert.ok(beitrag.quellen.some(z=>z.startsWith('commit/e3eb7b9')))
+  const html=ausfuehren(`daten.konten.push({status:'aktiv',name:'Arthur Liebhardt',foto:'aaaaaaaaaaaaaaaa'})
+    beitragsbild('arthurliebhardt')`)
+  assert.match(html,/>A<\/span>/)
+  assert.doesNotMatch(html,/<img/)
+})
+
 test('Die Freigabe ist ausdrücklich erforderlich und überträgt keine Profildaten',()=>{
   const {ausfuehren}=arbeitsbereich()
   const ausgabe=ausfuehren(`
