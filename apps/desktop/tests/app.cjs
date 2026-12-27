@@ -107,6 +107,18 @@ async function pruefen() {
     await pool.query('UPDATE mitte.stand SET version = version + 1')
     return id
   }
+  async function anmelden() {
+    await inhalt('document.querySelector("[name=mail]").value="mila@example.org"; document.querySelector("[name=passwort]").value="Testwert-lokal-2026"; document.querySelector("[name=mail]").form.requestSubmit()')
+    if (datenbank) {
+      await webseite('!!document.querySelector("[name=code]")')
+      await inhalt('const feld = document.querySelector("[name=code]"); feld.value="123456"; feld.form.requestSubmit()')
+    }
+    await webseite('!!document.querySelector("#navigation .zahl.nachrichten")')
+  }
+  const sucheKlick = label => programm.evaluate(({Menu}, eintrag) => {
+    const bearbeiten = Menu.getApplicationMenu().items.find(e => e.label === 'Bearbeiten')
+    bearbeiten.submenu.items.find(e => e.label === eintrag).click()
+  }, label)
   async function anfang() {
     if (alt) return
     await programm.evaluate(({Menu}) => {
@@ -200,12 +212,7 @@ async function pruefen() {
       }, ort)
       assert.equal(konto, 'testkonto', 'Die Sitzung muss die Passkey-Auswahl an Electron zurückgeben')
     }
-    await inhalt('document.querySelector("[name=mail]").value="mila@example.org"; document.querySelector("[name=passwort]").value="Testwert-lokal-2026"; document.querySelector("[name=mail]").form.requestSubmit()')
-    if (datenbank) {
-      await webseite('!!document.querySelector("[name=code]")')
-      await inhalt('const feld = document.querySelector("[name=code]"); feld.value="123456"; feld.form.requestSubmit()')
-    }
-    await webseite('!!document.querySelector("#navigation .zahl.nachrichten")')
+    await anmelden()
     await anfang()
     if (!vorab) {
       assert.equal(await inhalt('document.querySelector("#profilmenue [data-aktion=info]").textContent.trim()'), 'Über Mitte')
@@ -372,10 +379,6 @@ async function pruefen() {
     })
     await webseite('location.pathname === "/os/aufgaben" && !!document.querySelector("#navigation .zahl.nachrichten")')
     if (mitSuche) {
-      const sucheKlick = label => programm.evaluate(({Menu}, eintrag) => {
-        const bearbeiten = Menu.getApplicationMenu().items.find(e => e.label === 'Bearbeiten')
-        bearbeiten.submenu.items.find(e => e.label === eintrag).click()
-      }, label)
       const sucheSichtbar = () => programm.evaluate(({BrowserWindow}) => {
         const ansicht = BrowserWindow.getAllWindows()[0].contentView.children
           .find(k => k.webContents?.getURL().endsWith('/suche.html'))
@@ -567,12 +570,24 @@ async function pruefen() {
       assert.equal(await programm.evaluate(({app}) => process.platform === 'win32'
         ? globalThis.anzahl : app.dock.getBadge()), '')
       if (mitSuche) {
-        await programm.evaluate(({Menu}) => {
-          const bearbeiten = Menu.getApplicationMenu().items.find(e => e.label === 'Bearbeiten')
-          bearbeiten.submenu.items.find(e => e.label === 'Auf Seite suchen').click()
-        })
+        await sucheKlick('Auf Seite suchen')
         const suchfeld = programm.windows().find(f => f.url().endsWith('/suche.html'))
         await bis(async () => await suchfeld.locator('#feld').inputValue() === '', 'geleerter Suchbegriff nach Abmeldung')
+        await suchfeld.locator('#schliessen').click()
+
+        // Bei abgelaufener Sitzung leitet der Dienst direkt zur Anmeldung weiter.
+        await anmelden()
+        await sucheKlick('Auf Seite suchen')
+        await suchfeld.locator('#feld').fill('Vertraulicher Testbegriff')
+        await bis(async () => await suchfeld.locator('#stand').textContent() === '0 / 0', 'Suchbegriff vor Sitzungsablauf')
+        await suchfeld.locator('#schliessen').click()
+        await programm.evaluate(({session}) => session.fromPartition('persist:mitte-os').clearStorageData({storages: ['cookies']}))
+        await webfenster().reload()
+        await webseite('location.pathname === "/anmelden" && !!document.querySelector("[name=mail]")')
+        await bis(async () => await suchfeld.locator('#feld').inputValue() === '', 'Suchbegriff bei Sitzungsablauf gelöscht')
+        await sucheKlick('Auf Seite suchen')
+        await bis(async () => await suchfeld.locator('#feld').evaluate(el => document.activeElement === el), 'Suchfeld nach Sitzungsablauf')
+        assert.equal(await suchfeld.locator('#feld').inputValue(), '')
         await suchfeld.locator('#schliessen').click()
       }
       await anfang()

@@ -1209,5 +1209,39 @@ async function seitensuchePruefen(a,weg) {
   await a.keyboard.press('Escape')
   await leiste.waitFor({state:'hidden'})
   assert.equal(await a.evaluate(()=>CSS.highlights.has('mitte-suche') || CSS.highlights.has('mitte-suche-aktiv')),false)
+
+  await weg(a,'aufgabe/neu')
+  const editor=a.locator('#aufgaben-editor')
+  await editor.locator('.anhangwahl').click()
+  await editor.locator('[data-umfrage-wahl]').click()
+  const frage=a.locator('.umfragedialog [name=titel]')
+  await frage.fill('Wo treffen wir uns?')
+  // Im modalen Dialog muss das Kürzel für die Browser-Suche frei bleiben.
+  for (const key of ['f','g','F3']) {
+    assert.equal(await frage.evaluate((el,key)=>el.dispatchEvent(new KeyboardEvent('keydown',{
+      key,ctrlKey:key!=='F3',bubbles:true,cancelable:true
+    })),key),true)
+  }
+  assert.equal(await leiste.isVisible(),false)
+  await a.locator('.umfragedialog .weiter').click()
+
+  const entwurf=editor.locator('textarea[name=inhalt]')
+  await entwurf.fill('Musteraufgabe')
+  await entwurf.evaluate(el=>el.setSelectionRange(2,7,'backward'))
+  await a.keyboard.press('Control+f')
+  await feld.fill('Musteraufgabe')
+  await a.evaluate(()=>uebernehmen({},{...profil()}))
+  assert.equal(await feld.evaluate(el=>document.activeElement===el),true)
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  await a.keyboard.press('Escape')
+  assert.deepEqual(await entwurf.evaluate(el=>[document.activeElement===el,el.value,
+    el.selectionStart,el.selectionEnd,el.selectionDirection]),[true,'Musteraufgabe',2,7,'backward'])
+  // Nach dem Überschreiben enthält der Textknoten noch den alten Anfangswert.
+  await entwurf.fill('Ersatztext')
+  await a.keyboard.press('Control+f')
+  await feld.fill('Musteraufgabe')
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  await a.keyboard.press('Escape')
+  assert.equal(await entwurf.inputValue(),'Ersatztext')
   console.log('Suche auf der Seite in der Web-App geprüft')
 }

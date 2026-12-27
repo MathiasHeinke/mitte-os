@@ -183,7 +183,10 @@ function start() {
     const sichtbar = zustand.seite === 'web' && wert.offen
     if (!sichtbar) {
       sucheFokus = false
-      if (sucheAnsicht && sucheBereit) sucheAnsicht.setVisible(false)
+      if (sucheAnsicht && sucheBereit) {
+        sucheAnsicht.setVisible(false)
+        if (!wert.begriff) sucheAnsicht.webContents.send('suche', wert)
+      }
       return
     }
     if (!sucheAnsicht) {
@@ -504,7 +507,10 @@ function start() {
     if (e.isMainFrame && !intern(e.url, ort)) e.preventDefault()
   })
   web.on('did-navigate', (_e, url, status) => {
-    suche.schliessen(false)
+    // Nach Sitzungsablauf kann der Dienst direkt zur Anmeldung weiterleiten.
+    const imArbeitsbereich = arbeitsbereich(url, ort)
+    if (warImArbeitsbereich && imArbeitsbereich) suche.schliessen(false)
+    else suche.zuruecksetzen()
     suchePfad = ''
     if (url === 'about:blank') {
       historie.clear()
@@ -521,7 +527,6 @@ function start() {
     if (url === ort + '/') return zurAnmeldung()
     // Leere Startseite, Anmeldeformulare und der vorige Kontobereich dürfen nie
     // über Zurück oder Vorwärts wieder geöffnet werden.
-    const imArbeitsbereich = arbeitsbereich(url, ort)
     const anmeldung = ['/anmelden', '/zweiter-faktor', '/abmelden'].includes(new URL(url).pathname)
     if (warImArbeitsbereich !== imArbeitsbereich || anmeldung) historie.clear()
     warImArbeitsbereich = imArbeitsbereich

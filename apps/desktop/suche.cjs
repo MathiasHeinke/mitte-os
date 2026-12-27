@@ -77,14 +77,10 @@ function seitensuche(web, melden) {
   }
 
   function zuruecksetzen() {
+    if (!offen && !begriff) return
     begriff = ''
     if (offen) schliessen(false)
-    else {
-      anfrage = 0
-      aktiv = 0
-      treffer = 0
-      fertig = false
-    }
+    else melden(stand())
   }
 
   return {oeffnen, suchen, weiter, schliessen, zuruecksetzen, offen: () => offen}

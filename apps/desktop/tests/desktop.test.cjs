@@ -220,6 +220,14 @@ test('Die Seitensuche trennt Anfragen, springt vor und zurück und räumt beim S
   assert.equal(fokus, 1)
   suche.oeffnen()
   assert.equal(staende.at(-1).begriff, '')
+
+  // Auch eine bereits ausgeblendete Leiste muss ihren Inhalt sofort löschen.
+  suche.suchen('Privater Testbegriff')
+  suche.schliessen(false)
+  suche.zuruecksetzen()
+  assert.deepEqual(staende.at(-1), {offen: false, begriff: '', aktiv: 0, treffer: 0, fertig: false, fokus: false})
+  suche.oeffnen()
+  assert.equal(staende.at(-1).begriff, '')
 })
 
 test('Die Suchleiste bleibt auf schmalen und breiten Fenstern unter der Kopfleiste im Bild', () => {

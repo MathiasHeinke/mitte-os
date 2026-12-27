@@ -10,8 +10,7 @@ const seitensuche = (() => {
     if (!el) return false
     if (cache.has(el)) return cache.get(el)
     let ok = true
-    if (el.closest('[hidden], .nur-vorlesen, script, style, noscript, template, svg')) ok = false
-    else if (typeof el.checkVisibility === 'function') ok = el.checkVisibility()
+    if (typeof el.checkVisibility === 'function') ok = el.checkVisibility()
     else ok = el.getClientRects().length > 0
     cache.set(el, ok)
     return ok
@@ -39,7 +38,8 @@ const seitensuche = (() => {
       acceptNode(k) {
         if (k.nodeType === Node.ELEMENT_NODE) {
           if (k.tagName === 'BR') return NodeFilter.FILTER_ACCEPT
-          if (k.matches?.('[hidden], .nur-vorlesen, script, style, noscript, template, svg')) return NodeFilter.FILTER_REJECT
+          // Textknoten in Eingabefeldern enthalten Vorgaben, etwa den alten Entwurf.
+          if (k.matches('[hidden], .nur-vorlesen, script, style, noscript, template, svg, textarea, input, select')) return NodeFilter.FILTER_REJECT
           return NodeFilter.FILTER_SKIP
         }
         return k.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
@@ -226,7 +226,7 @@ const seitensuche = (() => {
     if (desktopAktiv()) return
     vorbereiten()
     if (!offen) {
-      rueckfokus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      rueckfokus = fokusMerken(document.activeElement)
       offen = true
       kasten.hidden = false
       if (feld.value !== begriff) feld.value = begriff
@@ -260,12 +260,9 @@ const seitensuche = (() => {
     index = -1
     if (kasten) kasten.hidden = true
     markieren()
-    const ziel = rueckfokus
+    const wiederherstellen = rueckfokus
     rueckfokus = null
-    if (fokusZurueck) {
-      if (ziel && ziel.isConnected && !kasten?.contains(ziel)) ziel.focus({preventScroll: true})
-      else document.querySelector('main')?.focus({preventScroll: true})
-    }
+    if (fokusZurueck && !wiederherstellen()) document.querySelector('main')?.focus({preventScroll: true})
   }
 
   function aktualisieren() {
