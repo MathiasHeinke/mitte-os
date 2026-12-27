@@ -21,8 +21,7 @@ export function startbeitragGueltig(alt,neu,ich) {
   if (!alt) return neu.bearbeitet===undefined
   if (neu.person!==alt.person || neu.projekt!==alt.projekt || neu.vorstellung!==alt.vorstellung) return false
   if (neu.titel===alt.titel && neu.grund===alt.grund) return neu.bearbeitet===alt.bearbeitet
-  // Der Titel ist zugleich die Abstimmungsfrage. Bestehende Stimmen müssen ihre Bedeutung behalten.
-  if (alt.umfrage) return false
+  if (alt.umfrage || alt.beitraege.some(b=>b.umfrage)) return false
   const ende=alt.verlauf.at(-1)
   return alt.person===ich && !ende?.abgeschlossen && !ende?.ergebnis &&
     typeof neu.titel==='string' && !!neu.titel.trim() && neu.titel.length<=160 &&

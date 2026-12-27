@@ -624,7 +624,18 @@ async function umfragePruefen(a,b) {
   await a.click('[data-entfernen="2"]')
   await a.check('[name=mehrfach]')
   await a.check('#umfrage-felder [name=ohneNamen]')
+  const datei=a.waitForEvent('download')
+  await a.getByText('Entwurf sichern').click()
+  const entwurf=await datei
+  await a.locator('#fragen-editor [data-aktion=verwerfen]').click()
+  await oeffnen(a,'frage/neu')
+  await a.locator('#fragen-editor [data-entwurf]').setInputFiles(await entwurf.path())
+  await optionen.first().waitFor()
+  assert.deepEqual(await optionen.evaluateAll(felder=>felder.map(f=>f.value)),['Fragen vorab','Kleine Gruppen'])
+  assert.ok(await a.isChecked('[name=mehrfach]') && await a.isChecked('#umfrage-felder [name=ohneNamen]'))
   await speichern(a,()=>a.click('#fragen-editor [type=submit]'))
+  await a.waitForSelector('#umfrage')
+  assert.equal(await a.locator('[data-aktion=frage-bearbeiten]').count(),0)
   const nr=await a.evaluate(()=>id)
   const pfad='umfragen/'+nr
   await b.setViewportSize({width:375,height:840})
