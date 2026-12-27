@@ -290,11 +290,12 @@ function menueZiel() {
   return bereich[seite] || seite
 }
 
+const seitenleistenZiel=ziel=>ziel==='aufgaben'?'aufgaben/roadmap':ziel
 function leisteAufbauen(navigation,konto) {
   function eintrag(ziel,titel) {
     const [name,symbol]=bereiche[ziel]
     const zaehler=['aufgaben','fragen','nachrichten'].includes(ziel)
-    return `<a href="/os/${ziel}" ${zaehler && ziel!=='nachrichten'?`aria-label="${name}"`:''}>${icon(symbol,18)} ${titel||name}${ziel==='neuigkeiten'?'<span class="neu-punkt" aria-hidden="true"></span>':''}
+    return `<a href="/os/${seitenleistenZiel(ziel)}" ${zaehler && ziel!=='nachrichten'?`aria-label="${name}"`:''}>${icon(symbol,18)} ${titel||name}${ziel==='neuigkeiten'?'<span class="neu-punkt" aria-hidden="true"></span>':''}
       ${zaehler?`<span class="zahl ${ziel}" hidden></span>`:''}</a>`
   }
   navigation.innerHTML=`<div class="marke">
@@ -370,7 +371,7 @@ function leiste() {
   leistenFoto=foto
   listeAbgleichen($('#liste-projekte'),sortierteProjekte(),'projekt/',zeichen)
   listeAbgleichen($('#liste-teams'),daten.teams,'teams/',teambild)
-  markiereMenue(navigation,menueZiel())
+  markiereMenue(navigation,seitenleistenZiel(menueZiel()))
   zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)
   zaehlerAktualisieren($('.zahl.fragen'),offene().filter(f=>!f.vorstellung).length)
   navigation.querySelector('a[href="/os/neuigkeiten"]').hidden=persoenlich().neuigkeiten===aktuelleVersion
