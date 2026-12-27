@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
-import {empfang} from '../apps/staging/posteingang.mjs'
+import {S3Client} from '@aws-sdk/client-s3'
+import {empfang,handler} from '../apps/staging/posteingang.mjs'
 import {testantwort} from './terminpostfach.mjs'
 import {terminverwaltung} from '../apps/staging/termine.mjs'
 
@@ -181,6 +182,31 @@ test('Feste Termine erreichen auch die Organisation, die Terminfindung nur Gäst
   assert.doesNotMatch(post[8].text,/konferenz/)
   assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status='offen'")).rowCount,1)
   assert.equal((await pool.query("SELECT 1 FROM mitte.termin WHERE inhalt ? 'post'")).rowCount,0)
+})
+
+test('Der Kalenderempfänger liest keine Bewerbungspost und übergibt nur geprüfte Antworten an Staging',async t=>{
+  const alt=process.env
+  process.env={...alt,MITTE_TERMINPOST_GEHEIMNIS:randomUUID(),MITTE_POST_EIMER:'lokal'}
+  delete process.env.MITTE_POST_GEHEIMNIS
+  t.after(()=>{process.env=alt})
+  const adresse='t-'+'a'.repeat(48)+'@antwort.mitte.de'
+  const kalender='BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:'+randomUUID()+'@mitte.de\r\nSEQUENCE:0\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
+  const {ses,roh}=testantwort({mail:'kim@example.org',optionen:{antwort:adresse,kalender}},'ACCEPTED')
+  const lesen=t.mock.method(S3Client.prototype,'send',async befehl=>{
+    assert.deepEqual(befehl.input,{Bucket:'lokal',Key:'eingang/'+ses.mail.messageId})
+    return {Body:{transformToByteArray:async()=>roh},ContentLength:roh.length}
+  })
+  const uebergabe=t.mock.method(globalThis,'fetch',async (url,optionen)=>{
+    assert.equal(url,'https://staging.mitte.de/api/termine/kalenderantwort')
+    assert.equal(optionen.headers.Origin,'https://staging.mitte.de')
+    assert.equal(JSON.parse(JSON.parse(optionen.body).daten).wahl,'ja')
+    return new Response(null,{status:204})
+  })
+  const fremd={...ses,receipt:{...ses.receipt,recipients:[adresse.replace(/^t-/,'b-')]}}
+  const spam={...ses,receipt:{...ses.receipt,spamVerdict:{status:'FAIL'}}}
+  assert.deepEqual(await handler({Records:[{ses:fremd},{ses:spam},{ses}]}),[204])
+  assert.equal(lesen.mock.callCount(),1)
+  assert.equal(uebergabe.mock.callCount(),1)
 })
 
 test('Kalenderantworten gelten nur für das eingeladene Konto und die aktuelle Terminfassung',async t=>{
