@@ -1,7 +1,16 @@
+// „König“ und „Koenig“ sind bei der Suche gleich. Andere Akzente wie in „René“ entfallen.
+const umschrift={ä:'ae',ö:'oe',ü:'ue',ß:'ss'}
+function suchform(wert) {
+  const klein=String(wert??'').toLowerCase()
+  if (!/[^\0-\x7f]/.test(klein)) return klein
+  return klein.normalize('NFC').replace(/[äöüß]/g,z=>umschrift[z]).normalize('NFD').replace(/\p{M}/gu,'')
+}
+const suchworte=wert=>suchform(wert).split(/\s+/).filter(Boolean)
+
 // Befehle und Ziele teilen sich die Tastaturauswahl. Der Fokus bleibt im Suchfeld.
 function palettenEintraege(wert='') {
-  const suche=wert.trim().toLowerCase()
-  const passt=(...felder)=>felder.join(' ').toLowerCase().includes(suche)
+  // Alle Wörter müssen vorkommen. Ihre Reihenfolge und die Stelle im Eintrag sind egal.
+  const worte=suchworte(wert), suche=worte.join(' ')
   const aktionen=[
     ['aufgabe/neu','Neue Aufgabe','aufgaben','Aufgabe erstellen'],
     ['frage/neu','Neue Frage','diskussion','Diskussion starten'],
@@ -11,8 +20,7 @@ function palettenEintraege(wert='') {
     ['mitglieder/einladen','Mitglied einladen','team','Einladung Einladungslink E-Mail'],
     ...(bewerbungen.verfuegbar()?[['mitglieder/bewerbungen/neu','Bewerbung eintragen','team','Bewerbungen Aufnahme']]:[]),
     ['nachrichten/neu','Neue Nachricht','post','Nachricht schreiben']
-  ].filter(([,titel,,begriffe])=>passt(titel,begriffe))
-    .map(([ziel,titel,symbol])=>({ziel,titel,symbol,art:'Befehl',gruppe:'Erstellen'}))
+  ].map(([ziel,titel,symbol,begriffe])=>({ziel,titel,symbol,begriffe,art:'Befehl',gruppe:'Erstellen'}))
   const seiten=[...hauptbereiche(profil()),'entscheidungen','projekte','teams','nachrichten','neuigkeiten']
     .map(ziel=>({ziel,titel:bereiche[ziel][0],symbol:bereiche[ziel][1],art:'Bereich',gruppe:'Bereiche'}))
   const nachAufgaben=seiten.findIndex(e=>e.ziel==='aufgaben')+1
@@ -20,38 +28,67 @@ function palettenEintraege(wert='') {
   seiten.splice(nachAufgaben,0,{ziel:'aufgaben/meine',titel:'Meine Aufgaben',symbol:'person',art:'Bereich',gruppe:'Bereiche'})
   if (!suche) return [...aktionen,...seiten]
 
-  const liste=[...aktionen,...seiten.filter(e=>passt(e.titel))]
-  const hinzufuegen=(ziel,titel,symbol,art)=>liste.push({ziel,titel,symbol,art})
-  for (const p of projekte) {
-    if (passt(p.titel,p.ziel,p.person)) hinzufuegen('projekt/'+p.id,p.titel,projektmotiv(p),'Projekt')
+  const liste=[]
+  // Zusammenhängende Treffer gehen verstreuten Wörtern vor, Titel gehen dem übrigen Text vor.
+  function hinzufuegen(eintrag,texte) {
+    const alles=suchform(texte.join('\n'))
+    if (!worte.every(w=>alles.includes(w))) return
+    const titel=suchform(eintrag.titel)
+    const rang=titel===suche || suchform(eintrag.art)===suche && eintrag.ziel.startsWith('aufgabe/')?0
+      :titel.startsWith(suche)?1:titel.includes(suche)?2:worte.every(w=>titel.includes(w))?3:alles.includes(suche)?4:5
+    liste.push({...eintrag,rang})
   }
+  const inhalt=(ziel,titel,symbol,art,texte=[titel])=>hinzufuegen({ziel,titel,symbol,art,texte},texte)
+  for (const {begriffe,...aktion} of aktionen) hinzufuegen(aktion,[aktion.titel,begriffe])
+  for (const bereich of seiten) hinzufuegen(bereich,[bereich.titel])
+  for (const p of projekte) inhalt('projekt/'+p.id,p.titel,projektmotiv(p),'Projekt',[p.titel,p.ziel,p.person])
   for (const a of aufgaben) {
-    if (passt(kuerzel(a),a.titel,a.person,a.inhalt,...a.kommentare.map(k=>k.inhalt))) {
-      hinzufuegen('aufgabe/'+a.id,a.titel,'aufgaben',kuerzel(a)+(a.status==='abgelehnt'?' · Abgelehnt':''))
-    }
+    inhalt('aufgabe/'+a.id,a.titel,'aufgaben',kuerzel(a)+(a.status==='abgelehnt'?' · Abgelehnt':''),
+      [kuerzel(a),a.titel,a.person,a.inhalt,...a.kommentare.map(k=>k.inhalt)])
   }
   for (const f of fragen) {
-    if (!passt(f.titel,f.grund,f.person,...f.beitraege.map(a=>a.inhalt),...f.verlauf.map(b=>b.ergebnis+' '+b.grund))) continue
+    const texte=[f.titel,f.grund,f.person,...f.beitraege.map(a=>a.inhalt),...f.verlauf.flatMap(b=>[b.ergebnis,b.grund])]
     const entscheidung=beschluss(f)
-    if (entscheidung) hinzufuegen('entscheidung/'+f.id,entscheidung.ergebnis,'entscheidung','Entscheidung')
-    else hinzufuegen('frage/'+f.id,f.titel,'diskussion',istAbgeschlossen(f)?'Abgeschlossen':'Offene Frage')
+    if (entscheidung) inhalt('entscheidung/'+f.id,entscheidung.ergebnis,'entscheidung','Entscheidung',texte)
+    else inhalt('frage/'+f.id,f.titel,'diskussion',istAbgeschlossen(f)?'Abgeschlossen':'Offene Frage',texte)
   }
-  for (const [ziel,titel,art] of dokumentation.treffer(suche)) hinzufuegen(ziel,titel,'buch',art)
-  for (const t of daten.teams) if (passt(t.name)) hinzufuegen('teams/'+t.id,t.name,'teams','Team')
-  for (const n of teamnamen()) {
-    if (n!==profil().name && passt(n)) hinzufuegen(gemeinsam.direkt(n),n,'post','Direktnachricht')
+  for (const [ziel,titel,texte] of dokumentation.suchbar()) inhalt(ziel,titel,'buch','Dokumentation',texte)
+  for (const t of daten.teams) inhalt('teams/'+t.id,t.name,'teams','Team')
+  for (const n of teamnamen()) if (n!==profil().name) inhalt(gemeinsam.direkt(n),n,'post','Direktnachricht')
+  beispiele.forEach((gruppe,g)=>gruppe.forEach(([titel,,entwurf],t)=>
+    inhalt('entwurf/'+g+'/'+t,titel,'vorschau','Entwurf · '+kapitel[g],[titel,entwurf])))
+  return liste.sort((a,b)=>a.rang-b.rang)
+}
+
+// Zeigt die Textstelle, wenn Titel und Art allein den Treffer nicht erklären.
+function fundstelle({titel,art,texte},wert) {
+  const worte=suchworte(wert), sichtbar=suchform(titel+' '+art)
+  const gesucht=worte.filter(w=>!sichtbar.includes(w))
+  if (!texte || !gesucht.length) return ''
+  let bestTeile, bestFormen, bestStelle=-1, max=0
+  for (const eintrag of texte) {
+    if (!eintrag) continue
+    const roh=suchform(eintrag)
+    if (gesucht.filter(w=>roh.includes(w)).length<=max) continue
+    // Erst nach dem Entfernen von Markdown zählen, damit versteckte Links keine echte Textstelle verdecken.
+    const kurz=beitraege.kurz(eintrag), inhalt=suchform(kurz)
+    const treffer=gesucht.filter(w=>inhalt.includes(w)).length
+    if (treffer<=max) continue
+    const formen=inhalt.split(/\s+/)
+    const stelle=formen.findIndex(f=>gesucht.some(w=>f.includes(w)))
+    if (stelle<0) continue
+    max=treffer
+    bestTeile=kurz.split(/\s+/)
+    bestFormen=formen
+    bestStelle=stelle
+    if (max===gesucht.length) break
   }
-  beispiele.forEach((gruppe,g)=>gruppe.forEach(([titel,,inhalt],t)=>{
-    if (passt(titel,inhalt)) hinzufuegen('entwurf/'+g+'/'+t,titel,'vorschau','Entwurf · '+kapitel[g])
-  }))
-  // Ein passender Titel geht einem beiläufigen Vorkommen im Text vor.
-  function rang(e) {
-    const titel=e.titel.toLowerCase()
-    if (titel===suche || e.art.toLowerCase()===suche && e.ziel.startsWith('aufgabe/')) return 0
-    if (titel.startsWith(suche)) return 1
-    return titel.includes(suche)?2:3
-  }
-  return liste.sort((a,b)=>rang(a)-rang(b))
+  if (bestStelle<0) return ''
+  // Wenig Vorlauf, damit die Stelle auch in der schmalen Ansicht sichtbar bleibt.
+  let anfang=bestStelle, vorlauf=0
+  while (anfang && (vorlauf+=bestTeile[anfang-1].length+1)<=24) anfang--
+  return (anfang?'… ':'')+bestTeile.slice(anfang,bestStelle+24)
+    .map((t,i)=>worte.some(w=>bestFormen[anfang+i].includes(w))?`<mark>${text(t)}</mark>`:text(t)).join(' ')
 }
 
 const befehlspalette=(()=>{
@@ -74,11 +111,14 @@ const befehlspalette=(()=>{
     auswahl=0
     feld.removeAttribute('aria-activedescendant')
     let gruppe=''
-    liste.innerHTML=eintraege.map(({titel,symbol,art,gruppe:rubrik},i)=>{
+    liste.innerHTML=eintraege.map((eintrag,i)=>{
+      // Bei vielen Treffern nur für die obersten Einträge, damit die Eingabe flüssig bleibt.
+      const {titel,symbol,art,gruppe:rubrik}=eintrag, stelle=suche && i<80 && fundstelle(eintrag,suche)
       const kopf=!suche && gruppe!==rubrik?`<div role="presentation" class="befehlsgruppe">${rubrik}</div>`:''
       gruppe=rubrik
       return `${kopf}<div id="treffer-${i}" role="option" data-index="${i}" aria-selected="false">
-        ${icon(symbol,17,art==='Projekt')}<span class="kurz">${text(titel)}</span>
+        ${icon(symbol,17,art==='Projekt')}<span class="treffertext"><span class="kurz">${text(titel)}</span>
+        ${stelle?`<small class="kurz">${stelle}</small>`:''}</span>
         ${suche?`<small>${text(art)}</small>`:''}</div>`
     }).join('')
     liste.scrollTop=0

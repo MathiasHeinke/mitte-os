@@ -728,6 +728,19 @@ try {
   await b.fill('#suche','Changelog')
   await b.keyboard.press('Enter')
   await b.waitForURL('**/os/neuigkeiten')
+  // Das gefundene Wort bleibt in der Textstelle sichtbar, auch auf einem schmalen Bildschirm.
+  for (const width of [320,1280]) {
+    await b.setViewportSize({width,height:844})
+    await b.keyboard.press('Control+k')
+    await b.fill('#suche','GEMACHT einstieg')
+    await b.locator('#treffer mark').first().waitFor()
+    assert.equal(await b.locator('#treffer .treffertext small').evaluateAll(stellen=>stellen.every(el=>{
+      const wort=el.querySelector('mark').getBoundingClientRect(),platz=el.getBoundingClientRect()
+      return wort.right<=platz.right+1 && wort.bottom<=platz.bottom+1
+    })),true,'Textstelle bei '+width)
+    assert.equal(await b.locator('#treffer').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Suche bei '+width)
+    await b.keyboard.press('Escape')
+  }
   for (const width of [320,390,510,768,1280]) {
     await b.setViewportSize({width,height:844})
     for (const pfad of ['start','fragen','fragen/vorstellungen','neuigkeiten','posteingang','aufgaben/mithelfen','frage/'+frage]) {

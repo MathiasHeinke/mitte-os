@@ -203,6 +203,43 @@ test('Die Befehlspalette findet Aktionen, Bereiche und Inhalte ohne Seitenwechse
   assert.equal(ausfuehren('location.href'),vorher)
 })
 
+test('Die Suche findet Wörter in beliebiger Reihenfolge und Umlaute in jeder Schreibweise',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const suche=ausfuehren('palettenEintraege')
+  const ziele=wert=>suche(wert).map(e=>e.ziel)
+  for (const wert of ['finanzieren','mitte finanzieren','  Jahr   FINANZIEREN ']) assert.equal(ziele(wert)[0],'frage/kosten',wert)
+  // Jedes Wort muss vorkommen.
+  assert.equal(ziele('finanzieren OhneTreffer123456').length,0)
+  for (const wert of ['Sara König','sara koenig','KOENIG sara','Sara Ko\u0308nig']) {
+    assert.equal(suche(wert)[0].titel,'Sara König',wert)
+  }
+  ausfuehren("aufgaben[0].titel='Straße für René prüfen'")
+  for (const wert of ['strasse','pruefen straße','rene']) assert.ok(ziele(wert).includes('aufgabe/a1'),wert)
+  // Titel stehen vor Text und zusammenhängende Wörter vor verstreuten oder getrennten Feldern.
+  ausfuehren(`Object.assign(aufgaben[0],{titel:'Apfel',inhalt:'Birne',kommentare:[]})
+    Object.assign(aufgaben[1],{titel:'Zweite',inhalt:'Apfel Birne',kommentare:[]})
+    Object.assign(aufgaben[2],{titel:'Birne mit Apfel',inhalt:'',kommentare:[]})
+    Object.assign(aufgaben[3],{titel:'Vierte',inhalt:'Birne und später Apfel',kommentare:[]})`)
+  assert.deepEqual([...ziele('Apfel Birne')],['aufgabe/a3','aufgabe/a2','aufgabe/a1','aufgabe/a4'])
+})
+
+test('Suchtreffer zeigen die Textstelle nur, wenn der Titel sie nicht erklärt',()=>{
+  const {ausfuehren}=arbeitsbereich()
+  const stelle=wert=>ausfuehren(`fundstelle(palettenEintraege(${JSON.stringify(wert)}).find(e=>e.ziel==='aufgabe/a1'),${JSON.stringify(wert)})`)
+  ausfuehren(`Object.assign(aufgaben[0],{titel:'Bericht',inhalt:'Eine lange Einleitung steht vor dem **Müllerweg** & <img src=x onerror=alert(1)>',
+    kommentare:[{inhalt:'![Plan](bild:0123456789abcdef) Siehe [Kalender](https://example.org/geheim)'}]})`)
+  assert.equal(stelle('bericht'),'')
+  assert.equal(stelle('mit-01'),'')
+  // Der Text erscheint ohne Markdown und kann kein HTML einschleusen.
+  assert.equal(stelle('bericht muellerweg'),'… steht vor dem <mark>Müllerweg</mark> &amp; &lt;img src=x onerror=alert(1)&gt;')
+  assert.match(stelle('kalender'),/Siehe <mark>Kalender<\/mark>$/)
+  // Eine Linkadresse wird gefunden, verdeckt aber keine sichtbare Textstelle in einem Kommentar.
+  assert.equal(stelle('geheim'),'')
+  ausfuehren(`Object.assign(aufgaben[0],{inhalt:'Siehe [Plan](https://example.org/kosten)',kommentare:[{inhalt:'Die Kosten sind noch offen.'}]})`)
+  assert.equal(stelle('kosten'),'Die <mark>Kosten</mark> sind noch offen.')
+  assert.equal(ausfuehren("fundstelle(palettenEintraege('Einladungslink')[0],'Einladungslink')"),'')
+})
+
 test('Diskussionslisten zeigen nur die Punkte des Ausgangsbeitrags neben der Antwortzahl',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('projekt/agenten/fragen')
