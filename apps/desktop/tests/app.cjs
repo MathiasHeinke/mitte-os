@@ -463,6 +463,47 @@ async function pruefen() {
       assert.equal(await umschalten(), true)
       assert.deepEqual(await meldungen(), ['Eine neue Nachricht', 'Eine neue Nachricht'])
       console.log('Gruppengespräch und abgeschaltete Mitteilungen geprüft.')
+
+      const hatPosteingang = await programm.evaluate(({Menu}) =>
+        Menu.getApplicationMenu().items[0].submenu.items.some(e => e.label.startsWith('Bei neuem Posteingang')))
+      if (hatPosteingang) {
+        const postUmschalten = () => programm.evaluate(({Menu}) => {
+          const eintrag = Menu.getApplicationMenu().items[0].submenu.items.find(e => e.label.startsWith('Bei neuem Posteingang'))
+          eintrag.click()
+          return eintrag.checked
+        })
+        const postHinweis = async (art, ziel) => {
+          await pool.query("INSERT INTO mitte.hinweis(konto,art,ziel) VALUES (1,$1,$2)", [art, ziel])
+          await pool.query('UPDATE mitte.stand SET version = version + 1')
+        }
+        const frageId = crypto.randomUUID()
+        await pool.query("INSERT INTO mitte.eintrag(bereich,id,autor,inhalt,fassung) VALUES ('fragen',$1,2,$2,1)", [
+          frageId, {id: frageId, titel: 'Testfrage', grund: 'Erwähnung prüfen', person: 'Leo', zeit: Date.now(), entwurf: '',
+            verlauf: [], beitraege: [{person: 'Leo', inhalt: 'Hallo @Mila', zeit: Date.now(), anzahl: 0, zustimmung: []}]}
+        ])
+        await postHinweis('antwort', 'frage/' + frageId)
+        await inhalt('planen(0)')
+        await webseite('profil().hinweise.some(h => h.ziel === "frage/' + frageId + '")')
+        assert.deepEqual(await meldungen(), ['Eine neue Nachricht', 'Eine neue Nachricht'],
+          'Posteingang bleibt standardmäßig ausgeschaltet')
+        assert.equal(await postUmschalten(), true)
+        assert.equal(JSON.parse(await readFile(join(profil, 'einstellungen.json'), 'utf8')).posteingang, true)
+        await postHinweis('erwaehnung', 'frage/' + frageId + '?kommentar=1')
+        await bis(async () => (await meldungen()).length === 3, 'Posteingangs-Mitteilung')
+        assert.equal((await meldungen())[2], 'Du wurdest erwähnt')
+        const entwurf = webfenster().locator('#direktnachricht textarea')
+        await entwurf.fill('Ungesendeter Entwurf')
+        await programm.evaluate(() => { globalThis.hinweise[2].emit('click') })
+        await webseite('location.pathname === "/os/frage/' + frageId + '" && location.search === "?kommentar=1"')
+        await inhalt('history.back()')
+        await webseite('location.pathname === "/os/nachrichten/gruppe-' + gruppe + '"')
+        assert.equal(await entwurf.inputValue(), 'Ungesendeter Entwurf')
+        await entwurf.fill('')
+        await inhalt('navigieren("konto/benachrichtigungen")')
+        await webseite('!!document.querySelector("#systemhinweise") && !document.querySelector("#system-nachrichten")')
+        assert.equal(await postUmschalten(), false)
+        console.log('Posteingangs-Mitteilung, getrennter Schalter und Klickziel in der Desktop-App geprüft.')
+      }
     }
     if (aktuell) {
       await fenster.evaluate(() => {

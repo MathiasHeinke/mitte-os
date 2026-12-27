@@ -110,7 +110,7 @@ body:is([data-seite=start],[data-seite=neuigkeiten]) #seite {
 .mailwahl h2 {margin:28px 0 12px}
 .mailwahl label {display:flex;gap:9px;align-items:flex-start;margin:11px 0}
 .mailwahl input {margin-top:2px}
-#mailstatus:not(:empty) {color:var(--blau)}
+#mailstatus:not(:empty),#systemstatus:not(:empty) {color:var(--blau)}
 @container(max-width:730px) {
   :is([data-seite=fragen],[data-seite=abgeschlossen],[data-seite=gespeichert]) .reiter {
     display:grid;grid-template-columns:repeat(4,max-content);gap:0 16px;overflow:visible

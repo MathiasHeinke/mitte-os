@@ -79,6 +79,20 @@ function lesestand() {
 }
 
 if (process.isMainFrame && location.pathname.startsWith('/os/')) {
+  // Nur der Hauptprozess kann ein geprüftes Mitteilungsziel übergeben.
+  ipcRenderer.on('mitteilung-oeffnen', (_e, pfad, konto, version) => {
+    contextBridge.executeInMainWorld({
+      func: (ziel, empfaenger, stand) => {
+        if (typeof systemhinweise !== 'undefined' && systemhinweise.oeffnen) {
+          void systemhinweise.oeffnen(ziel, empfaenger, stand)
+        } else if (typeof navigieren === 'function') {
+          // Auch mit einer älteren Oberfläche keine Entwürfe durch Neuladen verlieren.
+          navigieren(ziel)
+        }
+      },
+      args: [pfad, konto, version]
+    })
+  })
   window.addEventListener('DOMContentLoaded', () => {
     const navigation = document.getElementById('navigation')
     if (!navigation) return

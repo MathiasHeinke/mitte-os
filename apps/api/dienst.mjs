@@ -426,7 +426,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (daten) daten.nachrichten=daten.nachrichten.filter(m=>beteiligt(m,profil.name))
         if (url.searchParams.get('posteingang')==='1') {
           const namen=(daten?.konten??konten.mitglieder()).filter(k=>k.status==='aktiv').map(k=>k.name)
-          return json(nachrichtenregeln.posteingang(profil,daten?.nachrichten??[],namen,aktuell.version))
+          return json(nachrichtenregeln.posteingang(profil,daten?.nachrichten??[],namen,aktuell.version,profil.hinweise))
         }
         return json({profil,version:aktuell.version,daten,mitglieder:aktuell.inhalt?undefined:konten.mitglieder()})
       }
