@@ -8,15 +8,76 @@ import {raumgeraete} from './raumgeraete.js'
   const pfad='/api/termine/'+id
   const melden=s=>{holen('status').textContent=s}
   const beitreten=holen('beitreten')
+  const konto=Number(headers['X-Mitte-Profil'])
+  const profile=new Map(JSON.parse(decodeURIComponent(document.body.dataset.profile||'[]')).map(p=>[p.konto,p]))
+  const gast=!profile.has(konto)
+  let eigeneAnfrage
+  async function empfang(aktion,anfrage=eigeneAnfrage) {
+    const r=await fetch(pfad+'/wartebereich',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
+      body:JSON.stringify({aktion,anfrage}),keepalive:aktion==='zurueckziehen'})
+    if (!r.ok) throw Object.assign(new Error(),{status:r.status})
+    return r.json()
+  }
+  function zurueckziehen() {
+    if (eigeneAnfrage) void empfang('zurueckziehen').catch(()=>{})
+    eigeneAnfrage=undefined
+  }
+  function anklopfen() {
+    const warten=holen('warten'),taste=holen('anfragen'),status=holen('wartestatus')
+    melden('')
+    holen('zurueck').textContent='← Alle Termine'
+    warten.hidden=false
+    addEventListener('pagehide',zurueckziehen,{once:true})
+    return new Promise(resolve=>{
+      let uhr
+      function fertig(text) {
+        clearTimeout(uhr)
+        eigeneAnfrage=undefined
+        taste.textContent='Einlass anfragen'
+        taste.disabled=false
+        status.textContent=text
+      }
+      async function nachsehen(anfrage) {
+        try {
+          const r=await empfang('status',anfrage)
+          if (anfrage!==eigeneAnfrage) return
+          if (r.status==='erlaubt') {
+            warten.hidden=true
+            return resolve({...r.raum,titel:'MITTE Video'})
+          }
+          if (r.status==='abgelehnt') return fertig('Deine Anfrage wurde abgelehnt. Du kannst in einer Minute erneut fragen.')
+          uhr=setTimeout(()=>nachsehen(anfrage),2000)
+        } catch {
+          if (anfrage===eigeneAnfrage) fertig('Deine Anfrage ist abgelaufen oder die Verbindung wurde unterbrochen.')
+        }
+      }
+      taste.onclick=async()=>{
+        if (eigeneAnfrage) {
+          zurueckziehen()
+          return fertig('Anfrage zurückgezogen.')
+        }
+        taste.disabled=true
+        try {
+          const r=await empfang('anfragen')
+          eigeneAnfrage=r.anfrage
+          taste.textContent='Anfrage zurückziehen'
+          taste.disabled=false
+          status.textContent='Du wartest auf Einlass …'
+          await nachsehen(r.anfrage)
+        } catch (e) {
+          fertig(e.status===429?'Bitte warte einen Moment bis zur nächsten Anfrage.':'Einlass ist gerade nicht möglich. Prüfe den Link und die Uhrzeit.')
+        }
+      }
+    })
+  }
   const laden=async()=>{
+    if (gast) return (await empfang('status')).raum
     const r=await fetch(pfad,{headers})
     if (!r.ok) throw new Error()
     return r.json()
   }
   let termin
-  try { termin=await laden() } catch { return melden('Der Termin ist nicht verfügbar.') }
-  const konto=Number(headers['X-Mitte-Profil'])
-  const profile=new Map(JSON.parse(decodeURIComponent(document.body.dataset.profile||'[]')).map(p=>[p.konto,p]))
+  try { termin=gast?await anklopfen():await laden() } catch { return melden('Der Termin ist nicht verfügbar.') }
   const symbol=pfad=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${pfad}"/></svg>`
   const mikrofon=symbol('M9 5a3 3 0 016 0v6a3 3 0 01-6 0z M5 10v1a7 7 0 0014 0v-1 M12 18v4')
   const lautlos=symbol('M9 5a3 3 0 016 0v5 M9 9v2a3 3 0 004.4 2.6 M5 10v1a7 7 0 0012 4.9 M19 12v-2 M12 18v4 M2 2l20 20')
@@ -47,9 +108,18 @@ import {raumgeraete} from './raumgeraete.js'
     return kreis
   }
   function details() {
-    holen('zurueck').href=holen('termin').href='/os/termine/'+termin.id
+    if (gast) {
+      holen('termin').textContent='Alle Termine'
+      holen('personen').hidden=true
+      holen('eigenname').textContent='Du'
+      holen('vorschau').prepend(bild(konto,'Du'))
+    } else holen('zurueck').href=holen('termin').href='/os/termine/'+termin.id
     holen('titel').textContent=holen('raumtitel').textContent=termin.titel
-    document.title=termin.titel+' · MITTE Video'
+    document.title=gast?'MITTE Video':termin.titel+' · MITTE Video'
+    if (gast) {
+      holen('zeit').textContent='Du wurdest eingelassen. Tritt innerhalb einer Minute bei.'
+      return
+    }
     const zeit=new Date(termin.zeit)
     holen('zeit').dateTime=zeit.toISOString()
     holen('zeit').textContent=zeit.toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short',year:'numeric'})
@@ -415,9 +485,53 @@ import {raumgeraete} from './raumgeraete.js'
     }
   }
   let ende=false
+  const anfragen=holen('anfragenliste'),anruflink=holen('anruflink')
+  let empfangUhr
+  async function einlassPruefen() {
+    if (ende || gast) return
+    try {
+      const {anfragen:liste}=await empfang('liste')
+      if (ende) return
+      const erste=liste[0]
+      anfragen.hidden=!erste
+      if (!erste) anfragen.replaceChildren()
+      else if (anfragen.firstChild?.dataset.anfrage!==erste.anfrage) {
+        const frage=document.createElement('p')
+        frage.dataset.anfrage=erste.anfrage
+        frage.textContent=erste.name+' möchte beitreten.'
+        anfragen.replaceChildren(frage)
+        for (const [aktion,titel] of [['ablehnen','Ablehnen'],['zulassen','Einlassen']]) {
+          const taste=document.createElement('button')
+          taste.textContent=titel
+          taste.className=aktion==='zulassen'?'primaer':''
+          taste.onclick=async()=>{
+            for (const b of anfragen.querySelectorAll('button')) b.disabled=true
+            try { await empfang(aktion,erste.anfrage) }
+            catch { melden('Die Anfrage ist nicht mehr verfügbar oder wurde schon beantwortet.') }
+            if (anfragen.contains(taste)) {
+              anfragen.hidden=true
+              anfragen.replaceChildren()
+            }
+          }
+          anfragen.append(taste)
+        }
+      }
+    } catch { anfragen.hidden=true }
+    if (!ende) empfangUhr=setTimeout(einlassPruefen,3500)
+  }
+  anruflink.innerHTML=symbol('M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2')
+  anruflink.onclick=async()=>{
+    try {
+      await navigator.clipboard.writeText(location.origin+location.pathname)
+      melden('Link kopiert · Neue Gäste müssen Einlass anfragen.')
+    } catch { melden('Bitte kopiere die Adresse aus dem Browser.') }
+  }
   function beenden(meldung) {
     if (ende) return
     ende=true
+    clearTimeout(empfangUhr)
+    anfragen.hidden=anruflink.hidden=true
+    zurueckziehen()
     clearTimeout(wechsel)
     chat.beenden()
     for (const g of geraete) probeStoppen(g)
@@ -460,7 +574,7 @@ import {raumgeraete} from './raumgeraete.js'
       beschriften()
     })
     .on(RoomEvent.Disconnected,()=>{
-      if (einstieg.hidden) beenden('Verbindung beendet. Über den Termin kannst du erneut beitreten.')
+      if (einstieg.hidden) beenden('Die Verbindung zum Anruf wurde beendet.')
     })
   holen('ton').onclick=()=>raum.startAudio()
   holen('verlassen').onclick=()=>beenden(termin.titel)
@@ -478,8 +592,8 @@ import {raumgeraete} from './raumgeraete.js'
       finally { taste.disabled=false }
     }
   }
-  const beginn=termin.zeit-15*60000
-  const schluss=termin.zeit+(termin.dauer+15)*60000
+  const beginn=gast?0:termin.zeit-15*60000
+  const schluss=gast?termin.schluss:termin.zeit+(termin.dauer+15)*60000
   let frist
   function bereit() {
     if (ende || verbindung) return
@@ -502,14 +616,16 @@ import {raumgeraete} from './raumgeraete.js'
     aktualisieren()
     holen('einlass').textContent='Verbindung wird aufgebaut …'
     try {
-      const r=await fetch(pfad+'/einlass',{method:'POST',headers})
-      if (!r.ok) throw new Error()
-      const {url,token}=await r.json()
+      const r=gast?null:await fetch(pfad+'/einlass',{method:'POST',headers})
+      if (r && !r.ok) throw new Error()
+      const {url,token}=gast?await empfang('beitreten'):await r.json()
       if (ende) return
       await raum.connect(url,token)
       if (ende) return raum.disconnect()
       einstieg.hidden=true
       document.body.classList.add('gespraech')
+      anruflink.hidden=gast
+      void einlassPruefen()
       holen('raumtitel').hidden=holen('bereich').hidden=false
       holen('aufnahme').hidden=!raum.isRecording
       person(ich)
@@ -538,6 +654,7 @@ import {raumgeraete} from './raumgeraete.js'
     } catch {
       if (ende) return
       if (einstieg.hidden) return beenden('Die Verbindung wurde unterbrochen.')
+      if (gast) return beenden('Bitte öffne den Anruflink erneut und frage nach Einlass.')
       verbindung=false
       bereit()
       holen('einlass').textContent='Verbindung fehlgeschlagen. Prüfe den Termin und versuche es erneut.'

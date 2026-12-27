@@ -6,9 +6,20 @@ import {transaktion} from './daten.mjs'
 
 // Nur die jüngste Einladung je Termin zählt. Antworten ändern die Warteschlange nicht.
 // Termine ohne ausdrücklichen Versandauftrag bleiben auch nach der Freischaltung still.
-export function planeTerminpost(termin,aktiv) {
+export function planeTerminpost(termin,aktiv,alt) {
   delete termin.post
-  if (aktiv) termin.post={offen:termin.kreis.filter(id=>termin.zeit || id!==termin.von),ab:Date.now(),versuch:0}
+  if (!aktiv) return
+  const nurGaeste=alt && !termin.abgesagt && alt.zeit===termin.zeit && alt.folge===termin.folge
+  const offen=termin.kreis.filter(id=>(termin.zeit || id!==termin.von) &&
+    (!nurGaeste || !alt.kreis.includes(id) || alt.post?.offen.includes(id)))
+  // Absagen enthalten ausschließlich den bisher bekannten Zeitpunkt, nie neue Termindaten.
+  const absagen={...alt?.post?.absagen}
+  for (const id of termin.kreis) delete absagen[id]
+  if (alt?.zeit) for (const id of alt.kreis) {
+    if (!termin.kreis.includes(id)) absagen[id]={zeit:alt.zeit,folge:termin.kalenderNr??termin.folge}
+  }
+  offen.push(...Object.keys(absagen).map(Number))
+  if (offen.length) termin.post={offen,ab:Date.now(),versuch:0,absagen}
 }
 
 export function ohnePost({post,...termin}) {
@@ -44,8 +55,8 @@ export async function kalenderpost(pool,post,geheimnis,basis) {
     const {rows:[gast]}=await db.query('SELECT id FROM mitte.konto WHERE mail=$1 AND aktiv AND uid IS NOT NULL AND id=ANY($2::int[])',[m.von,t.kreis])
     pruefe(gast && kalenderweg(t,gast.id,m.von,geheimnis,basis)===m.ziel,403)
     // Wiederholte, überholte und verspätete Zustellungen sind bereits erledigt.
-    if (t.von===gast.id || !t.zeit || t.abgesagt || m.folge!==t.folge || t.zeit+t.dauer*60000<=jetzt ||
-        m.stand<Math.floor(t.geaendert/1000)*1000) return
+    if (t.von===gast.id || !t.zeit || t.abgesagt || m.folge!==(t.einladungen?.[gast.id]??t.folge) || t.zeit+t.dauer*60000<=jetzt ||
+        m.stand<Math.floor((t.terminstand??t.geaendert)/1000)*1000) return
     const neu=teilnahmeSetzen(t,gast.id,m.wahl,m.folge,jetzt,m.stand)
     if (neu!==t) await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[t.id,neu])
   })
@@ -68,6 +79,10 @@ async function beanspruchen(pool) {
       FROM mitte.konto g JOIN mitte.konto v ON v.id=$2
       WHERE g.id=$1 AND g.aktiv AND g.uid IS NOT NULL AND v.aktiv AND v.uid IS NOT NULL
       AND COALESCE(g.persoenlich#>'{mail,termin}','true'::jsonb)='true'::jsonb`,[ziel,t.von])
+    const entfernt=post.absagen?.[ziel]
+    if (entfernt && !t.kreis.includes(ziel)) {
+      return {t:{...t,...entfernt,abgesagt:true},ziel,gast,entfernt:true}
+    }
     return {t,ziel,gast:t.kreis.includes(ziel) && (t.zeit || ziel!==t.von) && gast}
   })
 }
@@ -87,19 +102,25 @@ export function terminpost(pool,versand,basis,geheimnis) {
       const aktuell=t.abgesagt || (t.zeit?t.zeit+t.dauer*60000:t.zeiten.at(-1))>Date.now()
       if (gast && aktuell && versand.erlaubt(gast.mail)) {
         try {
-          const brief=terminbrief(t,basis,gast.name,false,ziel===t.von)
+          const brief=terminbrief(t,basis,gast.name,false,ziel===t.von,eintrag.entfernt)
           const antwort=kalenderweg(t,ziel,gast.mail,geheimnis,basis)
           await versand.senden(gast.mail,brief.titel,brief.text,brief.html,{
             hinweis:true,antwort,kalender:t.zeit?kalender(t,basis,gast.mail,ziel,antwort):undefined
           })
-        } catch {
+        } catch (fehler) {
           fehlgeschlagen=true
-          console.error('Terminmail konnte nicht zugestellt werden.',post.versuch)
+          const status=fehler?.$metadata?.httpStatusCode
+          console.error('Terminmail konnte nicht zugestellt werden.',post.versuch,
+            Number.isInteger(status)?'SES '+status:'Kein Statuscode')
         }
       }
       post.ab=Date.now()
       if (fehlgeschlagen && post.versuch<5) post.ab+=30000*post.versuch
-      else {post.offen.shift();post.versuch=0}
+      else {
+        post.offen.shift()
+        if (post.absagen) delete post.absagen[ziel]
+        post.versuch=0
+      }
       // Weder parallele Antworten noch eine neue Terminversion überschreiben.
       await pool.query(`UPDATE mitte.termin SET inhalt=CASE WHEN $3::jsonb IS NULL
         THEN inhalt-'post' ELSE jsonb_set(inhalt,'{post}',$3::jsonb) END

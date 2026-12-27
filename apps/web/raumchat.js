@@ -48,7 +48,8 @@ export function raumchat(raum,profile) {
   raum.registerTextStreamHandler(thema,async(leser,{identity})=>{
     if (identity===raum.localParticipant.identity) return
     const profil=/^mitglied-(\d+)$/.exec(identity)
-    const name=profil && profile.get(Number(profil[1]))?.name
+    // Nachträglich eingelassene Personen stehen nicht in der privaten Gästeliste.
+    const name=profil && (profile.get(Number(profil[1]))?.name || raum.remoteParticipants.get(identity)?.name)
     if (!name) return
     let text=''
     try {

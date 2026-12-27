@@ -33,6 +33,11 @@ async function bezug(db,quelle,konto,personen) {
 
 export function terminverwaltung(pool) {
   return {
+    async raum(id) {
+      if (!z.uuid().safeParse(id).success) return
+      const {rows:[t]}=await pool.query('SELECT inhalt FROM mitte.termin WHERE id=$1',[id])
+      return t?.inhalt
+    },
     async liste(konto) {
       const {rows}=await pool.query(`SELECT inhalt FROM mitte.termin WHERE ${eingeladen}`,[konto])
       return rows.map(t=>ohnePost(t.inhalt))
@@ -44,8 +49,14 @@ export function terminverwaltung(pool) {
         if (id) {
           const alt=await terminLesen(db,profil.id,id,true)
           await sitzungPruefen(db,profil)
-          const neu=terminAendern(alt,befehl,profil.id)
-          if (befehl.aktion!=='antwort' && befehl.aktion!=='teilnahme') planeTerminpost(neu,perMail)
+          let kontext
+          if (befehl?.gaeste && alt.von===profil.id) {
+            const {rows:mitglieder}=await db.query("SELECT id AS konto,name,'aktiv' AS status FROM mitte.konto WHERE aktiv AND uid IS NOT NULL")
+            const daten=alt.quelle?.art==='chat'?await bezug(db,alt.quelle,profil.id,mitglieder):{}
+            kontext={profil,daten,mitglieder}
+          }
+          const neu=terminAendern(alt,befehl,profil.id,Date.now(),kontext)
+          if (befehl.aktion!=='antwort' && befehl.aktion!=='teilnahme') planeTerminpost(neu,perMail,alt)
           await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[id,neu])
           return ohnePost(neu)
         }

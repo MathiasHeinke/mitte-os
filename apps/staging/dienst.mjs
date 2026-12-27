@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { terminverwaltung } from './termine.mjs'
 import { kalenderpost, kalenderweg, terminpost } from './terminpost.mjs'
 import { kalender, terminVorschau } from '../api/termine.mjs'
-import { konferenzKopf, raumseite, einlass } from '../api/konferenz.mjs'
+import { konferenzKopf, raumseite, einlass, wartebereich } from '../api/konferenz.mjs'
 import { besucher, protokoll } from './anfrageschutz.mjs'
 import { appDownloads } from '../api/app-download.mjs'
 import { mcpZugang, maschinenwege } from './mcp-zugang.mjs'
@@ -62,6 +62,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
   const termine=testbetrieb || vorschau?terminverwaltung(pool):null
   const terminSenden=testpost?terminpost(pool,versand,passkeys.ursprung,terminschluessel):null
   const konferenz=vorschau && video?.lokal?video:testbetrieb && video && !video.lokal?{...video,raumPraefix:'staging-'}:null
+  const empfang=termine && wartebereich(konferenz,termine.raum)
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
   const online=anwesenheit()
@@ -287,7 +288,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           await terminSenden.warten()
           return await versand.testpost({profil,url,html,antwort,weiter,res,formular:lesenAnfrage?null:new URLSearchParams(await lesen(req,512))})
         }
-        const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|vorschau|kalender\.ics))?)?$/.exec(pfad)
+        const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|wartebereich|vorschau|kalender\.ics))?)?$/.exec(pfad)
         if (termin && termine) {
           const [,id,teil]=termin
           if (lesenAnfrage) {
@@ -299,15 +300,24 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
               return html(terminVorschau(t,passkeys.ursprung,person?.name??'Ein Mitglied',profil.id))
             }
             if (teil==='kalender.ics') {
+              const eintrag=t.von===profil.id && !t.abgesagt && url.searchParams.get('eintrag')==='1'
               res.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
               const rueckweg=kalenderweg(t,profil.id,profil.mail,terminschluessel,passkeys.ursprung)
-              return antwort(200,kalender(t,passkeys.ursprung,profil.mail,profil.id,rueckweg),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
+              return antwort(200,kalender(t,passkeys.ursprung,profil.mail,profil.id,rueckweg,eintrag),'text/calendar; charset=utf-8'+(eintrag?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
             }
             pruefe(!teil,405)
             const {rows}=await pool.query('SELECT id,mail FROM mitte.konto WHERE id=ANY($1::int[]) AND aktiv AND uid IS NOT NULL',[t.kreis])
             return json({...t,teilnehmerMails:Object.fromEntries(rows.map(p=>[p.id,p.mail]))})
           }
           pruefe(headers['x-mitte-profil']===String(profil.id),401)
+          if (teil==='wartebereich' && method==='POST') {
+            pruefe(empfang,404)
+            pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
+            let befehl
+            try { befehl=JSON.parse(await lesen(req,512)) } catch { pruefe(false) }
+            if (befehl?.aktion==='anfragen') konto.begrenzen('einlass:'+profil.id,12)
+            return json(await empfang.bearbeiten(id,profil,befehl))
+          }
           if (teil==='einlass' && method==='POST') return json(await einlass(await termine.holen(id,profil.id),profil,konferenz))
           pruefe(!teil && method===(id?'PUT':'POST'),405)
           pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
@@ -321,7 +331,9 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
             konto.begrenzen('terminmail:'+profil.id,20)
             delete befehl.perMail
           }
+          const vorher=id && empfang && (befehl?.gaeste || ['festlegen','absagen'].includes(befehl?.aktion))?await termine.holen(id,profil.id):null
           const gespeichert=await termine.schreiben(id,befehl,profil,benachrichtigen)
+          if (vorher) await empfang.abgleichen(vorher,gespeichert)
           if (benachrichtigen) void terminSenden()
           return json(gespeichert)
         }
@@ -444,10 +456,11 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
         const raum=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(pfad)
         if (raum) {
           pruefe(konferenz,404)
-          const t=await termine.holen(raum[1],profil.id)
-          pruefe(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
+          const t=await termine.raum(raum[1])
           const datei=await dateiLesen('/os/konferenz.html',stagingseite)
           konferenzKopf(res,konferenz)
+          if (!t?.kreis.includes(profil.id)) return html(raumseite(datei.inhalt,profil.id,[]))
+          pruefe(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
           const {rows}=await pool.query(`SELECT k.id AS konto,k.name,p.inhalt->>'foto' AS foto
             FROM mitte.konto k LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
             WHERE k.id=ANY($1::int[]) AND k.aktiv AND k.uid IS NOT NULL`,[t.kreis])

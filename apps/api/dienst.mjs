@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { lokaleTermine, kalender, terminVorschau } from './termine.mjs'
-import { konferenzZugang, konferenzKopf, raumseite, einlass } from './konferenz.mjs'
+import { konferenzZugang, konferenzKopf, raumseite, einlass, wartebereich } from './konferenz.mjs'
 import { auswerten, lokaleUmfragen, umfrageOrt } from './umfragen.mjs'
 import { appDownloads } from './app-download.mjs'
 import nachrichtenregeln from '../web/lesestand.js'
@@ -209,6 +209,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
   const online=anwesenheit()
   const termine=lokaleTermine(db)
   const zugang=konferenzZugang()
+  const empfang=wartebereich(zugang,termine.raum)
   const download=appDownloads()
   const dienst=createServer(async (anfrage,antwort)=>{
     const senden=(status,inhalt='',format='text/plain; charset=utf-8')=>{
@@ -264,7 +265,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         else if (anfrage.method!=='GET') return senden(405)
         return json(online.liste())
       }
-      const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|vorschau|kalender\.ics))?)?$/.exec(pfad)
+      const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|wartebereich|vorschau|kalender\.ics))?)?$/.exec(pfad)
       if (termin) {
         const [,id,teil]=termin
         const methode=anfrage.method
@@ -279,19 +280,30 @@ export function lokalerDienst(datei,website=nachbarseite) {
             return html(terminVorschau(t,'http://'+host,person?.name??'Ein Mitglied',profil.id))
           }
           if (teil==='kalender.ics') {
+            const eintrag=t.von===profil.id && !t.abgesagt && url.searchParams.get('eintrag')==='1'
             antwort.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
-            return senden(200,kalender(t,'http://'+host,profil.mail,profil.id),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
+            return senden(200,kalender(t,'http://'+host,profil.mail,profil.id,undefined,eintrag),'text/calendar; charset=utf-8'+(eintrag?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
           }
           if (teil) return senden(405)
           const personen=db.prepare('SELECT id,mail FROM zugang WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(t.kreis))
           return json({...t,teilnehmerMails:Object.fromEntries(personen.map(p=>[p.id,p.mail]))})
+        }
+        if (teil==='wartebereich' && methode==='POST') {
+          if (!empfang) return senden(404)
+          if (anfrage.headers['content-type']!=='application/json') return senden(415)
+          const befehl=JSON.parse(await lesen(anfrage,512))
+          if (!sitzung.gueltig()) return senden(401)
+          return json(await empfang.bearbeiten(id,profil,befehl))
         }
         if (teil==='einlass' && methode==='POST') return json(await einlass(termine.holen(id,profil.id),profil,zugang))
         if (teil || methode!==(id?'PUT':'POST')) return senden(405)
         if (anfrage.headers['content-type']!=='application/json') return senden(415)
         const befehl=JSON.parse(await lesen(anfrage,16384))
         if (!sitzung.gueltig()) return senden(401)
-        return json(termine.schreiben(id,befehl,profil,id?null:JSON.parse(stand.get().inhalt),konten.mitglieder()))
+        const vorher=id && empfang?termine.holen(id,profil.id):null
+        const gespeichert=termine.schreiben(id,befehl,profil,id && !befehl?.gaeste?null:JSON.parse(stand.get().inhalt),konten.mitglieder())
+        if (vorher && !['antwort','teilnahme'].includes(befehl.aktion)) await empfang.abgleichen(vorher,gespeichert)
+        return json(gespeichert)
       }
       const umfrage=umfrageOrt(pfad)
       if (umfrage) {
@@ -383,10 +395,12 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       const raum=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(pfad)
       if (raum && profil) {
-        const t=termine.holen(raum[1],profil.id)
-        if (!t.zeit || t.ort.art!=='livekit') return senden(404)
+        const t=termine.raum(raum[1])
+        if (!zugang && !t?.kreis.includes(profil.id)) return senden(404)
         konferenzKopf(antwort,zugang)
         const datei=await dateiLesen('/os/konferenz.html',website)
+        if (!t?.kreis.includes(profil.id)) return html(raumseite(datei.inhalt,profil.id,[]))
+        if (!t.zeit || t.abgesagt || t.ort.art!=='livekit') return senden(404)
         const kreis=new Set(t.kreis)
         return html(raumseite(datei.inhalt,profil.id,konten.mitglieder().filter(p=>kreis.has(p.konto))))
       }
