@@ -302,7 +302,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (!sitzung.gueltig()) return senden(401)
         const vorher=id && empfang?termine.holen(id,profil.id):null
         const gespeichert=termine.schreiben(id,befehl,profil,id && !befehl?.gaeste?null:JSON.parse(stand.get().inhalt),konten.mitglieder())
-        if (vorher && !['antwort','teilnahme'].includes(befehl.aktion)) await empfang.abgleichen(vorher,gespeichert)
+        if (vorher && !['antwort','teilnahme','ausblenden'].includes(befehl.aktion)) await empfang.abgleichen(vorher,gespeichert)
         return json(gespeichert)
       }
       const umfrage=umfrageOrt(pfad)

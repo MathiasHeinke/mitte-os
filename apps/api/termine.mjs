@@ -33,6 +33,7 @@ const aenderung=z.discriminatedUnion('aktion',[
     wahl:z.enum(['ja','vielleicht','nein']),vorher:zeit.nullable()}),
   z.strictObject({aktion:z.literal('festlegen'),...stand,zeit:zeit,ort,gaeste:gaestekonten.refine(verschieden).optional()}),
   z.strictObject({aktion:z.literal('gaeste'),...stand,gaeste:gastliste}),
+  z.strictObject({aktion:z.literal('ausblenden'),...stand}),
   z.strictObject({aktion:z.literal('absagen'),...stand})
 ])
 
@@ -82,6 +83,12 @@ export function terminAendern(t,eingabe,konto,jetzt=Date.now(),kontext) {
   const befehl=aenderung.safeParse(eingabe)
   pruefe(befehl.success)
   const b=befehl.data
+  if (b.aktion==='ausblenden') {
+    const ende=t.zeit?t.zeit+t.dauer*60000:t.zeiten.at(-1)
+    pruefe(b.version===t.version && (t.abgesagt || jetzt>=ende),409)
+    // Persönliche Listenänderungen lassen Kalenderfolge und ausstehende Post unberührt.
+    return {...t,ausgeblendet:[...new Set([...(t.ausgeblendet??[]),konto])]}
+  }
   if (b.aktion==='teilnahme') {
     const alt=t.teilnahmen?.[konto]
     pruefe(b.version<=t.version && (b.vorher===(alt?.stand??null) || alt?.wahl===b.wahl),409)
@@ -154,9 +161,10 @@ export function lokaleTermine(db) {
     pruefe(t?.kreis.includes(konto),404)
     return t
   }
-  return {holen,
+  const sichtbar=({ausgeblendet,...termin})=>termin
+  return {holen:(id,konto)=>sichtbar(holen(id,konto)),
     raum:id=>JSON.parse(lesen.get(id)?.inhalt??'null'),
-    liste:konto=>liste.all().map(z=>JSON.parse(z.inhalt)).filter(t=>t.kreis.includes(konto)),
+    liste:konto=>liste.all().map(z=>JSON.parse(z.inhalt)).filter(t=>t.kreis.includes(konto) && !t.ausgeblendet?.includes(konto)).map(sichtbar),
     schreiben(id,befehl,profil,daten,mitglieder) {
       db.exec('BEGIN IMMEDIATE')
       try {
@@ -165,11 +173,11 @@ export function lokaleTermine(db) {
           const alt=holen(t.id,profil.id)
           pruefe(alt.von===profil.id,409)
           db.exec('COMMIT')
-          return alt
+          return sichtbar(alt)
         }
         speichern.run(t.id,JSON.stringify(t))
         db.exec('COMMIT')
-        return t
+        return sichtbar(t)
       } catch (fehler) {
         db.exec('ROLLBACK')
         throw fehler

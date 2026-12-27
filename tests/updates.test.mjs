@@ -7,7 +7,7 @@ test('Website und Changelog haben dieselbe Reihenfolge und dieselben öffentlich
   const {ausfuehren}=arbeitsbereich()
   const abschnitte=ausfuehren('neuigkeiten()').split('<section').slice(1)
   const {versionen,namen}=oeffentlicheUpdates()
-  assert.deepEqual(versionen.map(v=>v.nummer),['0.3','0.2','0.1'])
+  assert.deepEqual(versionen.map(v=>v.nummer),['0.4','0.3','0.2','0.1'])
   assert.deepEqual(versionen.filter(v=>v.aktuell).map(v=>v.nummer),[ausfuehren('aktuelleVersion')])
   for (const [i,v] of versionen.entries()) {
     assert.ok(abschnitte[i].includes('<h2>v'+v.nummer))
@@ -25,7 +25,8 @@ test('Die Freigabe ist ausdrücklich erforderlich und überträgt keine Profilda
   const {ausfuehren}=arbeitsbereich()
   const ausgabe=ausfuehren(`
     delete versionsfolge[0].oeffentlich
-    versionsfolge[2].oeffentlich=false
+    versionsfolge[1].oeffentlich=false
+    versionsfolge[3].oeffentlich=false
     mitwirkende.christianreber.profilname="Nur intern"
     JSON.stringify(oeffentlicheUpdates())
   `)

@@ -74,7 +74,7 @@ Die Anmeldung gilt 31 Tage und verlängert sich, wenn dein Agent auf MITTE OS zu
 | Automationen und Rückblick | `automationen`, `morgenueberblick` |
 | Lesen und suchen | `ueberblick`, `suchen`, `auflisten`, `lesen`, `medium_lesen` |
 | Roadmap | `roadmap`, `release_erstellen`, `release_bearbeiten` |
-| Bewerbungen in der lokalen Vorschau | `bewerbungen_auflisten`, `bewerbung_lesen`, mit Schreibrecht auch `bewerbung_vorbereiten` |
+| Bewerbungen (v0.4) | `bewerbungen_auflisten`, `bewerbung_lesen`, mit Schreibrecht auch `bewerbung_vorbereiten` |
 | Umfragen | `umfragen_auflisten`, `umfrage_lesen`. Neue Umfragen werden direkt an Beiträge, Aufgaben oder Nachrichten angehängt. |
 | Aufgaben und Projekte | `aufgabe_erstellen`, `aufgabe_bearbeiten`, `projekt_erstellen`, `projekt_bearbeiten` |
 | Diskussionen | `diskussion_starten`, `beitrag_schreiben`, `stimme_setzen`, `diskussion_verfolgen`, `diskussion_umschalten` |
@@ -102,7 +102,7 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 
 ### Bewerbungen
 
-Die lokale Vorschau für v0.4 setzt ein Verwaltungskonto und den Dienst mit PostgreSQL voraus. Im gemeinsamen Testbetrieb bleiben Bewerbungen gesperrt.
+Der Zugriff auf Bewerbungen setzt ein Verwaltungskonto, eine gesonderte Freigabe und den Dienst mit PostgreSQL voraus. Im gemeinsamen Testbetrieb bleiben Bewerbungen gesperrt.
 
 - Im Browser beim Verbinden **Bewerbungen einbeziehen** ausdrücklich auswählen. Das Recht `mitte.bewerbungen` gilt nur für diese Verbindung. Bereits erteilte Freigaben bleiben unverändert. Für Entwürfe zusätzlich **In meinem Namen schreiben** wählen.
 - Für den lokalen MCP-Server nur in der gewünschten App `MITTE_BEWERBUNGEN=1` setzen. Zum Vorbereiten auch `MITTE_SCHREIBEN=1` setzen. Abmelden beendet die lokale Sitzung.

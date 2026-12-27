@@ -6,9 +6,10 @@ const termine=(()=>{
   const alleNamen=t=>t.kreis.map(k=>text(name(k))).join(', ')
   const ortText=ort=>ort.art==='livekit'?'MITTE Video · LiveKit':ort.art==='adresse'?text(ort.wert):'Externer Videolink'
   const auswahl={ja:'Ja',vielleicht:'Vielleicht',nein:'Nein'}
-  const abgelaufen=t=>t.abgesagt || (t.zeit?t.zeit+(t.dauer+(t.ort.art==='livekit'?15:0))*60000<=Date.now():t.zeiten.at(-1)<=Date.now())
+  const ende=t=>t.zeit?t.zeit+t.dauer*60000:t.zeiten.at(-1)
+  const abgelaufen=t=>t.abgesagt || ende(t)<=Date.now()
   const einlassAb=t=>t.zeit-15*60000
-  const eintritt=t=>t.zeit && !t.abgesagt && Date.now()>=einlassAb(t) && Date.now()<t.zeit+(t.dauer+15)*60000
+  const eintritt=t=>t.zeit && !abgelaufen(t) && Date.now()>=einlassAb(t)
   const absagestatus=t=>t.zeit?'Abgesagt':'Abgebrochen'
   const kennung=t=>t.abgesagt?absagestatus(t):abgelaufen(t)?'Vorbei':t.zeit?'Bestätigt':t.antworten[profil().id]?'Geantwortet':'Terminfindung'
   const host=()=>profil().konferenz
@@ -179,7 +180,7 @@ const termine=(()=>{
   function details(t) {
     if (!t) return '<p class="leer">Dieser Termin ist für dich nicht verfügbar.</p>'
     const eigen=t.von===profil().id
-    const planen=eigen && !abgelaufen(t) && (!t.zeit || t.zeit+t.dauer*60000>Date.now())
+    const planen=eigen && !abgelaufen(t)
     const direkt=beitritt(t)
     const ort=t.zeit?treffpunkt(t,direkt):ortText(t.ort)
     const teilnehmer=t.kreis.map(k=>{
@@ -204,6 +205,7 @@ const termine=(()=>{
         ${planen?`<button class="${t.zeit?'weiter':'primaer'}" data-bestaetigen>${t.zeit?'Termin ändern':'Termin festlegen'}</button>
           ${!t.zeit?'<button class="weiter" data-gaeste>Gäste ändern</button>':''}
           <button class="weiter" data-absagen>${t.zeit?'Termin absagen':'Terminfindung abbrechen'}</button>`:''}
+        ${abgelaufen(t)?'<button class="weiter" data-entfernen>Aus meiner Liste entfernen</button>':''}
         ${quelle(t)}</div>
       ${t.zeit || t.abgesagt?'':verfuegbarkeit(t)}
       </article>`
@@ -254,6 +256,14 @@ const termine=(()=>{
         speichern(zusage,t,{aktion:'teilnahme',wahl,folge:t.folge,vorher:vorher?.stand??null})
       }
     }
+    const entfernen=artikel.querySelector('[data-entfernen]')
+    if (entfernen) entfernen.onclick=()=>{
+      const form=dialog('Aus meiner Liste entfernen?',`<p>„${text(t.titel)}“ verschwindet nur aus deiner Terminübersicht. Andere erhalten keine E-Mail. Einträge im Kalender bleiben erhalten.</p>`,'Entfernen')
+      form.onsubmit=e=>{
+        e.preventDefault()
+        speichern(form,t,{aktion:'ausblenden'})
+      }
+    }
     const ok=artikel.querySelector('[data-bestaetigen]')
     if (ok) {
       ok.onclick=()=>festlegen(t)
@@ -287,7 +297,11 @@ const termine=(()=>{
         feld.querySelector('button').onclick=anzeigen
       }
     } finally {
-      if (nr===abfrage) uhr=setTimeout(auffrischen,15000)
+      if (nr===abfrage) {
+        const jetzt=Date.now()
+        const wartezeit=liste.reduce((ms,t)=>!t.abgesagt && ende(t)>jetzt?Math.min(ms,ende(t)-jetzt):ms,15000)
+        uhr=setTimeout(auffrischen,wartezeit)
+      }
     }
   }
   function auffrischen() {
@@ -302,11 +316,16 @@ const termine=(()=>{
     form.setAttribute('aria-busy','true')
     if (taste) taste.disabled=true
     try {
-      if (profil().terminversand && !teilnahme && befehl.aktion!=='antwort') befehl.perMail=true
+      if (profil().terminversand && !['antwort','teilnahme','ausblenden'].includes(befehl.aktion)) befehl.perMail=true
       const ziel=await senden(t?'/'+t.id:'',t?'PUT':'POST',t?{...befehl,version:t.version}:befehl)
       ++abfrage
       if (!form.isConnected || konto!==profil().id) return anzeigen()
       form.closest('dialog')?.close()
+      if (befehl.aktion==='ausblenden') {
+        navigieren('termine/archiv')
+        hinweis('Aus deiner Liste entfernt.')
+        return
+      }
       if (weg()==='termine/'+ziel.id) {
         liste=[{...ziel,teilnehmerMails:t?.teilnehmerMails}]
         zeichne($('[data-termine="liste"]'))

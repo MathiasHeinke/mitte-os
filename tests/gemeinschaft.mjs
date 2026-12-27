@@ -934,7 +934,8 @@ try {
   assert.equal(await b.locator(neu).isVisible(),false)
   const versionen=b.locator('.versionsliste section')
   const film=versionen.last()
-  const vorschau=versionen.first()
+  assert.match(await versionen.first().locator('h2').innerText(),/^v0\.4/)
+  const vorschau=versionen.nth(1)
   const titel03=await vorschau.locator('h2').innerText()
   assert.match(titel03,/^v0\.3/)
   assert.doesNotMatch(titel03,/In Entwicklung/)
@@ -951,7 +952,7 @@ try {
     assert.equal(await eintrag.getByText('PR #'+nummer).getAttribute('href'),'https://github.com/christianreber/mitte-os/pull/'+nummer)
     assert.equal(await eintrag.locator('.mitwirkend').getAttribute('href'),'https://github.com/'+(nummer===10?'peerrich':'shayansal'))
   }
-  const aktuell=versionen.nth(1)
+  const aktuell=versionen.nth(2)
   for (const [teil,nummer,id] of [[vorschau,'0.3','Vm3iKtfdOWU'],[aktuell,'0.2','OHd31crdyTs'],[film,'0.1','zm8bHanrgQ0']]) {
     const titel=await teil.locator('h2').innerText()
     assert.ok(titel.startsWith('v'+nummer))

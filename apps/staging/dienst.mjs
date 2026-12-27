@@ -52,16 +52,18 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,lokaleVorschau=false,
+export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,lokaleVorschau=false,liveTermine=false,
   passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
   // Gemeinsame Hinweise verschickt nur der Hauptdienst. Termine haben einen eigenen Ausgang.
   const vorschau=lokaleVorschau && !testbetrieb && /^http:\/\/127\.0\.0\.1:\d+$/.test(ursprung)
   const lokalpost=vorschau && testversand && typeof versand?.testpost==='function'
   const testpost=testbetrieb && testversand || lokalpost
   if (testbetrieb && !testpost) versand={erlaubt:()=>false}
-  const termine=testbetrieb || vorschau?terminverwaltung(pool):null
-  const terminSenden=testpost?terminpost(pool,versand,passkeys.ursprung,terminschluessel):null
-  const konferenz=vorschau && video?.lokal?video:testbetrieb && video && !video.lokal?{...video,raumPraefix:'staging-'}:null
+  const live=liveTermine && !testbetrieb && !vorschau && passkeys.ursprung==='https://mitte.de'
+  const termine=testbetrieb || vorschau || live?terminverwaltung(pool,live):null
+  const terminSenden=testpost || live?terminpost(pool,versand,passkeys.ursprung,terminschluessel):null
+  const konferenz=vorschau && video?.lokal?video:(testbetrieb || live) && video && !video.lokal
+    ?{...video,raumPraefix:live?'':'staging-'}:null
   const empfang=termine && wartebereich(konferenz,termine.raum)
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
@@ -198,7 +200,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
         return json(optionen)
       }
       if (pfad==='/api/termine/kalenderantwort') {
-        pruefe(testpost && terminschluessel?.length>=32,404)
+        pruefe(terminSenden && terminschluessel?.length>=32,404)
         pruefe(method==='POST' && headers['content-type']?.split(';')[0]==='application/json',400)
         let post
         try { post=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
@@ -325,9 +327,9 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           let befehl
           try { befehl=JSON.parse(inhalt) } catch { pruefe(false) }
           pruefe(konferenz || befehl?.ort?.art!=='livekit',409)
-          const benachrichtigen=befehl?.perMail===true && !['antwort','teilnahme'].includes(befehl.aktion)
+          const benachrichtigen=befehl?.perMail===true && !['antwort','teilnahme','ausblenden'].includes(befehl.aktion)
           if (benachrichtigen) {
-            pruefe(testpost && versand.produktiv(),409)
+            pruefe(terminSenden && versand.produktiv(),409)
             konto.begrenzen('terminmail:'+profil.id,20)
             delete befehl.perMail
           }
@@ -429,7 +431,8 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
               stand.profil.konferenz=konferenz?'lokal':'fehlt'
               if (lokalpost) Object.assign(stand.profil,{terminversand:true,terminTestpost:true})
             }
-            if (stand && testbetrieb) Object.assign(stand.profil,{testbetrieb:true,terminversand:testpost && versand.produktiv(),konferenz:konferenz?'cloud':'fehlt'})
+            if (stand && testbetrieb) stand.profil.testbetrieb=true
+            if (stand && (testbetrieb || live)) Object.assign(stand.profil,{terminversand:!!terminSenden && versand.produktiv(),konferenz:konferenz?'cloud':'fehlt'})
             return stand?json(stand):antwort(204)
           }
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
@@ -501,10 +504,12 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
     }
   })
-  server.postausgang=lokalpost?{warten:()=>Promise.all([senden.warten(),terminSenden.warten()])}:senden??terminSenden??{warten:async()=>{}}
+  const ausgaenge=[senden,terminSenden].filter(Boolean)
+  const zustellen=()=>Promise.all(ausgaenge.map(s=>s()))
+  zustellen.warten=()=>Promise.all(ausgaenge.map(s=>s.warten()))
+  server.postausgang=zustellen
   server.on('listening',()=>{
-    const zustellen=lokalpost?()=>{void senden();void terminSenden()}:senden??terminSenden
-    if (!anbieter || !zustellen) return
+    if (!anbieter || !ausgaenge.length) return
     void zustellen()
     const takt=setInterval(zustellen,30000)
     takt.unref()

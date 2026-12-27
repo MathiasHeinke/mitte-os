@@ -12,8 +12,8 @@ const ort={art:'livekit'}
 const zeit=Math.ceil(Date.now()/60000)*60000+300000
 const plan={titel:'Offene Runde',zeiten:[zeit],dauer:45,gaeste:[2],ort}
 
-async function umgebung(t,testbetrieb=true,zugang=video,testversand=false,lokaleVorschau=false) {
-  const u=await pruefumgebung(t,0,false,testbetrieb,'127.0.0.1',undefined,zugang,testversand,lokaleVorschau)
+async function umgebung(t,testbetrieb=true,zugang=video,testversand=false,lokaleVorschau=false,liveTermine=false) {
+  const u=await pruefumgebung(t,0,false,testbetrieb,'127.0.0.1',undefined,zugang,testversand,lokaleVorschau,liveTermine)
   async function anmelden(name) {
     const mail=name.toLowerCase()+'@example.org',uid=randomUUID(),passwort=randomUUID()
     u.konten.set(uid,passwort)
@@ -89,6 +89,16 @@ test('Staging trennt Termine und Video vom allgemeinen Stand und von nicht einge
   assert.deepEqual((await (await max(weg)).json()).teilnehmerMails,{1:'kim@example.org',2:'max@example.org'})
   assert.equal((await max(weg+'/einlass','POST')).status,403)
   assert.equal((await max(raum)).status,404)
+  const entfernen={aktion:'ausblenden',version:4}
+  assert.equal((await lea(weg,'PUT',entfernen)).status,404)
+  assert.equal((await max(weg,'PUT',{...entfernen,perMail:true})).status,400)
+  for (let i=0;i<2;i++) {
+    const antwort=await max(weg,'PUT',entfernen)
+    assert.equal(antwort.status,200)
+    assert.ok(!('ausgeblendet' in await antwort.json()))
+  }
+  assert.ok(!(await (await max('/api/termine')).json()).some(t=>t.id===neu.vorgang))
+  assert.ok((await (await kim('/api/termine')).json()).some(t=>t.id===neu.vorgang && !('ausgeblendet' in t)))
   assert.equal((await pool.query('SELECT 1 FROM mitte.hinweis')).rowCount,0)
   assert.equal(post.length,0)
   await pool.query('UPDATE mitte.konto SET aktiv=false WHERE id=2')
@@ -145,6 +155,30 @@ test('Der Hauptdienst bleibt ohne Terminvorschau, ohne Videozugang sind Treffen 
   const ohne=await umgebung(t,true,null)
   assert.equal((await ohne.kim('/api/termine','POST',plan)).status,409)
   assert.equal((await ohne.kim('/api/termine','POST',{...plan,ort:{art:'adresse',wert:'Forum'}})).status,200)
+})
+
+test('Der Hauptdienst trennt Videoräume, Termindaten und Kalenderantworten vom Testbetrieb',async t=>{
+  const {kim,max,post,pool,ausgang,terminschluessel}=await umgebung(t,false,video,true,false,true)
+  const profil=(await (await kim('/api/stand')).json()).profil
+  assert.ok(!profil.testbetrieb && profil.terminversand && !profil.terminTestpost)
+  assert.equal(profil.konferenz,'cloud')
+  const id=randomUUID()
+  const weg='/api/termine/'+id
+  assert.equal((await kim('/api/termine','POST',{...plan,vorgang:id,fest:true,perMail:true})).status,200)
+  await ausgang.warten()
+  assert.equal(post.length,2)
+  assert.match(post[1].optionen.antwort,/^l-[0-9a-f]{48}@antwort\.mitte\.de$/)
+  assert.ok(post[1].text.includes('https://mitte.de/os/konferenz/'+id))
+  const karte=await (await max(weg+'/einlass','POST')).json()
+  assert.equal(JSON.parse(Buffer.from(karte.token.split('.')[1],'base64url')).video.room,'termin-'+id+'-0')
+  const testdienst=terminverwaltung(pool)
+  assert.deepEqual(await testdienst.liste(2),[])
+  assert.equal(await testdienst.raum(id),undefined)
+  await assert.rejects(testdienst.holen(id,1),{status:404})
+  const {ses,roh}=testantwort(post[1],'ACCEPTED')
+  const antwort=await empfang(ses,roh,terminschluessel)
+  assert.equal((await max('/api/termine/kalenderantwort','POST',antwort)).status,204)
+  assert.equal((await (await kim(weg)).json()).teilnahmen[2].wahl,'ja')
 })
 
 test('Feste Termine erreichen auch die Organisation, die Terminfindung nur Gäste. Der allgemeine Postausgang bleibt getrennt',async t=>{
@@ -230,12 +264,16 @@ test('Gastwechsel im festen Termin ändert die Sichtbarkeit, schickt gezielte Ka
   assert.equal((await lea(weg)).status,200)
 })
 
-test('Der Kalenderempfänger liest keine Bewerbungspost und übergibt nur geprüfte Antworten an Staging',async t=>{
+for (const [praefix,domain] of [['t-','https://staging.mitte.de'],['l-','https://mitte.de']]) {
+test('Der Kalenderempfänger trennt Bewerbungspost und übergibt nur passende Antworten an '+domain,async t=>{
   const alt=process.env
-  process.env={...alt,MITTE_TERMINPOST_GEHEIMNIS:randomUUID(),MITTE_POST_EIMER:'lokal'}
+  process.env={...alt,MITTE_POST_EIMER:'lokal'}
+  delete process.env.MITTE_TERMINPOST_GEHEIMNIS
+  delete process.env.MITTE_LIVE_TERMINPOST_GEHEIMNIS
+  process.env[praefix==='t-'?'MITTE_TERMINPOST_GEHEIMNIS':'MITTE_LIVE_TERMINPOST_GEHEIMNIS']=randomUUID()
   delete process.env.MITTE_POST_GEHEIMNIS
   t.after(()=>{process.env=alt})
-  const adresse='t-'+'a'.repeat(48)+'@antwort.mitte.de'
+  const adresse=praefix+'a'.repeat(48)+'@antwort.mitte.de'
   const kalender='BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:'+randomUUID()+'@mitte.de\r\nSEQUENCE:0\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
   const {ses,roh}=testantwort({mail:'kim@example.org',optionen:{antwort:adresse,kalender}},'ACCEPTED')
   const lesen=t.mock.method(S3Client.prototype,'send',async befehl=>{
@@ -243,17 +281,18 @@ test('Der Kalenderempfänger liest keine Bewerbungspost und übergibt nur geprü
     return {Body:{transformToByteArray:async()=>roh},ContentLength:roh.length}
   })
   const uebergabe=t.mock.method(globalThis,'fetch',async (url,optionen)=>{
-    assert.equal(url,'https://staging.mitte.de/api/termine/kalenderantwort')
-    assert.equal(optionen.headers.Origin,'https://staging.mitte.de')
+    assert.equal(url,domain+'/api/termine/kalenderantwort')
+    assert.equal(optionen.headers.Origin,domain)
     assert.equal(JSON.parse(JSON.parse(optionen.body).daten).wahl,'ja')
     return new Response(null,{status:204})
   })
-  const fremd={...ses,receipt:{...ses.receipt,recipients:[adresse.replace(/^t-/,'b-')]}}
+  const fremd={...ses,receipt:{...ses.receipt,recipients:[adresse.replace(praefix,'b-')]}}
   const spam={...ses,receipt:{...ses.receipt,spamVerdict:{status:'FAIL'}}}
   assert.deepEqual(await handler({Records:[{ses:fremd},{ses:spam},{ses}]}),[204])
   assert.equal(lesen.mock.callCount(),1)
   assert.equal(uebergabe.mock.callCount(),1)
 })
+}
 
 test('Kalenderantworten gelten nur für das eingeladene Konto und die aktuelle Terminfassung',async t=>{
   const {kim,max,lea,post,pool,ausgang,ort,ursprung,terminschluessel}=await umgebung(t,true,video,true)
