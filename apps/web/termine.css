@@ -122,3 +122,9 @@
 .termin-art,.termin-ziel {display:flex;align-items:center;gap:6px}
 .termin-art {margin-bottom:3px}
 .termin-ziel {margin-top:5px;color:var(--gruen);font-weight:460}
+
+.termin-titel {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.termin-titel :is(h1,h2) {margin:0;min-width:0;overflow-wrap:anywhere}
+.termin-privat {display:inline-flex;align-items:center;gap:4px;color:var(--leise);font-size:12px;line-height:18px;white-space:nowrap;vertical-align:middle}
+.termin-titel .termin-privat {border:1px solid var(--linie);padding:2px 8px;border-radius:20px}
+.termin-dialog [data-aenderung] {overflow-wrap:anywhere}

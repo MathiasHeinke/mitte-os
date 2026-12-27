@@ -14,6 +14,7 @@ const termine=(()=>{
   const host=()=>profil().konferenz
   const rueckmeldung={ja:'Zugesagt',nein:'Abgelehnt',vielleicht:'Vielleicht'}
   const teilnahme=(t,k)=>k===t.von?'Organisation':rueckmeldung[t.teilnahmen?.[k]?.wahl]??'Offen'
+  const privat=()=>`<span class="termin-privat" title="Nur Eingeladene sehen diesen Termin">${icon('schloss',14)} Privat</span>`
   const versandhinweis=(fest,absage=false)=>{
     if (profil().terminTestpost) return 'Lokaler Test. Die E-Mails bleiben im Testpostfach.'
     if (!profil().terminversand) return 'Es wird keine E-Mail verschickt.'
@@ -108,7 +109,7 @@ const termine=(()=>{
       const zeit=t.zeit?datum(t.zeit):t.zeiten.length===1?datum(t.zeiten[0]):t.zeiten.length+' Vorschläge'
       return `<div class="termin-zeile-liste"><a class="reihe" href="/os/termine/${t.id}">
         <span class="ergebnis">${icon('kalender',18)}</span><span class="beschreibung">
-        <strong>${text(t.titel)}</strong><small>${status} · ${zeit} · ${t.dauer} Min.</small></span>${direkt?'':icon('rechts',16)}</a>${direkt}</div>`
+        <strong>${text(t.titel)}</strong><small>${privat()} · ${status} · ${zeit} · ${t.dauer} Min.</small></span>${direkt?'':icon('rechts',16)}</a>${direkt}</div>`
     }).join('')+'</div>'
   }
   function quelle(t) {
@@ -188,11 +189,12 @@ const termine=(()=>{
     }).join('')
     const status=t.zeit && !abgelaufen(t)?'':kennung(t)
     const zeit=t.zeit?`<time title="${text(zone)}" datetime="${new Date(t.zeit).toISOString()}">${terminbeginn(t.zeit)}</time>`:''
-    const kalender=t.zeit?`<a class="weiter" download href="/api/termine/${t.id}/kalender.ics"
-      title="Kalenderdatei (.ics) mit deiner eigenen E-Mail-Adresse">${icon('kalender',16)} ${t.abgesagt?'Absage herunterladen':'Termin herunterladen'}</a>`:''
+    const eintragen=eigen && !t.abgesagt
+    const kalender=t.zeit?`<a class="weiter" download href="/api/termine/${t.id}/kalender.ics${eintragen?'?eintrag=1':''}"
+      title="Kalenderdatei (.ics) zum Öffnen in deiner Kalender-App">${icon('kalender',16)} ${t.abgesagt?'Absage herunterladen':eintragen?'In Kalender eintragen':'Termin herunterladen'}</a>`:''
     return `<article class="termin-detail" data-termin="${t.id}" data-version="${t.version}">
       <div class="termin-kopf"><div>
-        <h1>${text(t.titel)}</h1>
+        <div class="termin-titel"><h1>${text(t.titel)}</h1>${privat()}</div>
         <div class="termin-datum">${status?`<span class="termin-status">${status}</span> · `:''}${zeit?zeit+' · ':''}${t.dauer} Min</div>
         ${ort?`<div class="leise">${ort}</div>`:''}
       </div>${direkt || gesperrterBeitritt(t)}</div>
@@ -200,6 +202,7 @@ const termine=(()=>{
       <ul class="termin-teilnehmer" role="list" aria-label="Teilnehmende">${teilnehmer}</ul>
       <div class="termin-links">${kalender}
         ${planen?`<button class="${t.zeit?'weiter':'primaer'}" data-bestaetigen>${t.zeit?'Termin ändern':'Termin festlegen'}</button>
+          ${!t.zeit?'<button class="weiter" data-gaeste>Gäste ändern</button>':''}
           <button class="weiter" data-absagen>${t.zeit?'Termin absagen':'Terminfindung abbrechen'}</button>`:''}
         ${quelle(t)}</div>
       ${t.zeit || t.abgesagt?'':verfuegbarkeit(t)}
@@ -254,6 +257,8 @@ const termine=(()=>{
     const ok=artikel.querySelector('[data-bestaetigen]')
     if (ok) {
       ok.onclick=()=>festlegen(t)
+      const gaeste=artikel.querySelector('[data-gaeste]')
+      if (gaeste) gaeste.onclick=()=>festlegen(t,false,true)
       artikel.querySelector('[data-absagen]').onclick=()=>festlegen(t,true)
     }
   }
@@ -337,7 +342,7 @@ const termine=(()=>{
     const fenster=document.createElement('dialog')
     fenster.className='termin-dialog'
     fenster.setAttribute('aria-labelledby','termin-kopf')
-    fenster.innerHTML=`<form><div class="termin-inhalt"><h2 id="termin-kopf">${titel}</h2>${inhalt}</div>
+    fenster.innerHTML=`<form><div class="termin-inhalt"><div class="termin-titel"><h2 id="termin-kopf">${titel}</h2>${privat()}</div>${inhalt}</div>
       <p class="termin-fehler" role="alert"></p>
       <div class="termin-aktionen"><button type="button" class="weiter">${schliessen}</button><button type="submit" class="primaer">${aktion}</button></div></form>`
     document.body.append(fenster)
@@ -369,7 +374,15 @@ const termine=(()=>{
     wechseln()
     return ()=>({art:art.value,...!ort.disabled && {wert:ort.value.trim()}})
   }
-  function gaesteVerbinden(form,personen,teams,voraus) {
+  function gaesteFeld() {
+    return `      <div class="empfangswahl termin-gaeste"><div class="ausgewaehlt" aria-live="polite"></div></div>
+      <small data-teamhinweis role="status"></small>
+      <input type="text" role="combobox" aria-label="Mitglied suchen" placeholder="Name eingeben …" autocomplete="off"
+        aria-autocomplete="list" aria-controls="termin-treffer" aria-expanded="false" data-1p-ignore>
+      <div id="termin-treffer" role="listbox" aria-label="Passende Mitglieder" hidden></div>
+      <small data-leer role="status" hidden>Keine weiteren Treffer.</small>`
+  }
+  function gaesteVerbinden(form,personen,teams,voraus,bisher,wechsel) {
     const gruppe=form.elements.gruppe
     const gewaehlt=new Set()
     const namen=form.querySelector('.ausgewaehlt')
@@ -391,6 +404,7 @@ const termine=(()=>{
         `<button type="button" data-konto="${p.konto}" aria-label="${text(p.name)} entfernen">
           ${bild(p.name)}<span>${text(p.name)}</span>${icon('schliessen',13)}</button>`).join('')
       namen.parentElement.hidden=!gewaehlt.size
+      wechsel?.(gewaehlt)
       hinweis.textContent=gruppe?.value.startsWith('team-') && !gewaehlt.size?'Keine weiteren aktiven Mitglieder in diesem Team.':''
       form.querySelector('.termin-fehler').textContent=''
     }
@@ -403,7 +417,10 @@ const termine=(()=>{
       anzeigen()
     }
     if (gruppe) gruppe.onchange=vorauswaehlen
-    vorauswaehlen()
+    if (bisher) {
+      for (const k of bisher) gewaehlt.add(k)
+      anzeigen()
+    } else vorauswaehlen()
     function einzeln(konto) {
       if (gruppe) gruppe.value=''
       if (gewaehlt.has(konto)) gewaehlt.delete(konto)
@@ -483,17 +500,12 @@ const termine=(()=>{
       <div class="termin-zeile"><label>Dauer (Min.)<input type="number" name="dauer" min="5" max="480" step="1" value="45" required></label>
       ${ortFeld()}</div>
       <fieldset><legend>Wen möchtest du einladen?</legend>
-      ${g?'<p>Nur Personen aus diesem Chat können teilnehmen.</p>':`<select aria-label="Personen vorauswählen" name="gruppe">
+      ${g?'<p>Du kannst nur Personen aus diesem Chat einladen.</p>':`<select aria-label="Personen vorauswählen" name="gruppe">
         <option value="">Einzelne Mitglieder</option>${beteiligt?'<option value="beteiligte" selected>Beteiligte aus dem Beitrag</option>':''}
         ${teams.map((t,i)=>`<option value="team-${i}">Team ${text(t.name)}</option>`).join('')}
         ${profil().verwaltung?'<option value="alle">Alle Mitglieder</option>':''}</select>`}
-      <div class="empfangswahl termin-gaeste"><div class="ausgewaehlt" aria-live="polite"></div></div>
-      <small data-teamhinweis role="status"></small>
-      <input type="text" role="combobox" aria-label="Mitglied suchen" placeholder="Name eingeben …" autocomplete="off"
-        aria-autocomplete="list" aria-controls="termin-treffer" aria-expanded="false" data-1p-ignore>
-      <div id="termin-treffer" role="listbox" aria-label="Passende Mitglieder" hidden></div>
-      <small data-leer role="status" hidden>Keine weiteren Treffer.</small>
-      <small>Du bist dabei. Alle Eingeladenen sehen die Namen, E-Mail-Adressen und Antworten der Runde. Die Gästeliste bleibt fest. <span data-versand>${versandhinweis(fest)}</span></small></fieldset>
+      ${gaesteFeld()}
+      <small>Nur Eingeladene sehen den Termin, die Namen, E-Mail-Adressen und Antworten. <span data-versand>${versandhinweis(fest)}</span></small></fieldset>
       ${ausKommentar?'<small>Die Einladung erscheint im Verlauf und unter „Termine“. Dein Text bleibt als Entwurf erhalten.</small>':''}`,'Terminfindung starten')
     if (ausKommentar) form.dataset.ausKommentar='1'
     const gaesteAuswahl=gaesteVerbinden(form,personen,teams,voraus)
@@ -539,28 +551,64 @@ const termine=(()=>{
       speichern(form,null,{vorgang,...fest && {fest:true},titel:d.get('titel'),dauer:Number(d.get('dauer')),zeiten,ort:ort(),gaeste,alle:gruppe?.value==='alle',...art && {quelle:{art,id:nr}}})
     }
   }
-  function festlegen(t,absage=false) {
+  function festlegen(t,absage=false,nurGaeste=false) {
     const abbruch=absage && !t.zeit
-    const titel=abbruch?'Terminfindung abbrechen?':absage?'Wirklich absagen?':t.zeit?'Termin ändern':'Termin festlegen'
+    const titel=nurGaeste?'Gäste ändern':abbruch?'Terminfindung abbrechen?':absage?'Wirklich absagen?':t.zeit?'Termin ändern':'Termin festlegen'
     const folge=abbruch?'Die Terminfindung wird für alle Eingeladenen abgebrochen. Es wird kein Termin festgelegt.':
       absage?'Die Absage gilt für alle Eingeladenen.':t.zeit?'Bei einer neuen Uhrzeit werden alle Gäste erneut um Antwort gebeten.':'Alle Gäste können für den festen Termin neu zu- oder absagen.'
-    const aktion=abbruch?'Jetzt abbrechen':absage?'Jetzt absagen':t.zeit?'Änderung bestätigen':'Termin bestätigen'
+    const aktion=nurGaeste?'Gäste speichern':abbruch?'Jetzt abbrechen':absage?'Jetzt absagen':t.zeit?'Änderung bestätigen':'Termin bestätigen'
     const form=dialog(titel,`<p>${text(t.titel)} · ${t.dauer} Min.</p>
-      ${absage?'':t.zeit?`<label>Beginn · ${zone}<input type="datetime-local" name="zeit" required value="${lokal(t.zeit)}"></label>`:
+      ${absage || nurGaeste?'':t.zeit?`<label>Beginn · ${zone}<input type="datetime-local" name="zeit" required value="${lokal(t.zeit)}"></label>`:
         `<fieldset><legend>Wähle eine Zeit · ${zone}</legend>${t.zeiten.map((zeit,i)=>{
           const ja=t.kreis.filter(k=>t.antworten[k]?.[i]==='ja').length
           const vielleicht=t.kreis.filter(k=>t.antworten[k]?.[i]==='vielleicht').length
           return `<label><input type="radio" name="zeit" required value="${zeit}" ${zeit<=Date.now()?'disabled':''}>${datum(zeit)} · ${ja} Ja, ${vielleicht} vielleicht</label>`
         }).join('')}</fieldset>`}
-      ${absage?'':ortFeld(t.ort)}
-      <p>Für ${t.kreis.length} Personen · ${alleNamen(t)}</p>
-      <small>${folge} ${versandhinweis(!abbruch,absage)}</small>`,aktion,abbruch?'Zurück':undefined)
-    const ort=absage?null:ortVerbinden(form)
+      ${absage || nurGaeste?'':ortFeld(t.ort)}
+      ${absage?`<p>Für ${t.kreis.length} Personen · ${alleNamen(t)}</p>`:
+        `<fieldset><legend>Gäste</legend>${gaesteFeld()}
+          <small>Du organisierst den Termin. Nur Eingeladene sehen die Details.</small></fieldset>`}
+      <small data-aenderung></small>`,aktion,abbruch?'Zurück':undefined)
+    const ort=absage || nurGaeste?null:ortVerbinden(form)
+    const vorher=t.kreis.filter(k=>k!==t.von)
+    const chat=t.quelle?.art==='chat'
+    const beteiligt=chat?gemeinsam.gespraeche().find(g=>g.verlauf.some(m=>m.id===t.quelle.id))?.an:[]
+    const personen=mitglieder().filter(p=>!chat || vorher.includes(p.konto) || beteiligt?.includes(p.name))
+    for (const konto of vorher) if (!personen.some(p=>p.konto===konto)) personen.push({konto,name:name(konto)})
+    const meldung=form.querySelector('[data-aenderung]')
+    const warnung=form.querySelector('.termin-fehler')
+    const beginn=()=>t.zeit?Date.parse(form.elements.zeit.value):Number(new FormData(form).get('zeit'))
+    function abgleichen(wahl) {
+      const hinzu=[...wahl].filter(k=>!vorher.includes(k))
+      const weg=vorher.filter(k=>!wahl.has(k))
+      const gleich=nurGaeste || t.zeit && beginn()===t.zeit && ort().art===t.ort.art && ort().wert===t.ort.wert
+      const info=[]
+      if (!gleich) info.push(folge)
+      if (hinzu.length) info.push('Du lädst '+hinzu.map(name).join(', ')+' ein.')
+      if (weg.length) info.push('Du entfernst '+weg.map(name).join(', ')+'.')
+      if (t.zeit && !wahl.size) info.push('Nur du bleibst im Termin.')
+      if (!gleich || !profil().terminversand || profil().terminTestpost) info.push(versandhinweis(!nurGaeste))
+      else if (t.zeit) info.push('Je nach Einstellung erhalten neue Gäste eine Einladung und entfernte Gäste eine Absage.')
+      else info.push('Nur neue Gäste erhalten je nach Einstellung eine E-Mail.')
+      meldung.textContent=info.join(' ')
+      form.querySelector('[type=submit]').disabled=!!gleich && !hinzu.length && !weg.length
+    }
+    const auswahl=absage?null:gaesteVerbinden(form,personen,[],[],vorher,abgleichen)
+    if (absage) meldung.textContent=folge+' '+versandhinweis(!abbruch,true)
+    else form.oninput=form.onchange=()=>abgleichen(auswahl)
     form.onsubmit=e=>{
       e.preventDefault()
-      const wert=new FormData(form).get('zeit')
-      if (t.zeit && !absage && (!(Date.parse(wert)>Date.now()) || lokal(Date.parse(wert))!==wert)) return form.querySelector('.termin-fehler').textContent='Wähle eine gültige Zeit in der Zukunft.'
-      speichern(form,t,absage?{aktion:'absagen'}:{aktion:'festlegen',zeit:t.zeit?Date.parse(wert):Number(wert),ort:ort()})
+      if (absage) return speichern(form,t,{aktion:'absagen'})
+      if (form.querySelector('[role=combobox]').value.trim()) return warnung.textContent='Wähle einen Namen aus oder leere das Suchfeld.'
+      const gaeste=[...auswahl]
+      if (!t.zeit && !gaeste.length) return warnung.textContent='Wähle mindestens eine weitere Person aus.'
+      if (!chat && !profil().verwaltung && gaeste.length>1 && gaeste.length===personen.length) return warnung.textContent='Nur die Verwaltung kann alle Mitglieder gleichzeitig einladen.'
+      if (nurGaeste) return speichern(form,t,{aktion:'gaeste',gaeste})
+      const zeit=beginn()
+      if (t.zeit && zeit!==t.zeit && (!(zeit>Date.now()) || lokal(zeit)!==form.elements.zeit.value)) return warnung.textContent='Wähle eine gültige Zeit in der Zukunft.'
+      if (t.zeit && zeit===t.zeit && zeit<=Date.now() && (ort().art!==t.ort.art || ort().wert!==t.ort.wert)) return warnung.textContent='Bei laufenden Terminen kannst du nur die Gäste ändern.'
+      const anders=vorher.length!==gaeste.length || vorher.some(k=>!auswahl.has(k))
+      speichern(form,t,{aktion:'festlegen',zeit,ort:ort(),...anders && {gaeste}})
     }
   }
   function ausKommentar(form) {

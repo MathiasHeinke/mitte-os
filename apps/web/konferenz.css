@@ -28,6 +28,20 @@ svg {display:block;width:20px;height:20px;flex:none;pointer-events:none}
 #marke {font:680 20px/1 Geist,sans-serif;letter-spacing:-.052em;gap:6px;margin-left:auto}
 #marke img {width:34px}
 #marke span {font-weight:420;color:var(--leise)}
+#warten {margin:auto;text-align:center;max-width:410px;display:grid;justify-items:center;gap:20px;padding:24px 0 10vh}
+#warten p {color:var(--leise);line-height:1.55}
+#anruflink {flex:none;min-height:32px;width:32px;border-radius:9px}
+#anruflink:hover {background:var(--linie)}
+#anfragenliste {position:fixed;z-index:8;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;justify-content:center;gap:8px 18px;background:var(--papier);color:var(--schrift);
+  border:1px solid var(--linie);padding:10px 16px;box-shadow:0 6px 36px #0002;border-radius:16px;width:max-content;max-width:94vw;flex-wrap:wrap}
+#anfragenliste p {overflow-wrap:anywhere;font-weight:500}
+#anfragenliste button {min-height:36px;padding:8px 12px;font-size:14px;background:transparent;color:var(--schrift)}
+#anfragenliste button:hover {background:var(--linie)}
+#anfragenliste .primaer {background:var(--gruen);color:white;padding:8px 15px}
+#anfragenliste .primaer:hover {background:#125d3d}
+#anfragenliste button:focus-visible {outline-color:var(--gruen)}
+@media (max-width:540px) {#anfragenliste p {width:100%;text-align:center}}
 #status {order:1;color:var(--leise);font-size:13px}
 body:not(.gespraech) #status {flex-basis:100%}
 .primaer {background:var(--schrift);color:white;padding:10px 24px;font-size:15px;box-shadow:0 1px 3px #0001}
