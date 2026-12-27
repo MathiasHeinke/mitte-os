@@ -87,9 +87,9 @@ export function lesewerkzeuge(werkzeug,{v,quellen,umfragen,chatUmfragen,nurLesen
       nachrichten:abschnitt(alle.map(n=>({...n,person:n.von})),auswahl.beitraege_ab??Math.max(1,alle.length-19),undefined,chatUmfragen?'gespraeche':undefined)}
   })
 
-  werkzeug('medium_lesen',{title:'Medium ansehen',description:nurLesen?'Zeigt ein Bild aus einem Beitrag. Speichern ist deaktiviert.':'Zeigt ein Bild aus einem Beitrag (bild:<id>). Mit ziel wird das Original als neue Datei gespeichert. Bei Videos (video:<id>) ist ziel nötig.',
+  werkzeug('medium_lesen',{title:'Medium ansehen',description:nurLesen?'Zeigt ein Bild aus einem Beitrag. Speichern ist deaktiviert.':'Zeigt ein Bild aus einem Beitrag (bild:<id>). Mit ziel wird das Original als neue Datei gespeichert. Bei Videos (video:<id>) und PDFs (pdf:<id>) ist ziel nötig.',
     annotations:{readOnlyHint:nurLesen,destructiveHint:false,idempotentHint:nurLesen},
-    inputSchema:z.object({id:z.string().transform(w=>w.replace(/^(bild|video):/,'')).pipe(z.string().regex(/^[a-f0-9]{16}$/)),...!nurLesen && {ziel:z.string().optional().describe('Vollständiger Pfad einer neuen Datei')}}).strict()},
+    inputSchema:z.object({id:z.string().transform(w=>w.replace(/^(bild|video|pdf):/,'')).pipe(z.string().regex(/^[a-f0-9]{16}$/)),...!nurLesen && {ziel:z.string().optional().describe('Vollständiger Pfad einer neuen Datei')}}).strict()},
   ({id,ziel})=>medium(v,id,nurLesen?undefined:ziel))
 
   werkzeug('profil_ansehen',{title:'Eigenes Konto',description:'Zeigt das eigene Profil mit Kontaktangaben, die Einstellung für E-Mail-Vorschauen und die letzten Hinweise.',inputSchema:z.object({})},async()=>{

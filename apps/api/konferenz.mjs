@@ -17,8 +17,15 @@ export async function einlass(t,profil,zugang,jetzt=Date.now()) {
     identity:'mitglied-'+profil.id,name:profil.name,ttl:120
   })
   karte.addGrant({roomJoin:true,room:(zugang.raumPraefix??'')+'termin-'+t.id+'-'+t.folge,canPublish:true,
-    canSubscribe:true,canPublishData:false,canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE,TrackSource.SCREEN_SHARE,TrackSource.SCREEN_SHARE_AUDIO]})
+    canSubscribe:true,canPublishData:true,canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE,TrackSource.SCREEN_SHARE,TrackSource.SCREEN_SHARE_AUDIO]})
   return {url:zugang.url,token:await karte.toJwt()}
+}
+
+// Der Raum braucht weder die E-Mail-Adressen noch die übrigen Profildaten.
+export function raumseite(vorlage,konto,personen) {
+  const profile=personen.map(({konto,name,foto})=>({konto,name,foto}))
+  return vorlage.toString().replace('data-konto=""',()=>
+    'data-konto="'+konto+'" data-profile="'+encodeURIComponent(JSON.stringify(profile))+'"')
 }
 
 export function konferenzKopf(antwort,zugang) {

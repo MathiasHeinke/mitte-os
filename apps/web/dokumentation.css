@@ -51,7 +51,6 @@
 #artikel-editor .schreibfeld {display:flex;flex-direction:column}
 #artikel-editor .schreibleiste {order:-2;padding:6px 10px;gap:4px;border-bottom:1px solid var(--linie)}
 #artikel-editor .schreibvorschau {padding:15px;max-height:none;min-height:44vh}
-#artikel-editor .anhaenge {order:-1}
 #artikel-editor textarea {min-height:44vh;padding:15px;resize:vertical}
 @media (max-width:760px) {#artikel-editor textarea {font-size:16px;line-height:1.5}}
 #artikel-editor :is(input,textarea):focus {outline:none}

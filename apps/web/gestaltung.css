@@ -223,19 +223,26 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
 .pfad a {font-weight:425}
 .pfad>svg {opacity:.7}
 .oben {gap:4px;margin-left:auto}
-#apphinweis {display:flex;align-items:center;justify-content:flex-end;gap:9px;font-size:12px;line-height:16px;color:var(--schrift)}
-#apphinweis .sekundaer {font-size:12px;min-height:28px;padding:4px 10px;border-radius:8px}
-#apphinweis .symbol {color:var(--leise)}
-@media (max-width:1100px) {
-  body:has(#apphinweis) {grid-template-rows:auto minmax(0,1fr)}
-  header:has(#apphinweis) {flex-wrap:wrap;row-gap:0}
-  header:has(#apphinweis) .pfad {height:var(--oben)}
-  #apphinweis {width:100%;gap:6px;padding-bottom:8px}
+#anwesend:not([hidden]) {display:flex;align-items:center;padding:4px 6px;gap:0;white-space:nowrap;border-radius:20px}
+#anwesend:hover {background:var(--hover)}
+#anwesend .person,#anwesend .weitere {width:27px;height:27px;border:2px solid var(--rechts);border-radius:50%;font-size:10px}
+#anwesend .person+.person,#anwesend .weitere {margin-left:-7px}
+#anwesend .weitere {display:grid;place-items:center;min-width:27px;width:auto;padding-inline:5px;background:var(--feld)}
+#anwesend .onlinetext {display:flex;gap:5px;align-items:center;margin-left:7px;font-size:12px}
+#anwesend .onlinetext::before {content:"";width:6px;height:6px;background:var(--gruen);border-radius:50%}
+@media (max-width:620px) {
+  #anwesend .onlinetext {font-size:0;gap:0;margin-left:3px}
+  #anwesend .person,#anwesend .weitere {width:23px;height:23px}
+  #anwesend .weitere {width:auto}
 }
-@media (max-width:480px) {
-  #apphinweis .symbol {width:28px}
-  #apphinweis img {width:24px;height:24px}
-}
+.onlinefenster {width:min(380px,92vw);max-height:76dvh;padding:18px 22px 10px;border:none;border-radius:16px;background:var(--rechts);color:var(--schrift)}
+.onlinefenster::backdrop {background:#17161466}
+.onlinefenster h2 {margin:0;font-size:18px}
+.onlinefenster p {line-height:1.55;margin:5px 0 12px}
+.onlinefenster ul {margin:0;padding:0;list-style:none}
+.onlinefenster li {display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:8px;border-top:1px solid var(--linie)}
+.onlinefenster li a:first-child {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;min-width:0}
+.onlinefenster li a:hover {color:var(--gruen)}
 .oben .testbetrieb {white-space:nowrap;line-height:18px;color:#704715;background:#fff0cd;border-color:#e4c990}
 @media(max-width:480px) {
   header:has(.testbetrieb) .pfad a,header:has(.testbetrieb) .pfad>svg {display:none}
@@ -246,6 +253,11 @@ main {grid-area:2/2/3/3;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar
 #seite {width:100%;max-width:calc(1030px + 2 * var(--rand));margin:0 auto;padding:clamp(24px,4.6vh,60px) var(--rand) 50px;overflow-wrap:anywhere;container-type:inline-size}
 .kopf {margin:0 0 20px}
 .kopf h1 {min-width:0;overflow-wrap:anywhere}
+.kopf:has(.listenaktionen) {flex-wrap:wrap}
+.listenaktionen {flex-wrap:wrap;gap:8px 16px}
+.erstelltfilter {display:inline-flex;align-items:center;gap:6px;color:var(--leise);padding:6px 0}
+.erstelltfilter:is(:hover,[aria-current]) {color:var(--gruen)}
+.erstelltfilter[aria-current] {padding-inline:10px;border-radius:8px;background:var(--hover)}
 .kopf:has(>button.symbol) {align-items:flex-start;flex-wrap:nowrap}
 .kopf button,.abschnitt button {flex:none}
 .abschnitt {margin:32px 0 8px}

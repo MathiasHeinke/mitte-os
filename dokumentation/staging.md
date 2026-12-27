@@ -19,7 +19,17 @@ Für ein Website-Update die gewünschte veröffentlichte Fassung in `quellen/mit
 
 Nur der Dienst für `staging` bietet die [Terminfindung](https://staging.mitte.de/os/termine) an. Er braucht die [vierte und fünfte Datenbankerweiterung](freigabe.md). Für Video einen eigenen [LiveKit-Projektschlüssel](https://docs.livekit.io/reference/api/projects/keys/) erstellen und `LIVEKIT_URL`, `LIVEKIT_API_KEY` und `LIVEKIT_API_SECRET` direkt beim Testdienst hinterlegen. Die Adresse beginnt mit `wss://` und endet auf `.livekit.cloud`. Ohne diese drei Einstellungen lassen sich Treffen mit einem eigenen Link oder vor Ort planen. Der Dienst erzeugt den Videozugang nur für eingeladene, angemeldete Mitglieder. Nur die Raumseite erlaubt die Freigabe von Kamera, Mikrofon und Bildschirm.
 
-„Termin finden“ öffnen, Personen und Zeiten wählen und anschließend einen Vorschlag bestätigen. Die Eingeladenen sehen ihn unter „Termine“. Der Raum öffnet 15 Minuten vor Beginn. Die Kalenderdatei enthält einen Link zu Staging, keine Zugangsdaten. Die Mailvorschau zeigt den Inhalt. Bei aktiviertem Versand erhalten die Gäste nach dem Speichern echte Mails. Die bisherige Sicherung auf `main` erfasst die neue Termintabelle erst nach Übernahme des Sicherungscodes. Für den Test nur entbehrliche Termine verwenden. Beiträge mit Umfragen sind auch auf mitte.de als gewöhnliche Beiträge sichtbar.
+„Termin finden“ öffnen, Personen und Zeiten wählen und anschließend einen Vorschlag bestätigen. Die Eingeladenen sehen ihn unter „Termine“. Der Raum öffnet 15 Minuten vor Beginn. Die Kalenderdatei enthält einen Link zu Staging, keine Zugangsdaten. Bei aktiviertem Versand erhalten die Gäste nach dem Speichern echte Mails. Die bisherige Sicherung auf `main` erfasst die neue Termintabelle erst nach Übernahme des Sicherungscodes. Für den Test nur entbehrliche Termine verwenden. Beiträge mit Umfragen sind auch auf mitte.de als gewöhnliche Beiträge sichtbar.
+
+Vor der Freigabe des Raumchats die [lokale Anleitung](lokaler-test.md#abstimmungen-terminfindung-und-video-lokal-testen) mit zwei Testkonten prüfen. Für den Chat erlaubt der Videozugang auch das Senden von Daten im jeweiligen Raum (`canPublishData`). Nur Anwesende erhalten die Nachrichten. MITTE OS legt dafür weder Gesprächseinträge noch Datenbanktabellen an. Die beiden MCP-Zugänge erhalten keine zusätzlichen Rechte.
+
+### Kalenderantworten vor der Freigabe prüfen
+
+1. Starte mit dem [lokalen Testpostfach](lokaler-test.md#kalendereinladungen-und-antworten). Für die Kalenderdatei und für die E-Mail gelten dieselbe Kennung, Antwortadresse und Versionsnummer. Die organisierende Person nimmt bereits teil. Bei einer neuen Uhrzeit werden bisherige Zusagen zurückgesetzt. Eine neue Adresse allein ändert den Status nicht.
+2. Der Webdienst setzt für feste Termine mit [Nodemailer](https://nodemailer.com/message/calendar-events) eine mehrteilige Einladung zusammen, die Amazon SES als [vollständige E-Mail](https://docs.aws.amazon.com/ses/latest/dg/send-email-raw.html) verschickt. Prüfe vor dem ersten echten Versand Absender, Berechtigungen und Darstellung mit eigenen Testkonten. Die Mail verlinkt auf den Termin. Erst eine bestätigte Aktion nach Anmeldung ändert die Antwort im Browser.
+3. Der Versandstatus allein bestätigt keinen Empfang. Für native Antworten aus dem Kalender auch den [Posteingang](#posteingang-für-bewerbungen) für die Subdomain `antwort.mitte.de` einrichten. Die aktualisierte Funktion benötigt zusätzlich [kalenderantwort.mjs](../apps/staging/kalenderantwort.mjs) und `ical.js`. Die Regel muss auch Adressen mit dem Präfix `t-` erreichen. Bewerbungspost mit `b-` bleibt beim Hauptdienst.
+4. Einen eigenen zufälligen Schlüssel mit mindestens 32 Byte als `MITTE_TERMINPOST_GEHEIMNIS` im Empfänger und im Testdienst hinterlegen. Den Schlüssel der Bewerbungen getrennt halten. Die Funktion sendet ausschließlich die signierten Antwortdaten an `https://staging.mitte.de/api/termine/kalenderantwort`. Der Dienst prüft Signatur, Frist, Konto, persönliche Antwortadresse und Fassung des Termins. Ohne Schlüssel bleibt die Antwort über den Link zu MITTE OS möglich. Kalenderprogramme werden dann nicht um eine Antwort gebeten.
+5. Mit freigegebenen Testkonten eine echte Einladung, Zu- und Absage sowie Terminänderung prüfen. Die Kalender-App muss eine Antwort von der eingeladenen Adresse senden. Lokal im Kalender abgelegte Termine ohne Rückmeldung ändern den Status in MITTE OS nicht. Die beiden MCP-Zugänge erhalten keine zusätzlichen Rechte. Die Desktop-App verwendet für Antworten dieselbe Terminansicht.
 
 ### Einstellungen bei Render
 
@@ -34,7 +44,7 @@ Für `staging.mitte.de/*` gilt eine [eigene Weiterleitung](../apps/staging/weite
 Für den Testdienst in Render die beiden Geheimnisse `MITTE_TESTVERSAND_ID` und `MITTE_TESTVERSAND_SCHLUESSEL` eines eigenen Zugangs für Amazon SES in Frankfurt hinterlegen. Er braucht nur `ses:SendEmail` für den Absender `updates@mitte.de` und `ses:GetAccount` für die Statusprüfung. Mit `MITTE_TESTVERSAND=aktiv` neu bereitstellen. [Versandstatus](https://staging.mitte.de/gesundheit/versand) muss „Bereit“ melden. Die Prüfung sendet keine Nachricht. Zum Abschalten die Freigabe entfernen und erneut bereitstellen. Offene Terminmails können nach dem Wiedereinschalten weiterlaufen.
 
 - Direkt versandte Einladungen tragen „[MITTE Staging]“ im Betreff. Alle Mitglieder können E-Mails erhalten. Die Benachrichtigungseinstellungen gelten für beide Dienste. Allgemeine Hinweise laufen einmal über den gemeinsamen Postausgang.
-- Bei neuen Terminen, Bestätigungen, Änderungen und Absagen bekommt jeder aktive Gast mit eingeschalteten Terminmails eine eigene Nachricht. Wer den Termin organisiert, erhält keine Kopie. Feste Termine enthalten eine persönliche Kalenderdatei. Antworten auf Zeitvorschläge und die Freischaltung allein lösen keine Terminmail aus.
+- Bei der Terminfindung bekommen nur aktive Gäste mit eingeschalteten Terminmails eine Nachricht. Für die nächste Testversion gilt bei festen Terminen, Änderungen und Absagen dieselbe Einstellung auch für die organisierende Person. Jede Einladung enthält nur die eigene Teilnahmeadresse. Antworten auf Zeitvorschläge oder feste Termine lösen keine erneute Einladung aus.
 - Die Warteschlange liegt im bestehenden Termindatensatz. Bei Fehlern gibt es bis zu fünf Versuche pro Gast. Eine neuere Fassung ersetzt noch ausstehende Nachrichten für denselben Termin.
 
 `GET /api/sitzung` prüft die Anmeldung für das öffentliche Menü. Nur `PUT /api/sitzung` verlängert eine bestehende Sitzung. Der Dienst prüft Herkunft, Profilnummer, aktives Konto und Ablaufzeit. Die [Frist](../apps/api/sitzung.mjs) für Datenbank und Cookie beträgt 31 Tage. Die Fristen der Einmalcodes und des zweiten Faktors bleiben unverändert. Sitzungen nach einer Anmeldung mit [Passkey](passkeys.md) gelten genauso lange. Abmelden, Passwortwechsel und Kontosperre widerrufen die betroffenen Sitzungen. Bereits abgelaufene Sitzungen erfordern eine neue Anmeldung.
@@ -77,6 +87,12 @@ Unter **Mitglieder → Bewerbungen** sieht nur die Verwaltung die Liste und den 
 - **Zusage vermerken** sendet nichts. Erst **Einladung senden** verschickt die Einladung und gibt die Adresse frei. Die freie Registrierung bleibt gesperrt. Die bestehenden persönlichen Einladungen durch Mitglieder sind davon unabhängig.
 - Beim Eingang einer Bewerbung oder Antwort erhalten aktive Verwaltungskonten einen Hinweis ohne Bewerbungstext. Über **Verlauf → Aktualisieren** den aktuellen Stand laden. Der Verlauf unterscheidet interne Handlungen, versendete Nachrichten und Antworten. Der Dienst prüft den Stand beim Senden und erkennt wiederholte Übermittlungen desselben Auftrags. Bei unklarer Versandbestätigung zuerst Verlauf und Status beim Maildienst prüfen. Die Datenbank und der externe Versand können unabhängig voneinander ausfallen.
 - **Bewerbung löschen** entfernt auch Foto, Verlauf und Antwortwege. Versendete Einladungen bleiben erhalten. Sicherungen können die Angaben noch rund 31 Tage enthalten. Vor dem Echtbetrieb Aufbewahrungsfrist und Datenschutzhinweis prüfen. Bis zur Entscheidung löscht die Verwaltung von Hand.
+
+### Entwürfe aus KI-Apps in v0.4
+
+Die [lokale Vorschau](lokaler-test.md#profile-texte-und-bewerbungen) benötigt die [Migration 006](../apps/staging/migrationen/006_bewerbungsentwurf.sql). Auf der gemeinsamen Datenbank nur nach separater Freigabe und Sicherung anwenden. Ohne diese Migration funktioniert die bisherige manuelle Bearbeitung weiter. Staging sperrt Bewerbungen auch für KI-Apps.
+
+Die Tabelle `mitte.bewerbungsentwurf` bindet den Text an Bewerbung, Mitglied, Sitzung und gegebenenfalls die Webfreigabe. Der Dienst prüft beim Bestätigen den Empfänger und den Stand unter einer Datenbanksperre. Entwürfe laufen nach 30 Minuten ab. Beim nächsten Vorbereiten entfernt der Dienst abgelaufene Einträge. Das Löschen der Bewerbung, Sitzung oder Freigabe entfernt zugehörige Entwürfe sofort. Die Tagessicherung enthält den bestätigten Verlauf, offene Entwürfe bleiben ausgenommen. Der Nachweis von Lesezugriffen und Entwürfen im Protokoll enthält keine Nachrichtentexte.
 
 ### Posteingang für Bewerbungen
 
@@ -138,7 +154,11 @@ Die Angaben liegen im Profileintrag unter `kontakt`. Bestehende Profile funktion
 
 Alle angemeldeten Mitglieder sehen die Tickets und dürfen auch nach dem Abschluss antworten. Die Verwaltung erhält einen Hinweis zu neuen Tickets. Antworten erreichen die Person, die das Ticket erstellt hat, bisherige Beteiligte und die Verwaltung. Für eigene Beiträge gibt es keine Benachrichtigung.
 
-Bilder und Videos lassen sich im Ticket oder in einer Antwort auswählen, einfügen oder ablegen. Pro Datei gelten 10 MB, pro Beitrag 25 MB. Der Server prüft das Dateiformat und die Leserechte. Videos sind auf Feedback beschränkt. Wenn der Browser die Aufnahme nicht abspielen kann, bietet er sie zum Herunterladen an.
+## Medien und Anwesenheit in der lokalen v0.4
+
+Der gemeinsame Editor unterstützt Bilder, PDFs und Videos in Beiträgen und Gesprächen. Pro Datei gelten 10 MB, pro Beitrag 25 MB und höchstens 20 neue Dateien. Der Server prüft das Dateiformat und die Leserechte. Die PDF-Vorschau zeichnet die Seiten mit lokal ausgeliefertem PDF.js. Nur die Beteiligten können Dateien aus privaten Nachrichten abrufen. Ohne eingerichtete [Virenprüfung](virenpruefung.md) sind neue PDFs und Videos im gemeinsamen Betrieb gesperrt. Bilder werden weiterhin aus den Bildpunkten neu erzeugt.
+
+Die Online-Liste ist nur mit einer Mitgliedersitzung erreichbar. Sie gilt für den jeweiligen Serverprozess. Er hält aktive Kontokennungen bis zu fünf Minuten im Arbeitsspeicher. Es gibt keine Verlaufstabelle und keinen Zugriff über MCP. Mehrere gleichzeitig laufende Instanzen haben jeweils ihre eigene Liste.
 
 ## Geöffnete Desktop-App aktualisieren
 
@@ -164,9 +184,11 @@ Die [Auswahl](../.github/pruefumfang.mjs) berücksichtigt alle geänderten, vers
 
 | Umfang | Beispiele | Prüfungen |
 | --- | --- | --- |
-| Klein | Dokumentation, ausgewählte Stile und Symbole | Programm, Sicherheit, Datenbank, Chrome und aktuelle App mit Passkeys auf beiden Mac- und beiden Windows-Plattformen |
-| Standard | Aufgaben, Diskussionen, Darstellung und Fachfunktionen von MCP | Zusätzlich die früher veröffentlichten Desktop-Versionen mit dem aktuellen Dienst |
-| Vollständig | Anmeldung, Rechte, Datenbank, Desktop, Abhängigkeiten, Prüflogik und alles Unbekannte | Zusätzlich Windows-Pakete bauen, prüfen, installieren und deinstallieren |
+| Klein | Dokumentation, ausgewählte Stile und Symbole | Programm, Sicherheit, Datenbank und Chrome |
+| Standard | Aufgaben, Diskussionen, Terminoberfläche und Fachfunktionen von MCP | Zusätzlich die aktuelle App mit Passkeys auf Apple Silicon und Windows x64 |
+| Vollständig | Anmeldung, Rechte, Datenbank, Desktop, Abhängigkeiten, Prüflogik und alles Unbekannte | Zusätzlich Intel-Mac und Windows ARM64, frühere Desktop-Versionen sowie Bau, Installation und Deinstallation der Windows-Pakete |
+
+Die Desktop-Aufträge auf GitHub bestätigen den vorgesehenen Umfang auch dann, wenn ihr Plattformtest erst im vollständigen Lauf folgt. Neue Commits in einem Pull Request brechen dessen älteren Prüflauf ab.
 
 Die Zusammenfassung in GitHub zeigt den Umfang oder verlinkt den übernommenen Lauf. Bei einem internen Pull Request für `staging` müssen Ausgangsstand und eingereichter Commit zum tatsächlichen Merge passen. Für `main` zählt nur der erfolgreich veröffentlichte Stand des Testzweigs. In beiden Fällen müssen alle fünf Prüfungen, der gesamte Dateibaum samt Website, die Desktop-Markierungen und der Umfang übereinstimmen. Ein Nachweis gilt höchstens 24 Stunden. Ohne passenden Nachweis laufen die Tests erneut. Bei einem Fehler im Vergleich gilt der vollständige Umfang.
 

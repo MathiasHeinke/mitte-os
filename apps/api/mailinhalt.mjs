@@ -5,12 +5,14 @@ import Markdown from '../web/markdown-it/markdown-it.umd.min.js'
 const markdown=Markdown({html:false})
 
 // Nur sichtbaren Fließtext und ausdrücklich verlinkte Profile für Benachrichtigungen auswerten.
-// Code, Bildbeschreibungen sowie Titel und Ziele von Seitenlinks bleiben außen vor.
+// Zitate, Code, Bildbeschreibungen sowie Titel und Ziele von Seitenlinks bleiben außen vor.
 export function erwaehnungsquellen(inhalt) {
   const nummern=new Set()
   const texte=[]
+  let zitate=0
   for (const block of markdown.parse(inhalt,{})) {
-    if (block.type!=='inline') continue
+    if (block.tag==='blockquote') zitate+=block.nesting
+    if (zitate || block.type!=='inline') continue
     let imLink=false
     for (const [i,teil] of block.children.entries()) {
       if (teil.type==='link_open') {
@@ -27,7 +29,7 @@ export function erwaehnungsquellen(inhalt) {
 
 const kompakt=text=>String(text??'').replace(/[\s\p{Cc}]+/gu,' ').trim()
 export function auszug(inhalt,name) {
-  let bilder=0,videos=0
+  let bilder=0,videos=0,pdfs=0
   const teile=[]
   for (const block of markdown.parse(inhalt||'',{})) {
     if (block.type==='inline') {
@@ -35,6 +37,7 @@ export function auszug(inhalt,name) {
       for (const teil of block.children) {
         if (teil.type==='image') {
           if (teil.attrGet('src')?.startsWith('video:')) videos++
+          else if (teil.attrGet('src')?.startsWith('pdf:')) pdfs++
           else bilder++
         } else if (['text','code_inline'].includes(teil.type)) {
           // Das @ kennzeichnet einen Seitenverweis nur im Markdown. In der Mail steht der Titel allein.
@@ -47,7 +50,7 @@ export function auszug(inhalt,name) {
       teile.push(zeile)
     } else if (['fence','code_block'].includes(block.type)) teile.push(block.content)
   }
-  const anhang=[bilder && bilder+(bilder===1?' Bild':' Bilder'),videos && videos+(videos===1?' Video':' Videos')].filter(Boolean).join(' · ')
+  const anhang=[bilder && bilder+(bilder===1?' Bild':' Bilder'),videos && videos+(videos===1?' Video':' Videos'),pdfs && pdfs+(pdfs===1?' PDF':' PDFs')].filter(Boolean).join(' · ')
   let text=kompakt(teile.join(' '))
   // Bei langen Beiträgen den Satz um die Erwähnung mitnehmen.
   if (text.length>500 && name) {

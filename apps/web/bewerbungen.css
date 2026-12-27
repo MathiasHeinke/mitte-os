@@ -2,6 +2,9 @@
 .bewerbungsschritt {margin:0 0 30px;overflow-wrap:anywhere}
 .bewerbungsschritt .aktionen {margin-top:14px;flex-wrap:wrap}
 .bewerbungspost {margin-top:20px;padding-top:16px;border-top:1px solid var(--linie);display:grid;gap:6px}
+.ki-entwurf {margin-bottom:26px;padding:18px;border:1px solid var(--linie);border-radius:14px;overflow-wrap:anywhere}
+.ki-entwurf .brieftext {white-space:pre-wrap;padding:10px 0}
+.ki-entwurf .aktionen {flex-wrap:wrap}
 .bewerbungspost a {justify-self:start}
 .bewerbungspost p {margin:0}
 #bewerbungsmeldung:not(:empty) {margin-top:12px;font-weight:480;color:#9e291c}

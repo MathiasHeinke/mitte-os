@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {empfang} from '../apps/staging/posteingang.mjs'
+import {testantwort} from './terminpostfach.mjs'
 import {terminverwaltung} from '../apps/staging/termine.mjs'
 
 const video={url:'wss://mitte-test.livekit.cloud',key:'test',secret:randomUUID()}
@@ -9,8 +11,8 @@ const ort={art:'livekit'}
 const zeit=Math.ceil(Date.now()/60000)*60000+300000
 const plan={titel:'Offene Runde',zeiten:[zeit],dauer:45,gaeste:[2],ort}
 
-async function umgebung(t,testbetrieb=true,zugang=video,testversand=false) {
-  const u=await pruefumgebung(t,0,false,testbetrieb,'127.0.0.1',undefined,zugang,testversand)
+async function umgebung(t,testbetrieb=true,zugang=video,testversand=false,lokaleVorschau=false) {
+  const u=await pruefumgebung(t,0,false,testbetrieb,'127.0.0.1',undefined,zugang,testversand,lokaleVorschau)
   async function anmelden(name) {
     const mail=name.toLowerCase()+'@example.org',uid=randomUUID(),passwort=randomUUID()
     u.konten.set(uid,passwort)
@@ -36,7 +38,9 @@ test('Staging trennt Termine und Video vom allgemeinen Stand und von nicht einge
   const antworten=await Promise.all([kim(pfad,'POST',neu),kim(pfad,'POST',neu)])
   for (const r of antworten) assert.equal(r.status,200)
   const weg=pfad+'/'+neu.vorgang,raum='/os/konferenz/'+neu.vorgang
-  assert.equal((await (await max(pfad)).json()).length,1)
+  const liste=await (await max(pfad)).json()
+  assert.equal(liste.length,1)
+  assert.equal(liste[0].teilnehmerMails,undefined)
   assert.deepEqual(await (await lea(pfad)).json(),[])
   assert.doesNotMatch(await (await max('/api/stand')).text(),/Offene Runde/)
   assert.equal((await max(weg+'/einlass','POST')).status,403)
@@ -53,24 +57,33 @@ test('Staging trennt Termine und Video vom allgemeinen Stand und von nicht einge
   assert.equal((await lea(weg,'PUT',wahl)).status,404)
   const seite=await max(raum)
   assert.match(seite.headers.get('permissions-policy'),/camera=\(self\), microphone=\(self\)/)
-  assert.match(await seite.text(),/data-konto="2"/)
+  const html=await seite.text()
+  assert.match(html,/data-konto="2"/)
+  const personen=JSON.parse(decodeURIComponent(html.match(/data-profile="([^"]+)"/)[1]))
+  assert.deepEqual(personen.sort((a,b)=>a.konto-b.konto),[
+    {konto:1,name:'Kim',foto:null},{konto:2,name:'Max',foto:null}
+  ])
   assert.match((await max('/os/termine')).headers.get('permissions-policy'),/camera=\(\)/)
   assert.match((await max('/os/livekit.js')).headers.get('content-type'),/javascript/)
   const karte=await (await max(weg+'/einlass','POST')).json()
   const token=JSON.parse(Buffer.from(karte.token.split('.')[1],'base64url'))
   assert.equal(token.video.room,'staging-termin-'+neu.vorgang+'-0')
   assert.equal(token.sub,'mitglied-2')
+  assert.equal(token.video.canPublishData,true)
+  assert.ok(!token.video.roomAdmin)
   const ics=(await (await max(weg+'/kalender.ics')).text()).replaceAll('\r\n ','')
   assert.ok(ics.includes('https://staging.mitte.de'+raum))
   assert.doesNotMatch(ics,/kim@|\.livekit\.cloud|token=/)
   assert.ok((await (await max(weg+'/vorschau')).text()).includes('https://staging.mitte.de'+raum))
   assert.equal((await kim(weg,'PUT',{aktion:'absagen',version:3})).status,200)
+  assert.deepEqual((await (await max(weg)).json()).teilnehmerMails,{1:'kim@example.org',2:'max@example.org'})
   assert.equal((await max(weg+'/einlass','POST')).status,403)
   assert.equal((await max(raum)).status,404)
   assert.equal((await pool.query('SELECT 1 FROM mitte.hinweis')).rowCount,0)
   assert.equal(post.length,0)
   await pool.query('UPDATE mitte.konto SET aktiv=false WHERE id=2')
   assert.equal((await max(weg)).status,401)
+  assert.deepEqual((await (await kim(weg)).json()).teilnehmerMails,{1:'kim@example.org'})
 })
 
 test('Feste Termine aus Artikelkommentaren sind sofort und nur für Eingeladene im Kalender verfügbar',async t=>{
@@ -102,7 +115,19 @@ test('Einladungen aus Chats hängen an festen Konten. KI-Apps erhalten keinen Sc
   assert.throws(()=>terminverwaltung(pool).schreiben(null,plan,{id:1,freigabe:'App'}),{status:403})
 })
 
-test('Die Terminvorschau bleibt auf den Testbetrieb beschränkt, ohne Videozugang sind Treffen vor Ort möglich',async t=>{
+test('Die lokale Vorschau verbindet Termine und Mitgliederverwaltung ohne Cloud oder Terminversand',async t=>{
+  const lokal={...video,url:'ws://127.0.0.1:7880',lokal:true}
+  const {kim}=await umgebung(t,false,lokal,false,true)
+  const {profil}=await (await kim('/api/stand')).json()
+  assert.equal(profil.konferenz,'lokal')
+  assert.ok(!profil.testbetrieb)
+  assert.equal((await kim('/api/termine','POST',plan)).status,200)
+  assert.equal((await kim('/api/termine','POST',{...plan,perMail:true})).status,409)
+  const ohne=await umgebung(t,false,video,false,true)
+  assert.equal((await ohne.kim('/api/termine','POST',plan)).status,409)
+})
+
+test('Der Hauptdienst bleibt ohne Terminvorschau, ohne Videozugang sind Treffen vor Ort möglich',async t=>{
   const {kim}=await umgebung(t,false)
   assert.equal((await kim('/api/termine')).status,404)
   assert.equal((await kim('/os/livekit.js')).status,404)
@@ -112,7 +137,7 @@ test('Die Terminvorschau bleibt auf den Testbetrieb beschränkt, ohne Videozugan
   assert.equal((await ohne.kim('/api/termine','POST',{...plan,ort:{art:'adresse',wert:'Forum'}})).status,200)
 })
 
-test('Terminpost auf Staging erreicht nur Gäste, verschickt Kalender und trennt den allgemeinen Postausgang',async t=>{
+test('Feste Termine erreichen auch die Organisation, die Terminfindung nur Gäste. Der allgemeine Postausgang bleibt getrennt',async t=>{
   const {kim,max,lea,pool,post,ausgang}=await umgebung(t,true,video,true)
   const ziel='/api/termine'
   assert.equal((await (await kim('/api/stand')).json()).profil.terminversand,true)
@@ -134,25 +159,96 @@ test('Terminpost auf Staging erreicht nur Gäste, verschickt Kalender und trennt
   assert.equal((await max(pfad,'PUT',fest)).status,403)
   assert.equal((await kim(pfad,'PUT',fest)).status,200)
   await ausgang.warten()
-  assert.equal(post.length,4)
-  assert.match(post[2].text,/https:\/\/staging.mitte.de\/os\/konferenz\//)
-  assert.match(post[2].optionen.kalender,/METHOD:REQUEST/)
-  assert.match(post[2].optionen.kalender,/mailto:max@example.org/)
-  assert.doesNotMatch(post[2].optionen.kalender,/lea@example|kim@example/)
+  assert.deepEqual(post.slice(2).map(p=>p.mail),['kim@example.org','max@example.org','lea@example.org'])
+  assert.match(post[2].text,/organisierst/)
+  assert.match(post[2].optionen.kalender,/PARTSTAT=ACCEPTED/)
+  assert.match(post[3].text,/https:\/\/staging.mitte.de\/os\/konferenz\//)
+  assert.match(post[3].html,/Zu- oder absagen/)
+  const einladung=post[3].optionen.kalender.replaceAll('\r\n ','')
+  assert.match(einladung,/METHOD:REQUEST/)
+  assert.match(einladung,/mailto:max@example.org/)
+  assert.doesNotMatch(einladung,/lea@example|kim@example/)
   const einstellung={art:'mail',schalter:'termin',aktiv:false}
   assert.equal((await lea('/api/persoenlich','PUT',einstellung)).status,200)
   assert.equal((await kim(pfad,'PUT',{...fest,version:2,zeit:zeit+60000})).status,200)
   await ausgang.warten()
-  assert.equal(post.length,5)
-  assert.match(post[4].optionen.kalender,/SEQUENCE:1/)
+  assert.deepEqual(post.slice(5).map(p=>p.mail),['kim@example.org','max@example.org'])
+  assert.match(post[6].optionen.kalender,/SEQUENCE:1/)
   assert.equal((await kim(pfad,'PUT',{aktion:'absagen',version:3,perMail:true})).status,200)
   await ausgang.warten()
-  assert.equal(post.length,6)
-  assert.equal(post[5].mail,'max@example.org')
-  assert.match(post[5].optionen.kalender,/METHOD:CANCEL/)
-  assert.doesNotMatch(post[5].text,/konferenz/)
+  assert.deepEqual(post.slice(7).map(p=>p.mail),['kim@example.org','max@example.org'])
+  assert.match(post[8].optionen.kalender,/METHOD:CANCEL/)
+  assert.doesNotMatch(post[8].text,/konferenz/)
   assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status='offen'")).rowCount,1)
   assert.equal((await pool.query("SELECT 1 FROM mitte.termin WHERE inhalt ? 'post'")).rowCount,0)
+})
+
+test('Kalenderantworten gelten nur für das eingeladene Konto und die aktuelle Terminfassung',async t=>{
+  const {kim,max,lea,post,pool,ausgang,ort,ursprung,terminschluessel}=await umgebung(t,true,video,true)
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('jonas@example.org','Jonas',$1)",[randomUUID()])
+  const termin={...plan,fest:true,vorgang:randomUUID(),gaeste:[2,3],perMail:true}
+  const weg='/api/termine/'+termin.vorgang
+  const stand=async()=>await (await kim(weg)).json()
+  assert.equal((await kim('/api/termine','POST',termin)).status,200)
+  await ausgang.warten()
+  const [,gast,andere]=post
+  assert.notEqual(gast.optionen.antwort,andere.optionen.antwort)
+  assert.match(gast.optionen.kalender,/PARTSTAT=NEEDS-ACTION;RSVP=TRUE/)
+  assert.equal(await (await max(weg+'/kalender.ics')).text(),gast.optionen.kalender)
+  const zustellen=async daten=>(await fetch(ort+'/api/termine/kalenderantwort',{method:'POST',
+    headers:{origin:ursprung,'content-type':'application/json'},body:JSON.stringify(daten)})).status
+  const jetzt=Date.now()
+  const sendung=async(brief,wahl,zeitpunkt,von,ziel)=>{
+    const {ses,roh}=testantwort(brief,wahl,zeitpunkt,von,ziel)
+    return empfang(ses,roh,terminschluessel)
+  }
+  const {ses,roh}=testantwort(gast,'ACCEPTED')
+  assert.equal(await empfang({...ses,receipt:{...ses.receipt,dmarcVerdict:{status:'FAIL'}}},roh,terminschluessel),undefined)
+  assert.equal(await empfang(ses,Buffer.from(roh.toString().replace('METHOD:REPLY','METHOD:REQUEST')),terminschluessel),undefined)
+  assert.equal(await empfang(ses,Buffer.from(roh.toString().replace('From: max','From: lea')),terminschluessel),undefined)
+  assert.equal(await sendung(gast,'DELEGATED',jetzt),undefined)
+  const ja=await sendung(gast,'ACCEPTED',jetzt)
+  assert.equal(await zustellen({}),403)
+  assert.equal(await zustellen({...ja,daten:ja.daten+' '}),403)
+  assert.equal(await zustellen(await sendung(gast,'DECLINED',jetzt,'lea@example.org')),403)
+  assert.equal(await zustellen(await sendung(gast,'DECLINED',jetzt,'fremd@example.org')),403)
+  assert.equal((await stand()).teilnahmen,undefined)
+  assert.equal(await zustellen(ja),204)
+  assert.equal(await zustellen(ja),204)
+  assert.equal((await stand()).version,1)
+  assert.equal((await stand()).teilnahmen[2].wahl,'ja')
+  const vielleicht=await sendung(gast,'TENTATIVE',jetzt+1000)
+  assert.equal(await zustellen(vielleicht),204)
+  assert.equal((await stand()).teilnahmen[2].wahl,'vielleicht')
+  assert.equal(await zustellen(await sendung(gast,'DECLINED',jetzt+2000)),204)
+  assert.equal(await zustellen(ja),204)
+  const nein=await stand()
+  assert.equal(nein.teilnahmen[2].wahl,'nein')
+  assert.equal(nein.folge,0)
+  assert.equal(nein.version,3)
+  assert.equal(post.length,3)
+  assert.equal((await lea(weg,'PUT',{aktion:'teilnahme',wahl:'ja',version:0,folge:0,vorher:null})).status,200)
+  const sekunde=Math.ceil(Date.now()/1000)*1000
+  const vorher=await sendung(andere,'TENTATIVE',sekunde+100)
+  assert.equal(await zustellen(vorher),204)
+  assert.equal(await zustellen(await sendung(andere,'DECLINED',sekunde+200)),204)
+  assert.equal(await zustellen(vorher),204)
+  assert.deepEqual((await stand()).teilnahmen[3],{wahl:'nein',stand:sekunde+200})
+  const neu={aktion:'festlegen',version:6,zeit:zeit+60000,ort:plan.ort,perMail:true}
+  assert.equal((await kim(weg,'PUT',neu)).status,200)
+  await ausgang.warten()
+  assert.equal(post.length,6)
+  assert.equal(post[4].optionen.antwort,gast.optionen.antwort)
+  assert.equal(await zustellen(await sendung(gast,'ACCEPTED',jetzt+3000)),204)
+  assert.equal((await stand()).teilnahmen,undefined)
+  assert.equal(await zustellen(await sendung(post[4],'ACCEPTED',jetzt+4000)),204)
+  assert.equal((await stand()).teilnahmen[2].wahl,'ja')
+  assert.equal((await kim(weg,'PUT',{aktion:'absagen',version:neu.version+2,perMail:true})).status,200)
+  await ausgang.warten()
+  assert.equal(await zustellen(await sendung(post[4],'DECLINED',jetzt+5000)),204)
+  assert.equal((await stand()).version,neu.version+3)
+  assert.equal(post.length,9)
+  assert.doesNotMatch(post[7].optionen.kalender,/RSVP=TRUE/)
 })
 
 test('Keine nachträglichen Mails für alte Termine und keine Doppelzustellung nach Wiederholung',async t=>{
@@ -173,7 +269,7 @@ test('Keine nachträglichen Mails für alte Termine und keine Doppelzustellung n
   versand.senden=original
   await pool.query("UPDATE mitte.termin SET inhalt=jsonb_set(inhalt,'{post,ab}','0') WHERE id=$1",[neu.vorgang])
   await Promise.all([ausgang(),ausgang()])
-  assert.equal(post.length,1)
+  assert.deepEqual(post.map(p=>p.mail),['kim@example.org','max@example.org'])
   assert.match(post[0].optionen.kalender,/METHOD:REQUEST/)
   const gesperrt=await umgebung(t)
   assert.equal((await gesperrt.kim(pfad,'POST',neu)).status,409)

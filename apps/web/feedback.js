@@ -13,7 +13,7 @@ function feedbackSeite() {
         <small>Für alle Mitglieder sichtbar</small>
       </div>
       ${editorText('inhalt','Was ist passiert oder was wünschst du dir?',t.inhalt,true)}
-      <small>Bilder und Videos (MP4, MOV, WebM) · bis 10 MB je Datei, insgesamt 25 MB</small>
+      <small>Bilder, PDFs und Videos (MP4, MOV, WebM) · bis 10 MB je Datei, insgesamt 25 MB</small>
       ${editorAktionen('Ticket erstellen')}
     </form>`
   }
@@ -45,8 +45,6 @@ function feedbackSeite() {
       </a>`).join('') || `<p class="leer">${archiv?'Noch keine abgeschlossenen Tickets.':'Keine offenen Tickets. Melde einen Fehler oder schlage eine neue Funktion für MITTE OS vor.'}</p>`}</div>`
 }
 function speichereTicket({titel,art,inhalt}) {
-  inhalt=beitraege.mitAnhaengen(inhalt)
-  beitraege.ticketLeeren()
   const ticket={id:neuId(),titel,art,inhalt,zeit:Date.now(),person:profil().name,erledigt:false,kommentare:[]}
   daten.feedback.unshift(ticket)
   return 'feedback/'+ticket.id

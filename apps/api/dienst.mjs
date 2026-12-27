@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { lokaleTermine, kalender, terminVorschau } from './termine.mjs'
-import { konferenzZugang, konferenzKopf, einlass } from './konferenz.mjs'
+import { konferenzZugang, konferenzKopf, raumseite, einlass } from './konferenz.mjs'
 import { auswerten, lokaleUmfragen, umfrageOrt } from './umfragen.mjs'
 import { appDownloads } from './app-download.mjs'
 import nachrichtenregeln from '../web/lesestand.js'
@@ -16,7 +16,8 @@ import { oeffentlicheUpdates } from '../web/neuerungen.js'
 import { sicherheitskopf, mailvorschau, videoseite } from './sicherheitskopf.mjs'
 import { profilAenderung, profilFormular, profilPasst } from './profil.mjs'
 import { kontaktErgaenzen } from './kontakt.mjs'
-import { mediumSenden } from './medien.mjs'
+import { anwesenheit } from './anwesenheit.mjs'
+import { formatPasst, medienart, mediumSenden } from './medien.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { kontodienst } from './konten.mjs'
@@ -86,7 +87,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
       db.exec('ALTER TABLE bilder ADD COLUMN beteiligte TEXT')
       const zuordnen=db.prepare('UPDATE bilder SET beteiligte=? WHERE id=? AND beteiligte IS NULL')
       for (const m of JSON.parse(stand.get().inhalt)?.nachrichten||[]) {
-        for (const [,id] of m.inhalt.matchAll(/bild:([a-f0-9]{16})/g)) {
+        for (const [,id] of m.inhalt.matchAll(/(?:bild|video|pdf):([a-f0-9]{16})/g)) {
           zuordnen.run(JSON.stringify([m.von,...empfaenger(m)]),id)
         }
       }
@@ -169,14 +170,13 @@ export function lokalerDienst(datei,website=nachbarseite) {
     const bilder=[]
     let groesse=0
     for (const bild of paket.bilder) {
-      const video=/^video\/(mp4|webm|quicktime)$/.test(bild?.format)
-      if (!/^[a-f0-9]{16}$/.test(bild?.id) || !inhalt.includes((video?'video:':'bild:')+bild.id) ||
-        (!video && !/^image\/(png|jpeg|webp|gif|avif)$/.test(bild.format)) || typeof bild.inhalt!=='string') return 400
+      const art=medienart(bild?.format)
+      if (!art || !/^[a-f0-9]{16}$/.test(bild?.id) || !inhalt.includes(art+':'+bild.id) ||
+          typeof bild.inhalt!=='string') return 400
       const bytes=Buffer.from(bild.inhalt,'base64')
       groesse+=bytes.length
       if (!bytes.length || bytes.length>10*1024*1024 || groesse>25*1024*1024) return 413
-      if (video && !JSON.stringify(paket.daten.feedback||[]).includes('video:'+bild.id)) return 400
-      const m=paket.daten.nachrichten.find(m=>m.inhalt.includes('bild:'+bild.id))
+      const m=paket.daten.nachrichten.find(m=>m.inhalt.includes(art+':'+bild.id))
       bilder.push([bild.id,bild.format,bytes,m?JSON.stringify([m.von,...empfaenger(m)]):null])
     }
     paket.daten.nachrichten=nachrichten
@@ -206,6 +206,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
     }
   }
 
+  const online=anwesenheit()
   const termine=lokaleTermine(db)
   const zugang=konferenzZugang()
   const download=appDownloads()
@@ -235,8 +236,9 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       const sitzung=konten.sitzung(anfrage,antwort)
       const {profil}=sitzung
-      if (anfrage.method!=='GET' && origin!=='http://'+host) return senden(403)
+      if (!['GET','HEAD'].includes(anfrage.method) && origin!=='http://'+host) return senden(403)
       if (anfrage.method==='POST' && pfad==='/abmelden') {
+        if (profil) online.entfernen(profil.id)
         sitzung.setzen(null)
         return weiter('/')
       }
@@ -256,6 +258,12 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
       if (pfad.startsWith('/api/') && !profil) return senden(401)
+      if (pfad==='/api/anwesenheit') {
+        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
+        if (anfrage.method==='PUT') online.melden(profil.id)
+        else if (anfrage.method!=='GET') return senden(405)
+        return json(online.liste())
+      }
       const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|vorschau|kalender\.ics))?)?$/.exec(pfad)
       if (termin) {
         const [,id,teil]=termin
@@ -268,13 +276,15 @@ export function lokalerDienst(datei,website=nachbarseite) {
           if (teil==='vorschau') {
             mailvorschau(antwort)
             const person=konten.mitglieder().find(p=>p.konto===t.von)
-            return html(terminVorschau(t,'http://'+host,person?.name??'Ein Mitglied'))
+            return html(terminVorschau(t,'http://'+host,person?.name??'Ein Mitglied',profil.id))
           }
           if (teil==='kalender.ics') {
             antwort.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
-            return senden(200,kalender(t,'http://'+host,profil.mail),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
+            return senden(200,kalender(t,'http://'+host,profil.mail,profil.id),'text/calendar; charset=utf-8; method='+(t.abgesagt?'CANCEL':'REQUEST'))
           }
-          return teil?senden(405):json(t)
+          if (teil) return senden(405)
+          const personen=db.prepare('SELECT id,mail FROM zugang WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(t.kreis))
+          return json({...t,teilnehmerMails:Object.fromEntries(personen.map(p=>[p.id,p.mail]))})
         }
         if (teil==='einlass' && methode==='POST') return json(await einlass(termine.holen(id,profil.id),profil,zugang))
         if (teil || methode!==(id?'PUT':'POST')) return senden(405)
@@ -352,10 +362,20 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
         const paket=JSON.parse(await lesen(anfrage,40*1024*1024))
         if (!sitzung.gueltig()) return senden(401)
+        if (!Array.isArray(paket?.bilder) || paket.bilder.length>20) return senden(400)
+        // Vor dem synchronen SQLite-Schreibvorgang prüfen, damit die
+        // Versionskontrolle und das Speichern nicht unterbrochen werden.
+        for (const datei of paket.bilder) {
+          if (!datei || typeof datei.inhalt!=='string') return senden(400)
+          if (medienart(datei.format)==='bild') continue
+          const bytes=Buffer.from(datei.inhalt,'base64')
+          if (bytes.length>10*1024*1024) return senden(413)
+          if (!await formatPasst(datei.format,bytes)) return senden(400)
+        }
         const status=schreiben(paket,profil)
         return status===200?json({version:paket.version+1}):senden(status)
       }
-      if (anfrage.method!=='GET') return senden(405)
+      if (anfrage.method!=='GET' && !(anfrage.method==='HEAD' && /^\/api\/bilder\/[a-f0-9]{16}$/.test(pfad))) return senden(405)
       if (['/werkstatt','/werkstatt/','/werkstatt/index.html'].includes(pfad)) return weiter('/os/'+url.search)
       if (pfad==='/os/livekit.js' && profil) {
         const skript=new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url)
@@ -367,7 +387,8 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (!t.zeit || t.ort.art!=='livekit') return senden(404)
         konferenzKopf(antwort,zugang)
         const datei=await dateiLesen('/os/konferenz.html',website)
-        return html(datei.inhalt.toString().replace('data-konto=""','data-konto="'+profil.id+'"'))
+        const kreis=new Set(t.kreis)
+        return html(raumseite(datei.inhalt,profil.id,konten.mitglieder().filter(p=>kreis.has(p.konto))))
       }
       const unterseite=osSeite.test(pfad)
       if (unterseite || ['/os','/os/','/os/index.html'].includes(pfad)) {

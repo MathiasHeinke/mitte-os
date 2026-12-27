@@ -1,7 +1,31 @@
+import {fileTypeFromBuffer} from 'file-type'
+
+export function medienart(format) {
+  if (format==='application/pdf') return 'pdf'
+  if (/^video\/(mp4|webm|quicktime)$/.test(format)) return 'video'
+  if (/^image\/(png|gif|webp|jpeg|avif)$/.test(format)) return 'bild'
+}
+
+// Für beide Dienste gelten dieselben Dateitypen. PDFs brauchen auch einen
+// abgeschlossenen Dokumentverweis. Die Vorschau zeichnet nur die Seiten.
+export async function formatPasst(format,puffer) {
+  if (!medienart(format)) return false
+  if (format==='application/pdf' && (
+    !/^%PDF-[12]\.\d/.test(puffer.subarray(0,8).toString('latin1')) ||
+    !/startxref\s+\d+\s+%%EOF\s*$/.test(puffer.subarray(-1024).toString('latin1'))
+  )) return false
+  const typ=await fileTypeFromBuffer(puffer).catch(()=>null)
+  return typ?.mime===format
+}
+
 // Safari fordert bei Videos oft erst einen kleinen Ausschnitt an.
 export function mediumSenden(req,res,format,inhalt) {
   const daten=Buffer.from(inhalt)
   let status=200,teil=daten
+  if (format==='application/pdf') {
+    res.setHeader('Content-Disposition','attachment; filename="Dokument.pdf"')
+    res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; sandbox")
+  }
   res.setHeader('Accept-Ranges','bytes')
   const bereich=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'')
   if (bereich && (bereich[1] || bereich[2])) {

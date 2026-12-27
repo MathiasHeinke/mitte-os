@@ -1,6 +1,18 @@
 import { SESv2Client, SendEmailCommand, GetAccountCommand } from '@aws-sdk/client-sesv2'
 import { z } from 'zod'
+import MailComposer from 'nodemailer/lib/mail-composer'
 import { vorschauquelle, wortmarke } from './wortmarke.mjs'
+
+// Die Kalendereinladung ist auch ein eigener Teil der Nachricht, damit Kalenderprogramme direkt antworten können.
+export function kalendermail(mail,betreff,text,html,kalender,antwort,absender='MITTE <updates@mitte.de>') {
+  const logo=html?.includes(vorschauquelle)
+  return new MailComposer({
+    disableFileAccess:true,disableUrlAccess:true,from:absender,to:mail,replyTo:antwort,subject:betreff,text,
+    html:html?.replace(vorschauquelle,'cid:wortmarke@mitte.de'),
+    attachments:logo?[{filename:'wortmarke.png',content:wortmarke,cid:'wortmarke@mitte.de',contentType:'image/png'}]:[],
+    icalEvent:{method:kalender.includes('\r\nMETHOD:CANCEL\r\n')?'CANCEL':'REQUEST',filename:'mitte.ics',content:kalender}
+  }).compile().build()
+}
 
 // Die Freigabe gilt sowohl für Bestätigungscodes als auch für Benachrichtigungen.
 export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(optionen)) {
@@ -33,8 +45,16 @@ export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(op
   }
   const inhalt=Data=>({Data,Charset:'UTF-8'})
   async function senden(mail,betreff,text,html,{hinweis=false,foto,fotos=[],antwort,kalender}={}) {
-    if (antwort && !/^b-[a-f0-9]{48}@antwort\.mitte\.de$/.test(antwort)) throw new Error('Ungültige Antwortadresse.')
+    if (antwort && !(kalender?/^t-[a-f0-9]{48}@antwort\.mitte\.de$/:/^b-[a-f0-9]{48}@antwort\.mitte\.de$/).test(antwort)) throw new Error('Ungültige Antwortadresse.')
     if (!erlaubt(mail)) throw new Error('Diese Adresse ist für den Versandtest nicht freigegeben.')
+    const titel=(umgebung.MITTE_TESTVERSAND==='aktiv'?'[MITTE Staging] ':produktiv()?'':'[MITTE Test] ')+betreff
+    const adresse=antwort??(hinweis?'nicht-antworten@mitte.de':'christian@mitte.de')
+    const kopf={FromEmailAddress:'MITTE <updates@mitte.de>',ReplyToAddresses:[adresse],Destination:{ToAddresses:[mail]}}
+    if (kalender) {
+      const Data=await kalendermail(mail,titel,text,html,kalender,adresse)
+      await client.send(new SendEmailCommand({...kopf,Content:{Raw:{Data}}}))
+      return
+    }
     const bilder=[]
     function einbetten(id,typ,daten) {
       const kennung=id+'@mitte.de'
@@ -46,15 +66,9 @@ export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(op
     html=html?.replace(`src="${vorschauquelle}"`,()=>`src="${einbetten('wortmarke','image/png',wortmarke)}"`)
     if (foto) einbetten('profil','image/jpeg',foto)
     else fotos.forEach((bild,i)=>einbetten('profil-'+(i+1),'image/jpeg',bild))
-    const brief={Subject:inhalt((umgebung.MITTE_TESTVERSAND==='aktiv'?'[MITTE Staging] ':produktiv()?'':'[MITTE Test] ')+betreff),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}
-    if (kalender) bilder.push({FileName:'mitte.ics',ContentType:'text/calendar; charset=UTF-8; method='+
-      (kalender.includes('\r\nMETHOD:CANCEL\r\n')?'CANCEL':'REQUEST'),ContentDisposition:'ATTACHMENT',
-      ContentTransferEncoding:'BASE64',RawContent:Buffer.from(kalender)})
+    const brief={Subject:inhalt(titel),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}
     if (bilder.length) brief.Attachments=bilder
-    await client.send(new SendEmailCommand({
-      FromEmailAddress:'MITTE <updates@mitte.de>',ReplyToAddresses:[antwort?antwort:hinweis?'nicht-antworten@mitte.de':'christian@mitte.de'],
-      Destination:{ToAddresses:[mail]},Content:{Simple:brief}
-    }))
+    await client.send(new SendEmailCommand({...kopf,Content:{Simple:brief}}))
   }
   return {erlaubt,senden,pruefen,produktiv}
 }
