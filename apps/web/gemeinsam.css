@@ -30,16 +30,31 @@
 .teamwahl label:hover {background:var(--hover)}
 .teamwahl .person {width:23px; height:23px}
 .teamwahl input[type=checkbox] {margin:0; width:16px; height:16px; flex:none; accent-color:var(--blau)}
+#mitgliedersuche {display:flex; align-items:center; gap:12px; padding:0 0 14px}
+#mitgliedersuche>div {position:relative; flex:1; max-width:350px}
+#mitgliedersuche svg {position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--leise); pointer-events:none}
+#mitgliedersuche input {padding:8px 10px 8px 36px; border:1px solid var(--kontur); border-radius:10px; background:var(--eingabe); height:36px}
+#mitgliedersuche input:focus {border-color:var(--fokus); outline:1px solid var(--fokus); outline-offset:0}
+#mitgliedersuche [role=status] {margin-left:auto; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap}
 .mitgliederliste {width:100%; table-layout:fixed; border-spacing:0; text-align:left; font-size:13px}
 .mitgliederliste :is(th,td) {padding:10px 7px; text-align:left; font-weight:inherit; vertical-align:middle}
 .mitgliederliste thead th {padding-block:7px; background:var(--hover); font-size:12px; color:var(--leise); font-weight:460}
 .mitgliederliste th:first-child {padding-left:12px; border-top-left-radius:7px}
 .mitgliederliste thead th:last-child {border-top-right-radius:7px}
+.mitgliederliste.mit-teams thead th:has(button) {padding-block:0}
+.mitgliederliste [data-sortieren] {width:100%; min-height:36px; justify-content:flex-start; gap:3px; border-radius:4px; white-space:nowrap}
+.mitgliederliste [data-sortieren] svg {visibility:hidden; stroke-width:2}
+.mitgliederliste [aria-sort] button {color:var(--blau); font-weight:550}
+.mitgliederliste [aria-sort] svg {visibility:visible}
+.mitgliederliste [aria-sort=descending] svg {transform:rotate(180deg)}
+.mitgliederliste [data-sortieren]:is(:hover,:focus-visible) {color:var(--blau)}
+.mitgliederliste th:not([aria-sort]) button:is(:hover,:focus-visible) svg {visibility:visible; opacity:.65}
+.mitgliederliste th:not([aria-sort]) [data-sortieren=Karma] svg {transform:rotate(180deg)}
 .mitgliederliste.mit-teams thead th:first-child {width:25%}
 .mitgliederliste.mit-teams thead th:nth-child(2) {width:10%}
-.mitgliederliste.mit-teams thead th:nth-child(3) {width:8%}
-.mitgliederliste.mit-teams thead th:nth-child(4) {width:12%}
-.mitgliederliste.mit-teams thead th:nth-child(5) {width:19%}
+.mitgliederliste.mit-teams thead th:nth-child(3) {width:76px}
+.mitgliederliste.mit-teams thead th:nth-child(4) {width:15%}
+.mitgliederliste.mit-teams thead th:nth-child(5) {width:16%}
 .mitgliederliste .postspalte {width:44px; padding:0 6px}
 .personenreihe :is(th,td) {height:55px; border-bottom:1px solid var(--linie); overflow-wrap:anywhere}
 .personenreihe .zeile {gap:8px; font-weight:500}
@@ -66,7 +81,17 @@
 .schreiben:hover {background:var(--hover)}
 @container (max-width:660px) {
   .mitgliederliste, .mitgliederliste tbody {display:block}
-  .mitgliederliste thead {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+  .mitgliederliste:not(.mit-teams) thead, .mitgliederliste.mit-teams thead th:nth-child(n+5) {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0}
+  .mitgliederliste.mit-teams thead {display:block}
+  .mitgliederliste.mit-teams thead tr {display:flex; background:var(--hover); border-radius:8px}
+  .mitgliederliste.mit-teams thead tr th:has(button) {flex:1; padding:0; background:none}
+  .mitgliederliste [data-sortieren] {justify-content:center; min-height:44px}
+  .mitgliederliste th:not([aria-sort]) svg {display:none}
+  #mitgliedersuche {padding-bottom:10px}
+  #mitgliedersuche>div {max-width:none}
+  #mitgliedersuche input {height:42px}
+  #mitgliedersuche input::placeholder {font-size:13px}
+  .kopf:has(+ #mitgliedersuche) .zeile {gap:4px; flex-wrap:wrap}
   .personenreihe {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:13px 0; border-top:1px solid var(--linie)}
   .personenreihe :is(th,td) {padding:0; height:auto; border:0}
   .personenreihe th:first-child {padding:0; align-self:center}
@@ -74,6 +99,16 @@
   .personenreihe td:not(.postspalte) {grid-column:1/-1; display:grid; grid-template-columns:104px minmax(0,1fr); gap:8px}
   .personenreihe .feldname {display:block; color:var(--leise); font-size:12px}
   .personenreihe .postspalte {grid-area:1/2; width:auto; padding:0}
+}
+@container (max-width:330px) {
+  #mitgliedersuche {gap:8px}
+  #mitgliedersuche svg {display:none}
+  #mitgliedersuche input {padding-inline:9px}
+}
+@media (min-height:560px) {
+  main:has(#mitgliedersuche) {scroll-padding-top:120px}
+  #mitgliedersuche {position:sticky; top:0; z-index:2; height:60px; padding:0; margin-top:-10px; background:var(--rechts)}
+  .mitgliederliste.mit-teams thead {position:sticky; top:60px; z-index:1; background:var(--rechts)}
 }
 /* Nachrichten */
 .gespraech .beschreibung {flex:1; min-width:0; overflow-wrap:anywhere}

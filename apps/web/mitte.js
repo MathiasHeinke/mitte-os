@@ -38,16 +38,18 @@ function knopf(aktion,inhalt,wert='',stil='sekundaer') {
   return `<button type="button" class="${stil}" data-aktion="${aktion}" data-wert="${text(wert)}">${inhalt}</button>`
 }
 function bild(name) {
-  const foto=daten?.konten?.find(p=>p.name===name && p.status==='aktiv')?.foto
+  return mitgliedsbild(name,daten?.konten?.find(p=>p.name===name && p.status==='aktiv')?.foto)
+}
+function mitgliedsbild(name,foto) {
   if (/^[a-f0-9]{16}$/.test(foto)) return `<img class="person" src="/api/bilder/${foto}" alt="">`
   const person = personen.find(p=>p[1]===name)
   const initialen=name?.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase()
   return `<span class="person" aria-hidden="true" data-profil="${person?.[0] || ''}">${text(initialen || '?')}</span>`
 }
 // Ein gemeinsames Linkziel für Bild und Name, auch bei der Tastaturnavigation.
-function profilverweis(name,beschriftung=text(name)) {
-  const konto=mitgliedskonto(name)?.konto
-  const inhalt=bild(name)+'<span class="anzeigename">'+beschriftung+'</span>'
+function profilverweis(name,beschriftung=text(name),person=mitgliedskonto(name)) {
+  const konto=person?.konto
+  const inhalt=mitgliedsbild(name,person?.foto)+'<span class="anzeigename">'+beschriftung+'</span>'
   return konto?`<a class="profilverweis" href="/os/mitglieder/${text(konto)}">${inhalt}</a>`
     :`<span class="profilverweis">${inhalt}</span>`
 }
@@ -400,7 +402,7 @@ function seiteBestimmen() {
 // Im Gespräch zählt der erste sichtbare Beitrag. In Listen wandert eine Frage
 // mit neuer Antwort nach oben. Zwei Nachbarzeilen halten dann den Ausschnitt fest.
 function leseposition() {
-  if (!['fragen','abgeschlossen','gespeichert','frage'].includes(seite)) return
+  if (!['fragen','abgeschlossen','gespeichert','frage'].includes(seite) && !(seite==='mitglieder' && !id)) return
   const oben=hauptteil.scrollTop, ziele=[]
   if (oben>0) {
     const rand=hauptteil.getBoundingClientRect()

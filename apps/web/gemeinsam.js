@@ -121,22 +121,32 @@ const gemeinsam = (() => {
       liste(angaben) + (kontakt.length ? abschnitt('Kontakt und Links') + liste(kontakt) : '')
   }
 
+  const alphabet=new Intl.Collator('de',{sensitivity:'accent',numeric:true})
+  let ansicht
+  function spaltenkopf(titel) {
+    return `<th scope="col"><button type="button" data-sortieren="${titel}" title="Nach ${titel} sortieren">${titel}${icon('hoch',15)}</button></th>`
+  }
+
   function personenliste(namen, zuordnung) {
     const spalten = ['Rolle', 'Karma', 'Ort']
     const stand = karmastand()
     if (zuordnung) spalten.push('Teams', 'Unterstützung (optional)')
-    const mitPost = namen.some(name => (zuordnung || name !== profil().name) && mitgliedskonto(name))
+    const konten = new Map(daten.konten.filter(k=>k.status==='aktiv').map(k=>[k.name,k]))
+    const mitPost = namen.some(name => (zuordnung || name !== profil().name) && konten.has(name))
     const zeilen = namen.map(name => {
       const ich = name === profil().name
-      const konto = mitgliedskonto(name)
-      const felder = [konto?.verwaltung ? 'Admin' : 'Mitglied', karmaAnzeige(stand.get(name) || 0), text(konto?.ort || '–')]
+      const konto = konten.get(name)
+      const rolle = konto?.verwaltung ? 'Admin' : 'Mitglied'
+      const punkte = stand.get(name) || 0
+      const felder = [rolle, karmaAnzeige(punkte), text(konto?.ort || '–')]
       if (zuordnung) {
         felder.push(teamlinks(name) || '<span class="leise">Kein Team</span>', konto?.beitrag ? beitraege.mitLinks(konto.beitrag) : '–')
       }
       const anzeige = text(name) + (ich ? ' <span class="leise">(du)</span>' : '')
       const schreiben = !konto ? '' : ich ? (zuordnung ? profilBearbeiten(icon('stift',16),'schreiben') : '') : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}" title="Nachricht an ${text(name)}">${icon('post',16)}</a>`
-      return `<tr class="personenreihe">
-        <th scope="row"><div class="zeile">${profilverweis(name,anzeige)}
+      const werte = zuordnung ? ` data-leseziel="${text(name)}" data-ort="${text(konto?.ort||'')}" data-rolle="${rolle}" data-karma="${punkte}"` : ''
+      return `<tr class="personenreihe"${werte}>
+        <th scope="row"><div class="zeile">${profilverweis(name,anzeige,konto)}
           <button type="button" class="angaben" aria-label="Alle Angaben zu ${text(name)}" title="Alle Angaben zu ${text(name)}" aria-expanded="false" hidden>${icon('unten',16)}</button>
         </div></th>
         ${felder.map((wert,i) => `<td><span class="feldname" aria-hidden="true">${spalten[i]}</span><div>${wert}</div></td>`).join('')}
@@ -144,8 +154,7 @@ const gemeinsam = (() => {
       </tr>`
     }).join('')
     return `<table class="mitgliederliste${zuordnung ? ' mit-teams' : ''}" aria-label="Mitglieder">
-      <thead><tr><th scope="col">Name</th>
-        ${spalten.map(titel => `<th scope="col">${titel}</th>`).join('')}
+      <thead><tr>${['Name',...spalten].map((titel,i) => zuordnung && i<4 ? spaltenkopf(titel) : `<th scope="col">${titel}</th>`).join('')}
         ${mitPost ? `<th scope="col" class="postspalte"><span class="nur-vorlesen">${zuordnung ? 'Aktion' : 'Nachricht'}</span></th>` : ''}
       </tr></thead>
       <tbody>${zeilen}</tbody>
@@ -291,7 +300,14 @@ const gemeinsam = (() => {
       ${bewerbungen.verfuegbar()?'<a class="zeile sekundaer" href="/os/mitglieder/bewerbungen">Bewerbungen</a>':''}
       <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
     </div>`
-    return kopf('Mitglieder', aktionen) + personenliste(teamnamen(), true)
+    if (!ansicht || ansicht.konto!==profil().id) ansicht={konto:profil().id,suche:'',spalte:'Name',richtung:1}
+    const suche=`<form id="mitgliedersuche" role="search" aria-label="Mitglieder">
+      <div>${icon('suche',17)}<input type="search" name="begriff" aria-label="Name oder Ort" placeholder="Name oder Ort suchen …"
+        autocomplete="off" spellcheck="false" value="${text(ansicht.suche)}"></div>
+      <span role="status" class="leise"></span>
+    </form>`
+    return kopf('Mitglieder', aktionen) + suche + personenliste(teamnamen(), true) +
+      '<p class="leer" id="keine-mitglieder" hidden>Keine Mitglieder gefunden. Versuche einen anderen Namen oder Ort.</p>'
   }
 
   function teams(id, reiter) {
@@ -431,29 +447,96 @@ const gemeinsam = (() => {
     })
   }
 
+  // Die Suche arbeitet nur mit den sichtbaren Namen und Orten. Profile und Fotos bleiben beim Sortieren erhalten.
+  function verzeichnisVerbinden(liste,anpassen) {
+    const formular=$('#mitgliedersuche')
+    const feld=formular.elements.begriff
+    const status=formular.querySelector('[role=status]')
+    const koepfe=liste.querySelectorAll('[data-sortieren]')
+    const rumpf=liste.tBodies[0]
+    const personen=[...rumpf.rows].map(zeile=>{
+      const {leseziel:name,ort,rolle,karma}=zeile.dataset
+      return {zeile,name,ort,rolle,karma:Number(karma),woerter:suchwoerter(name+' '+ort)}
+    })
+    function suchen() {
+      ansicht.suche=feld.value
+      const teile=suchform(feld.value).split(/[\s-]+/).filter(Boolean)
+      const treffer=teile.length?personen.filter(p=>teile.every(t=>p.woerter.some(w=>w.includes(t)))):personen
+      rumpf.replaceChildren(...treffer.map(p=>p.zeile))
+      status.textContent=teile.length?`${treffer.length} von ${personen.length}`:
+        personen.length===1?'1 Mitglied':personen.length+' Mitglieder'
+      $('#keine-mitglieder').hidden=treffer.length>0
+      anpassen()
+    }
+    function listenanfang() {
+      // Bei feststehender Suche den ersten Treffer direkt unter den Spalten zeigen.
+      const versatz=liste.getBoundingClientRect().top-formular.getBoundingClientRect().bottom
+      if (versatz<0) hauptteil.scrollTop+=versatz
+    }
+    function sortieren() {
+      const {spalte,richtung}=ansicht
+      for (const knopf of koepfe) {
+        const kopf=knopf.closest('th')
+        if (knopf.dataset.sortieren===spalte) kopf.setAttribute('aria-sort',richtung===1?'ascending':'descending')
+        else kopf.removeAttribute('aria-sort')
+      }
+      personen.sort((a,b)=>{
+        const name=alphabet.compare(a.name,b.name)
+        if (spalte==='Name') return richtung*name
+        if (spalte==='Ort' && (!a.ort || !b.ort)) return Number(!a.ort)-Number(!b.ort) || name
+        if (spalte==='Karma') return richtung*(a.karma-b.karma) || name
+        if (spalte==='Rolle') return richtung*alphabet.compare(a.rolle,b.rolle) || name
+        return richtung*alphabet.compare(a.ort,b.ort) || name
+      })
+      suchen()
+    }
+    for (const knopf of koepfe) knopf.onclick=()=>{
+      const spalte=knopf.dataset.sortieren
+      ansicht.richtung=ansicht.spalte===spalte?-ansicht.richtung:spalte==='Karma'?-1:1
+      ansicht.spalte=spalte
+      listenanfang()
+      sortieren()
+    }
+    function eingabe() {
+      listenanfang()
+      suchen()
+    }
+    feld.oninput=eingabe
+    feld.onkeydown=e=>{
+      if (e.key!=='Escape' || e.isComposing || !feld.value) return
+      e.preventDefault()
+      feld.value=''
+      eingabe()
+    }
+    sortieren()
+  }
+
   // Nur bei Platzmangel einen Schalter für die vollständige Zeile anbieten.
   let listenbeobachter
   function mitgliederVerbinden(liste) {
-    let breite
     const zeilen = [...liste.tBodies[0].rows].map(zeile => {
       const schalter = zeile.querySelector('.angaben')
       schalter.onclick = () => { schalter.ariaExpanded = String(schalter.ariaExpanded !== 'true') }
-      return {schalter, felder:[...zeile.querySelectorAll('.anzeigename, td>div')]}
+      return {zeile,schalter, felder:[...zeile.querySelectorAll('.anzeigename, td>div')]}
     })
     function anpassen() {
-      if (breite === liste.clientWidth) return
-      breite = liste.clientWidth
+      const breite = liste.clientWidth
+      const neu=zeilen.filter(z=>z.zeile.isConnected && z.breite!==breite)
+      if (!neu.length) return
       liste.classList.add('messen')
-      const lang = zeilen.map(({felder}) => felder.some(feld => feld.scrollWidth > feld.clientWidth))
+      const lang = neu.map(({felder}) => felder.some(feld => feld.scrollWidth > feld.clientWidth))
       liste.classList.remove('messen')
-      zeilen.forEach(({schalter},i) => {
+      neu.forEach((z,i) => {
+        z.breite=breite
+        const {schalter}=z
         schalter.hidden = !lang[i]
         if (!lang[i]) schalter.ariaExpanded = 'false'
       })
     }
+    if (liste.classList.contains('mit-teams')) verzeichnisVerbinden(liste,anpassen)
+    else anpassen()
     listenbeobachter = new ResizeObserver(anpassen)
     listenbeobachter.observe(liste)
-    anpassen()
   }
 
   let empfangSchliessen

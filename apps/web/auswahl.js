@@ -51,23 +51,27 @@ function auswahlGestalten(felder=alle('#seite select')) {
   }
 }
 
+// Empfänger und Mitglieder lassen sich auch mit „Muller“ oder „Mueller“ finden.
+function suchform(wert) {
+  return wert.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ß','ss')
+}
+function suchwoerter(wert) {
+  const klein=wert.toLowerCase().normalize('NFC')
+  const einfach=suchform(klein)
+  const alternativ=suchform(klein.replaceAll('ä','ae').replaceAll('ö','oe').replaceAll('ü','ue'))
+  return (einfach===alternativ?einfach:einfach+' '+alternativ).split(/[\s-]+/)
+}
+
 // Pro Formular einmal aufbereiten. Beim Tippen behalten gleich gute Treffer die alphabetische Reihenfolge.
 function namenssuche(namen,nachrichten,ich) {
   const reihenfolge=new Intl.Collator('de',{sensitivity:'base',numeric:true})
-  const einfach=s=>s.normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ß','ss')
   const zuletzt=new Map()
   for (const m of nachrichten) {
     if (Array.isArray(m.an) || (m.von!==ich && m.an!==ich)) continue
     const name=m.von===ich?m.an:m.von
     zuletzt.set(name,Math.max(zuletzt.get(name)||0,m.zeit))
   }
-  const personen=namen.sort(reihenfolge.compare).map(name=>{
-    const klein=name.toLowerCase()
-    const suche=einfach(klein)
-    const alternativ=einfach(klein.replaceAll('ä','ae').replaceAll('ö','oe').replaceAll('ü','ue'))
-    const woerter=(suche===alternativ?suche:suche+' '+alternativ).split(/[\s-]+/)
-    return {name,klein,woerter}
-  })
+  const personen=namen.sort(reihenfolge.compare).map(name=>({name,klein:name.toLowerCase(),woerter:suchwoerter(name)}))
   const kontakte=personen.filter(p=>zuletzt.has(p.name)).sort((a,b)=>zuletzt.get(b.name)-zuletzt.get(a.name))
   return (eingabe,auswahl)=>{
     const wert=eingabe.trim().toLowerCase()
@@ -76,7 +80,7 @@ function namenssuche(namen,nachrichten,ich) {
       const weitere=personen.filter(p=>!auswahl.has(p.name) && !letzte.includes(p))
       return {treffer:letzte.concat(weitere),anzahl:letzte.length}
     }
-    const teile=einfach(wert).split(/[\s-]+/).filter(Boolean)
+    const teile=suchform(wert).split(/[\s-]+/).filter(Boolean)
     if (!teile.length) return {treffer:[],anzahl:0}
     const exakt=[],wort=[],anfang=[],teil=[]
     for (const p of personen) {
