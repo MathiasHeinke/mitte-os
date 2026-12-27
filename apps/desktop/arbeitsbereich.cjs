@@ -124,7 +124,13 @@ if (process.isMainFrame && location.pathname.startsWith('/os/')) {
     if (kopf) beobachter.observe(kopf, {childList: true})
     document.addEventListener('visibilitychange', () => {
       ipcRenderer.send('verdeckt', document.hidden)
-      if (!document.hidden) zuletzt = undefined
+      if (!document.hidden) {
+        // Beim Start kann die Navigation schon im verdeckten Fenster fertig sein.
+        // Ohne erste Meldung gilt sonst der nächste Eingang als Ausgangsstand.
+        const ersterStandFehlt = zuletzt === undefined
+        zuletzt = undefined
+        if (ersterStandFehlt) abgleichen()
+      }
     })
     if (document.hidden) ipcRenderer.send('verdeckt', true)
     abgleichen()

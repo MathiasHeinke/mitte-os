@@ -1,8 +1,12 @@
 // Ohne Browserautomatisierung laufen lassen, damit das System die Sichtbarkeit selbst meldet.
-const {app, BrowserWindow, webContents, Notification} = require('electron')
+const {app, BrowserWindow, webContents, Notification, ipcMain} = require('electron')
 const {setTimeout: warten} = require('node:timers/promises')
 const assert = require('node:assert/strict')
 const hinweise = []
+let ausgangsstand
+ipcMain.on('nachrichten', (e, zahl, stand) => {
+  if (zahl === 0 && stand?.konto && stand.post?.length === 0) ausgangsstand = e.sender
+})
 let marke
 if (process.platform === 'win32') {
   const setzen = BrowserWindow.prototype.setOverlayIcon
@@ -30,6 +34,9 @@ async function pruefen() {
     return web && await web.executeJavaScript('!!document.querySelector("#navigation .zahl.nachrichten")')
   }, 'Anmeldung')
   const fenster = BrowserWindow.getAllWindows()[0]
+  // Das DOM allein belegt noch nicht, dass die App den ersten Stand kennt.
+  await bis(() => ausgangsstand === web, 'erstem Abgleich des Posteingangs')
+  assert.deepEqual(hinweise, [])
   fenster.hide()
   await bis(() => web.executeJavaScript('document.hidden'), 'ausgeblendetem Fenster')
   process.send('verdeckt')
