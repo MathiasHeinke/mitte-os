@@ -40,7 +40,7 @@ export function terminverwaltung(pool) {
     },
     async liste(konto) {
       const {rows}=await pool.query(`SELECT inhalt FROM mitte.termin WHERE ${eingeladen}`,[konto])
-      return rows.map(t=>ohnePost(t.inhalt))
+      return rows.filter(t=>!t.inhalt.ausgeblendet?.includes(konto)).map(t=>ohnePost(t.inhalt))
     },
     holen:async(id,konto)=>ohnePost(await terminLesen(pool,konto,id)),
     schreiben(id,befehl,profil,perMail=false) {
@@ -56,7 +56,7 @@ export function terminverwaltung(pool) {
             kontext={profil,daten,mitglieder}
           }
           const neu=terminAendern(alt,befehl,profil.id,Date.now(),kontext)
-          if (befehl.aktion!=='antwort' && befehl.aktion!=='teilnahme') planeTerminpost(neu,perMail,alt)
+          if (!['antwort','teilnahme','ausblenden'].includes(befehl.aktion)) planeTerminpost(neu,perMail,alt)
           await db.query('UPDATE mitte.termin SET inhalt=$2 WHERE id=$1',[id,neu])
           return ohnePost(neu)
         }

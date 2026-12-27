@@ -9,6 +9,14 @@ Diese Regeln gelten für das gesamte Repository. Lies vor einer Änderung die [A
 - Arbeite in kleinen Schritten. Verwende die vorhandenen Komponenten, Eingabehilfen und [Auswahlfelder](README.md#gestaltung-von-auswahlfeldern). Prüfe auf dem Server, wer lesen und ändern darf.
 - Zeige vor einem Versand oder einer Freigabe, wer was erhält. Kennzeichne interne Notizen. Behalte Eingaben bei Fehlern und mache den nächsten Schritt verständlich.
 
+## Aufgaben in MITTE OS pflegen
+
+- Prüfe vor dem ersten Arbeitsschritt unter **Aufgaben** die [Roadmap](https://mitte.de/os/aufgaben/roadmap) und suche nach einer passenden Aufgabe. Verwende den bestehenden Eintrag. Fehlt für einen eigenständigen Auftrag eine Aufgabe, lege sie im richtigen Projekt an. Vermeide doppelte Einträge.
+- Setze die Aufgabe bei Arbeitsbeginn auf **In Arbeit** und hinterlege die verantwortliche Person. Behalte bestehende Zuständigkeiten bei. Ordne die Aufgabe dem vereinbarten Release zu, sobald das Ziel feststeht. Prüfe die Zuordnung während der Entwicklung, besonders wenn sich der Umfang ändert. Verschiebe Aufgaben nur nach einer entsprechenden Entscheidung.
+- Hake jede Aufgabe sofort als **Erledigt** ab, sobald das beschriebene Ergebnis umgesetzt und geprüft ist. Warte damit nicht bis zur nächsten Sammelfreigabe. Gehört die Veröffentlichung selbst zum Auftrag, schließe diese Aufgabe erst nach der Prüfung auf der Zieldomain ab. Halte den Status des Releases separat aktuell.
+- Bleibt Arbeit offen, halte den konkreten Grund und den nächsten Schritt fest. Öffne eine als erledigt markierte Aufgabe wieder, wenn ihr Ziel noch nicht erreicht ist. Verwende **Abgelehnt** nur nach einer ausdrücklichen Entscheidung.
+- Nutze die Oberfläche oder den freigegebenen MCP-Zugang. Prüfe nach dem Speichern Status und Release. Falls Schreibrechte fehlen, nenne bei der Übergabe die betroffenen Aufgaben und die ausstehende Änderung. Erwähne die Aufgabennummern im Pull Request.
+
 ## KI-Anbindung bei jeder Codeänderung prüfen
 
 - Prüfe, wie sich die Änderung auf den lokalen und den webbasierten [MCP-Zugang für KI-Apps](apps/mcp/) auswirkt. Berücksichtige auch geänderte Felder, Statuswerte, Links, Rechte und Automationen. Halte im Pull Request kurz fest, was sich ändert oder warum beide Zugänge unberührt bleiben.

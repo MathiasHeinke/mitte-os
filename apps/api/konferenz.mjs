@@ -10,8 +10,8 @@ export function konferenzZugang(umgebung=process.env) {
 }
 
 const raumname=(t,zugang)=>(zugang.raumPraefix??'')+'termin-'+t.id+'-'+t.folge
-const offen=(t,jetzt)=>t?.zeit && !t.abgesagt && t.ort.art==='livekit' &&
-  jetzt>=t.zeit-15*60000 && jetzt<t.zeit+(t.dauer+15)*60000
+const offen=(t,jetzt,nachlauf=0)=>t?.zeit && !t.abgesagt && t.ort.art==='livekit' &&
+  jetzt>=t.zeit-15*60000 && jetzt<t.zeit+(t.dauer+nachlauf)*60000
 
 export async function einlass(t,profil,zugang,jetzt=Date.now()) {
   if (!zugang || !t.kreis.includes(profil.id) || !offen(t,jetzt)) {
@@ -57,9 +57,10 @@ export function wartebereich(zugang,lesen,dienst) {
     const offenImRaum=()=>[...anfragen.values()].filter(a=>a.id===id && a.status==='wartet')
     if (aktion==='liste' && !offenImRaum().length) return {anfragen:[]}
     const t=await lesen(id)
-    pruefe(offen(t,Date.now()))
     const konto=profil.id
     const a=anfragen.get(befehl?.anfrage)
+    const verbunden=aktion==='status' && a?.status==='verbunden'
+    pruefe(offen(t,Date.now(),verbunden?15:0))
     if (aktion==='anfragen') {
       pruefe(!t.kreis.includes(konto),409)
       const bisher=[...anfragen.values()].find(e=>e.konto===konto && e.id===id && e.folge===t.folge)

@@ -22,7 +22,7 @@ export function planeTerminpost(termin,aktiv,alt) {
   if (offen.length) termin.post={offen,ab:Date.now(),versuch:0,absagen}
 }
 
-export function ohnePost({post,...termin}) {
+export function ohnePost({post,ausgeblendet,...termin}) {
   return termin
 }
 

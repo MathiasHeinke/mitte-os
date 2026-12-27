@@ -89,6 +89,16 @@ test('Staging trennt Termine und Video vom allgemeinen Stand und von nicht einge
   assert.deepEqual((await (await max(weg)).json()).teilnehmerMails,{1:'kim@example.org',2:'max@example.org'})
   assert.equal((await max(weg+'/einlass','POST')).status,403)
   assert.equal((await max(raum)).status,404)
+  const entfernen={aktion:'ausblenden',version:4}
+  assert.equal((await lea(weg,'PUT',entfernen)).status,404)
+  assert.equal((await max(weg,'PUT',{...entfernen,perMail:true})).status,400)
+  for (let i=0;i<2;i++) {
+    const antwort=await max(weg,'PUT',entfernen)
+    assert.equal(antwort.status,200)
+    assert.ok(!('ausgeblendet' in await antwort.json()))
+  }
+  assert.ok(!(await (await max('/api/termine')).json()).some(t=>t.id===neu.vorgang))
+  assert.ok((await (await kim('/api/termine')).json()).some(t=>t.id===neu.vorgang && !('ausgeblendet' in t)))
   assert.equal((await pool.query('SELECT 1 FROM mitte.hinweis')).rowCount,0)
   assert.equal(post.length,0)
   await pool.query('UPDATE mitte.konto SET aktiv=false WHERE id=2')

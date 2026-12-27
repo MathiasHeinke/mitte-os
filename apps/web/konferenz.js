@@ -594,19 +594,20 @@ import {raumgeraete} from './raumgeraete.js'
   }
   const beginn=gast?0:termin.zeit-15*60000
   const schluss=gast?termin.schluss:termin.zeit+(termin.dauer+15)*60000
+  const einlassEnde=schluss-15*60000
   let frist
   function bereit() {
     if (ende || verbindung) return
     clearTimeout(frist)
     aktualisieren()
-    if (Date.now()>=schluss) return beenden('Der Termin ist vorbei.')
+    if (Date.now()>=einlassEnde) return beenden('Der Termin ist vorbei.')
     if (Date.now()<beginn) {
       holen('einlass').textContent='Einlass ab '+new Date(beginn).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})+' Uhr'
       frist=setTimeout(bereit,Math.min(60000,beginn-Date.now()))
       return
     }
     holen('einlass').textContent=''
-    frist=setTimeout(bereit,Math.min(60000,schluss-Date.now()))
+    frist=setTimeout(bereit,Math.min(60000,einlassEnde-Date.now()))
   }
   beitreten.onclick=async()=>{
     if (verbindung || ende || beitreten.disabled) return

@@ -325,7 +325,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           let befehl
           try { befehl=JSON.parse(inhalt) } catch { pruefe(false) }
           pruefe(konferenz || befehl?.ort?.art!=='livekit',409)
-          const benachrichtigen=befehl?.perMail===true && !['antwort','teilnahme'].includes(befehl.aktion)
+          const benachrichtigen=befehl?.perMail===true && !['antwort','teilnahme','ausblenden'].includes(befehl.aktion)
           if (benachrichtigen) {
             pruefe(testpost && versand.produktiv(),409)
             konto.begrenzen('terminmail:'+profil.id,20)

@@ -106,13 +106,25 @@ test('Einladungen behalten die Kennung bei Änderung und Absage. Der Link enthä
   assert.throws(()=>terminAendern(b,{...festlegen,version:3},1),{status:409})
 })
 
+test('Erst ab Terminende darf jede eingeladene Person den Eintrag für sich ausblenden',()=>{
+  const t=terminAendern(anlegen(),festlegen,1)
+  const ende=zeit+t.dauer*60000
+  const befehl={aktion:'ausblenden',version:t.version}
+  assert.throws(()=>terminAendern(t,befehl,1,ende-1),{status:409})
+  assert.throws(()=>terminAendern(t,befehl,3,ende),{status:404})
+  const a=terminAendern(t,befehl,2,ende)
+  assert.deepEqual(a,{...t,ausgeblendet:[2]})
+  assert.deepEqual(terminAendern(a,befehl,2,ende),a)
+  assert.deepEqual(terminAendern(a,befehl,1,ende).ausgeblendet,[2,1])
+})
+
 test('Der LiveKit-Zugang gilt nur für die Person, den Raum und eine kurze Beitrittsfrist',async()=>{
   const umgebung={LIVEKIT_API_KEY:'test',LIVEKIT_API_SECRET:randomUUID(),LIVEKIT_URL:'wss://mitte-test.livekit.cloud'}
   const zugang=konferenzZugang(umgebung)
   assert.equal(konferenzZugang({...umgebung,LIVEKIT_URL:'ws://example.org'}),undefined)
   const t=anlegen()
   const fest=terminAendern(t,festlegen,1)
-  for (const [termin,person,jetzt] of [[t,ich],[fest,{id:3}],[fest,ich,zeit-16*60000],[fest,ich,zeit+60*60000],[{...fest,abgesagt:true},ich]]) {
+  for (const [termin,person,jetzt] of [[t,ich],[fest,{id:3}],[fest,ich,zeit-16*60000],[fest,ich,zeit+45*60000],[fest,ich,zeit+60*60000],[{...fest,abgesagt:true},ich]]) {
     await assert.rejects(einlass(termin,person,zugang,jetzt),{status:403})
   }
   const karte=await einlass(fest,ich,zugang)
