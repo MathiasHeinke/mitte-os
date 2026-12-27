@@ -569,7 +569,10 @@ try {
   const versionen=b.locator('.versionsliste section')
   const film=versionen.last()
   const vorschau=versionen.first()
-  assert.match(await vorschau.locator('h2').innerText(),/v0\.3\s+In Entwicklung/)
+  const titel03=await vorschau.locator('h2').innerText()
+  assert.match(titel03,/^v0\.3/)
+  assert.doesNotMatch(titel03,/In Entwicklung/)
+  assert.ok(await vorschau.getByText(/signierte Installationsprogramm für Windows/).isVisible())
   assert.equal(await vorschau.getByText('Zugriff verwalten').getAttribute('href'),'/os/verbindungen')
   assert.equal(await vorschau.getByText('Morgenüberblick').getAttribute('href'),'/os/konto/benachrichtigungen')
   const erwartet=neuerungen.versionsbeitraege().filter(teil=>teil.version==='0.3').flatMap(teil=>teil.eintraege)
@@ -577,14 +580,13 @@ try {
   assert.equal(angezeigt.length,erwartet.length)
   for (const [text] of erwartet) assert.ok(angezeigt.some(zeile=>zeile.includes(text)),text)
   assert.equal(await vorschau.locator('li:not(:has(.mitwirkend .person))').count(),0)
-  assert.equal(await vorschau.locator('iframe').count(),0)
   for (const nummer of [2,7,8,9,10]) {
     const eintrag=vorschau.locator('li').filter({hasText:'PR #'+nummer})
     assert.equal(await eintrag.getByText('PR #'+nummer).getAttribute('href'),'https://github.com/christianreber/mitte-os/pull/'+nummer)
     assert.equal(await eintrag.locator('.mitwirkend').getAttribute('href'),'https://github.com/'+(nummer===10?'peerrich':'shayansal'))
   }
   const aktuell=versionen.nth(1)
-  for (const [teil,nummer,id] of [[aktuell,'0.2','OHd31crdyTs'],[film,'0.1','zm8bHanrgQ0']]) {
+  for (const [teil,nummer,id] of [[vorschau,'0.3','Vm3iKtfdOWU'],[aktuell,'0.2','OHd31crdyTs'],[film,'0.1','zm8bHanrgQ0']]) {
     const titel=await teil.locator('h2').innerText()
     assert.ok(titel.startsWith('v'+nummer))
     assert.doesNotMatch(titel,/Vorschau/)
@@ -596,7 +598,7 @@ try {
     assert.equal(ziel.searchParams.has('autoplay'),false)
     await rahmen.contentFrame().getByText('Testplayer').waitFor()
   }
-  assert.equal(filme.length,2)
+  assert.equal(filme.length,3)
   for (const anfrage of filme) assert.equal(anfrage.headers().referer,u.ort+'/')
   assert.equal(await aktuell.locator('li:not(:has(.mitwirkend .person))').count(),0)
   const gruppenchat=aktuell.locator('li').filter({hasText:'Gruppenchat'})
@@ -631,7 +633,7 @@ try {
   await u.pool.query('UPDATE mitte.stand SET version=version+1')
   await b.evaluate(async()=>{ await aktualisieren() })
   await player.contentFrame().getByText('Testplayer').waitFor()
-  assert.equal(filme.length,2)
+  assert.equal(filme.length,3)
   await b.setViewportSize({width:320,height:780})
   assert.equal(await player.evaluate(el=>el.clientHeight>=200 && el.clientWidth<=innerWidth),true)
   await b.setViewportSize({width:1280,height:880})
