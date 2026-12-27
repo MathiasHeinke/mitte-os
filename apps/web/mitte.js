@@ -226,6 +226,7 @@ function frageVerlauf(e) {
 function darfFrageSchliessen(f) {
   return (!profil().staging && !f.umfrage && !f.beitraege.some(b=>b.umfrage)) || profil().verwaltung || f.person===profil().name
 }
+const mitAbstimmung=f=>f.umfrage || f.beitraege.some(b=>b.umfrage)
 function gespraech() {
   const f=frage, b=beschluss(f)
   const fertig=istAbgeschlossen(f)
@@ -234,9 +235,11 @@ function gespraech() {
   const status=fertig&&!b?frageVerlauf(f.verlauf.at(-1)):''
   const aktion=(art,titel,motiv,stil='sekundaer')=>`<button type="button" class="${stil}" data-aktion="${art}" title="${titel}" aria-label="${titel}">
     ${icon(motiv,16)}<span>${titel}</span></button>`
-  return `${kopf(text(f.titel))}
+  const bearbeiten=!fertig && !mitAbstimmung(f) && f.person===profil().name?taste('frage-bearbeiten','stift','Startbeitrag bearbeiten'):''
+  return `${kopf(text(f.titel),bearbeiten)}
     <div class="autor fragenkopf">
-      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span></span>
+      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span>
+        ${f.bearbeitet?`<span class="bearbeitet">${punkt} bearbeitet</span>`:''}</span>
       ${frageMerken(f)}
     </div>
     ${f.grund?beitraege.lesen(f.grund):''}
@@ -379,9 +382,11 @@ function seiteBestimmen() {
   if (seite==='aufgabe' && id!=='neu' && !aufgaben.some(a=>a.id===id)) { seite='aufgaben'; id='' }
   if (seite==='projekt' && id!=='neu' && !findeProjekt(id) ||
     seite==='entwurf' && !(/^[012]$/.test(id) && /^[0-3]$/.test(reiter))) seite='projekte'
+  const korrektur=seite==='frage' && frage && reiter==='bearbeiten' && frage.person===profil().name &&
+    ((!istAbgeschlossen(frage) && !mitAbstimmung(frage)) || vorlage())
   const ansichten = {
     start:startseite,abstimmungen:abstimmungen.seite,termine:termine.seite,neuigkeiten,gespeichert:diskussionen,
-    projekte:projektuebersicht,projekt:projektseite,frage:id==='neu'?fragenEditor:gespraech,entwurf,
+    projekte:projektuebersicht,projekt:projektseite,frage:id==='neu' || korrektur?fragenEditor:gespraech,entwurf,
     fragen:diskussionen,abgeschlossen:diskussionen,entscheidungen,entscheidung:entscheidungsseite,beschluss:entscheidungsEditor,
     aufgaben:aufgabenSeite,aufgabe:aufgabenseite,teams:()=>gemeinsam.teams(id,reiter),mitglieder:gemeinsam.mitglieder,feedback:feedbackSeite,
     nachrichten:()=>gemeinsam.nachrichten(id),wissen:()=>dokumentation.seite(id,reiter),
@@ -393,7 +398,7 @@ function seiteBestimmen() {
   if (id==='vorstellungen' && ['abgeschlossen','gespeichert','entscheidungen'].includes(seite)) id=''
   if (['fragen','abgeschlossen','gespeichert','entscheidungen'].includes(seite) && id!=='allgemein' && id!=='vorstellungen' && !findeProjekt(id)) id=''
   if (seite==='wissen' && /^v\d+$/.test(reiter) && !daten.dokumente.find(a=>a.id===id)?.fassungen[Number(reiter.slice(1))-1]) reiter='historie'
-  if (seite==='frage' && id!=='neu' && reiter!=='allgemein' && reiter!=='vorstellungen' && !findeProjekt(reiter)) reiter=''
+  if (seite==='frage' && id!=='neu' && !korrektur && reiter!=='allgemein' && reiter!=='vorstellungen' && !findeProjekt(reiter)) reiter=''
   projekt=seite==='projekt'?findeProjekt(id):seite==='entwurf'?findeProjekt('agenten'):findeProjekt(frage?.projekt)
   return ansichten[seite]
 }
@@ -721,6 +726,7 @@ document.addEventListener('click',e=>{
       navigieren(wert?mitEinstieg('aufgabe/'+wert+'/bearbeiten'):ausListe('aufgabe/neu'+bezug))
       break
     }
+    case 'frage-bearbeiten': navigieren(mitEinstieg('frage/'+frage.id+'/bearbeiten')); break
     case 'frage-status': frageUmschalten(); break
     case 'beschluss': navigieren(mitEinstieg('beschluss/'+frage.id)); break
     case 'fertig': {

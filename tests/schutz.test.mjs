@@ -69,3 +69,17 @@ test('Bildmetadaten werden entfernt und die Ausrichtung wird erhalten',async()=>
   const m=await sharp(await bereinigen(bild,'image/jpeg')).metadata()
   assert.deepEqual([m.width,m.height,m.exif,m.iptc,m.xmp],[20,10,undefined,undefined,undefined])
 })
+
+test('PNG mit Farbverläufen bleibt nach der Bereinigung klein und pixelgleich',async()=>{
+  const raw={width:512,height:512,channels:3}
+  const pixel=Buffer.alloc(raw.width*raw.height*3)
+  for (let i=0;i<pixel.length;i+=3) {
+    pixel[i]=i/3
+    pixel[i+1]=Math.floor(i/3/raw.width)
+    pixel[i+2]=pixel[i]+pixel[i+1]
+  }
+  const bild=await sharp(pixel,{raw}).png({adaptiveFiltering:true}).toBuffer()
+  const sauber=await bereinigen(bild,'image/png')
+  assert.ok(sauber.length<=bild.length*1.1)
+  assert.deepEqual(await sharp(sauber).raw().toBuffer(),pixel)
+})

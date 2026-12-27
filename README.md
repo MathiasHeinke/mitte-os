@@ -37,6 +37,8 @@ Auf [Start](https://mitte.de/os/start) findest du deine Aufgaben und aktuelle Di
 
 Diskussionen sind nur für Mitglieder sichtbar. KI-Zusammenfassungen in MITTE OS sind für später vorgesehen.
 
+Pro Beitrag kannst du bis zu 20 neue Bilder hochladen. Pro Bild sind 10 MB möglich, zusammen 25 MB. Mit **Entwurf sichern** lädst du Text und neu eingefügte Bilder als private Datei herunter. Über **Entwurf öffnen** liest du sie im leeren Editor wieder ein. Erst wenn der Server das Speichern bestätigt, öffnet sich die Diskussion. In offenen Diskussionen ohne Umfrage kannst du deinen eigenen Startbeitrag über den Stift neben dem Titel ändern. Danach steht am Beitrag „bearbeitet“.
+
 ## Anmeldung
 
 Für die Einrichtung der Authenticator-App kannst du den QR-Code scannen oder auf demselben Gerät einen Schlüssel eingeben.

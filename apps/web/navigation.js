@@ -135,6 +135,7 @@ function navigationspfad() {
   if (seite==='entwurf') return [...(pfad.length?pfad:[[projekt.titel,'projekt/agenten'],['Entwürfe','projekt/agenten/entwuerfe']]),[beispiele[id][reiter][0]]]
   if (seite==='entscheidung') return [...von('Entscheidungen','entscheidungen'),[beschluss(frage).ergebnis]]
   if (seite==='frage' && id==='neu') return [...von('Diskussionen','fragen'),[reiter==='vorstellungen'?'Vorstellung':einstieg()==='abstimmungen'?'Neue Abstimmung':'Neue Frage']]
+  if (seite==='frage' && reiter==='bearbeiten') return [...von('Diskussionen','fragen'),[frage.titel,mitEinstieg('frage/'+id)],['Bearbeiten']]
   if (seite==='beschluss') {
     const b=beschluss(frage)
     const basis=b?von('Entscheidungen','entscheidungen'):von('Diskussionen','fragen')

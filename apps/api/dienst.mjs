@@ -174,7 +174,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         (!video && !/^image\/(png|jpeg|webp|gif|avif)$/.test(bild.format)) || typeof bild.inhalt!=='string') return 400
       const bytes=Buffer.from(bild.inhalt,'base64')
       groesse+=bytes.length
-      if (!bytes.length || bytes.length>10*1024*1024 || groesse>20*1024*1024) return 413
+      if (!bytes.length || bytes.length>10*1024*1024 || groesse>25*1024*1024) return 413
       if (video && !JSON.stringify(paket.daten.feedback||[]).includes('video:'+bild.id)) return 400
       const m=paket.daten.nachrichten.find(m=>m.inhalt.includes('bild:'+bild.id))
       bilder.push([bild.id,bild.format,bytes,m?JSON.stringify([m.von,...empfaenger(m)]):null])
@@ -350,7 +350,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
       if (anfrage.method==='PUT' && pfad==='/api/stand') {
         if (anfrage.headers['content-type']!=='application/json') return senden(415)
         if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
-        const paket=JSON.parse(await lesen(anfrage,32*1024*1024))
+        const paket=JSON.parse(await lesen(anfrage,40*1024*1024))
         if (!sitzung.gueltig()) return senden(401)
         const status=schreiben(paket,profil)
         return status===200?json({version:paket.version+1}):senden(status)
