@@ -193,6 +193,7 @@ if (process.isMainFrame && ['http:', 'https:'].includes(location.protocol)) {
   })
   window.addEventListener('DOMContentLoaded', () => {
     document.body.append(verlauf)
+    document.documentElement.dataset.desktopPosteingang = '1'
     ipcRenderer.send('anordnung')
   })
 }

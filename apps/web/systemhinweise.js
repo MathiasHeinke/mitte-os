@@ -325,8 +325,11 @@ const systemhinweise = (() => {
 
   function auswahlHtml() {
     if (inDesktopApp()) {
+      const hinweis = document.documentElement.dataset.desktopPosteingang === '1'
+        ? 'Im Menü „Mitte“ schaltest du Mitteilungen für Nachrichten und den Posteingang getrennt ein oder aus.'
+        : 'Im Menü „Mitte“ kannst du Mitteilungen für Nachrichten ein- oder ausschalten. Für Mitteilungen zum Posteingang brauchst du ein Update der App.'
       return `<section class="mailwahl" id="systemhinweise"><h2>Systembenachrichtigungen</h2>
-        <p class="leise">In der Mitte-App schaltest du Mitteilungen im Menü „Mitte“ getrennt für Nachrichten und den Posteingang ein oder aus.</p></section>`
+        <p class="leise">${hinweis}</p></section>`
     }
     if (!unterstuetzt()) {
       return `<section class="mailwahl" id="systemhinweise"><h2>Systembenachrichtigungen im Browser</h2>

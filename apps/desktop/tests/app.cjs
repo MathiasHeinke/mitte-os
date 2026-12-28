@@ -499,11 +499,14 @@ async function pruefen() {
         await webseite('location.pathname === "/os/nachrichten/gruppe-' + gruppe + '"')
         assert.equal(await entwurf.inputValue(), 'Ungesendeter Entwurf')
         await entwurf.fill('')
-        await inhalt('navigieren("konto/benachrichtigungen")')
-        await webseite('!!document.querySelector("#systemhinweise") && !document.querySelector("#system-nachrichten")')
         assert.equal(await postUmschalten(), false)
         console.log('Posteingangs-Mitteilung, getrennter Schalter und Klickziel in der Desktop-App geprüft.')
       }
+      await inhalt('navigieren("konto/benachrichtigungen")')
+      await webseite('!!document.querySelector("#systemhinweise") && !document.querySelector("#system-nachrichten")')
+      const hinweis = await inhalt('document.querySelector("#systemhinweise").textContent')
+      assert.equal(hinweis.includes('getrennt'), hatPosteingang, 'Nur vorhandene Menüeinträge ankündigen')
+      assert.equal(hinweis.includes('Update'), !hatPosteingang)
     }
     if (aktuell) {
       await fenster.evaluate(() => {
