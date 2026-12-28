@@ -9,8 +9,9 @@ const kim={id:1,name:'Kim'},max={id:2,name:'Max'},lea={id:3,name:'Lea'}
 function dienst(t,uhr=false) {
   if (uhr) t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.UTC(2027,0,4,9)})
   const geschlossen=[]
-  const direkt=anrufe(zugang,async nr=>leute[nr],{deleteRoom:async raum=>{geschlossen.push(raum)}})
-  return {direkt,geschlossen}
+  const verpasst=[]
+  const direkt=anrufe(zugang,async nr=>leute[nr],{deleteRoom:async raum=>{geschlossen.push(raum)}},(von,an)=>{verpasst.push([von,an])})
+  return {direkt,geschlossen,verpasst}
 }
 
 test('Ein Anruf klingelt nur bei der angerufenen Person und endet für beide',async t=>{
@@ -99,6 +100,22 @@ test('Unbeantwortete und verlassene Anrufe enden von selbst',async t=>{
   assert.equal(direkt.stand(dritter.id,1).status,'verbunden')
   t.mock.timers.tick(120000)
   assert.equal(direkt.stand(dritter.id,1).grund,'aufgelegt')
+})
+
+test('Nur unbeantwortete Anrufe hinterlassen einmal eine Nachricht',async t=>{
+  const {direkt,verpasst}=dienst(t)
+  const abgelehnt=await direkt.starten(kim,2)
+  direkt.beenden(abgelehnt.id,2)
+  const gesprochen=await direkt.starten(kim,2)
+  await direkt.einlass(gesprochen.id,max)
+  direkt.beenden(gesprochen.id,1)
+  await new Promise(setImmediate)
+  assert.deepEqual(verpasst,[])
+  const {id}=await direkt.starten(kim,2)
+  direkt.beenden(id,1)
+  direkt.beenden(id,2)
+  await new Promise(setImmediate)
+  assert.deepEqual(verpasst,[[1,2]])
 })
 
 test('Das Warten endet nach 25 Sekunden und beim Herunterfahren',async t=>{

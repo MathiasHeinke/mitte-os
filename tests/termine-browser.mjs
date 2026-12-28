@@ -123,7 +123,7 @@ try {
   await anruf.press('#beitreten','Enter')
   await anruf.waitForSelector('#werkzeuge')
   const [mitglieder]=await Promise.all([anruf.waitForEvent('popup'),anruf.click('a#anwesend')])
-  await mitglieder.locator('.onlinefenster[open]').waitFor()
+  await mitglieder.locator('.onlinefenster').waitFor()
   assert.equal(new URL(mitglieder.url()).pathname,'/os/mitglieder')
   await mitglieder.close()
   assert.ok(await anruf.isVisible('#werkzeuge'))

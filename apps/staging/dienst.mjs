@@ -21,7 +21,7 @@ import { createServer } from 'node:http'
 import { ZodError } from 'zod'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { umfrageOrt } from '../api/umfragen.mjs'
-import { umfrageErgebnis, abgleichErstellen, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
+import { umfrageErgebnis, abgleichErstellen, anrufVermerken, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
 import { bewerbungspost } from './bewerbungspost.mjs'
 import { bewerbungsseite } from './bewerbungsseite.mjs'
 import { bewerbungen } from './bewerbungen.mjs'
@@ -67,7 +67,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
     ?{...video,raumPraefix:live?'':'staging-'}:null
   const empfang=termine && wartebereich(konferenz,termine.raum)
   const direkt=anrufe(konferenz,async nr=>(await pool.query(
-    'SELECT name FROM mitte.konto WHERE id=$1 AND aktiv AND uid IS NOT NULL',[nr])).rows[0])
+    'SELECT name FROM mitte.konto WHERE id=$1 AND aktiv AND uid IS NOT NULL',[nr])).rows[0],undefined,(von,an,zeit)=>anrufVermerken(pool,von,an,zeit))
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
   const online=anwesenheit()

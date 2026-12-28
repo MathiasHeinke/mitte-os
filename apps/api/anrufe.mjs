@@ -18,8 +18,9 @@ function pruefe(ok,status) {
 }
 
 // Direkte Anrufe zwischen zwei Mitgliedern. Wie der Wartebereich leben sie nur im
-// Arbeitsspeicher der einzelnen Webinstanz. Es entsteht kein Anrufverlauf.
-export function anrufe(zugang,person,dienst) {
+// Arbeitsspeicher der einzelnen Webinstanz. Nur ein unbeantworteter Anruf hinterlässt
+// über „verpasst“ eine Nachricht im Chat.
+export function anrufe(zugang,person,dienst,verpasst) {
   if (!zugang) return
   const live=dienst??new RoomServiceClient(zugang.url.replace(/^ws/,'http'),zugang.key,zugang.secret,{requestTimeout:4})
   const alle=new Map(),wartende=new Map()
@@ -42,6 +43,8 @@ export function anrufe(zugang,person,dienst) {
     a.grund=grund
     frist(a,nachlauf,()=>alle.delete(a.id))
     wecken(a.an.id)
+    if (grund==='verpasst') Promise.resolve().then(()=>verpasst?.(a.von.id,a.an.id,Date.now())).catch(()=>
+      console.warn('Ein verpasster Anruf konnte nicht im Chat vermerkt werden.'))
     // Wer noch verbunden ist, erfährt das Ende sofort über den Videodienst.
     live.deleteRoom(raum(a)).catch(fehler=>{
       if (fehler.code!=='not_found') console.warn('Das sofortige Ende des Anrufs konnte nicht bestätigt werden.')

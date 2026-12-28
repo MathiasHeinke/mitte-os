@@ -358,9 +358,9 @@ const gemeinsam = (() => {
       .sort((a,b) => letzteZeit(b) - letzteZeit(a))
       .map(g => {
         const m = g.verlauf.at(-1)
-        const von = m.von === profil().name ? 'Du · ' : g.start ? m.von+' · ' : ''
+        const von = m.anruf ? '' : m.von === profil().name ? 'Du · ' : g.start ? m.von+' · ' : ''
         const bilder = g.start ? `<span class="teamfotos" role="img" aria-label="Gruppenchat">${g.an.slice(0,2).map(bild).join('')}</span>` : bild(g.name)
-        const kurz = beitraege.kurz(m.inhalt)
+        const kurz = m.anruf ? anruftext(m) : beitraege.kurz(m.inhalt)
         return `<a class="reihe gespraech" href="/os/${g.ziel}">
           ${bilder}
           <span class="beschreibung"><strong>${text(g.name)}</strong>
@@ -374,6 +374,8 @@ const gemeinsam = (() => {
       `<div class="liste">${reihen || '<p class="leer">Du hast noch keine Nachrichten.</p>'}</div>`
   }
 
+  const anruftext = m => m.von === profil().name ? 'Anruf nicht angenommen' : 'Verpasster Anruf'
+  const rueckruf = name => anrufe.taste(mitgliedskonto(name)?.konto,name).replace('Anrufen</button>','Zurückrufen</button>')
   function nachricht(m) {
     const zeit = new Date(m.zeit)
     const tag = zeit.toDateString() === new Date().toDateString() ? '' : datum(m.zeit) + ' · '
@@ -381,7 +383,8 @@ const gemeinsam = (() => {
     return `<div class="nachricht" data-verlauf-zeit="${Number(m.zeit)}" data-nachricht="${text(m.id||'')}">
       <div>
         ${profilverweis(m.von,m.von === profil().name ? 'Du' : text(m.von))} <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>
-        ${m.umfrage && m.inhalt===m.umfrage.titel?'':beitraege.lesen(m.inhalt)}
+        ${m.anruf ? `<p class="anrufvermerk">${icon('telefon',15)}${anruftext(m)}</p>${m.von===profil().name?'':rueckruf(m.von)}` :
+          m.umfrage && m.inhalt===m.umfrage.titel?'':beitraege.lesen(m.inhalt)}
         ${umfragen.rahmen(m,'nachrichten/'+m.id)}
       </div>
     </div>`

@@ -120,7 +120,10 @@ const anrufe=(()=>{
     schliessen()
     try {
       const antwort=await fetch('/api/anrufe/'+vorher.id,{headers:kopfzeilen()})
-      if (antwort.ok && (await antwort.json()).grund==='verpasst' && !eingang) zeigen(vorher,true)
+      if (!antwort.ok || (await antwort.json()).grund!=='verpasst') return
+      // Der Dienst hat ihn inzwischen auch als Nachricht im Chat vermerkt.
+      planen(500)
+      if (!eingang) zeigen(vorher,true)
     } catch { /* Ohne Verbindung bleibt der Hinweis auf den verpassten Anruf aus. */ }
   }
   kanal?.addEventListener('message',({data})=>{

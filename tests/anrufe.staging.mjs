@@ -16,7 +16,7 @@ async function umgebung(t,zugang=video) {
     await browser('/anmelden',{mail,passwort})
     const r=await browser('/zweiter-faktor',{code:'123456'})
     const cookie=r.headers.get('set-cookie').split(';')[0]
-    const ruf=(weg,befehl,konto=id,kopf={})=>fetch(u.ort+weg,{method:befehl===undefined?'GET':'POST',headers:{
+    const ruf=(weg,befehl,konto=id,kopf={},art='POST')=>fetch(u.ort+weg,{method:befehl===undefined?'GET':art,headers:{
       cookie,origin:u.ursprung,'x-mitte-profil':String(konto),'Content-Type':'application/json',...kopf
     },...(befehl===undefined?{}:{body:JSON.stringify(befehl)}),redirect:'manual'})
     return Object.assign(ruf,{id,browser})
@@ -75,4 +75,34 @@ test('Ohne Videodienst gibt es keine Anrufe, viele Versuche werden begrenzt',asy
   const {kim,max}=await umgebung(t)
   for (let i=0;i<30;i++) assert.equal((await kim(pfad,{an:max.id})).status,200)
   assert.equal((await kim(pfad,{an:max.id})).status,429)
+})
+
+test('Ein verpasster Anruf steht im Chat, ohne Hinweis und ohne E-Mail',async t=>{
+  const {kim,max,lea,pool}=await umgebung(t)
+  const post=async wer=>(await (await wer('/api/stand')).json()).daten.nachrichten
+  const {id}=await (await kim(pfad,{an:max.id})).json()
+  await kim(pfad+'/'+id+'/beenden',{})
+  let m
+  for (let i=0;i<50 && !m;i++) {
+    [m]=await post(max)
+    if (!m) await new Promise(fertig=>setTimeout(fertig,20))
+  }
+  assert.deepEqual({...m,id:0,zeit:0},{id:0,zeit:0,von:'Kim',an:'Max',inhalt:'Verpasster Anruf',anruf:'verpasst',gelesen:[]})
+  assert.equal((await post(kim)).length,1)
+  assert.deepEqual(await post(lea),[])
+  const ungelesen=await (await max('/api/stand?posteingang=1')).json()
+  assert.equal(ungelesen.post.length,1)
+  assert.equal((await pool.query('SELECT 1 FROM mitte.hinweis')).rowCount,0)
+
+  // Die ältere Fassung kennt das Merkmal nicht. Es darf deshalb nur neben dem Inhalt stehen.
+  const {rows:[zeile]}=await pool.query("SELECT inhalt,zusatz FROM mitte.eintrag WHERE bereich='nachrichten'")
+  assert.equal(zeile.inhalt.anruf,undefined)
+  assert.deepEqual(zeile.zusatz,{anruf:'verpasst'})
+
+  const schreiben=(wer,wert,fassung=0)=>wer('/api/stand',{aenderungen:[{bereich:'nachrichten',fassung,wert}],bilder:[]},wer.id,{},'PUT')
+  assert.equal((await schreiben(max,{...m,gelesen:['Max']},1)).status,200)
+  assert.deepEqual((await post(max))[0].gelesen,['Max'])
+  assert.equal((await post(max))[0].anruf,'verpasst')
+  // Mitglieder können den Vermerk nicht selbst erzeugen.
+  assert.equal((await schreiben(max,{...m,id:randomUUID(),von:'Max',an:'Kim'})).status,403)
 })

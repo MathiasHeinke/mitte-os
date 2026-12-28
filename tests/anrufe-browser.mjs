@@ -131,6 +131,31 @@ try {
   assert.match(await kim.innerText(karte),/Max Beispiel/)
   await kim.click(karte+' .ablehnen')
   await rueckruf.getByText('Anruf abgelehnt').waitFor()
+  await rueckruf.close()
+
+  // Nur der verpasste Anruf steht danach im Chat. Die angerufene Person kann von dort zurückrufen.
+  const vermerk=max.locator('.nachricht .anrufvermerk')
+  await vermerk.getByText('Verpasster Anruf').waitFor()
+  assert.equal(await vermerk.count(),1)
+  assert.equal(await max.locator('.nachricht [data-aktion=anrufen]').innerText(),'Zurückrufen')
+  if (process.env.MITTE_BILDER) await max.screenshot({path:process.env.MITTE_BILDER+'/verpasst-chat.png'})
+  await kim.evaluate(()=>navigieren('nachrichten'))
+  await kim.locator('.gespraech').getByText('Anruf nicht angenommen').waitFor()
+  await kim.evaluate(()=>navigieren(gemeinsam.direkt('Max Beispiel')))
+  await kim.locator('.anrufvermerk').getByText('Anruf nicht angenommen').waitFor()
+  assert.equal(await kim.locator('.nachricht [data-aktion=anrufen]').count(),0)
+
+  // Die Online-Liste bietet beim Überfahren je Person eine Nachricht und einen Anruf an.
+  await kim.hover('#anwesend')
+  const online=kim.locator('.onlinefenster')
+  await online.getByRole('link',{name:'Nachricht an Max Beispiel'}).waitFor()
+  await online.getByRole('button',{name:'Max Beispiel anrufen'}).hover()
+  assert.equal(await online.getByRole('button',{name:'Kim Beispiel anrufen'}).count(),0)
+  if (process.env.MITTE_BILDER) await kim.screenshot({path:process.env.MITTE_BILDER+'/online-anruf.png'})
+  const [ausListe]=await Promise.all([kim.waitForEvent('popup'),online.getByRole('button',{name:'Max Beispiel anrufen'}).click()])
+  await max.click(karte+' .ablehnen')
+  await ausListe.getByText('Anruf abgelehnt').waitFor()
+  await online.waitFor({state:'detached'})
 
   // Lehnt Max ab, bevor Kims Seite beigetreten ist, nennt sie den Grund statt eines Verbindungsfehlers.
   await kim.context().route('**/einlass',async r=>{

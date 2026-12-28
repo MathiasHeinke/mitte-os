@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { lokaleTermine, kalender, terminVorschau } from './termine.mjs'
 import { anrufe, anrufpfad } from './anrufe.mjs'
@@ -5,7 +6,7 @@ import { konferenzZugang, konferenzKopf, raumseite, einlass, wartebereich } from
 import { auswerten, lokaleUmfragen, umfrageOrt } from './umfragen.mjs'
 import { appDownloads } from './app-download.mjs'
 import nachrichtenregeln from '../web/lesestand.js'
-import { beteiligt, empfaenger, lokaleNachrichten } from './nachrichten.mjs'
+import { beteiligt, empfaenger, lokaleNachrichten, verpassterAnruf } from './nachrichten.mjs'
 import { anpassen, persoenlicherBefehl } from './persoenlich.mjs'
 import { projektstatusGueltig } from './projektstatus.mjs'
 import { releaseplanungPruefen } from './releaseplanung.mjs'
@@ -211,7 +212,15 @@ export function lokalerDienst(datei,website=nachbarseite) {
   const termine=lokaleTermine(db)
   const zugang=konferenzZugang()
   const empfang=wartebereich(zugang,termine.raum)
-  const direkt=anrufe(zugang,nr=>konten.mitglieder().find(p=>p.konto===nr))
+  const direkt=anrufe(zugang,nr=>konten.mitglieder().find(p=>p.konto===nr),undefined,(von,an,zeit)=>{
+    const {inhalt,version}=stand.get()
+    const daten=JSON.parse(inhalt)
+    const name=nr=>konten.mitglieder().find(p=>p.konto===nr)?.name
+    // Vor dem ersten Speichern gibt es noch keinen gemeinsamen Stand.
+    if (!daten || !name(von) || !name(an)) return
+    daten.nachrichten.push(verpassterAnruf(randomUUID(),name(von),name(an),zeit))
+    speichern.run(JSON.stringify(daten),version)
+  })
   const download=appDownloads()
   const dienst=createServer(async (anfrage,antwort)=>{
     const senden=(status,inhalt='',format='text/plain; charset=utf-8')=>{
