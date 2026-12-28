@@ -56,7 +56,8 @@ async function pruefen() {
     await web.fill('[name=mail]', 'mila@example.org')
     await web.fill('[name=passwort]', 'Testwert-lokal-2026')
     await web.press('[name=passwort]', 'Enter')
-    await web.waitForSelector('#navigation nav')
+    // Auf kleinen Bildschirmen ist die Seitenleiste eingeklappt.
+    await web.waitForSelector('#navigation nav', {state: 'attached'})
     assert.equal(await web.evaluate(() => 'video' in document.documentElement.dataset), true)
     const zugriff = f => f.evaluate(() => navigator.mediaDevices.getUserMedia({audio: true, video: true})
       .then(s => { s.getTracks().forEach(t => t.stop()); return true }, () => false))
