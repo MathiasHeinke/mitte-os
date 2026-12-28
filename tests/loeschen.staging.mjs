@@ -76,7 +76,7 @@ test('Ein in einer anderen Diskussion verwendetes Bild bleibt nach dem Löschen 
 })
 
 test('Noch nicht versandte E-Mails zitieren keinen gelöschten Kommentar',async t=>{
-  const {post,ausgang,setzen,kim,lea}=await umgebung(t)
+  const {pool,post,ausgang,setzen,kim,lea}=await umgebung(t)
   const a=aufgabe(lea.name)
   await setzen(lea,'aufgaben',a)
   const kommentar=inhalt=>({person:kim.name,zeit:Date.now(),inhalt})
@@ -85,9 +85,35 @@ test('Noch nicht versandte E-Mails zitieren keinen gelöschten Kommentar',async 
   a.kommentare[0]=loeschungen.leeren(a.kommentare[0])
   await setzen(kim,'aufgaben',a,2)
   await ausgang()
+  assert.equal(post.length,0)
+  await pool.query("UPDATE mitte.hinweis SET ab=now() WHERE status='offen'")
+  await ausgang()
   assert.equal(post.length,1)
   assert.match(post[0].text,/Bleibt stehen/)
   assert.doesNotMatch(post[0].text,/Versehentlich/)
+})
+
+for (const alle of [false,true]) test(alle?'Vollständig gelöschte Sammlung entfällt':'Nur der verbliebene Kommentar bestimmt Auszug und Link',async t=>{
+  const {pool,post,ausgang,setzen,kim,lea}=await umgebung(t)
+  const a=aufgabe(lea.name)
+  await setzen(lea,'aufgaben',a)
+  for (const inhalt of ['Sofort','Zweiter Beitrag','Dritter Beitrag']) {
+    a.kommentare.push({person:kim.name,zeit:Date.now(),inhalt})
+    await setzen(kim,'aufgaben',a,a.kommentare.length)
+    await ausgang()
+  }
+  assert.equal(post.length,1)
+  a.kommentare[2]=loeschungen.leeren(a.kommentare[2])
+  if (alle) a.kommentare[1]=loeschungen.leeren(a.kommentare[1])
+  await setzen(kim,'aufgaben',a,4)
+  await pool.query("UPDATE mitte.hinweis SET ab=now() WHERE status='offen'")
+  await ausgang()
+  assert.equal(post.length,alle?1:2)
+  if (!alle) {
+    assert.match(post[1].text,/Zweiter Beitrag/)
+    assert.match(post[1].text,/\?kommentar=2/)
+    assert.doesNotMatch(post[1].text,/Dritter Beitrag|gelöscht|kommentar=3/)
+  }
 })
 
 test('Gelöscht bleibt gelöscht, auch wenn die bisherige Version den Eintrag danach speichert',async t=>{
