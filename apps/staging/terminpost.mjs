@@ -12,7 +12,8 @@ export function planeTerminpost(termin,aktiv,alt) {
   delete termin.kalenderstand
   if (!aktiv) return
   if (termin.zeit && !termin.abgesagt) termin.kalenderstand=termin.geaendert
-  const nurGaeste=alt && !termin.abgesagt && alt.zeit===termin.zeit && alt.folge===termin.folge
+  const nurGaeste=alt && !termin.abgesagt && alt.zeit===termin.zeit && alt.folge===termin.folge &&
+    alt.vorschlagsversion===termin.vorschlagsversion
   const offen=termin.kreis.filter(id=>(termin.zeit || id!==termin.von) &&
     (!nurGaeste || id===termin.von || !alt.kreis.includes(id) || alt.post?.offen.includes(id)))
   // Absagen enthalten ausschließlich den bisher bekannten Zeitpunkt, nie neue Termindaten.

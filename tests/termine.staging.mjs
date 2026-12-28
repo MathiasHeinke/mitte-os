@@ -181,6 +181,30 @@ test('Der Hauptdienst trennt Videoräume, Termindaten und Kalenderantworten vom 
   assert.equal((await (await kim(weg)).json()).teilnahmen[2].wahl,'ja')
 })
 
+test('Einzelne Antworten bleiben still. Geänderte Zeiten erreichen nur die aktuellen Gäste',async t=>{
+  const {kim,max,lea,post,ausgang}=await umgebung(t,true,video,true)
+  const id=randomUUID(),pfad='/api/termine/'+id
+  const spaeter=zeit+3600000
+  assert.equal((await kim('/api/termine','POST',{...plan,vorgang:id,zeiten:[zeit,spaeter]})).status,200)
+  const antwort={aktion:'antwort',zeit,wahl:'ja',vorher:null,version:0}
+  const beide=await Promise.all([max(pfad,'PUT',antwort),max(pfad,'PUT',{...antwort,zeit:spaeter,wahl:'nein'})])
+  assert.deepEqual(beide.map(r=>r.status),[200,200])
+  await ausgang.warten()
+  assert.equal(post.length,0)
+  const aenderung={aktion:'vorschlaege',version:2,zeiten:[zeit,zeit+60000,spaeter],perMail:true}
+  assert.equal((await max(pfad,'PUT',aenderung)).status,403)
+  assert.equal((await lea(pfad,'PUT',aenderung)).status,404)
+  assert.equal((await kim(pfad,'PUT',aenderung)).status,200)
+  await ausgang.warten()
+  assert.deepEqual(post.map(p=>p.mail),['max@example.org'])
+  assert.deepEqual((await (await max(pfad)).json()).antworten[2],['ja',null,'nein'])
+  assert.equal((await kim(pfad,'PUT',{...aenderung,version:3,zeiten:[zeit,spaeter],gaeste:[3]})).status,200)
+  await ausgang.warten()
+  assert.deepEqual(post.map(p=>p.mail),['max@example.org','lea@example.org'])
+  assert.equal((await max(pfad)).status,404)
+  assert.deepEqual((await (await lea(pfad)).json()).antworten,{})
+})
+
 test('Feste Termine erreichen auch die Organisation, die Terminfindung nur Gäste. Der allgemeine Postausgang bleibt getrennt',async t=>{
   const {kim,max,lea,pool,post,ausgang}=await umgebung(t,true,video,true)
   const ziel='/api/termine'

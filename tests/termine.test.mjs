@@ -75,6 +75,50 @@ test('Gleichzeitige Antworten bleiben erhalten. Nur die einladende Person darf d
   assert.throws(()=>terminAendern(fest,{aktion:'absagen',version:3},3),{status:404})
 })
 
+test('Jede Zeit lässt sich unabhängig beantworten, auch in zwei Fenstern',()=>{
+  const b={aktion:'antwort',zeit,wahl:'ja',vorher:null,version:0}
+  const t=anlegen()
+  const a=terminAendern(t,b,2)
+  assert.deepEqual(a.antworten[2],['ja',null])
+  assert.equal(terminAendern(a,b,2).version,1)
+  const c=terminAendern(a,{...b,zeit:plan.zeiten[1],wahl:'nein'},2)
+  assert.deepEqual(c.antworten[2],['ja','nein'])
+  assert.throws(()=>terminAendern(c,{...b,wahl:'vielleicht'},2),{status:409})
+  const d=terminAendern(c,{...b,vorher:'ja',wahl:'vielleicht',version:2},2)
+  assert.deepEqual(d.antworten[2],['vielleicht','nein'])
+  assert.throws(()=>terminAendern(t,b,3),{status:404})
+  assert.throws(()=>terminAendern(t,b,1,zeit),{status:409})
+  assert.throws(()=>terminAendern(t,{...b,zeit:zeit+60000},1),{status:409})
+  assert.throws(()=>terminAendern(terminAendern(t,festlegen,1),b,2),{status:409})
+  assert.throws(()=>terminAendern({...t,abgesagt:true},b,1),{status:409})
+})
+
+test('Geänderte Vorschläge behalten nur Stimmen zu unveränderten Zeiten. Alte Fenster dürfen sie nicht verschieben',()=>{
+  const alt={aktion:'antwort',version:0,werte:['ja','nein'],vorher:null}
+  const a=terminAendern(anlegen(),alt,2)
+  const neu=zeit+60000
+  const b={aktion:'vorschlaege',version:1,zeiten:[plan.zeiten[1],neu,zeit]}
+  const t=terminAendern(a,b,1)
+  assert.deepEqual(t.zeiten,[zeit,neu,plan.zeiten[1]])
+  assert.deepEqual(t.antworten[2],['ja',null,'nein'])
+  const ersetzen=terminAendern(a,{...b,zeiten:[neu,plan.zeiten[1]]},1)
+  assert.deepEqual(ersetzen.antworten[2],[null,'nein'])
+  assert.throws(()=>terminAendern(ersetzen,alt,1),{status:409})
+  assert.throws(()=>terminAendern(ersetzen,{aktion:'antwort',version:1,zeit,wahl:'ja',vorher:null},1),{status:409})
+  assert.deepEqual(terminAendern(ersetzen,{...alt,version:2},1).antworten[1],alt.werte)
+  assert.deepEqual(terminAendern(a,{...b,zeiten:[neu]},1).antworten,{})
+  assert.throws(()=>terminAendern(a,b,2),{status:403})
+  assert.throws(()=>terminAendern(a,{...b,version:0},1),{status:409})
+  for (const zeiten of [[],[neu,neu],[neu+1],[60000],Array.from({length:13},(_,i)=>neu+60000*i)]) {
+    assert.throws(()=>terminAendern(a,{...b,zeiten},1),{status:400})
+  }
+  assert.throws(()=>terminAendern(a,{...b,zeiten:[neu]},1,zeit),{status:409})
+  assert.deepEqual(terminAendern(a,b,1,zeit).antworten[2],['ja',null,'nein'])
+  assert.throws(()=>terminAendern(a,b,1,plan.zeiten[1]),{status:409})
+  assert.throws(()=>terminAendern({...a,abgesagt:true},b,1),{status:409})
+  assert.throws(()=>terminAendern({...a,zeit},b,1),{status:409})
+})
+
 test('Feste Termine trennen Teilnahme von der Umfrage und behalten Zusagen nur bei gleicher Zeit',()=>{
   const t=terminAendern(anlegen(),festlegen,1)
   const ja={aktion:'teilnahme',wahl:'ja',vorher:null,version:1,folge:0}
