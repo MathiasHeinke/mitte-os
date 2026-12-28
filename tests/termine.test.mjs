@@ -188,6 +188,24 @@ test('Gäste ändern erfordert die Organisation, die aktuelle Fassung und bei Ch
   assert.throws(()=>aendern(alleine,{aktion:'teilnahme',wahl:'ja',version:1,vorher:null,folge:0},2),{status:404})
 })
 
+test('Eingelassene Gäste überstehen eine kurze Störung nach dem letzten Statusabruf',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  const zugang={key:'test',secret:randomUUID(),url:'ws://127.0.0.1:7880',lokal:true}
+  const termin=anlegen({fest:true,zeiten:[zeit]})
+  const gast={id:3,name:'Lea'}
+  const w=wartebereich(zugang,()=>termin,{getParticipant:async()=>({state:2})})
+  const {anfrage}=await w.bearbeiten(termin.id,gast,{aktion:'anfragen'})
+  await w.bearbeiten(termin.id,ich,{aktion:'zulassen',anfrage})
+  const abrufen=aktion=>w.bearbeiten(termin.id,gast,{aktion,anfrage})
+  await abrufen('beitreten')
+  // Nach 15 Sekunden beginnt die Prüfung, nach weiteren zehn läuft sie ab.
+  t.mock.timers.tick(15000+10000+55000)
+  assert.equal((await abrufen('status')).status,'verbunden')
+  await assert.rejects(abrufen('beitreten'),{status:403})
+  t.mock.timers.tick(120000)
+  await assert.rejects(abrufen('status'),{status:404})
+})
+
 test('Nur Eingeladene im Anruf dürfen Einlass gewähren. Die Freigabe ist persönlich, einmalig und auf den Raum begrenzt',async()=>{
   const zugang={key:'test',secret:randomUUID(),url:'ws://127.0.0.1:7880',lokal:true}
   let t=anlegen({fest:true,zeiten:[zeit]})

@@ -99,6 +99,24 @@ test('Berliner Montag, beide Rückblicke als Standard, vollständige Woche und p
   assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status<>'versandt' OR kontext IS NOT NULL")).rowCount,0)
 })
 
+test('Ein späteres Wochenabo löst nach der Montagsmail keine zweite Übersicht aus',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  const kim=await konto('kim',{woche:false},alt)
+  await eintrag('projekte','Vom Sonntag',sonntag)
+  assert.equal(await planen(),1)
+  await ausgang()
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=$2',[{mail:{woche:true}},kim])
+  const spaeter=new Date(+montag+1800000)
+  assert.deepEqual(await Promise.all([planen(spaeter),planen(spaeter)]),[0,0])
+  await ausgang()
+  assert.deepEqual(post.map(b=>b.titel),['Gestern bei MITTE'])
+  await eintrag('projekte','Neue Woche',montag)
+  assert.equal(await planen(new Date(+montag+7*86400000)),1)
+  await ausgang()
+  assert.equal(post.at(-1).titel,'Diese Woche bei MITTE')
+})
+
 test('Montags ersetzt der Wochenbrief den Tagesrückblick, auch erweitert, nach einem Neustart und ohne Lücke',async t=>{
   const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
   versand.produktiv=()=>true

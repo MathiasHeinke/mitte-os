@@ -35,6 +35,9 @@ export function wartebereich(zugang,lesen,dienst) {
   if (!zugang) return
   const live=dienst??new RoomServiceClient(zugang.url.replace(/^ws/,'http'),zugang.key,zugang.secret,{requestTimeout:4})
   const anfragen=new Map()
+  // Nur für bereits verbundene Gäste. Der Browser prüft alle 15 Sekunden,
+  // wartet bis zu 10 Sekunden auf eine Antwort und toleriert dann 60 Sekunden Ausfall.
+  const verbindungsfrist=120000
   let uhr
   function pruefe(ok,status=404) {
     if (!ok) throw Object.assign(new Error('Einlass nicht verfügbar.'),{status})
@@ -96,11 +99,11 @@ export function wartebereich(zugang,lesen,dienst) {
       // Während der Rückfrage kann ein anderer Tab die Freigabe verbraucht haben.
       pruefe(a.status==='erlaubt' && a.bis>Date.now() && anfragen.has(a.anfrage),403)
       a.status='verbunden'
-      a.bis=Date.now()+60000
+      a.bis=Date.now()+verbindungsfrist
       return zugangskarte(t,profil,zugang,30)
     }
     pruefe(aktion==='status',400)
-    if (a.status==='verbunden') a.bis=Date.now()+60000
+    if (a.status==='verbunden') a.bis=Date.now()+verbindungsfrist
     if (a.status==='erlaubt' || a.status==='verbunden') {
       return {status:a.status,raum:{schluss:t.zeit+(t.dauer+15)*60000,folge:t.folge}}
     }
