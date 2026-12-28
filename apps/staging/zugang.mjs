@@ -102,10 +102,12 @@ async function appcode(v,meldung='',testbetrieb=false) {
     (v.tausch||schluessel?'':testbetrieb?'<a href="https://mitte.de/anmelden">Zugang auf mitte.de wiederherstellen</a>':'<p class="wechsel"><a href="/zweiter-faktor?hilfe=1">Kein Zugriff auf die App?</a></p>')+anmeldung)
 }
 
-export function seite(titel,inhalt) {
+export function seite(titel,inhalt,konto) {
+  const online=Number.isSafeInteger(konto) && konto>0
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${titel} · MITTE</title><link rel="icon" href="/os/medien/favicon.png"><link rel="stylesheet" href="/konto.css"><script defer src="/os/eingaben.js"></script></head>
-    <body class="zugang"><header><a class="marke" href="/"><img src="/os/medien/zeichen.webp" alt="">Mitte</a></header>
+    <title>${titel} · MITTE</title><link rel="icon" href="/os/medien/favicon.png"><link rel="stylesheet" href="/konto.css"><script defer src="/os/eingaben.js"></script>
+    ${online?'<script defer src="/os/anwesenheit.js"></script>':''}</head>
+    <body class="zugang"${online?` data-konto="${konto}"`:''}><header><a class="marke" href="/"><img src="/os/medien/zeichen.webp" alt="">Mitte</a></header>
     <main><h1>${titel}</h1>${inhalt}<small>MITTE OS · Interne Testphase</small></main></body></html>`
 }
 
@@ -385,7 +387,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
         '<label for="freigabe">E-Mail-Adresse</label><input id="freigabe" name="mail" type="email" autocomplete="off" data-1p-ignore data-grenze="254" required>','Adresse freigeben')+
       rows.map(k=>`<small>${text(k.name||'Eingeladen')} · ${text(k.mail)}${k.von?' · Eingeladen von '+text(k.von):''}${!k.aktiv?' · gesperrt':''}</small>`+
         (k.id===profil.id?'':formular('/verwaltung',verborgen('aktion',k.aktiv?'sperren':'aktivieren')+verborgen('id',k.id),
-          k.aktiv?'Sperren':'Wieder freigeben'))).join(''))
+          k.aktiv?'Sperren':'Wieder freigeben'))).join(''),profil.id)
   }
 
   async function bearbeiten({url,profil,felder,keks,vorstufe,passkeyAbfrage,nachweis,ip,browser}) {

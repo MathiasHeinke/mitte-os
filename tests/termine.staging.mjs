@@ -6,6 +6,7 @@ import {S3Client} from '@aws-sdk/client-s3'
 import {empfang,handler} from '../apps/staging/posteingang.mjs'
 import {testantwort} from './terminpostfach.mjs'
 import {terminverwaltung} from '../apps/staging/termine.mjs'
+import {planeTerminpost} from '../apps/staging/terminpost.mjs'
 
 const video={url:'wss://mitte-test.livekit.cloud',key:'test',secret:randomUUID()}
 const ort={art:'livekit'}
@@ -179,6 +180,85 @@ test('Der Hauptdienst trennt Videoräume, Termindaten und Kalenderantworten vom 
   const antwort=await empfang(ses,roh,terminschluessel)
   assert.equal((await max('/api/termine/kalenderantwort','POST',antwort)).status,204)
   assert.equal((await (await kim(weg)).json()).teilnahmen[2].wahl,'ja')
+})
+
+test('Einzelne Antworten bleiben still. Geänderte Zeiten erreichen nur die aktuellen Gäste',async t=>{
+  const {kim,max,lea,post,ausgang}=await umgebung(t,true,video,true)
+  const id=randomUUID(),pfad='/api/termine/'+id
+  const spaeter=zeit+3600000
+  assert.equal((await kim('/api/termine','POST',{...plan,vorgang:id,zeiten:[zeit,spaeter]})).status,200)
+  const antwort={aktion:'antwort',zeit,wahl:'ja',vorher:null,version:0}
+  const beide=await Promise.all([max(pfad,'PUT',antwort),max(pfad,'PUT',{...antwort,zeit:spaeter,wahl:'nein'})])
+  assert.deepEqual(beide.map(r=>r.status),[200,200])
+  await ausgang.warten()
+  assert.equal(post.length,0)
+  const aenderung={aktion:'vorschlaege',version:2,zeiten:[zeit,zeit+60000,spaeter],perMail:true}
+  assert.equal((await max(pfad,'PUT',aenderung)).status,403)
+  assert.equal((await lea(pfad,'PUT',aenderung)).status,404)
+  assert.equal((await kim(pfad,'PUT',aenderung)).status,200)
+  await ausgang.warten()
+  assert.deepEqual(post.map(p=>p.mail),['max@example.org'])
+  assert.deepEqual((await (await max(pfad)).json()).antworten[2],['ja',null,'nein'])
+  assert.equal((await kim(pfad,'PUT',{...aenderung,version:3,zeiten:[zeit,spaeter],gaeste:[3]})).status,200)
+  await ausgang.warten()
+  assert.deepEqual(post.map(p=>p.mail),['max@example.org','lea@example.org'])
+  assert.equal((await max(pfad)).status,404)
+  assert.deepEqual((await (await lea(pfad)).json()).antworten,{})
+})
+
+test('Geänderte Zeiten gehen nur an Gäste mit offenen Antworten. Neue Gäste bekommen die erste Einladung',async t=>{
+  const {kim,max,lea,post,ausgang}=await umgebung(t,true,video,true)
+  const id=randomUUID(),pfad='/api/termine/'+id
+  const spaeter=zeit+3600000
+  assert.equal((await kim('/api/termine','POST',{...plan,vorgang:id,zeiten:[zeit,spaeter],perMail:true})).status,200)
+  await ausgang.warten()
+  assert.deepEqual(post.map(p=>p.mail),['max@example.org'])
+  assert.match(post[0].titel,/Termin finden · Offene Runde/)
+  assert.equal((await max(pfad,'PUT',{aktion:'antwort',version:0,werte:['ja','nein'],vorher:null})).status,200)
+  const aendern=async(version,zeiten,gaeste)=>{
+    assert.equal((await kim(pfad,'PUT',{aktion:'vorschlaege',version,zeiten,...gaeste && {gaeste},perMail:true})).status,200)
+    await ausgang.warten()
+  }
+  await aendern(1,[spaeter])
+  assert.equal(post.length,1)
+  await aendern(2,[zeit+60000,spaeter])
+  await aendern(3,[zeit+120000,spaeter],[3])
+  assert.deepEqual(post.slice(1).map(p=>p.mail),['max@example.org','lea@example.org'])
+  assert.match(post[1].titel,/Zeiten geändert · Offene Runde/)
+  assert.match(post[1].text,/Kim hat die Zeitvorschläge geändert/)
+  assert.match(post[2].titel,/Termin finden · Offene Runde/)
+  assert.equal((await lea(pfad)).status,200)
+})
+
+test('Wer während des Versands alles beantwortet, bekommt keine Mail zu geänderten Zeiten',async t=>{
+  const {kim,lea,versand,post,ausgang,pool}=await umgebung(t,true,video,true)
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES('jonas@example.org','Jonas',$1)",[randomUUID()])
+  const id=randomUUID(),pfad='/api/termine/'+id
+  assert.equal((await kim('/api/termine','POST',{...plan,vorgang:id,gaeste:[2,3],perMail:true})).status,200)
+  await ausgang.warten()
+  assert.equal(post.length,2)
+  const senden=versand.senden,erreicht=Promise.withResolvers(),frei=Promise.withResolvers()
+  versand.senden=async(...a)=>{ erreicht.resolve(); await frei.promise; return senden(...a) }
+  const zeiten=[zeit,zeit+60000]
+  assert.equal((await kim(pfad,'PUT',{aktion:'vorschlaege',version:0,zeiten,perMail:true})).status,200)
+  await erreicht.promise
+  assert.equal((await lea(pfad,'PUT',{aktion:'antwort',version:1,werte:['ja','nein'],vorher:null})).status,200)
+  frei.resolve()
+  await ausgang.warten()
+  assert.deepEqual(post.slice(2).map(p=>p.mail),['max@example.org'])
+  assert.match(post[2].titel,/Zeiten geändert/)
+  const {rows:[{inhalt}]}=await pool.query('SELECT inhalt FROM mitte.termin WHERE id=$1',[id])
+  assert.equal(inhalt.post,undefined)
+})
+
+test('Eine noch wartende erste Einladung bleibt nach geänderten Zeiten die erste Einladung',()=>{
+  const alt={zeiten:[zeit],von:1,kreis:[1,2,3],antworten:{},folge:0,post:{offen:[2]}}
+  const neu={...alt,zeiten:[zeit,zeit+60000],vorschlagsversion:1}
+  planeTerminpost(neu,true,alt)
+  assert.deepEqual([neu.post.offen,neu.post.zeitwechsel],[[2,3],[3]])
+  const gaeste={...neu,kreis:[1,2,3,4]}
+  planeTerminpost(gaeste,true,neu)
+  assert.deepEqual([gaeste.post.offen,gaeste.post.zeitwechsel],[[2,3,4],[3]])
 })
 
 test('Feste Termine erreichen auch die Organisation, die Terminfindung nur Gäste. Der allgemeine Postausgang bleibt getrennt',async t=>{

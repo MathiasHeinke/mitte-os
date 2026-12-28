@@ -269,9 +269,10 @@ async function artikelAbgleichen(paket) {
   const fremde=(aktuell.kommentare||[]).slice(anzahl)
   if (eigene.some(k=>fremde.some(f=>f.person===k.person && f.zeit===k.zeit))) return false
   const kommentare=[...(aktuell.kommentare||[]),...eigene]
+  const unveraendert=(a,b)=>a.inhalt===b.inhalt && a.geloescht===b.geloescht
   for (let i=0;i<anzahl;i++) {
-    if (wert.kommentare[i].inhalt===basis.kommentare[i].inhalt) continue
-    if (kommentare[i].inhalt!==basis.kommentare[i].inhalt) return false
+    if (unveraendert(wert.kommentare[i],basis.kommentare[i])) continue
+    if (!unveraendert(kommentare[i],basis.kommentare[i])) return false
     kommentare[i]=wert.kommentare[i]
   }
 
@@ -319,7 +320,10 @@ async function stimmenAbgleichen(paket,versuche) {
       }
     }
     abgleichen(basis,lokal,aktuell,neu)
-    basis.beitraege.forEach((b,i)=>abgleichen(b,lokal.beitraege[i],aktuell.beitraege[i],neu.beitraege[i]))
+    // Ein hier oder anderswo gelöschter Beitrag nimmt keine Stimmen mehr an.
+    basis.beitraege.forEach((b,i)=>{
+      if (!neu.beitraege[i].geloescht) abgleichen(b,lokal.beitraege[i],aktuell.beitraege[i],neu.beitraege[i])
+    })
   }
   // Eine vor der ersten Stimme geschlossene Frage hat noch keine Liste.
   for (const feld of stimmfelder) if (!neu[feld]) delete lokal[feld]

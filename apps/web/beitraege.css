@@ -228,6 +228,10 @@
 #feedback-editor .schreibleiste [data-format=bild] {width:auto;gap:6px;padding:0 6px}
 #feedback-editor .schreibleiste [data-format=bild]::after {content:"Datei";font-size:12px}
 
+.loeschfrage h2,.loeschfrage p {margin:0}
+.beitragszeile .geloescht {margin:0;color:var(--leise);font-style:italic}
+.beitragszeile:focus:not(:focus-visible) {outline:none}
+
 /* Die Korrektur bleibt direkt am Kommentar. Das Antwortfeld darunter bleibt unabhängig. */
 .beitragskopf .bearbeitet {margin-top:0;color:var(--leise);font-size:12px}
 .beitragskopf .symbol {width:24px;height:20px}

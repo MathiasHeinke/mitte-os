@@ -1,5 +1,6 @@
 import { oeffentlicheUpdates, versionsbeitraege } from '../web/neuerungen.js'
 import { rueckblickmail } from '../api/rueckblickmail.mjs'
+import { transaktion } from './daten.mjs'
 
 // Beide Rückblicke sind voreingestellt. Nur fehlende Felder erben den Standard.
 // JSON-null, Zeichenketten und fehlerhafte Einstellungsobjekte erlauben keinen Versand.
@@ -30,11 +31,11 @@ async function abschnitte(pool,von,bis,wochenbrief,morgen=false) {
       CASE WHEN inhalt->>'status'='fertig' THEN erledigt_am END AS erledigt_am,
       inhalt#>>'{verlauf,-1,ergebnis}' AS ergebnis,inhalt#>>'{verlauf,-1,zeit}' AS entscheidung,
       inhalt#>'{verlauf,-1,abgeschlossen}' AS abgeschlossen,
-      reaktion.antwort,reaktion.anzahl,coalesce(jsonb_array_length(inhalt->'beitraege'),0)=0 AS unbeantwortet
-    FROM mitte.eintrag CROSS JOIN LATERAL (
+      reaktion.antwort,reaktion.anzahl,coalesce(jsonb_array_length(inhalt->'beitraege'),0)=coalesce(jsonb_array_length(geloescht.nummern),0) AS unbeantwortet
+    FROM mitte.eintrag e CROSS JOIN LATERAL (SELECT nullif(to_jsonb(e)->'geloescht','null') AS nummern) geloescht CROSS JOIN LATERAL (
       SELECT max((b->>'zeit')::bigint) AS antwort,count(*)::int AS anzahl
-      FROM jsonb_array_elements(inhalt->'beitraege') b
-      WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2
+      FROM jsonb_array_elements(inhalt->'beitraege') WITH ORDINALITY AS a(b,nr)
+      WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2 AND (geloescht.nummern @> to_jsonb(nr)) IS NOT TRUE
     ) reaktion WHERE bereich='fragen'
       OR (bereich='projekte' AND angelegt >= $3 AND angelegt < $4)
       OR (bereich='aufgaben' AND inhalt->>'status'='fertig' AND erledigt_am >= $3 AND erledigt_am < $4)
@@ -147,24 +148,36 @@ export async function rueckblickPlanen(pool,versand,jetzt=new Date(),ab=ersterTa
   if (!versand.produktiv?.()) return 0
   const zeiten=await zeitraum(pool,jetzt)
   if (!zeiten.faellig || zeiten.bis<=ab) return 0
+  return transaktion(pool,async db=>{
+    // Der eindeutige Index schützt nur je Mailart. Parallele Dienste müssen
+    // deshalb die Auswahl und das Eintragen beider Rückblicke gemeinsam sperren.
+    await db.query('SELECT pg_advisory_xact_lock(8746555)')
+    return rueckblickeEintragen(db,versand,zeiten,ab)
+  })
+}
+
+async function rueckblickeEintragen(db,versand,zeiten,ab) {
   let anzahl=0
-  for (const [wahl,art] of [['tag','tagesrueckblick'],['woche','wochenrueckblick']]) {
+  // Montags zuerst den Wochenbrief planen. Er enthält auch den Sonntag und ersetzt
+  // den Tagesrückblick, damit pro Morgen höchstens eine Übersicht ankommt.
+  for (const [wahl,art] of [['woche','wochenrueckblick'],['tag','tagesrueckblick']]) {
     if (!zeiten[wahl]) continue
     const von=zeiten[wahl]<ab?ab:zeiten[wahl]
-    const {rows}=await pool.query(`${empfaenger}
-      AND NOT EXISTS (SELECT 1 FROM mitte.hinweis h WHERE h.konto=k.id AND h.art=$2 AND h.zeit=$3)`,
-      [wahl,art,zeiten.bis])
+    const {rows}=await db.query(`${empfaenger}
+      AND NOT EXISTS (SELECT 1 FROM mitte.hinweis h WHERE h.konto=k.id
+        AND h.art IN ('tagesrueckblick','wochenrueckblick') AND h.zeit=$2)`,
+      [wahl,zeiten.bis])
     const empfang=rows.filter(k=>versand.erlaubt(k.mail))
     if (!empfang.length) continue
-    const {allgemein,woche,erweitert}=await abschnitte(pool,von,zeiten.bis,wahl==='woche',wahl==='tag' && empfang.some(k=>k.erweitert))
-    // Der Wochenbrief ist unabhängig von der Wahl des Tagesrückblicks.
+    const {allgemein,woche,erweitert}=await abschnitte(db,von,zeiten.bis,wahl==='woche',wahl==='tag' && empfang.some(k=>k.erweitert))
+    // Der Inhalt des Wochenbriefs ist unabhängig von der Wahl des Tagesrückblicks.
     const varianten=wahl==='tag'
       ? [[allgemein,k=>!k.erweitert],[erweitert,k=>k.erweitert]]
       : [[woche,()=>true]]
     for (const [inhalt,auswahl] of varianten) {
       const ids=empfang.filter(auswahl).map(k=>k.id)
       if (!ids.length || !inhalt.length) continue
-      const {rowCount}=await pool.query(`INSERT INTO mitte.hinweis(konto,art,ziel,zeit,status,kontext)
+      const {rowCount}=await db.query(`INSERT INTO mitte.hinweis(konto,art,ziel,zeit,status,kontext)
         SELECT id,$2,'',$3,'offen',$4 FROM unnest($1::int[]) AS id ON CONFLICT DO NOTHING`,
         [ids,art,zeiten.bis,{abschnitte:inhalt,erweitert:inhalt===erweitert}])
       anzahl+=rowCount

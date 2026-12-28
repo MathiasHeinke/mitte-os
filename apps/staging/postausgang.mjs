@@ -3,6 +3,7 @@ import { benachrichtigungsmail } from '../api/kontomails.mjs'
 import { hinweismail } from '../api/hinweismail.mjs'
 import { auszug } from '../api/mailinhalt.mjs'
 import { rueckblickZustellen } from './rueckblick.mjs'
+import { auswahl, sammelmail } from '../api/sammelmail.mjs'
 import { sofortmail } from '../api/persoenlich.mjs'
 
 // Nur das aktuelle Profilfoto verwenden. Keine öffentliche Bildadresse erzeugen.
@@ -21,10 +22,60 @@ async function portraet(speicher,pfad,cache) {
   }
 }
 
+// Text und Löschstatus aller betroffenen Kommentare aus demselben Stand lesen.
+const bereiche={aufgabe:'aufgaben',frage:'fragen',wissen:'dokumente',feedback:'feedback'}
+async function kommentareLesen(pool,ziele) {
+  const liste=ziele.map(ziel=>{
+    const [pfad,suche]=ziel.split('?'), [seite,id]=pfad.split('/')
+    return {ziel,bereich:bereiche[seite],id,nr:Number(new URLSearchParams(suche).get('kommentar'))}
+  }).filter(z=>z.bereich && z.nr)
+  if (!liste.length) return new Map()
+  const {rows}=await pool.query(`SELECT z.ziel, to_jsonb(e)->'geloescht' @> to_jsonb(z.nr) AS geloescht,
+      coalesce(e.inhalt->'beitraege',e.inhalt->'kommentare')->(z.nr-1)->>'inhalt' AS inhalt
+    FROM jsonb_to_recordset($1::jsonb) AS z(ziel text,bereich text,id uuid,nr int)
+    JOIN mitte.eintrag e ON e.bereich=z.bereich AND e.id=z.id`,[JSON.stringify(liste)])
+  return new Map(rows.map(k=>[k.ziel,k]))
+}
+
+export async function geloeschteZiele(pool,ziele) {
+  const kommentare=await kommentareLesen(pool,ziele)
+  return new Set(ziele.filter(ziel=>kommentare.get(ziel)?.geloescht))
+}
+
+// Einstellungen, Lesestand und Namen erst beim Versand lesen, denn dazwischen liegt bis zu eine halbe Stunde.
+async function sammlungZustellen(pool,versand,ursprung,h) {
+  const {rows:[empfang]}=await pool.query(`SELECT COALESCE(persoenlich,'{}'::jsonb) AS persoenlich
+    FROM mitte.konto WHERE id=$1 AND mail=$2 AND aktiv AND uid IS NOT NULL`,[h.konto,h.mail])
+  if (!empfang) return 'gesperrt'
+  const {sammlung}=h.kontext
+  const {rows}=await pool.query('SELECT id,name FROM mitte.konto WHERE aktiv AND uid IS NOT NULL AND id=ANY($1::int[])',
+    [sammlung.ereignisse.map(e=>e.kontext.autor)])
+  const {persoenlich}=empfang, namen=new Map(rows.map(k=>[k.id,k.name]))
+  const offen=auswahl(sammlung,namen,art=>sofortmail(art,persoenlich),persoenlich||{})
+  const kommentare=await kommentareLesen(pool,offen.ereignisse.map(e=>e.ziel))
+  offen.ereignisse=offen.ereignisse.filter(e=>!kommentare.get(e.ziel)?.geloescht)
+  if (!offen.ereignisse.length) return 'gesperrt'
+  // Wer einen Kommentar korrigiert, soll nicht mit der früheren Fassung zitiert werden.
+  for (const e of offen.ereignisse) {
+    const inhalt=kommentare.get(e.ziel)?.inhalt
+    if (inhalt) e.kontext={...e.kontext,...auszug(inhalt)}
+  }
+  // Bleibt nur eine Neuigkeit übrig, erhält genau sie die ausführliche Vorlage.
+  if (offen.ereignisse.length===1 && !offen.weitere) return offen.ereignisse[0]
+  const brief=sammelmail(ursprung,offen,namen)
+  await versand.senden(h.mail,brief.titel,brief.text,brief.html,{hinweis:true})
+  return 'versandt'
+}
+
 async function zustellen(pool,versand,ursprung,speicher,h,cache) {
   if (!h.mail || !versand.erlaubt(h.mail)) return 'gesperrt'
   if (h.art==='tagesrueckblick' || h.art==='wochenrueckblick') {
     return rueckblickZustellen(pool,versand,ursprung,h,pfad=>portraet(speicher,pfad,cache))
+  }
+  if (h.kontext?.sammlung) {
+    const rest=await sammlungZustellen(pool,versand,ursprung,h)
+    if (typeof rest==='string') return rest
+    h={...h,...rest}
   }
   const kontext=h.kontext
   let brief,foto
@@ -48,6 +99,12 @@ async function zustellen(pool,versand,ursprung,speicher,h,cache) {
     if (!sofortmail(h.art,{mail:empfang.einstellungen})) return 'gesperrt'
     if (h.art==='antwort' && h.ziel.startsWith('frage/') && empfang.stumm?.includes(h.ziel.slice(6).split('?')[0])) return 'gesperrt'
     const daten={...kontext,name:person.name,foto}
+    if ((await geloeschteZiele(pool,[kontext.sammelziel??h.ziel])).size) {
+      // Eine Sammelmail kündigt noch frühere Erwähnungen an, zitiert aber den gelöschten Text nicht mehr.
+      if (!(kontext.anzahl>1)) return 'gesperrt'
+      delete daten.text
+      delete daten.anhang
+    }
     if (direkt) Object.assign(daten,{gruppe:empfang.gruppe},empfang.inhalt?auszug(empfang.inhalt):
       {text:'Du hast eine neue Nachricht. Öffne dein Gespräch in MITTE OS, um sie zu lesen.'})
     brief=hinweismail(ursprung,{...h,empfaenger:empfang.name},daten)

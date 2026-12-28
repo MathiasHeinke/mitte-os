@@ -35,6 +35,9 @@ export function wartebereich(zugang,lesen,dienst) {
   if (!zugang) return
   const live=dienst??new RoomServiceClient(zugang.url.replace(/^ws/,'http'),zugang.key,zugang.secret,{requestTimeout:4})
   const anfragen=new Map()
+  // Nur für bereits verbundene Gäste. Der Browser prüft alle 15 Sekunden,
+  // wartet bis zu 10 Sekunden auf eine Antwort und toleriert dann 60 Sekunden Ausfall.
+  const verbindungsfrist=120000
   let uhr
   function pruefe(ok,status=404) {
     if (!ok) throw Object.assign(new Error('Einlass nicht verfügbar.'),{status})
@@ -96,11 +99,11 @@ export function wartebereich(zugang,lesen,dienst) {
       // Während der Rückfrage kann ein anderer Tab die Freigabe verbraucht haben.
       pruefe(a.status==='erlaubt' && a.bis>Date.now() && anfragen.has(a.anfrage),403)
       a.status='verbunden'
-      a.bis=Date.now()+60000
+      a.bis=Date.now()+verbindungsfrist
       return zugangskarte(t,profil,zugang,30)
     }
     pruefe(aktion==='status',400)
-    if (a.status==='verbunden') a.bis=Date.now()+60000
+    if (a.status==='verbunden') a.bis=Date.now()+verbindungsfrist
     if (a.status==='erlaubt' || a.status==='verbunden') {
       return {status:a.status,raum:{schluss:t.zeit+(t.dauer+15)*60000,folge:t.folge}}
     }
@@ -111,6 +114,14 @@ export function wartebereich(zugang,lesen,dienst) {
       (neu.abgesagt || a.folge!==neu.folge || neu.kreis.includes(a.konto) ||
        (a.status==='erlaubt' && !neu.kreis.includes(a.durch)))) anfragen.delete(nr)
     if (!offen(alt,Date.now())) return
+    // Eine Absage oder ein neuer Zeitpunkt beendet den bisherigen Raum für alle,
+    // auch für eingelassene Gäste und Seiten mit veraltetem Stand.
+    if (neu.abgesagt || neu.folge!==alt.folge) {
+      await live.deleteRoom(raumname(alt,zugang)).catch(fehler=>{
+        if (fehler.code!=='not_found') console.warn('Das sofortige Schließen des Videoraums konnte nicht bestätigt werden.')
+      })
+      return
+    }
     const entfernt=alt.kreis.filter(k=>!neu.kreis.includes(k))
     await Promise.all(entfernt.map(k=>live.removeParticipant(raumname(alt,zugang),'mitglied-'+k,
       zugang.lokal?{}:{revokeTokenTs:BigInt(Math.floor(Date.now()/1000))}).catch(fehler=>{

@@ -5,6 +5,7 @@ import { bereinigen } from './bildschutz.mjs'
 import { freigeben } from './virenpruefung.mjs'
 import { anpassen, persoenlicherBefehl, sofortmail } from '../api/persoenlich.mjs'
 import nachrichtenregeln from '../web/lesestand.js'
+import loeschungen from '../web/geloescht.js'
 import { randomUUID } from 'node:crypto'
 import { profilPasst } from '../api/profil.mjs'
 import { kontaktErgaenzen } from '../api/kontakt.mjs'
@@ -42,8 +43,8 @@ function aufteilen(e) {
   if (hilfe) zusatz.hilfe=hilfe
   if (vorstellung) zusatz.vorstellung=true
   const feld=e.beitraege?'beitraege':'kommentare'
-  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf || k.ablehnung || k.umfrage)) {
-    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,ablehnung,umfrage,...k},i)=>{
+  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf || k.ablehnung || k.umfrage || k.geloescht)) {
+    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,ablehnung,umfrage,geloescht,...k},i)=>{
       if (bearbeitet) (zusatz.bearbeitet??=[]).push(i)
       if (antwortAuf) (zusatz.antworten??=[]).push([i,antwortAuf])
       if (ablehnung?.length) gegenstimmen[i+1]=ablehnung
@@ -54,18 +55,19 @@ function aufteilen(e) {
     gegenstimmen:Object.keys(gegenstimmen).length?gegenstimmen:null}
 }
 
-function ergaenzen(inhalt,zusatz,gegenstimmen) {
+function ergaenzen(inhalt,zusatz,gegenstimmen,geloescht) {
   if (gegenstimmen) for (const [nr,namen] of Object.entries(gegenstimmen)) {
     const beitrag=nr==='0'?inhalt:inhalt.beitraege[Number(nr)-1]
     beitrag.ablehnung=namen
   }
-  if (!zusatz) return inhalt
-  if (zusatz.hilfe) inhalt.hilfe=zusatz.hilfe
-  if (zusatz.vorstellung) inhalt.vorstellung=true
-  if (zusatz.startBearbeitet) inhalt.bearbeitet=true
   const beitraege=inhalt.beitraege??inhalt.kommentare
-  for (const i of zusatz.bearbeitet??[]) beitraege[i].bearbeitet=true
-  for (const [i,nummer] of zusatz.antworten??[]) inhalt.beitraege[i].antwortAuf=nummer
+  if (zusatz?.hilfe) inhalt.hilfe=zusatz.hilfe
+  if (zusatz?.vorstellung) inhalt.vorstellung=true
+  if (zusatz?.startBearbeitet) inhalt.bearbeitet=true
+  for (const i of zusatz?.bearbeitet??[]) beitraege[i].bearbeitet=true
+  for (const [i,nummer] of zusatz?.antworten??[]) inhalt.beitraege[i].antwortAuf=nummer
+  // Auch was die bisherige Version danach an einem gelöschten Kommentar ändert, bleibt ausgeblendet.
+  for (const nr of geloescht??[]) beitraege[nr-1]=loeschungen.leeren(beitraege[nr-1])
   return inhalt
 }
 
@@ -103,14 +105,15 @@ async function datenLesen(db,profil) {
   const eigeneProjekte=[]
   for (const bereich of bereiche) daten[bereich]=[]
   const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,gegenstimmen,fassung,autor=$1 AS eigen,to_jsonb(e)->'bezuege' AS bezuege,
-    to_jsonb(e)#>'{umfrage,vorgabe}' AS vorgabe,to_jsonb(e)#>'{umfrage,antworten}' AS antworten
+    to_jsonb(e)#>'{umfrage,vorgabe}' AS vorgabe,to_jsonb(e)#>'{umfrage,antworten}' AS antworten,
+    to_jsonb(e)->'geloescht' AS geloescht
     FROM mitte.eintrag e WHERE bereich<>'profil'
     AND ($2 OR bereich<>'nachrichten') AND ${sichtbar} ORDER BY erstellt`,[profil.id,mitNachrichten(profil)])
-  for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen,bezuege,vorgabe,antworten} of rows) {
+  for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen,bezuege,vorgabe,antworten,geloescht} of rows) {
     if (vorgabe) inhalt.umfrage=vorgabe
     for (const [nr,u] of Object.entries(antworten??{})) (inhalt.beitraege??inhalt.kommentare)[nr-1].umfrage=u
     if (bereich==='projekte' && eigen) eigeneProjekte.push(inhalt.id)
-    daten[bereich].push(namenAufloesen(ergaenzen(inhalt,zusatz,gegenstimmen),bezuege,namen))
+    daten[bereich].push(namenAufloesen(ergaenzen(inhalt,zusatz,gegenstimmen,geloescht),bezuege,namen))
     fassungen[bereich+'/'+inhalt.id]=fassung
   }
   daten.aufgaben.reverse()
@@ -200,8 +203,12 @@ async function bildPruefen(bild,aenderungen) {
 }
 
 export async function bildLesen(pool,profil,id,speicher,privat=true) {
+  // Nach dem Löschen eines Kommentars ist sein Anhang nur noch erreichbar, wenn ihn ein sichtbarer Eintrag verwendet.
   const {rows}=await pool.query(`SELECT b.format,b.pfad FROM mitte.bild b JOIN mitte.eintrag e
     ON e.bereich=b.bereich AND e.id=b.eintrag WHERE ${sichtbar} AND b.id=$2 AND ($3 OR e.bereich<>'nachrichten')
+      AND CASE WHEN e.bereich='profil' OR position(b.id in e.inhalt::text)>0 THEN true ELSE EXISTS (
+        SELECT 1 FROM mitte.eintrag q WHERE position(b.id in q.inhalt::text)>0 AND ($3 OR q.bereich<>'nachrichten')
+          AND (q.empfang IS NULL OR q.autor=$1 OR q.empfang=$1 OR $1=ANY(q.weitere))) END
       AND (e.bereich<>'profil' OR (b.id=e.inhalt->>'foto' AND
         EXISTS (SELECT 1 FROM mitte.konto k WHERE k.id=e.autor AND k.aktiv)))`,[profil.id,id,privat])
   pruefe(rows.length,404)
@@ -264,6 +271,19 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
   }
   if (Object.keys(neu).length) await db.query(`UPDATE mitte.eintrag SET umfrage=coalesce(umfrage,'{}'::jsonb) || $3::jsonb
     WHERE bereich=$1 AND id=$2`,[bereich,e.id,neu])
+  for (const [i,k] of anhaenge.entries()) {
+    const vorher=alt?.[feld]?.[i]
+    if (!k.geloescht || !vorher || vorher.geloescht) continue
+    const nr=String(i+1)
+    await db.query('UPDATE mitte.eintrag SET geloescht=array_append(geloescht,$3::int) WHERE bereich=$1 AND id=$2',[bereich,e.id,nr])
+    if (vorher.umfrage) await db.query(`UPDATE mitte.eintrag SET umfrage=CASE
+      WHEN umfrage ? 'vorgabe' OR (umfrage->'antworten')-$3<>'{}'::jsonb
+        THEN umfrage #- ARRAY['antworten',$3] #- ARRAY['antwortstimmen',$3] END
+      WHERE bereich=$1 AND id=$2`,[bereich,e.id,nr])
+    // Nachvollziehbar bleibt nur, dass die Verwaltung eingegriffen hat, nicht der Inhalt.
+    if (vorher.person!==profil.name) await db.query('INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,$2,$3)',
+      [profil.id,'Kommentar gelöscht',bereich+'/'+e.id+'?kommentar='+nr])
+  }
   antwort.fassungen[key]=fassung+1
 }
 

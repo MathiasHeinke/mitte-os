@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { SESv2Client, SendEmailCommand, GetAccountCommand } from '@aws-sdk/client-sesv2'
 import { z } from 'zod'
 import MailComposer from 'nodemailer/lib/mail-composer'
@@ -54,14 +55,17 @@ export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(op
       return
     }
     const bilder=[]
-    function einbetten(id,typ,daten) {
-      const kennung=id+'@mitte.de'
+    // Manche Mailprogramme lösen Bildverweise über mehrere Nachrichten hinweg auf.
+    // Jede Content-ID gilt deshalb genau für ein Bild in einer versandten Mail.
+    function einbetten(id,typ,daten,quelle='cid:'+id+'@mitte.de') {
+      const platzhalter=`src="${quelle}"`
+      if (!html?.includes(platzhalter)) return
+      const kennung=id+'-'+randomUUID()+'@mitte.de'
+      html=html.replaceAll(platzhalter,`src="cid:${kennung}"`)
       bilder.push({FileName:id+(typ==='image/png'?'.png':'.jpg'),ContentType:typ,RawContent:daten,
         ContentDisposition:'INLINE',ContentId:kennung,ContentTransferEncoding:'BASE64'})
-      return 'cid:'+kennung
     }
-    // Die Browser-Vorschau enthält das Bild direkt, die Mail verweist auf den eingebetteten Anhang.
-    html=html?.replace(`src="${vorschauquelle}"`,()=>`src="${einbetten('wortmarke','image/png',wortmarke)}"`)
+    einbetten('wortmarke','image/png',wortmarke,vorschauquelle)
     if (foto) einbetten('profil','image/jpeg',foto)
     else fotos.forEach((bild,i)=>einbetten('profil-'+(i+1),'image/jpeg',bild))
     const brief={Subject:inhalt(titel),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}

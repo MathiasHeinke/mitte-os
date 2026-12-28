@@ -129,7 +129,7 @@ export function schreibwerkzeuge(werkzeug,{v,umfragen,chatUmfragen}) {
     if (abgeschlossen(f)) throw new Hinweis('Diese Diskussion ist abgeschlossen. Sie muss zuerst wieder geöffnet werden.')
     return f
   }
-  werkzeug('beitrag_schreiben',{title:'Beitrag schreiben',description:'Schreibt einen Beitrag in eine offene Diskussion. Löschen lässt er sich nicht, korrigieren mit beitrag_korrigieren.'+sehen,annotations:neu,
+  werkzeug('beitrag_schreiben',{title:'Beitrag schreiben',description:'Schreibt einen Beitrag in eine offene Diskussion. Löschen geht nur in der Oberfläche, korrigieren mit beitrag_korrigieren.'+sehen,annotations:neu,
     inputSchema:z.object({id,inhalt:text.default(''),antwort_auf:z.number().int().positive().optional().describe('Nummer des Beitrags aus lesen, auf den diese Antwort sich bezieht. Ohne Angabe antwortet sie auf den Ausgangsbeitrag'),dateien,...mitUmfrage}).strict()},async w=>{
     const {text:inhalt,bilder}=await anhaengen(w.inhalt || w.umfrage?.titel || '',w.dateien), zeit=Date.now()
     gefuellt(inhalt)
@@ -386,6 +386,7 @@ function gefuellt(inhalt) {
 }
 function nummeriert(liste,nummer) {
   if (!liste[nummer-1]) throw new Hinweis(`Beitrag ${nummer} gibt es nicht. Anzahl der Beiträge: ${liste.length}.`)
+  if (liste[nummer-1].geloescht) throw new Hinweis(`Beitrag ${nummer} wurde gelöscht.`)
   return liste[nummer-1]
 }
 // Niemand soll einen Text überschreiben, den die Person oder der Agent nicht gesehen hat.
