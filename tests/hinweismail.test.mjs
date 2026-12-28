@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { benachrichtigungen } from '../apps/api/benachrichtigungen.mjs'
 import { auszug } from '../apps/api/mailinhalt.mjs'
 import { hinweismail } from '../apps/api/hinweismail.mjs'
+import { rueckblickmail } from '../apps/api/rueckblickmail.mjs'
 import { sesVersand } from '../apps/api/versand.mjs'
 
 const basis='https://mitte.de'
@@ -74,31 +75,47 @@ test('Vorschauen behalten späte Erwähnungen, entfernen Markdown und verweisen 
   assert.equal(auszug('a'.repeat(500)).text.length,500)
 })
 
-test('SES bettet nur das kleine Profilbild ein und trennt Antworten von der persönlichen Adresse',async()=>{
+const bildverweise=html=>Array.from(html.matchAll(/src="cid:([^"]+)"/g),treffer=>treffer[1])
+
+test('Antworten in derselben Diskussion verwenden je Mail eigene Kennungen für Profilfoto und Wortmarke',async()=>{
   const post=[]
   const v=sesVersand({MITTE_SES_ID:'test',MITTE_SES_SCHLUESSEL:'test',MITTE_SES_TESTADRESSEN:'ida@example.org'},
     ()=>({send:async cmd=>post.push(cmd.input)}))
-  const foto=Buffer.from('Beispiel')
-  await v.senden('ida@example.org','Beitrag','Text','<img src="cid:profil@mitte.de">',{hinweis:true,foto})
-  const [bild]=post[0].Content.Simple.Attachments
-  assert.equal(bild.ContentDisposition,'INLINE')
-  assert.equal(bild.ContentId,'profil@mitte.de')
-  assert.deepEqual(bild.RawContent,foto)
+  const kennungen=new Set()
+  for (const name of ['Kai','Lea']) {
+    const foto=Buffer.from('Foto von '+name)
+    const brief=hinweismail(basis,{art:'antwort',zeit:new Date(0),ziel:'frage/test'},
+      {typ:'antwort',objekt:'Diskussion',titel:'Beispiel',name,foto,text:'Verweis im Text bleibt cid:profil@mitte.de'})
+    await v.senden('ida@example.org',brief.titel,brief.text,brief.html,{hinweis:true,foto})
+    const {Body,Attachments}=post.at(-1).Content.Simple
+    const [logo,bild]=Attachments
+    assert.equal(Attachments.length,2)
+    assert.equal(logo.ContentType,'image/png')
+    assert.equal(bild.ContentDisposition,'INLINE')
+    assert.deepEqual(bild.RawContent,foto)
+    assert.ok(Body.Html.Data.includes('Verweis im Text bleibt cid:profil@mitte.de'))
+    assert.deepEqual(bildverweise(Body.Html.Data),[logo.ContentId,bild.ContentId])
+    for (const anhang of Attachments) kennungen.add(anhang.ContentId)
+  }
+  assert.equal(kennungen.size,4)
   assert.deepEqual(post[0].ReplyToAddresses,['nicht-antworten@mitte.de'])
   await v.senden('ida@example.org','Einladung','Beispiel')
-  assert.equal(post[1].Content.Simple.Attachments,undefined)
-  assert.notDeepEqual(post[0].ReplyToAddresses,post[1].ReplyToAddresses)
+  assert.equal(post.at(-1).Content.Simple.Attachments,undefined)
+  assert.notDeepEqual(post[0].ReplyToAddresses,post.at(-1).ReplyToAddresses)
 })
 
 test('Der Wochenbrief ordnet mehrere Profilbilder den richtigen Namen zu',async()=>{
   const post=[]
   const v=sesVersand({MITTE_SES_ID:'test',MITTE_SES_SCHLUESSEL:'test',MITTE_SES_TESTADRESSEN:'ida@example.org'},
     ()=>({send:async cmd=>post.push(cmd.input)}))
-  const fotos=[Buffer.from('Kai'),Buffer.from('Kim')]
-  await v.senden('ida@example.org','Woche','Text','Vorschau',{hinweis:true,fotos})
-  const bilder=post[0].Content.Simple.Attachments
-  assert.deepEqual(bilder.map(b=>b.ContentId),['profil-1@mitte.de','profil-2@mitte.de'])
-  assert.deepEqual(bilder.map(b=>b.RawContent),fotos)
+  const links=['Kai','Kim'].map((titel,i)=>({konto:i+1,titel,ziel:'frage/'+i,foto:Buffer.from(titel)}))
+  const brief=rueckblickmail(basis,true,'Ida',[{rubrik:'Vorstellungen',vorgestellt:2,gesamt:3,links}])
+  await v.senden('ida@example.org',brief.titel,brief.text,brief.html,{hinweis:true,fotos:brief.fotos})
+  const {Body,Attachments}=post[0].Content.Simple
+  const bilder=Attachments.filter(b=>b.ContentType==='image/jpeg')
+  assert.deepEqual(bilder.map(b=>b.RawContent),links.map(l=>l.foto))
+  assert.notEqual(bilder[0].ContentId,bilder[1].ContentId)
+  assert.deepEqual(bildverweise(Body.Html.Data),Attachments.map(b=>b.ContentId))
   assert.ok(bilder.every(b=>b.ContentDisposition==='INLINE'))
   assert.deepEqual(post[0].Destination,{ToAddresses:['ida@example.org']})
 })

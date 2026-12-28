@@ -93,13 +93,12 @@ test('Mailkopf und Vorschau zeigen dieselbe transparente Wortmarke, auch neben P
     const {Body,Attachments}=post.at(-1)
     assert.equal(Body.Text.Data,text)
     assert.doesNotMatch(Body.Html.Data,/favicon\.png|data:image/)
-    assert.equal(Body.Html.Data.split('cid:wortmarke@mitte.de').length,2)
     const [logo,...profile]=Attachments
-    assert.equal(logo.ContentId,'wortmarke@mitte.de')
+    assert.equal(Body.Html.Data.split('src="cid:'+logo.ContentId+'"').length,2)
     assert.equal(logo.ContentDisposition,'INLINE')
     assert.equal(logo.ContentType,'image/png')
     assert.deepEqual(logo.RawContent,Buffer.from(quelle[1],'base64'))
-    assert.deepEqual(profile.map(p=>p.ContentId),brief===woche?['profil-1@mitte.de']:[])
+    assert.deepEqual(profile.map(p=>p.RawContent),brief===woche?[foto]:[])
   }
   const {data,info}=await sharp(post[0].Attachments[0].RawContent).raw().toBuffer({resolveWithObject:true})
   assert.equal(info.channels,4)
