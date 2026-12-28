@@ -157,7 +157,7 @@ input[type=checkbox] {width:18px;height:18px}
   border-right:1px solid var(--linie);min-width:0;padding:0 9px;
   color:color-mix(in srgb,var(--schrift) 38%,var(--leise))
 }
-.marke,.marke a,.rubrik,.rubrik a,nav a,.personenwahl,.personenwahl button,.suche,.metadaten>*,.vorgang,.vorgang>a,.spalten>span,.eigenschaften {display:flex;align-items:center}
+.marke,.marke a,.rubrik,.rubrik a,nav a,.personenwahl,.personenwahl button,.suche,.metadaten>*,.spalten>span,.eigenschaften {display:flex;align-items:center}
 .marke {padding:0 3px 0 8px;min-height:58px;gap:4px;color:var(--leise)}
 .marke a {font-family:Geist,sans-serif;font-size:19px;font-weight:680;letter-spacing:-.052em;gap:6px;color:var(--schrift);margin-right:auto}
 .marke img {width:33px}
@@ -300,8 +300,13 @@ progress::-moz-progress-bar {background:var(--blau);border-radius:10px}
 .metadaten>* {gap:7px}
 .metadaten a:hover {color:var(--blau)}
 .metadaten .person,.vorgang .person {width:22px;height:22px}
-.vorgang {gap:7px}
-.vorgang>a {flex:1;min-width:0;gap:14px;padding:12px 0}
+.vorgaenge {display:grid;grid-template-columns:max-content max-content minmax(0,1fr) auto}
+.vorgaenge>.leer {grid-column:1/-1}
+.vorgang,.vorgang>a {display:grid;grid-template-columns:subgrid;align-items:center}
+.vorgang {grid-column:1/-1}
+.vorgang>.symbol {margin-right:7px}
+.vorgang>a {grid-column:2/4;gap:14px;padding:12px 0}
+.vorgangsinhalt {display:flex;align-items:center;gap:inherit;min-width:0}
 .vorgang strong {flex:1}
 .vorgang>a:hover strong {color:var(--blau)}
 .vorgang .symbol[data-fertig=true]+a strong {color:var(--leise);text-decoration:line-through}
