@@ -1123,6 +1123,16 @@ try {
   const freieAufgabe=a.getByRole('button',{name:/Person auswählen und starten · Zuweisung testen/})
   for (const width of [320,1280]) {
     await a.setViewportSize({width,height:800})
+    const anfaenge=await a.locator('#seite').evaluate(seite=>{
+      const beispiele=[5,108,1000].map(nummer=>({...aufgaben[0],nummer}))
+      seite.insertAdjacentHTML('beforeend',aufgabenliste(beispiele))
+      const liste=seite.lastElementChild
+      const links=[...liste.querySelectorAll('.vorgang strong')].map(el=>el.getBoundingClientRect().left)
+      liste.remove()
+      return links
+    })
+    assert.equal(anfaenge.length,3)
+    assert.equal(new Set(anfaenge).size,1,'Aufgabentitel beginnen bei '+width+' Pixeln bündig')
     await freieAufgabe.press('Enter')
     assert.ok(await startdialog.evaluate(el=>el.scrollWidth<=el.clientWidth))
     assert.ok(await startdialog.locator('[type=submit]').isDisabled())
