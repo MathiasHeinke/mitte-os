@@ -434,7 +434,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (personen) {
           konferenzKopf(antwort,zugang)
           const {inhalt}=await dateiLesen('/os/konferenz.html',website)
-          return html(raumseite(inhalt,profil.id,konten.mitglieder().filter(p=>personen.includes(p.konto)),true))
+          return html(raumseite(inhalt,profil.id,konten.mitglieder().filter(p=>personen.includes(p.konto)),'anruf'))
         }
         const t=termine.raum(raum[1])
         if (!zugang && !t?.kreis.includes(profil.id)) return senden(404)

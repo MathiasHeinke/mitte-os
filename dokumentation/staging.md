@@ -35,6 +35,31 @@ Die einzelne Webinstanz hält Einlassanfragen bis zu 90 Sekunden im Arbeitsspeic
 
 Ein Anruf klingelt höchstens 45 Sekunden. Schließt die anrufende Person ihr Fenster, hört es spätestens nach 15 Sekunden auf. Pro Browser wartet ein Tab mit einer offenen Anfrage von bis zu 25 Sekunden auf Anrufe und gibt sie an die übrigen Tabs weiter.
 
+### Aufnahmen von Terminen
+
+Ohne die folgende Einrichtung bleibt die Funktion ausgeblendet. Sind nur einzelne der fünf Speicherwerte gesetzt, startet der Dienst nicht. Direkte Anrufe lassen sich nicht aufzeichnen.
+
+Bei aktivierter Aufnahmefunktion steht der Hinweis auf mögliche oder laufende Aufnahmen unter **Beitreten**. Der Klick bestätigt die Zustimmung. Alte Eintrittskarten gelten nur in Räumen ohne Aufnahmefunktion. Aktiviere oder deaktiviere die Funktion daher außerhalb laufender Termine.
+
+Alle im Gespräch sehen einen ausblendbaren Hinweis und können die Aufnahme starten. Der erste Start gilt für alle. Solange LiveKit auf Ton oder Bild wartet, zeigt MITTE „Aufnahme startet …“ an. Erst wenn LiveKit den Start bestätigt, zeigt der rote Punkt „Aufnahme läuft“ an. Nur wer gestartet hat, kann die Aufnahme stoppen. Bis zur Bestätigung des Stopps bleiben neue Starts und der Beitritt gesperrt. LiveKit zeichnet die [Galerie und geteilte Bildschirme](https://github.com/livekit/egress/blob/main/template-default/src/Room.tsx) als ein Video mit Ton auf. Der Chat bleibt außen vor.
+
+MITTE übergibt die Bildschirmfreigabe direkt an LiveKit. [LiveKit Cloud](https://docs.livekit.io/transport/media/ingress-egress/egress/composite-recording/) setzt Bild und Ton des Raums zu einer MP4 zusammen. Die Browser senden die Spuren mit den Standardeinstellungen von LiveKit.
+
+Für die MP4 fordert MITTE 1280 × 720 Pixel mit 30 Bildern pro Sekunde und Ton mit 48 kHz an. Die [Aufnahmetests](lokaler-test.md#aufnahmen-mit-livekit-cloud) in Safari und Chrome mit einem eigenen Cloud-Testprojekt durchführen. Bei wechselnder Bandbreite und erneutem Teilen besonders auf Lesbarkeit, Standbilder und die zeitliche Übereinstimmung mit dem Ton achten.
+
+Fertige Aufnahmen haben kein automatisches Ablaufdatum. Die aktuell Eingeladenen können sie ansehen und als MP4 herunterladen. Der Dienst prüft die Einladung bei jedem Abruf. Auch ein weitergegebener Downloadlink erfordert die Anmeldung und eine aktuelle Einladung.
+
+Wer bei der Aufnahme dabei war, kann sie für alle aus MITTE löschen. Eingelassene Gäste können dazu den Anruflink öffnen, erhalten aber keinen Zugriff auf die Videodatei. Bereits gespeicherte Kopien auf Geräten bleiben erhalten. Die Löschung sperrt neue Abrufe sofort. Falls das Entfernen der Datei fehlschlägt, wiederholt der Dienst es. Erst 30 Tage nach erfolgreicher Bereinigung entfernt er den Eintrag eines gelöschten oder fehlgeschlagenen Mitschnitts. Aufnahmen von Staging und mitte.de sind getrennt.
+
+1. Vor dem ersten Einsatz die [Datenschutzhinweise](https://mitte.de/datenschutz/) ergänzen. Sie müssen Zweck, Einwilligung und Widerruf, Ton, Bild, Namen und geteilte Bildschirme, den Kreis der Berechtigten, die Downloadmöglichkeit, die Speicherung bis zur manuellen Löschung sowie LiveKit und Amazon S3 nennen. Vor der Aktivierung festlegen, wer regelmäßig prüft, ob die gespeicherten Aufnahmen noch benötigt werden. Verträge zur Auftragsverarbeitung prüfen. LiveKit sichert eine Verarbeitung in der EU [erst im Tarif Scale](https://docs.livekit.io/deploy/admin/regions/data-residency/) zu.
+2. Die [neunte Erweiterung](freigabe.md) anwenden.
+3. Je Dienst die [CloudFormation-Vorlage](aufnahmespeicher.yaml) getrennt in `eu-central-1` anwenden. Das [Skript](aufnahmespeicher.sh) erledigt diesen und den nächsten Schritt in der AWS CloudShell und zeigt am Ende die Werte für Render. Die Schlüssel nicht weitergeben. Die Vorlage legt einen privaten, verschlüsselten S3-Speicher und zwei IAM-Zugänge an. **Versionierung ausgeschaltet lassen**, sonst bleiben gelöschte Aufnahmen als alte Fassung erhalten. Für fertige Videos unter `aufnahmen/` keine automatische Löschfrist ergänzen. Auch übergeordnete Regeln prüfen. Nur unvollständige Uploads bricht S3 nach einem Tag ab. Die [Hinweise zur Wiederherstellung](datensicherung.md) beachten.
+4. Für beide Zugänge je einen Schlüssel erstellen. `Dienstzugang` liest und löscht Videos. Sein Recht `s3:ListBucket` ist nötig, weil S3 fehlende Dateien sonst als gesperrt meldet und der Dienst eine verlorene Aufnahme nicht abschließen kann. `Schreibzugang` geht bei jedem Start einer Aufnahme an LiveKit und darf nur schreiben und eigene Uploads abbrechen. Vor dem Eintragen mit einer harmlosen Probedatei prüfen, dass LiveKit weder lesen, auflisten noch löschen und der Dienst nicht schreiben kann.
+5. Beim Dienst `MITTE_AUFNAHME_SPEICHER` mit der Ausgabe `Speicher` sowie `MITTE_AUFNAHME_ID` und `MITTE_AUFNAHME_SCHLUESSEL` für den Dienstzugang und `MITTE_AUFNAHME_SCHREIB_ID` und `MITTE_AUFNAHME_SCHREIB_SCHLUESSEL` für den Schreibzugang hinterlegen. Sind nur einige der fünf Werte gesetzt, startet der Dienst nicht. Fehlen alle, bleibt die Aufnahme ausgeblendet. Für Staging einen eigenen Speicher verwenden.
+6. Nach Freigabe auf Staging mit zwei Testkonten den Hinweis schließen und auf der anderen Seite starten. Den roten Punkt auf beiden Seiten prüfen. Den Bildschirm teilen und die Aufnahme auf der Seite stoppen, die sie gestartet hat. Ton und Bild einschließlich der geteilten Inhalte im Termin und in der heruntergeladenen Datei prüfen. Danach die Aufnahme löschen, den bisherigen Downloadlink prüfen und im Speicher kontrollieren, dass keine Datei übrig ist.
+
+LiveKit berechnet Aufnahmen [nach Minuten](https://livekit.com/pricing). Im kostenlosen Tarif sind höchstens zwei Aufnahmen gleichzeitig möglich. Eine Datei endet nach [drei Stunden](https://docs.livekit.io/deploy/admin/quotas-and-limits/).
+
 ### Kalenderantworten vor der Freigabe prüfen
 
 1. Starte mit dem [lokalen Testpostfach](lokaler-test.md#kalendereinladungen-und-antworten). Für die Kalenderdatei und für die E-Mail gelten dieselbe Kennung, Antwortadresse und Versionsnummer. Die organisierende Person nimmt bereits teil. Bei einer neuen Uhrzeit werden bisherige Zusagen zurückgesetzt. Eine neue Adresse allein ändert den Status nicht.
@@ -88,6 +113,9 @@ Werte direkt im Dienst hinterlegen. Zugangsdaten gehören weder in Git noch in P
 | `MITTE_SES_MODUS` | `automatisch` prüft alle fünf Minuten über `ses:GetAccount` die Freigabe und die Sperrlisten in Frankfurt. Ohne diese Einstellung bleibt die Begrenzung auf Testadressen aktiv. |
 | `MITTE_ANSCHRIFT` | Öffentliche Anschrift im Impressum, in zwei Zeilen wie bei Cloudflare |
 | `MITTE_SICHERUNG_SPEICHER`, `MITTE_SICHERUNG_ID`, `MITTE_SICHERUNG_SCHLUESSEL` | Privater Speicher und eigener Schreibzugang für die [Datensicherung](datensicherung.md) |
+| `MITTE_AUFNAHME_SPEICHER` | Optional. Eigener S3-Speicher in Frankfurt für [Aufnahmen](#aufnahmen-von-terminen) |
+| `MITTE_AUFNAHME_ID`, `MITTE_AUFNAHME_SCHLUESSEL` | Zugang des Dienstes zum Lesen und Löschen von Aufnahmen |
+| `MITTE_AUFNAHME_SCHREIB_ID`, `MITTE_AUFNAHME_SCHREIB_SCHLUESSEL` | Getrennter Zugang für LiveKit, nur zum Schreiben |
 
 Unter `/registrieren` führt der Weg zur Bewerbung für das Kernteam. Die vorab freigegebene Verwaltung erstellt ihr Konto unter `/einladung`. Unter **Mitglieder → Einladen** können alle Mitglieder die Willkommensmail vorab ansehen. **Einladung senden** gibt eine neue Adresse zur Registrierung frei und versendet die Mail mit einem öffentlichen Beispielbild. Im Testbetrieb müssen Empfänger in `MITTE_SES_TESTADRESSEN` stehen und von AWS zugelassen sein. Im Produktivbetrieb nur angeforderte Einladungen verschicken.
 

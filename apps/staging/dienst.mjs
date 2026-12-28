@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { terminverwaltung } from './termine.mjs'
+import { aufnahmen } from './aufnahme.mjs'
 import { kalenderpost, kalenderweg, terminpost } from './terminpost.mjs'
 import { kalender, terminVorschau } from '../api/termine.mjs'
 import { anrufe, anrufpfad } from '../api/anrufe.mjs'
@@ -53,7 +54,7 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,lokaleVorschau=false,liveTermine=false,
+export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,lokaleVorschau=false,liveTermine=false,aufnahme,
   passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
   // Gemeinsame Hinweise verschickt nur der Hauptdienst. Termine haben einen eigenen Ausgang.
   const vorschau=lokaleVorschau && !testbetrieb && /^http:\/\/127\.0\.0\.1:\d+$/.test(ursprung)
@@ -63,9 +64,14 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
   const live=liveTermine && !testbetrieb && !vorschau && passkeys.ursprung==='https://mitte.de'
   const termine=testbetrieb || vorschau || live?terminverwaltung(pool,live):null
   const terminSenden=testpost || live?terminpost(pool,versand,passkeys.ursprung,terminschluessel):null
-  const konferenz=vorschau && video?.lokal?video:(testbetrieb || live) && video && !video.lokal
+  const testaufnahme=video?.testprojekt && aufnahme?.dienst && aufnahme.speicher
+  const videozugang=vorschau && (video?.lokal || testaufnahme)?video:(testbetrieb || live) && video && !video.lokal
     ?{...video,raumPraefix:live?'':'staging-'}:null
+  // Alte Eintrittskarten ohne Bestätigung gelten nur in Räumen ohne Aufnahmefunktion.
+  const konferenz=videozugang && aufnahme?.dienst && aufnahme.speicher
+    ?{...videozugang,raumPraefix:(videozugang.raumPraefix??'')+'aufnahme-'}:videozugang
   const empfang=termine && wartebereich(konferenz,termine.raum)
+  const aufzeichnung=aufnahmen({pool,zugang:konferenz,termine,live,...aufnahme})
   const direkt=anrufe(konferenz,async nr=>(await pool.query(
     'SELECT name FROM mitte.konto WHERE id=$1 AND aktiv AND uid IS NOT NULL',[nr])).rows[0],undefined,(von,an,zeit)=>anrufVermerken(pool,von,an,zeit))
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
@@ -291,6 +297,25 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           }
           return antwort(204)
         }
+        const mitschnitt=/^\/api\/termine\/([a-f0-9-]{36})\/aufnahme(?:\/([a-f0-9-]{36})\.mp4)?$/.exec(pfad)
+        if (mitschnitt) {
+          pruefe(aufzeichnung,404)
+          const t=await termine.raum(mitschnitt[1])
+          pruefe(t,404)
+          if (mitschnitt[2]) {
+            pruefe(lesenAnfrage,405)
+            return await aufzeichnung.senden(t,profil,mitschnitt[2],req,res,url.searchParams.get('download')==='1')
+          }
+          const gast=empfang.zugelassen(t,profil.id)
+          if (lesenAnfrage) return json(await aufzeichnung.zeigen(t,profil.id,gast))
+          pruefe(method==='POST',405)
+          pruefe(headers['x-mitte-profil']===String(profil.id),401)
+          pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
+          let befehl
+          try { befehl=JSON.parse(await lesen(req,512)) } catch { pruefe(false) }
+          if (befehl?.aktion==='starten') konto.begrenzen('aufnahme:'+profil.id,12)
+          return json(await aufzeichnung.bearbeiten(t,profil,befehl,gast))
+        }
         if (lokalpost && pfad==='/api/termine/testpost') {
           pruefe(lesenAnfrage || method==='POST',405)
           mailvorschau(res)
@@ -350,9 +375,14 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
             let befehl
             try { befehl=JSON.parse(await lesen(req,512)) } catch { pruefe(false) }
             if (befehl?.aktion==='anfragen') konto.begrenzen('einlass:'+profil.id,12)
+            if (befehl?.aktion==='beitreten') await aufzeichnung?.einlassPruefen(id,url.searchParams.get('aufnahme')==='zugestimmt')
             return json(await empfang.bearbeiten(id,profil,befehl))
           }
-          if (teil==='einlass' && method==='POST') return json(await einlass(await termine.holen(id,profil.id),profil,konferenz))
+          if (teil==='einlass' && method==='POST') {
+            const t=await termine.holen(id,profil.id)
+            await aufzeichnung?.einlassPruefen(id,url.searchParams.get('aufnahme')==='zugestimmt')
+            return json(await einlass(t,profil,konferenz))
+          }
           pruefe(!teil && method===(id?'PUT':'POST'),405)
           pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
           const inhalt=await lesen(req,16384)
@@ -460,10 +490,11 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
             if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
             if (stand?.profil && speicher?.pruefen) stand.profil.virenpruefung=vorschau?'lokal':'aktiv'
             if (stand && vorschau) {
-              stand.profil.konferenz=konferenz?'lokal':'fehlt'
+              stand.profil.konferenz=konferenz?(konferenz.lokal?'lokal':'cloud'):'fehlt'
               if (lokalpost) Object.assign(stand.profil,{terminversand:true,terminTestpost:true})
             }
             if (stand && testbetrieb) stand.profil.testbetrieb=true
+            if (stand && aufzeichnung) stand.profil.aufnahmen=true
             if (stand && (testbetrieb || live)) Object.assign(stand.profil,{terminversand:!!terminSenden && versand.produktiv(),konferenz:konferenz?'cloud':'fehlt'})
             return stand?json(stand):antwort(204)
           }
@@ -498,10 +529,11 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           const personen=direkt.personen(raum[1],profil.id)
           const t=personen?null:await termine.raum(raum[1])
           konferenzKopf(res,konferenz)
-          if (personen) return html(raumseite(datei.inhalt,profil.id,await profile(personen),true))
-          if (!t?.kreis.includes(profil.id)) return html(raumseite(datei.inhalt,profil.id,[]))
+          const modus=aufzeichnung?'aufnahme':'termin'
+          if (personen) return html(raumseite(datei.inhalt,profil.id,await profile(personen),'anruf'))
+          if (!t?.kreis.includes(profil.id)) return html(raumseite(datei.inhalt,profil.id,[],modus))
           pruefe(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
-          return html(raumseite(datei.inhalt,profil.id,await profile(t.kreis)))
+          return html(raumseite(datei.inhalt,profil.id,await profile(t.kreis),modus))
         }
         videoseite(res)
         return html(oberflaeche)
@@ -542,6 +574,12 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
   const zustellen=()=>Promise.all(ausgaenge.map(s=>s()))
   zustellen.warten=()=>Promise.all(ausgaenge.map(s=>s.warten()))
   server.postausgang=zustellen
+  server.aufnahmen=aufzeichnung
+  server.on('listening',()=>{
+    if (!anbieter || !aufzeichnung) return
+    const uhr=setInterval(aufzeichnung.takt,5000).unref()
+    server.once('close',()=>clearInterval(uhr))
+  })
   const schliessen=server.close.bind(server)
   server.close=fertig=>{
     direkt?.stoppen()

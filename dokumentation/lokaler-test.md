@@ -30,7 +30,7 @@ Wiederhole den Test in einer Projektbeschreibung und als Kim beim Festhalten ein
 
 ## Abstimmungen, Terminfindung und Video lokal testen
 
-In der gemeinsamen Vorschau kannst du direkt mit den folgenden Schritten beginnen. Für Video müssen beim Start die unten genannten LiveKit-Variablen für einen lokalen Server gesetzt sein. Ohne ihn enthalten die Testtermine Beispiellinks.
+In der gemeinsamen Vorschau kannst du direkt mit den folgenden Schritten beginnen. Für Video ohne Aufnahme kannst du einen lokalen LiveKit-Server verwenden. Ohne Videozugang enthalten die Testtermine Beispiellinks. [Aufnahmen mit LiveKit Cloud](#aufnahmen-mit-livekit-cloud) benötigen eine eigene Einrichtung.
 
 Für einen separaten Test ohne PostgreSQL starte `node tests/roadmap-vorschau.mjs 4319 --termine` und öffne die [Startseite](http://127.0.0.1:4319/os/). Die Testkonten `kim@example.org`, `max@example.org`, `lea@example.org` und `jonas@example.org` verwenden das lokale Testpasswort `Mitte-Roadmap-2026!`. Die Vorschau läuft nur auf diesem Computer. Beim Beenden entfallen alle Testdaten.
 
@@ -50,6 +50,19 @@ Für einen separaten Test ohne PostgreSQL starte `node tests/roadmap-vorschau.mj
 Mit installierten Desktop-Abhängigkeiten prüft `node apps/desktop/tests/videotermine.cjs` den Ablauf mit einer eigenen lokalen Vorschau und simulierten Geräten. Ohne lokalen LiveKit-Dienst endet der Test vor dem Beitritt. Mit den oben beschriebenen lokalen LiveKit-Variablen prüft er zusätzlich den Beitritt, die Geräte, den Chat und die Freigabe eines Testfensters. Eine Cloud-Adresse wird abgewiesen.
 
 Die Tests `node --test tests/termine.test.mjs` und `node tests/termine-browser.mjs` prüfen die Regeln und das Zusammenspiel dreier Browserfenster ohne Cloud-Zugang. Für direkte Anrufe gibt es `node --test tests/anrufe.test.mjs`, `node tests/anrufe-browser.mjs` und in `apps/desktop` den Befehl `npm run test:anrufe`. Die Terminverwaltung verwendet die lokale Datenbank. Die gemeinsame Datenbank und der Versanddienst bleiben unverändert.
+
+### Aufnahmen mit LiveKit Cloud
+
+Auch bei einer lokalen Vorschau erstellt ausschließlich LiveKit Cloud die MP4-Datei. Bild, Ton, Anzeigenamen und geteilte Bildschirme verlassen den Rechner. Nutze erfundene Konten und Testinhalte. Bei LiveKit und Amazon S3 können Kosten entstehen. Die lokale Datenbank und das Testpostfach bleiben auf dem Rechner.
+
+1. Richte ein eigenes LiveKit-Testprojekt und einen privaten [S3-Testspeicher in Frankfurt](staging.md#aufnahmen-von-terminen) mit getrennten Rechten und automatischer Löschung ein. Verwende keine Zugänge aus Staging oder dem Livebetrieb.
+2. Setze außerhalb des Repositories nur für den lokalen Testprozess `MITTE_TEST_LIVEKIT_URL` (Adresse mit `wss://`), `MITTE_TEST_LIVEKIT_API_KEY` und `MITTE_TEST_LIVEKIT_API_SECRET`. Für den Speicher benötigt er `MITTE_TEST_AUFNAHME_SPEICHER`, `MITTE_TEST_AUFNAHME_ID`, `MITTE_TEST_AUFNAHME_SCHLUESSEL`, `MITTE_TEST_AUFNAHME_SCHREIB_ID` und `MITTE_TEST_AUFNAHME_SCHREIB_SCHLUESSEL`.
+3. Starte mit der isolierten PostgreSQL-Prüfdatenbank `node tests/zusammenarbeit-vorschau.mjs 4328 --aufnahme`. Jeder Start erhält eigene Raumnamen. Bei fehlenden Testzugängen oder einem lokalen Videoziel bricht der Start ab. Ohne die Option bleibt die Aufnahme ausgeschaltet. Ist gar kein Videodienst eingerichtet, zeigt die Vorschau stattdessen Treffen vor Ort.
+4. Öffne den ersten ausgegebenen Termin „Videoraum ausprobieren“. Prüfe, dass der Beitritt in den MITTE-Raum unter `/os/konferenz/` führt und dass die Aufnahme angeboten wird. Erst dann ist der Link für einen Aufnahmetest geeignet.
+5. Starte die Aufnahme. Warte auf den roten Punkt. Schalte Kamera und Mikrofon ein und teile den Bildschirm. Stoppe die Aufnahme. Prüfe Wiedergabe und Download im Termin. Lösche die Aufnahme vor dem Beenden der Vorschau. Das Beenden entfernt nur die lokale Datenbank. Die Datei im Testspeicher unterliegt dessen Löschregel.
+6. Prüfe Safari und Chrome mit künstlichen Bild- und Tonimpulsen. Starte die Geräte einmal vor und einmal nach der Aufnahme. Teile mehrfach bewegte und ruhende Inhalte und schalte das Mikrofon aus und wieder ein. Vergleiche die Zeitstempel in der heruntergeladenen MP4, einschließlich der ersten Signale nach jeder Freigabe. Ziel sind jeweils mindestens 95 Prozent der Kamera- und Freigabesignale mit höchstens 100 Millisekunden Abstand zum Ton. Fehlende Impulse zählen als Fehler. Entferne anschließend die Testdateien und temporären Zugänge.
+
+**Automatische Tests ohne Cloud.** `node --test tests/aufnahme.test.mjs tests/aufnahme.staging.mjs` prüft Beitritt, gleichzeitige Starts, Stopp, Zugriffsrechte, die Verfügbarkeit einer zehn Jahre alten Aufnahme und die Löschung bei Speicherausfall mit PostgreSQL. `node tests/aufnahme-browser.mjs` prüft in drei Browserfenstern das Ausblenden, den Aufnahmestart durch eine eingeladene Person, die Stopptaste, den späteren Beitritt und das Löschen. Der Test vergleicht die heruntergeladene MP4-Datei byteweise mit der Testdatei. Mit `LIVEKIT_URL=ws://127.0.0.1:7880` und den Zugangsdaten eines lokalen LiveKit-Servers verwendet der Test echte Verbindungen und überträgt eine künstliche Bildschirmfreigabe. Der Browsertest simuliert die Aufzeichnung und den Speicher. Er prüft keine Medienqualität. Mit `MITTE_TESTVIDEO` kann eine lokale MP4-Testdatei für die Wiedergabe angegeben werden.
 
 ### Kalendereinladungen und Antworten
 
