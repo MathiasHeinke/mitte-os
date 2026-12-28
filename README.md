@@ -72,7 +72,7 @@ flowchart TD
     web["Browser und Desktop-Apps"] --> cf["Cloudflare · mitte.de"]
     ki["KI-Apps mit Freigabe"] -->|MCP| cf
     cf --> os["MITTE OS auf Render"]
-    web <-->|Video im Browser| video["LiveKit Cloud"]
+    web <-->|MITTE Video| video["LiveKit Cloud"]
     os -. Raumzugang .-> video
     os <-->|Konten und Inhalte| db["Supabase"]
     os -->|E-Mails und Einladungen| ses["Amazon SES"]
@@ -88,11 +88,11 @@ Die Grafik zeigt den Livebetrieb. Die drei S3-Speicher für eingehende Kalenderp
 | Baustein | Daten und Aufgabe |
 | --- | --- |
 | [Website](https://github.com/christianreber/mitte.de/tree/main/website) und Cloudflare | Cloudflare liefert die öffentliche Website aus und leitet Anfragen an MITTE OS weiter. Die Aufrufstatistik bleibt vom Mitgliederbereich getrennt. |
-| [Mac und Windows](apps/desktop/) | Beide Apps laden die Weboberfläche und ergänzen Systemhinweise und Updates. Videoanrufe laufen in v0.4 im Browser. |
+| [Mac und Windows](apps/desktop/) | Beide Apps laden die Weboberfläche und ergänzen Systemhinweise und Updates. In der [lokalen Vorschau](dokumentation/lokaler-test.md) öffnet **Videoanruf beitreten** ein eigenes Fenster. Im Termin kannst du auch **Im Browser öffnen** wählen. Für die Veröffentlichung sind neue App-Pakete nötig. |
 | [MITTE OS auf Render](apps/staging/dienst.mjs) | Je ein Node.js-Dienst in Frankfurt liefert die [Weboberfläche](apps/web/) aus und prüft Sitzungen und Zugriffsrechte für den Hauptbetrieb und Staging. Die Online-Anzeige zeigt die in den letzten fünf Minuten aktiven Mitglieder. Der letzte Aktivitätszeitpunkt bleibt vorübergehend im Arbeitsspeicher. |
 | [Supabase](apps/staging/supabase.mjs) | Supabase verwaltet die Anmeldung. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql), darunter Beiträge mit ihren Umfragen und private Termine mit den Antworten. Bilder, Videos und PDFs liegen im privaten Dateispeicher. |
 | [KI-Apps über MCP](apps/mcp/) | Der MCP-Server läuft auf dem eigenen Gerät oder im Webdienst. Jede Webverbindung ist einzeln widerrufbar. Für Umfragen und die Bearbeitung von Bewerbungen gelten [eigene Freigaben](apps/mcp/README.md#bewerbungen). Nur die Verwaltung kann Bewerbungsnachrichten vorbereiten lassen und persönlich zum Versand bestätigen. Beide MCP-Zugänge lassen private Termine, Raumchat und Online-Liste außen vor. |
-| [MITTE Video](dokumentation/staging.md#termine-und-video-im-testbetrieb) | MITTE OS prüft Einladung oder Einlass. Der Browser überträgt Ton, Bild, Bildschirmfreigaben und Raumchat über LiveKit Cloud. MITTE OS speichert den Raumchat nicht als Unterhaltung. Verbindungen können über Server außerhalb der EU laufen. |
+| [MITTE Video](dokumentation/staging.md#termine-und-video-im-testbetrieb) | MITTE OS prüft Einladung oder Einlass. Die Raumseite überträgt Ton, Bild, Bildschirmfreigaben und Raumchat über LiveKit Cloud. MITTE OS speichert den Raumchat nicht als Unterhaltung. Verbindungen können über Server außerhalb der EU laufen. |
 | [Kalenderpost](dokumentation/staging.md#kalenderantworten-vor-der-freigabe-prüfen) | [Amazon SES](apps/api/versand.mjs) verschickt Bestätigungscodes, Benachrichtigungen und Einladungen und nimmt Kalenderantworten entgegen. In Frankfurt legt SES die eingehende Nachricht vorübergehend in S3 ab. AWS Lambda prüft sie und leitet die Antwort an den zuständigen Dienst weiter. Die Nachricht ist nach einem Tag zur Löschung vorgesehen. |
 | [Dateiprüfung](dokumentation/virenpruefung.md) | GuardDuty prüft neue PDFs und Videos in einem eigenen S3-Speicher in Frankfurt. Nur bei unauffälligem Ergebnis speichert MITTE OS die Dateien in Supabase. Für als schädlich eingestufte Inhalte gelten die [Hinweise zur regionalen Verarbeitung](dokumentation/virenpruefung.md#datenverarbeitung-ohne-opt-out). |
 | [Datensicherung](dokumentation/datensicherung.md) | Der Hauptdienst schreibt täglich einen gemeinsamen Stand einschließlich privater Termine und Anhänge in einen getrennten S3-Speicher in Frankfurt. Die reguläre Aufbewahrungsfrist beträgt 30 Tage. |

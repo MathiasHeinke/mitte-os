@@ -33,6 +33,7 @@ else
 fi
 npm test
 npm run test:app
+node tests/videotermine.cjs
 node tests/passkey.cjs
 
 # Im Standardlauf genügt die aktuelle App. Frühere Fassungen brauchen den vollständigen Lauf.

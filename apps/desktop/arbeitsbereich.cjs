@@ -96,6 +96,8 @@ if (process.isMainFrame && location.pathname.startsWith('/os/')) {
   window.addEventListener('DOMContentLoaded', () => {
     const navigation = document.getElementById('navigation')
     if (!navigation) return
+    // Frühere Apps können einen Videoraum nur im Browser verwenden.
+    document.documentElement.dataset.video = ''
     // Nur feste Beschriftungen der Desktop-Ansicht ändern. Eigene Inhalte bleiben unberührt.
     function appName() {
       const felder = ['#navigation a[href="/os/neuigkeiten"]', '#profilmenue [data-aktion="info"]']

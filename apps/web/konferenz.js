@@ -440,7 +440,7 @@ import {raumgeraete} from './raumgeraete.js'
       probeStoppen(g)
       g.wahl.replaceChildren()
       g.wahl.parentElement.hidden=true
-      hinweis.textContent=g.titel+' nicht verfügbar. Prüfe das Gerät und die Berechtigung im Browser.'
+      hinweis.textContent=g.titel+' nicht verfügbar. Prüfe das Gerät und die Zugriffsrechte.'
     } finally {
       if (g.wartet===anfrage) {
         g.wartet=null
@@ -524,7 +524,7 @@ import {raumgeraete} from './raumgeraete.js'
     try {
       await navigator.clipboard.writeText(location.origin+location.pathname)
       melden('Link kopiert · Neue Gäste müssen Einlass anfragen.')
-    } catch { melden('Bitte kopiere die Adresse aus dem Browser.') }
+    } catch { melden('Der Anruflink konnte nicht kopiert werden. Bitte versuche es erneut.') }
   }
   function beenden(meldung) {
     if (ende) return
@@ -588,7 +588,7 @@ import {raumgeraete} from './raumgeraete.js'
     taste.onclick=async()=>{
       taste.disabled=true
       try { await umschalten(); beschriften(); melden('Verbunden') }
-      catch { melden('Freigabe abgebrochen oder nicht möglich. Prüfe die Berechtigungen im Browser.') }
+      catch { melden('Freigabe abgebrochen oder nicht möglich. Prüfe die Zugriffsrechte.') }
       finally { taste.disabled=false }
     }
   }

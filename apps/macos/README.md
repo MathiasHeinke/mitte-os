@@ -2,6 +2,12 @@
 
 Die [Desktop-App](../desktop/) öffnet den bestehenden Arbeitsbereich unter [mitte.de/os/](https://mitte.de/os/). Sie verwendet dieselbe Anmeldung mit zweitem Faktor und dieselben Zugriffsrechte. Änderungen in der installierten App sind echte Änderungen an MITTE OS.
 
+## MITTE Video
+
+**Videoanruf beitreten** öffnet den Termin in einem eigenen Fenster. Die Anmeldung bleibt dieselbe. Du kannst im Hauptfenster weiterarbeiten. Nur die Raumseite im Anruffenster kann Kamera und Mikrofon verwenden. Wähle zum Teilen ein Fenster oder einen Bildschirm aus und bestätige mit **Teilen**. Beim Abmelden schließt sich der Anruf.
+
+macOS fragt beim ersten Zugriff nach der Berechtigung. Prüfe bei Bedarf in **Systemeinstellungen → Datenschutz & Sicherheit** die Freigaben für Kamera, Mikrofon und Bildschirmaufnahme. Starte Mitte danach neu, falls macOS dich dazu auffordert. Alternativ öffnet **Im Browser öffnen** in den Termindetails den Raum im Standardbrowser. Dort musst du gegebenenfalls erneut dein Konto anmelden. In älteren Versionen kopierst du den Anruflink in den Browser.
+
 ## Bedienung
 
 Ziehe „Mitte“ aus dem geöffneten Installationspaket in „Programme“. Starte die App von dort. Beim ersten Öffnen siehst du unter der [MITTE-Wortmarke](../desktop/medien/Wortmarke.svg) und dem Leitsatz des Projekts fünf Dock-Symbole. Die Kontur der Wortmarke und der Farbverlauf stammen von [mitte.de](../../quellen/mitte.de/website/punkte.js). Ein Klick zeigt deine Wahl sofort im Dock. „Auswahl übernehmen“ speichert sie und öffnet den Arbeitsbereich. Wenn du das Symbol später änderst, stellt „Abbrechen“ oder die Escape-Taste das gespeicherte Symbol wieder her. „Aussicht“ stellt das Standardsymbol wieder her. Deine Auswahl und die Einstellung für Mitteilungen liegen in deinem macOS-Benutzerkonto.
