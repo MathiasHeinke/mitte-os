@@ -55,9 +55,13 @@ async function pruefen() {
     web.setDefaultTimeout(8000)
     await web.fill('[name=mail]', 'mila@example.org')
     await web.fill('[name=passwort]', 'Testwert-lokal-2026')
-    await web.press('[name=passwort]', 'Enter')
+    // Wie in app.cjs ohne Tastendruck absenden. Der geht verloren, wenn das Fenster gerade den Fokus wechselt.
+    await web.locator('[name=passwort]').evaluate(feld => feld.form.requestSubmit())
     // Auf kleinen Bildschirmen ist die Seitenleiste eingeklappt.
-    await web.waitForSelector('#navigation nav', {state: 'attached'})
+    await web.waitForSelector('#navigation nav', {state: 'attached', timeout: 15000}).catch(async fehler => {
+      const stand = await web.evaluate(() => document.readyState + ': ' + document.body.innerText.slice(0, 300))
+      throw new Error('Anmeldung nicht abgeschlossen auf ' + web.url() + ', ' + stand, {cause: fehler})
+    })
     assert.equal(await web.evaluate(() => 'video' in document.documentElement.dataset), true)
     const zugriff = f => f.evaluate(() => navigator.mediaDevices.getUserMedia({audio: true, video: true})
       .then(s => { s.getTracks().forEach(t => t.stop()); return true }, () => false))
