@@ -27,10 +27,10 @@ export function freigabe({ziel,umfang,nummer},profil,mail,testbetrieb) {
       <p class="mcp-fuss">Lieber im Chat? Frag deine KI-App nach „Automationen bei MITTE“. Für tägliche Nachrichten braucht die App eine Zeitplanung.</p>
       <button class="weiter" name="aktion" value="erlauben">Verbinden</button>
       <button class="hell weiter" name="aktion" value="abbrechen" formnovalidate>Abbrechen</button>
-    </form></div>`)
+    </form></div>`,profil.id)
 }
 
-export function verwalten(verbindungen,ursprung) {
+export function verwalten(verbindungen,ursprung,konto) {
   return seite('MCP-Verbindungen',`<div class="mcp">
     <p>Kopiere diese Adresse in den MCP-Einstellungen deiner KI-App und bestätige anschließend hier den Zugriff.</p>
     <input aria-label="MCP-Adresse" readonly value="${text(ursprung)}/mcp">
@@ -39,7 +39,7 @@ export function verwalten(verbindungen,ursprung) {
       <strong>${host(ziel)}</strong>
       <small>${rechte.includes('mitte.schreiben')?'Lesen und schreiben':'Nur lesen'}${rechte.includes('mitte.nachrichten')?' · inkl. Nachrichten':''}${rechte.includes('mitte.bewerbungen')?' · Bewerbungen':''}${rechte.includes('mitte.umfragen')?' · Umfragen':''}${rechte.includes('mitte.releases') && rechte.includes('mitte.schreiben')?' · Releaseplanung':''} · bis ${bis.toLocaleDateString('de-DE',{timeZone:'Europe/Berlin'})}</small>
       <button name="id" value="${id}" aria-label="${host(ziel)} trennen">Trennen</button></form>`).join('')||'<p>Du hast noch keine App verbunden.</p>'}
-    <h2>Automationen</h2><p>Erfahre morgens um 8 Uhr, was gestern passiert ist. Montags zeigt dir der Wochenbrief, wer sich vorgestellt hat, was wir erreicht haben und wo Hilfe gesucht wird. Du kannst beide E-Mails unabhängig von deiner KI-App verwalten.</p>
+    <h2>Automationen</h2><p>Erfahre morgens um 8 Uhr, was gestern passiert ist. Montags zeigt dir der Wochenbrief, wer sich vorgestellt hat, was wir erreicht haben und wo Hilfe gesucht wird. Er ersetzt an diesem Tag den Tagesrückblick. Du kannst beide E-Mails unabhängig von deiner KI-App verwalten.</p>
     <p><a href="/os/konto/benachrichtigungen">E-Mail-Rückblicke verwalten →</a></p>
-    <p><a href="/os/">Zurück zu MITTE OS</a></p></div>`)
+    <p><a href="/os/">Zurück zu MITTE OS</a></p></div>`,konto)
 }

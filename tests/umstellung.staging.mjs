@@ -134,7 +134,7 @@ test('Schon vor der Umstellung geänderte Namen bleiben bei älteren Schreibzugr
   const alt=await lesen()
   await pool.query("UPDATE mitte.konto SET name='Jona Neu' WHERE id=2")
   await pool.query("UPDATE mitte.konto SET name='Jona' WHERE id=3")
-  await migrationen(pool,{anwenden:true,erwartet:['003_namenswechsel.sql','004_umfragen.sql','005_termine.sql','006_bewerbungsentwurf.sql']})
+  await migrationen(pool,{anwenden:true,erwartet:['003_namenswechsel.sql','004_umfragen.sql','005_termine.sql','006_bewerbungsentwurf.sql','007_geloeschte_kommentare.sql']})
   const stand=await lesen()
   assert.ok(stand.version>alt.version)
   assert.equal(stand.fassungen['fragen/'+id],2)
@@ -165,6 +165,117 @@ test('Einzelne Hinweise bleiben im OS, Nachrichten werden je Gespräch zusammeng
   assert.match(post.at(-1).html,/2 neue Nachrichten/)
 })
 
+test('Antworten und Aufgabenänderungen gehen zuerst sofort und danach höchstens alle 30 Minuten gemeinsam raus',async t=>{
+  const {pool,ausgang,post}=await umgebung(t)
+  const [a,b,x]=Array.from({length:3},randomUUID)
+  const antwort=(thema,nr,autor=1)=>hinweisPlanen(pool,{konto:2,art:'antwort',ziel:'frage/'+thema+'?kommentar='+nr,
+    kontext:{autor,typ:'antwort',objekt:'Diskussion',titel:thema===a?'Thema a':'Thema b',text:'Antwort '+nr}},true,true)
+  const aufgabe=()=>hinweisPlanen(pool,{konto:2,art:'aufgabe',ziel:'aufgabe/'+x,
+    kontext:{autor:1,typ:'aufgabe',objekt:'Aufgabe MIT-07',titel:'Links prüfen',wechsel:[['Status','Offen','Erledigt']],angaben:[]}},true,true)
+  const vorspulen=()=>pool.query("UPDATE mitte.hinweis SET ab=ab-interval '30 minutes',sammeln_bis=sammeln_bis-interval '30 minutes'")
+  await antwort(a,1)
+  await ausgang()
+  assert.equal(post.length,1)
+  assert.match(post[0].text,/Antwort 1/)
+  await antwort(a,2)
+  await antwort(b,1,3)
+  await aufgabe()
+  await ausgang()
+  assert.equal(post.length,1)
+  assert.equal((await pool.query('SELECT 1 FROM mitte.hinweis WHERE konto=2')).rowCount,4)
+  await vorspulen()
+  await ausgang()
+  assert.equal(post.length,2)
+  assert.equal(post[1].titel,'Neues zu 3 Themen')
+  for (const teil of ['Antwort 2','Thema b','Nora','Status · Offen → Erledigt']) assert.ok(post[1].text.includes(teil))
+  // Nach einer Sammelmail beginnt der nächste Zeitraum. Eine einzelne Neuigkeit behält ihre Vorlage.
+  await antwort(a,3)
+  await ausgang()
+  assert.equal(post.length,2)
+  await vorspulen()
+  await ausgang()
+  assert.equal(post.length,3)
+  assert.match(post[2].html,/Zur Antwort/)
+  // Inzwischen gelesen oder abbestellt
+  await antwort(a,4)
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=2',[{gelesen:{[a]:4}}])
+  await vorspulen()
+  await ausgang()
+  assert.equal(post.length,3)
+  await antwort(a,5)
+  await antwort(a,6)
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=2',[{mail:{antwort:false}}])
+  await vorspulen()
+  await ausgang()
+  assert.equal(post.length,3)
+  // Nach einer ruhigen Phase kommt die nächste Neuigkeit wieder sofort. Andere Personen sind unabhängig.
+  await pool.query("UPDATE mitte.konto SET persoenlich='{}' WHERE id=2")
+  await vorspulen()
+  await antwort(a,7)
+  await ausgang()
+  assert.equal(post.length,4)
+  await hinweisPlanen(pool,{konto:3,art:'antwort',ziel:'frage/'+a+'?kommentar=7',
+    kontext:{autor:1,typ:'antwort',objekt:'Diskussion',titel:'Thema a',text:'Antwort 7'}},true,true)
+  await ausgang()
+  assert.equal(post.length,5)
+  assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status NOT IN ('offen') AND kontext IS NOT NULL")).rowCount,0)
+})
+
+test('Aus einer Sammlung kommt nur an, was beim Versand noch abonniert und ungelesen ist',async t=>{
+  const {pool,ausgang,post}=await umgebung(t)
+  const [a,x]=Array.from({length:2},randomUUID)
+  const kommentar=nr=>hinweisPlanen(pool,{konto:2,art:'antwort',ziel:'aufgabe/'+x+'?kommentar='+nr,
+    kontext:{autor:1,typ:'kommentar',objekt:'Aufgabe MIT-07',titel:'Links prüfen',text:'Kommentar '+nr}},true,true)
+  const status=()=>hinweisPlanen(pool,{konto:2,art:'aufgabe',ziel:'aufgabe/'+x,
+    kontext:{autor:1,typ:'aufgabe',objekt:'Aufgabe MIT-07',titel:'Links prüfen',wechsel:[['Status','Offen','Erledigt']],angaben:[]}},true,true)
+  const antwort=nr=>hinweisPlanen(pool,{konto:2,art:'antwort',ziel:'frage/'+a+'?kommentar='+nr,
+    kontext:{autor:1,typ:'antwort',objekt:'Diskussion',titel:'Thema a',text:'Antwort '+nr}},true,true)
+  const spaeter=async persoenlich=>{
+    await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=2',[persoenlich])
+    await pool.query("UPDATE mitte.hinweis SET ab=ab-interval '30 minutes',sammeln_bis=sammeln_bis-interval '30 minutes'")
+    const vorher=post.length
+    await ausgang()
+    assert.equal(post.length,vorher+1)
+    return post.at(-1).text
+  }
+  await kommentar(1)
+  await ausgang()
+  await kommentar(2)
+  await status()
+  let text=await spaeter({mail:{antwort:false}})
+  assert.match(text,/Erledigt/)
+  assert.doesNotMatch(text,/Kommentar 2/)
+  await kommentar(3)
+  await status()
+  text=await spaeter({mail:{aufgabe:false}})
+  assert.match(text,/Kommentar 3/)
+  assert.ok(text.includes('aufgabe/'+x+'?kommentar=3'))
+  assert.doesNotMatch(text,/Erledigt/)
+  await antwort(4)
+  await antwort(5)
+  text=await spaeter({gelesen:{[a]:4}})
+  assert.match(text,/Antwort 5/)
+  assert.ok(text.includes('frage/'+a+'?kommentar=5'))
+  assert.doesNotMatch(text,/Antwort 4|2 neue/)
+})
+
+test('Die Sammelmail zitiert inzwischen korrigierte Kommentare in der aktuellen Fassung',async t=>{
+  const {pool,ausgang,post}=await umgebung(t)
+  const id=randomUUID()
+  const kommentare=['Erster','Zweiter','Alte Fassung'].map(inhalt=>({person:'Kim',zeit:1,inhalt}))
+  await pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES('dokumente',$1,1,1,$2)",[id,{kommentare}])
+  for (const [i,k] of kommentare.entries()) await hinweisPlanen(pool,{konto:2,art:'artikel',ziel:'wissen/'+id+'/kommentare?kommentar='+(i+1),
+    kontext:{autor:1,typ:'kommentar',objekt:'Dokumentation',titel:'Ablauf',text:k.inhalt}},true,true)
+  kommentare[2].inhalt='**Neue** Fassung'
+  await pool.query('UPDATE mitte.eintrag SET inhalt=$2 WHERE id=$1',[id,{kommentare}])
+  await pool.query('UPDATE mitte.hinweis SET ab=now()')
+  await ausgang()
+  assert.equal(post.length,2)
+  assert.match(post[1].text,/2 neue Kommentare/)
+  assert.match(post[1].text,/„Neue Fassung“/)
+  assert.doesNotMatch(post[1].text,/Alte Fassung/)
+})
+
 test('Stundenlimit zählt versandfähige Aufträge und lässt andere Auslöser unabhängig',async t=>{
   const {pool}=await umgebung(t)
   const melden=(autor,ziel)=>hinweisPlanen(pool,{konto:2,art:'erwaehnung',ziel,kontext:{autor}},true,true)
@@ -186,7 +297,7 @@ test('Bisherige Datenbank bleibt vor der Freigabe mit dem neuen Dienst lesbar',a
   await pool.query(`DROP TABLE mitte.bewerbungsentwurf,mitte.termin; DROP TRIGGER namenswechsel ON mitte.konto;
     DROP FUNCTION mitte.namenswechsel();
     DROP TRIGGER bezuege_sichern ON mitte.eintrag;
-    ALTER TABLE mitte.eintrag DROP COLUMN bezuege, DROP COLUMN umfrage;
+    ALTER TABLE mitte.eintrag DROP COLUMN bezuege, DROP COLUMN umfrage, DROP COLUMN geloescht;
     ALTER TABLE mitte.hinweis DROP COLUMN ausloeser, DROP COLUMN gespraech, DROP COLUMN sammeln_bis;
     DROP FUNCTION mitte.kontobezuege(); DROP TABLE mitte.migration`)
   const id=randomUUID()
@@ -195,7 +306,7 @@ test('Bisherige Datenbank bleibt vor der Freigabe mit dem neuen Dienst lesbar',a
   const p={id:1,name:'Lea',mail:'lea@example.org'}
   const vorher=await laden(pool,p,null,versand)
   const offen=await migrationen(pool)
-  assert.deepEqual(offen,['001_kontobezuege.sql','002_versand.sql','003_namenswechsel.sql','004_umfragen.sql','005_termine.sql','006_bewerbungsentwurf.sql'])
+  assert.deepEqual(offen,['001_kontobezuege.sql','002_versand.sql','003_namenswechsel.sql','004_umfragen.sql','005_termine.sql','006_bewerbungsentwurf.sql','007_geloeschte_kommentare.sql'])
   await assert.rejects(migrationen(pool,{anwenden:true,erwartet:[]}),/Freigabe/)
   await migrationen(pool,{anwenden:true,erwartet:offen})
   assert.deepEqual((await laden(pool,p,null,versand)).daten,vorher.daten)

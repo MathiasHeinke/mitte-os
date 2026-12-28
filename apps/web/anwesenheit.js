@@ -1,10 +1,20 @@
 // Nur echte Eingaben oder das Öffnen des Fensters zählen als Aktivität.
 // Ein sichtbarer, aber unbenutzter Tab ruft nur die Liste ab.
 const anwesenheit=(()=>{
+  // Video und Kontoverwaltung laden keine Mitgliederprofile. Die Liste öffnet
+  // sich im Arbeitsbereich, damit ein Anruf im bisherigen Tab weiterläuft.
+  const einzelkonto=Number(document.body.dataset.konto)
   let kontakte=[],zuletzt=0,aktiv=true,konto,anfrage,fenster
   function zeigen() {
     const taste=document.querySelector('#anwesend')
     if (!taste) return
+    if (einzelkonto) {
+      taste.hidden=!kontakte.length
+      taste.textContent=kontakte.length+' online'
+      taste.title=kontakte.length+' online in MITTE OS · Mitglieder anzeigen'
+      taste.setAttribute('aria-label',taste.title)
+      return
+    }
     const sichtbar=new Set(kontakte)
     const leute=daten.konten.filter(p=>p.status==='aktiv' && sichtbar.has(p.konto))
       .sort((a,b)=>a.name.localeCompare(b.name,'de'))
@@ -12,8 +22,10 @@ const anwesenheit=(()=>{
     const titel=leute.length+' online'
     taste.setAttribute('aria-label',titel+' · Mitglieder anzeigen')
     taste.title=titel
-    taste.innerHTML=leute.slice(0,4).map(p=>mitgliedsbild(p.name,p.foto)).join('')+
-      (leute.length>4?'<span class="weitere">+'+(leute.length-4)+'</span>':'')+'<span class="onlinetext">Online</span>'
+    const avatare=leute.slice(0,4).map(p=>mitgliedsbild(p.name,p.foto)).join('')+
+      (leute.length>4?'<span class="weitere">+'+(leute.length-4)+'</span>':'')+
+      `<span class="onlinetext" data-anzahl="${leute.length}">Online</span>`
+    if (taste.vorlage!==avatare) taste.innerHTML=taste.vorlage=avatare
     taste.onclick=()=>{
       fenster=document.createElement('dialog')
       fenster.className='onlinefenster'
@@ -43,9 +55,13 @@ const anwesenheit=(()=>{
       }
     }
     if (fenster?.open) liste()
+    if (leute.length && location.pathname==='/os/mitglieder' && location.search==='?online=1') {
+      history.replaceState(history.state,'',location.pathname)
+      taste.click()
+    }
   }
   async function abrufen() {
-    if (!konto || document.hidden || anfrage || (!aktiv && seite!=='start')) return
+    if (!konto || document.hidden || anfrage || !document.querySelector('#anwesend')) return
     const nr=konto,melden=aktiv
     aktiv=false
     zuletzt=Date.now()
@@ -54,7 +70,7 @@ const anwesenheit=(()=>{
       const antwort=await fetch('/api/anwesenheit',{method:melden?'PUT':'GET',headers:{'X-Mitte-Profil':String(nr)}})
       if (!antwort.ok) throw new Error()
       const liste=await antwort.json()
-      if (profil().id!==nr) return
+      if ((einzelkonto || profil().id)!==nr) return
       kontakte=liste
     } catch { kontakte=[] }
     finally { anfrage=false }
@@ -62,20 +78,13 @@ const anwesenheit=(()=>{
   }
   function aktualisieren() {
     if (konto!==profil().id) {
+      fenster?.close()
       konto=profil().id
       kontakte=[]
       aktiv=true
       zuletzt=0
     }
-    if (seite==='start') {
-      const taste=document.createElement('button')
-      taste.type='button'
-      taste.id='anwesend'
-      taste.hidden=true
-      taste.setAttribute('aria-haspopup','dialog')
-      document.querySelector('header .oben').prepend(taste)
-      zeigen()
-    } else fenster?.close()
+    zeigen()
     if (Date.now()-zuletzt>10000) void abrufen()
   }
   function melden() {
@@ -88,5 +97,16 @@ const anwesenheit=(()=>{
   }
   document.addEventListener('visibilitychange',melden)
   setInterval(abrufen,20000)
+  if (einzelkonto) {
+    konto=einzelkonto
+    const link=document.createElement('a')
+    link.id='anwesend'
+    link.hidden=true
+    link.href='/os/mitglieder?online=1'
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+    document.querySelector('header').append(link)
+    void abrufen()
+  }
   return {aktualisieren}
 })()

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { beteiligt } from '../api/nachrichten.mjs'
+import loeschungen from '../web/geloescht.js'
 import { Hinweis } from './sitzung.mjs'
 
 export const phasen=['In Arbeit','Als Nächstes','Später','Abgeschlossen','Geplant']
@@ -82,15 +83,15 @@ export function zeile(alles,ursprung,bereich,e) {
   const {daten,ich}=alles
   const projekt=daten.projekte.find(p=>p.id===e.projekt)?.titel
   const kopf={id:e.id,titel:titel(e)}
-  if (bereich==='aufgaben') return {code:code(e),...kopf,status:e.status,release:releaseVon(daten,e),prioritaet:e.prioritaet,person:e.person||undefined,projekt,kommentare:e.kommentare.length||undefined}
+  if (bereich==='aufgaben') return {code:code(e),...kopf,status:e.status,release:releaseVon(daten,e),prioritaet:e.prioritaet,person:e.person||undefined,projekt,kommentare:loeschungen.vorhandene(e.kommentare).length||undefined}
   if (bereich==='projekte') return {...kopf,phase:phasen[e.phase],person:e.person||undefined,team:daten.teams.find(t=>t.id===e.team)?.name,
     offene_aufgaben:daten.aufgaben.filter(a=>a.projekt===e.id && !a.fertig && a.status!=='abgelehnt').length}
-  if (bereich==='diskussionen') return {...kopf,...bewertung(e,ich),...e.bearbeitet && {bearbeitet:true},zustand:zustand(e),ergebnis:beschluss(e)?.ergebnis,person:e.person,projekt,beitraege:e.beitraege.length,zeit:zeitpunkt(e.zeit),gemerkt:gemerkt(alles,e)||undefined}
+  if (bereich==='diskussionen') return {...kopf,...bewertung(e,ich),...e.bearbeitet && {bearbeitet:true},zustand:zustand(e),ergebnis:beschluss(e)?.ergebnis,person:e.person,projekt,beitraege:loeschungen.vorhandene(e.beitraege).length,zeit:zeitpunkt(e.zeit),gemerkt:gemerkt(alles,e)||undefined}
   if (bereich==='artikel') return {...kopf,person:e.fassungen.at(-1).person,zeit:zeitpunkt(e.fassungen.at(-1).zeit),fassungen:e.fassungen.length}
   if (bereich==='teams') return {id:e.id,name:e.name,mitglieder:e.mitglieder,meins:e.mitglieder.includes(ich)}
   if (bereich==='mitglieder') return {name:e.name,karma:karma(daten.fragen,e.name),ort:e.ort||undefined,beitrag:e.beitrag||undefined,verwaltung:e.verwaltung||undefined,
     status:e.status==='aktiv'?undefined:e.status,teams:daten.teams.filter(t=>t.mitglieder.includes(e.name)).map(t=>t.name)}
-  return {...kopf,art:e.art,erledigt:e.erledigt,person:e.person,zeit:zeitpunkt(e.zeit),kommentare:e.kommentare.length||undefined}
+  return {...kopf,art:e.art,erledigt:e.erledigt,person:e.person,zeit:zeitpunkt(e.zeit),kommentare:loeschungen.vorhandene(e.kommentare).length||undefined}
 }
 
 export function umfrageVerweis(art,id,e,nr=0) {
@@ -107,6 +108,11 @@ export function abschnitt(liste,ab=1,ich,art,id) {
   for (;i<liste.length;i++) {
     platz-=liste[i].inhalt.length+120
     if (platz<0 && teile.length) break
+    // Die Nummer bleibt vergeben, damit Verweise auf spätere Beiträge stimmen.
+    if (liste[i].geloescht) {
+      teile.push({nummer:i+1,geloescht:true})
+      continue
+    }
     teile.push({nummer:i+1,...umfrageVerweis(art,id??liste[i].id,liste[i],id?i+1:0),person:liste[i].person,zeit:zeitpunkt(liste[i].zeit),inhalt:liste[i].inhalt,
       ...liste[i].antwortAuf && {antwort_auf:liste[i].antwortAuf},...liste[i].bearbeitet && {bearbeitet:true},
       ...liste[i].zustimmung && bewertung(liste[i],ich),...liste[i].zustimmung?.length && {zustimmung:liste[i].zustimmung},...ich && liste[i].person===ich && {stand:stand(liste[i])}})
@@ -182,7 +188,7 @@ export function durchsuchen(alles,ursprung,suche,auswahl) {
     for (const e of alles.daten[sammlung]) {
       const f=e.fassungen?.at(-1)
       pruefen(bereich,e,[titel(e),e.nummer && code(e),e.inhalt,e.ziel,e.grund,f?.inhalt,e.ort,e.beitrag,...(e.verlauf||[]).flatMap(s=>[s.ergebnis,s.grund]),
-        ...[...e.kommentare||[],...e.beitraege||[]].map(b=>b.inhalt)],
+        ...loeschungen.vorhandene([...e.kommentare||[],...e.beitraege||[]]).map(b=>b.inhalt)],
         {id:e.nummer?code(e):e.id??e.name,titel:titel(e),link:link(ursprung,bereich,e)})
     }
   }

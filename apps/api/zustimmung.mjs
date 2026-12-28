@@ -42,6 +42,8 @@ export function zustimmungenGueltig(fragen,bisher,ich) {
     const fertig=(letzter?.ergebnis || letzter?.abgeschlossen) && f.verlauf.length===alt.verlauf.length
     return [f,...f.beitraege].every((e,i)=>{
       const stand=i?alt?.beitraege[i-1]:alt
+      // Mit einem Kommentar entfallen seine Stimmen. Die Löschung selbst prüfen die Kommentarregeln.
+      if (i && e?.geloescht) return true
       stimmenErgaenzen(e,stand,ich)
       if (!fertig) return stimmenGueltig(e,stand,ich)
       return stimmfelder.every(feld=>gleich(e?.[feld]??[],stand?.[feld]??[]))

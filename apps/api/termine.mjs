@@ -19,18 +19,22 @@ const ort=z.discriminatedUnion('art',[
 const quelle=z.strictObject({art:z.enum(['frage','aufgabe','wissen','chat']),id:z.string().regex(/^[a-z0-9-]{1,80}$/)})
 const gaestekonten=z.array(konto).max(500)
 const gastliste=gaestekonten.min(1).refine(verschieden)
+const vorschlaege=z.array(zeit).min(1).max(12).refine(verschieden)
 const plan=z.strictObject({
   vorgang:z.uuid().optional(),titel:zeile,quelle:quelle.optional(),ort,dauer:z.number().int().min(5).max(480),
-  zeiten:z.array(zeit).min(1).max(12).refine(verschieden),
+  zeiten:vorschlaege,
   gaeste:gastliste,
   alle:z.boolean().optional(),fest:z.boolean().optional()
 })
 const stand={version:z.number().int().nonnegative()}
-const antworten=z.array(z.enum(['ja','vielleicht','nein']).nullable()).min(1).max(12)
-const aenderung=z.discriminatedUnion('aktion',[
+const wahl=z.enum(['ja','vielleicht','nein'])
+const antworten=z.array(wahl.nullable()).min(1).max(12)
+const aenderung=z.union([
+  z.strictObject({aktion:z.literal('antwort'),...stand,zeit,wahl,vorher:wahl.nullable()}),
   z.strictObject({aktion:z.literal('antwort'),...stand,werte:antworten,vorher:antworten.nullable().optional()}),
+  z.strictObject({aktion:z.literal('vorschlaege'),...stand,zeiten:vorschlaege,gaeste:gastliste.optional()}),
   z.strictObject({aktion:z.literal('teilnahme'),...stand,folge:z.number().int().nonnegative(),
-    wahl:z.enum(['ja','vielleicht','nein']),vorher:zeit.nullable()}),
+    wahl,vorher:zeit.nullable()}),
   z.strictObject({aktion:z.literal('festlegen'),...stand,zeit:zeit,ort,gaeste:gaestekonten.refine(verschieden).optional()}),
   z.strictObject({aktion:z.literal('gaeste'),...stand,gaeste:gastliste}),
   z.strictObject({aktion:z.literal('ausblenden'),...stand}),
@@ -95,18 +99,28 @@ export function terminAendern(t,eingabe,konto,jetzt=Date.now(),kontext) {
     const aktualisiert=teilnahmeSetzen(t,konto,b.wahl,b.folge,jetzt,Math.max(jetzt,(alt?.stand??0)+1))
     return alt?.wahl===b.wahl?t:aktualisiert
   }
-  // Verschiedene Personen dürfen gleichzeitig antworten. Beim Festlegen zählen alle Antworten.
-  const eigene=t.antworten[konto]??null
-  const unveraendert=b.aktion==='antwort' && JSON.stringify(b.vorher)===JSON.stringify(eigene)
-  pruefe(!t.abgesagt && (b.version===t.version || (unveraendert && b.version<t.version)),409)
+  pruefe(!t.abgesagt && b.version<=t.version,409)
   const neu={...t,erstellt:t.erstellt??t.geaendert,version:t.version+1}
   if (b.aktion==='antwort') {
-    pruefe(!t.zeit && t.zeiten.some(z=>z>jetzt),409)
+    // Ältere Clients schicken Positionen. Nach einem Zeitwechsel sind sie nicht mehr eindeutig.
+    pruefe(!t.zeit && b.version>=(t.vorschlagsversion??0) && t.zeiten.some(z=>z>jetzt),409)
+    const eigene=t.antworten[konto]??null
+    if (b.zeit) {
+      const i=t.zeiten.indexOf(b.zeit)
+      pruefe(i>=0 && b.zeit>jetzt,409)
+      const bisher=eigene?.[i]??null
+      if (bisher===b.wahl) return t
+      pruefe(b.vorher===bisher,409)
+      const werte=t.zeiten.map((_,j)=>j===i?b.wahl:eigene?.[j]??null)
+      return {...neu,antworten:{...t.antworten,[konto]:werte}}
+    }
+    pruefe(b.version===t.version || JSON.stringify(b.vorher)===JSON.stringify(eigene),409)
     pruefe(b.werte.length===t.zeiten.length)
     pruefe(t.zeiten.every((z,i)=>z<=jetzt || b.werte[i]!==null))
     neu.antworten={...t.antworten,[konto]:t.zeiten.map((z,i)=>z<=jetzt?eigene?.[i]??null:b.werte[i])}
     return neu
   }
+  pruefe(b.version===t.version,409)
   pruefe(t.von===konto,403)
   pruefe(!t.zeit || t.zeit+t.dauer*60000>jetzt,409)
   if (b.gaeste) {
@@ -120,6 +134,21 @@ export function terminAendern(t,eingabe,konto,jetzt=Date.now(),kontext) {
     }
   }
   const andere=neu.kreis.length!==t.kreis.length || neu.kreis.some(k=>!t.kreis.includes(k))
+  if (b.aktion==='vorschlaege') {
+    pruefe(!t.zeit && t.zeiten.at(-1)>jetzt,409)
+    const zeiten=b.zeiten.sort((a,b)=>a-b)
+    pruefe(t.zeiten.every(z=>z>jetzt || zeiten.includes(z)),409)
+    pruefe(zeiten.every(z=>z%60000===0 && (z>jetzt || t.zeiten.includes(z))) && zeiten.at(-1)>jetzt)
+    pruefe(zeiten.length!==t.zeiten.length || zeiten.some((z,i)=>z!==t.zeiten[i]),409)
+    // Antworten gehören zu einem Zeitpunkt, auch wenn davor eine neue Zeile eingefügt wird.
+    const positionen=zeiten.map(z=>t.zeiten.indexOf(z))
+    const antworten={}
+    for (const [k,alt] of Object.entries(neu.antworten)) {
+      const werte=positionen.map(i=>alt[i]??null)
+      if (werte.some(Boolean)) antworten[k]=werte
+    }
+    return {...neu,zeiten,antworten,vorschlagsversion:neu.version,geaendert:jetzt}
+  }
   if (b.aktion==='gaeste') {
     pruefe(!t.zeit && t.zeiten.at(-1)>jetzt && andere,409)
     return {...neu,geaendert:jetzt}
@@ -186,15 +215,15 @@ export function lokaleTermine(db) {
   }
 }
 
-export function terminbrief(t,basis,organisator,vorschau=false,eigen=false,entfernt=false,aktualisierung=false) {
-  const titel=aktualisierung?'Gästeliste aktualisiert':t.abgesagt?'Abgesagt':!t.zeit?'Termin finden':t.folge?'Termin geändert':eigen?'Dein Termin':'Einladung'
+export function terminbrief(t,basis,organisator,vorschau=false,eigen=false,entfernt=false,aktualisierung=false,zeitwechsel=false) {
+  const titel=aktualisierung?'Gästeliste aktualisiert':t.abgesagt?'Abgesagt':!t.zeit?(zeitwechsel?'Zeiten geändert':'Termin finden'):t.folge?'Termin geändert':eigen?'Dein Termin':'Einladung'
   const video=t.zeit && !t.abgesagt && t.ort.art==='livekit'
   const ziel=basis+'/os/termine'+(entfernt?'':'/'+t.id)
   const antwort=t.zeit && !eigen && !t.abgesagt
   const zeit=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'full',timeStyle:'short',timeZone:'Europe/Berlin'})
   const wer=eigen?'Du hast':organisator+' hat'
   const einleitung=aktualisierung?'Die Gästeliste oder eine Antwort hat sich geändert. Die Uhrzeit bleibt gleich.':entfernt?'Deine Einladung zu diesem Termin wurde zurückgezogen.':t.abgesagt?wer+' das Treffen abgesagt.':t.zeit
-    ?wer+(t.folge?' den Termin geändert.':' den Termin festgelegt.'):organisator+' möchte wissen, wann du Zeit hast.'
+    ?wer+(t.folge?' den Termin geändert.':' den Termin festgelegt.'):zeitwechsel?organisator+' hat die Zeitvorschläge geändert. Antworten auf unveränderte Zeiten bleiben erhalten. Zu mindestens einer Zeit fehlt deine Antwort noch.':organisator+' möchte wissen, wann du Zeit hast.'
   const absaetze=t.abgesagt?[]:[
     ...t.zeit?[zeit(t.zeit)]:t.zeiten.map(zeit),
     t.dauer+' Minuten · Berliner Zeit',

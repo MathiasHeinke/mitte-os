@@ -625,6 +625,29 @@ try {
   assert.equal(await b.getByText('Erster Hinweis',{exact:true}).count(),1)
   assert.equal(await b.getByText('Gleichzeitige Ergänzung',{exact:true}).count(),1)
   await b.getByRole('link',{name:'Historie (2)'}).waitFor()
+  // Auch eine Löschung bleibt bei gleichzeitigen Kommentaren erhalten, selbst wenn der Text schon wie der Hinweis lautet.
+  const wortlaut='Dieser Kommentar wurde gelöscht.'
+  await b.fill('#kommentar textarea',wortlaut)
+  await absenden(b,()=>b.click('#kommentar [type=submit]'))
+  await b.reload()
+  await b.locator('.beitragszeile .lesefassung').getByText(wortlaut).waitFor()
+  await b.route('**/api/stand?seit=*',r=>r.fulfill({status:204}))
+  await b.goto(artikelSeite)
+  await a.locator('.beitragszeile .lesefassung').getByText(wortlaut).waitFor()
+  await a.fill('#kommentar textarea','Dritter Hinweis')
+  await absenden(a,()=>a.click('#kommentar [type=submit]'))
+  await b.locator('.beitragszeile').nth(4).getByRole('button',{name:'Kommentar löschen'}).click()
+  konfliktErwartet=true
+  const geloescht=b.waitForResponse(r=>speichert(r) && r.status()===200)
+  await b.locator('.loeschfrage').getByRole('button',{name:'Löschen'}).click()
+  await geloescht
+  assert.equal(konfliktErwartet,false)
+  await b.waitForFunction(()=>!schreibt && !offen)
+  await b.unroute('**/api/stand?seit=*')
+  await b.reload()
+  await b.locator('.beitragszeile').nth(4).locator('.geloescht').waitFor()
+  assert.equal(await b.getByText('Dritter Hinweis',{exact:true}).count(),1)
+  await b.getByRole('link',{name:'Kommentare (5)'}).waitFor()
   console.log('Artikelkommentare, paralleles Senden, Bild, Entwurf, Historie und Benachrichtigung ok')
   await weg(b,'konto/benachrichtigungen')
   const vorschau=b.locator('#mailvorschau')
@@ -688,7 +711,9 @@ try {
   // Nach der ersten Erwähnung ist das ursprüngliche Textfeld ausgeblendet.
   // Die Liste soll am zweiten @ bleiben, auch wenn der Cursor weiterwandert.
   async function amZeichen() {
-    const abstand=await formatiert.evaluate(feld=>{
+    // Ein Abgleich kann das Feld gerade ersetzt haben. Deshalb erst beim Messen nachschlagen.
+    const abstand=await a.evaluate(()=>{
+      const feld=document.querySelector('#kommentar .schreibansicht')
       const knoten=feld.lastElementChild.firstChild
       const index=knoten.data.lastIndexOf('@')
       const r=document.createRange()
