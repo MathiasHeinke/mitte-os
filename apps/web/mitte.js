@@ -706,6 +706,7 @@ document.addEventListener('click',e=>{
   if(zugang(aktion,wert)||gemeinsam.aktion(aktion,wert)) return
   switch(aktion) {
     case 'profil': $('#profilmenue').hidden?profilOeffnen():profilSchliessen(); break
+    case 'anrufen': void anrufe.starten(Number(wert)); break
     case 'einstieg-fertig': einstiegSchliessen(); break
     case 'post-sprung': {
       if (wert==='0') {

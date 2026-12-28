@@ -14,7 +14,7 @@ function anruffenster({sitzung, ort, schutz, symbol, aufrufen, ausserhalb, imBro
   const offen = () => !!fenster && !fenster.isDestroyed()
   const passt = url => videoraum(url, ort) && ort + new URL(url).pathname === raum
 
-  function oeffnen(url) {
+  function oeffnen(url, direkt = false) {
     if (!videoraum(url, ort)) return
     if (offen()) {
       if (fenster.isMinimized()) fenster.restore()
@@ -27,7 +27,7 @@ function anruffenster({sitzung, ort, schutz, symbol, aufrufen, ausserhalb, imBro
         .then(({response}) => {
           if (response !== 1 || bisher !== fenster || !offen()) return
           bisher.destroy()
-          oeffnen(url)
+          oeffnen(url, direkt)
         }).catch(() => {})
       return
     }
@@ -80,7 +80,9 @@ function anruffenster({sitzung, ort, schutz, symbol, aufrufen, ausserhalb, imBro
       if (fenster === f) fenster = undefined
       if (auswahl && auswahl !== 'laden' && !auswahl.isDestroyed()) auswahl.destroy()
     })
-    web.loadURL(raum).catch(fehler => { if (fehler.errno !== -3) nichtErreichbar() })
+    // Nur ein Direktanruf aus dem Arbeitsbereich überspringt die Vorschau.
+    // Kopierte Links und der Wechsel in den Browser öffnen immer die Raumseite.
+    web.loadURL(raum + (direkt ? '#direkt' : '')).catch(fehler => { if (fehler.errno !== -3) nichtErreichbar() })
   }
 
   function erlaubt(inhalt, recht, details) {

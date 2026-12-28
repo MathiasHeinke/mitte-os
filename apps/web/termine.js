@@ -111,7 +111,7 @@ const termine=(()=>{
   function beitritt(t) {
     if (!eintritt(t) || t.ort.art==='adresse') return ''
     const video=t.ort.art==='livekit'
-    if (video && (host()==='fehlt' || (inDesktopApp() && !document.documentElement.hasAttribute('data-video')))) return ''
+    if (video && (host()==='fehlt' || !videoMoeglich())) return ''
     const ziel=video?'/os/konferenz/'+t.id:t.ort.wert
     return `<a class="primaer termin-beitritt" target="_blank" rel="noopener noreferrer" href="${text(ziel)}"
       aria-label="Videoanruf beitreten – ${text(t.titel)}"><span>Videoanruf </span>beitreten ↗</a>`

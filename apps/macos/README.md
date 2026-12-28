@@ -4,9 +4,13 @@ Die [Desktop-App](../desktop/) öffnet den bestehenden Arbeitsbereich unter [mit
 
 ## MITTE Video
 
-**Videoanruf beitreten** öffnet den Termin in einem eigenen Fenster. Die Anmeldung bleibt dieselbe. Du kannst im Hauptfenster weiterarbeiten. Nur die Raumseite im Anruffenster kann Kamera und Mikrofon verwenden. Wähle zum Teilen ein Fenster oder einen Bildschirm aus und bestätige mit **Teilen**. Beim Abmelden schließt sich der Anruf.
+**Videoanruf beitreten** öffnet einen Termin im [eigenen Fenster](../desktop/anruffenster.cjs). Mit **Anrufen** erreichst du ein Mitglied direkt aus einer Nachricht, dem Profil oder der Online-Liste. Bei einem Direktanruf ist das Mikrofon nach dem Annehmen eingeschaltet. Die Anmeldung bleibt dieselbe und du kannst im Hauptfenster weiterarbeiten. Nur die Raumseite im Anruffenster darf Kamera, Mikrofon und Bildschirm verwenden. Beim Abmelden schließt sich der Anruf.
 
 macOS fragt beim ersten Zugriff nach der Berechtigung. Prüfe bei Bedarf in **Systemeinstellungen → Datenschutz & Sicherheit** die Freigaben für Kamera, Mikrofon und Bildschirmaufnahme. Starte Mitte danach neu, falls macOS dich dazu auffordert. Alternativ öffnet **Im Browser öffnen** in den Termindetails den Raum im Standardbrowser. Dort musst du gegebenenfalls erneut dein Konto anmelden. In älteren Versionen kopierst du den Anruflink in den Browser.
+
+Zum Teilen öffnet sich ab macOS 15 die Auswahl des Systems. Auf älteren Systemen zeigt Mitte Bildschirme und Fenster selbst an.
+
+Ruft dich jemand an, während Mitte im Hintergrund läuft, erscheint die Mitteilung „Eingehender Anruf“ ohne Namen. Das Symbol im Dock hüpft. Sind Mitteilungen im Menü „Mitte“ abgeschaltet, klingelt es nur im Arbeitsbereich. Der Zugriff auf Kamera und Mikrofon braucht die Berechtigungen aus [`rechte.plist`](rechte.plist) und damit ein neu signiertes Paket.
 
 ## Bedienung
 

@@ -179,6 +179,8 @@ function profilSchliessen() {
 }
 
 const inDesktopApp=()=>navigator.userAgent.includes('Electron/') || !!$('#mac-verlauf')
+// Frühere Desktop-Apps geben weder Kamera noch Mikrofon frei.
+const videoMoeglich=()=>!inDesktopApp() || 'video' in document.documentElement.dataset
 function appLaden() {
   const bisher=$('#app-laden')
   if (bisher?.open) return
@@ -388,4 +390,5 @@ function leiste() {
     ${taste('suche','suche','Suchen')}</div>`
   glocke.aktualisieren(glockenfokus)
   anwesenheit.aktualisieren()
+  anrufe.aktualisieren()
 }

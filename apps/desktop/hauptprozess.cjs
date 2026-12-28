@@ -122,7 +122,8 @@ function start() {
   const lokal = fenster.webContents
   const macPasskey = !!mac && app.isPackaged && ort === 'https://mitte.de'
   const ansicht = new WebContentsView({
-    webPreferences: {...schutz, partition: 'persist:mitte-os', preload: join(__dirname, 'arbeitsbereich.cjs'),
+    // Der Klingelton muss auch ohne vorherigen Klick in der App zu hören sein.
+    webPreferences: {...schutz, partition: 'persist:mitte-os', autoplayPolicy: 'no-user-gesture-required', preload: join(__dirname, 'arbeitsbereich.cjs'),
       additionalArguments: macPasskey ? ['--mitte-passkey'] : []}
   })
   const web = ansicht.webContents
@@ -415,8 +416,33 @@ function start() {
     else zaehler.stoppen()
   })
 
+  // Die Meldung nennt wie bei Nachrichten keinen Namen. Wer anruft, steht in der App.
+  let anrufhinweis, huepfen
+  function anrufBeenden() {
+    anrufhinweis?.close()
+    if (huepfen !== undefined) app.dock?.cancelBounce(huepfen)
+    if (windows && !fenster.isDestroyed()) fenster.flashFrame(false)
+    anrufhinweis = huepfen = undefined
+  }
+  function anrufMelden() {
+    anrufBeenden()
+    if (!hinweise || (fenster.isFocused() && zustand.seite === 'web')) return
+    huepfen = app.dock?.bounce('critical')
+    if (windows) fenster.flashFrame(true)
+    if (!Notification.isSupported()) return
+    anrufhinweis = new Notification({title: 'Mitte', body: 'Eingehender Anruf'})
+    anrufhinweis.once('click', zeigen)
+    anrufhinweis.show()
+  }
+  ipcMain.on('anruf', (e, wert) => {
+    if (!vertraut(e)) return
+    if (wert === true) anrufMelden()
+    else anrufBeenden()
+  })
+
   function zurAnmeldung() {
     suche.zuruecksetzen()
+    anrufBeenden()
     anruf.schliessen()
     zaehler.stoppen()
     zaehlen(null)
@@ -548,6 +574,7 @@ function start() {
   }
   web.setWindowOpenHandler(({url}) => {
     if (videoraum(url, ort) && new URL(url).hash === '#browser' && arbeitsbereich(web.getURL(), ort)) imBrowser(url)
+    else if (videoraum(url, ort) && new URL(url).hash === '#direkt' && arbeitsbereich(web.getURL(), ort)) anruf.oeffnen(url, true)
     else if (arbeitsbereich(url, ort)) aufrufen(url)
     else ausserhalb(url)
     return {action: 'deny'}

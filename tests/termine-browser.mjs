@@ -111,8 +111,11 @@ try {
     }
     window.LivekitClient={Room,createLocalTracks,RoomEvent:new Proxy({},{get:(_,name)=>name}),Track:{Kind:{Audio:'audio'},Source:{ScreenShare:'teilen'}}}
   `}))
+  const aktivitaet=anruf.waitForResponse(r=>r.url()===basis+'/api/anwesenheit' && r.request().method()==='PUT')
   await anruf.goto(basis+raum)
   await anruf.waitForSelector('#einstieg')
+  assert.ok((await aktivitaet).ok())
+  assert.equal(await anruf.locator('#anwesend').count(),0)
   assert.deepEqual(await anruf.locator('#personen li').allTextContents().then(l=>l.map(t=>t.replace(/^(KB|MB)/,''))),
     ['Kim Beispiel(du)','Max Beispiel'])
   assert.equal(await anruf.locator('#personen img').count(),2)
@@ -135,10 +138,7 @@ try {
   assert.ok(await anruf.evaluate(()=>!window.geteilt && !window.testRaum))
   await anruf.press('#beitreten','Enter')
   await anruf.waitForSelector('#werkzeuge')
-  const [mitglieder]=await Promise.all([anruf.waitForEvent('popup'),anruf.click('a#anwesend')])
-  await mitglieder.locator('.onlinefenster[open]').waitFor()
-  assert.equal(new URL(mitglieder.url()).pathname,'/os/mitglieder')
-  await mitglieder.close()
+  assert.equal(await anruf.locator('#anwesend').count(),0)
   assert.ok(await anruf.isVisible('#werkzeuge'))
   assert.ok(await anruf.evaluate(()=>window.geteilt===window.probe))
   await anruf.evaluate(()=>window.testRaum.ereignisse.ActiveSpeakersChanged([window.testRaum.localParticipant]))
