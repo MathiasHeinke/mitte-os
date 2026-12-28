@@ -16,13 +16,8 @@ body,h1,p,ul {margin:0}
 main {min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:0 clamp(20px,4vw,70px) max(env(safe-area-inset-bottom),24px)}
 header,#marke,#geraete,#geraete>div,#personen li,.name,#werkzeuge,#seiten,.kachel .aktionen,#abschluss>div {display:flex;align-items:center;gap:10px}
 header {min-height:80px;gap:20px;flex-wrap:wrap}
-#anwesend {font-size:13px;white-space:nowrap}
-#anwesend::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gruen);margin-right:5px;vertical-align:2px}
-.gespraech #anwesend {order:3;color:#e1e4dc}
-.gespraech #anwesend::before {background:#96cbb1}
 @media (max-width:480px) {
   header {gap:8px}
-  #anwesend {font-size:12px}
   #marke span {display:none}
 }
 a {color:var(--leise);text-decoration:none}

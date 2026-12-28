@@ -64,6 +64,7 @@ try {
   const anrufen=async seite=>{
     const [fenster]=await Promise.all([seite.waitForEvent('popup'),seite.click('main [data-aktion=anrufen]')])
     await fenster.waitForSelector('.klingelt')
+    assert.equal(await fenster.locator('#anwesend').count(),0)
     return fenster
   }
 
@@ -82,6 +83,7 @@ try {
   assert.ok(await max.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   const [maxAnruf]=await Promise.all([max.waitForEvent('popup'),max.click(karte+' .primaer')])
   await maxAnruf.waitForSelector('#werkzeuge')
+  assert.equal(await maxAnruf.locator('#anwesend').count(),0)
   await zweiterTab.waitForSelector(karte,{state:'detached'})
   assert.doesNotMatch(await max.title(),/ruft an/)
   const maxNummer=await kim.getAttribute('main [data-aktion=anrufen]','data-wert')

@@ -1,8 +1,8 @@
 // Nur echte Eingaben oder das Öffnen des Fensters zählen als Aktivität.
 // Ein sichtbarer, aber unbenutzter Tab ruft nur die Liste ab.
 const anwesenheit=(()=>{
-  // Video und Kontoverwaltung laden keine Mitgliederprofile. Die Liste öffnet
-  // sich im Arbeitsbereich, damit ein Anruf im bisherigen Tab weiterläuft.
+  // Im Video zählt Aktivität weiterhin, die Mitgliederliste bleibt im Arbeitsbereich.
+  const nurMelden=document.currentScript.hasAttribute('data-nur-melden')
   const einzelkonto=Number(document.body.dataset.konto)
   let kontakte=[],zuletzt=0,aktiv=true,konto,anfrage,fenster,zeiger='',verzoegerung,fest=false
   function zeigen() {
@@ -105,13 +105,15 @@ const anwesenheit=(()=>{
     } else verzoegerung??=setTimeout(drin?oeffnen:schliessen,drin?100:250)
   }
   async function abrufen() {
-    if (!konto || document.hidden || anfrage || !document.querySelector('#anwesend')) return
+    if (!konto || document.hidden || anfrage) return
+    if (nurMelden ? !aktiv : !document.querySelector('#anwesend')) return
     const nr=konto,melden=aktiv
     aktiv=false
     zuletzt=Date.now()
     anfrage=true
     try {
       const antwort=await fetch('/api/anwesenheit',{method:melden?'PUT':'GET',headers:{'X-Mitte-Profil':String(nr)}})
+      if (nurMelden) return
       if (!antwort.ok) throw new Error()
       const liste=await antwort.json()
       if ((einzelkonto || profil().id)!==nr) return
@@ -156,8 +158,7 @@ const anwesenheit=(()=>{
     },true)
     addEventListener('resize',ausrichten)
   }
-  if (einzelkonto) {
-    konto=einzelkonto
+  if (einzelkonto && !nurMelden) {
     const link=document.createElement('a')
     link.id='anwesend'
     link.hidden=true
@@ -165,6 +166,9 @@ const anwesenheit=(()=>{
     link.target='_blank'
     link.rel='noopener noreferrer'
     document.querySelector('header').append(link)
+  }
+  if (einzelkonto) {
+    konto=einzelkonto
     void abrufen()
   }
   return {aktualisieren}
