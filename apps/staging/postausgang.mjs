@@ -3,6 +3,7 @@ import { benachrichtigungsmail } from '../api/kontomails.mjs'
 import { hinweismail } from '../api/hinweismail.mjs'
 import { auszug } from '../api/mailinhalt.mjs'
 import { rueckblickZustellen } from './rueckblick.mjs'
+import { auswahl, ereignisse, sammelmail } from '../api/sammelmail.mjs'
 import { sofortmail } from '../api/persoenlich.mjs'
 
 // Nur das aktuelle Profilfoto verwenden. Keine öffentliche Bildadresse erzeugen.
@@ -21,12 +22,34 @@ async function portraet(speicher,pfad,cache) {
   }
 }
 
+// Einstellungen, Lesestand und Namen erst beim Versand lesen, denn dazwischen liegt bis zu eine halbe Stunde.
+async function sammlungZustellen(pool,versand,ursprung,h) {
+  const {rows:[empfang]}=await pool.query(`SELECT COALESCE(persoenlich,'{}'::jsonb) AS persoenlich
+    FROM mitte.konto WHERE id=$1 AND mail=$2 AND aktiv AND uid IS NOT NULL`,[h.konto,h.mail])
+  if (!empfang) return 'gesperrt'
+  const {sammlung}=h.kontext
+  const {rows}=await pool.query('SELECT id,name FROM mitte.konto WHERE aktiv AND uid IS NOT NULL AND id=ANY($1::int[])',
+    [sammlung.themen.flatMap(t=>t.autoren)])
+  const {persoenlich}=empfang
+  const inhalt=auswahl(sammlung,new Map(rows.map(k=>[k.id,k.name])),art=>sofortmail(art,persoenlich),persoenlich||{})
+  if (!inhalt.themen.length) return 'gesperrt'
+  // Eine einzelne Neuigkeit behält die ausführliche Vorlage.
+  if (ereignisse(sammlung)===1) return
+  const brief=sammelmail(ursprung,inhalt)
+  await versand.senden(h.mail,brief.titel,brief.text,brief.html,{hinweis:true})
+  return 'versandt'
+}
+
 async function zustellen(pool,versand,ursprung,speicher,h,cache) {
   if (!h.mail || !versand.erlaubt(h.mail)) return 'gesperrt'
   if (h.art==='tagesrueckblick' || h.art==='wochenrueckblick') {
     return rueckblickZustellen(pool,versand,ursprung,h,pfad=>portraet(speicher,pfad,cache))
   }
   const kontext=h.kontext
+  if (kontext?.sammlung) {
+    const status=await sammlungZustellen(pool,versand,ursprung,h)
+    if (status) return status
+  }
   let brief,foto
   if (kontext) {
     const {rows:[person]}=await pool.query(`SELECT k.name,b.pfad FROM mitte.konto k

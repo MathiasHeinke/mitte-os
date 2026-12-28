@@ -189,6 +189,7 @@ function mailauswahl() {
     ${option('diskussion','Neue Diskussionen unter „Allgemein“ und in meinen Projekten')}
     ${option('antwort','Antworten auf meine Beiträge und in abonnierten Diskussionen')}
     ${option('zuweisung','Mir zugewiesene Aufgaben')}${option('aufgabe','Änderungen an meinen Aufgaben')}
+    <small>Bei Antworten und Aufgaben kommt die erste Neuigkeit sofort. Weitere sammeln wir und schicken höchstens alle 30 Minuten eine gemeinsame Mail.</small>
     ${option('entscheidung','Neue Entscheidungen')}${profil().verwaltung?option('feedback','Neues Feedback'):''}
     <h2>Rückblicke</h2>
     ${option('tag','Täglich · Diskussionen und Projektaktivität vom Vortag')}

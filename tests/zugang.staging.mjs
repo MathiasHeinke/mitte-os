@@ -1456,7 +1456,7 @@ test('Die Textvorschau gehört nur dem Empfänger und wirkt auch nach einem fehl
 })
 
 test('Ein fehlendes Profilfoto verhindert weder den Kommentar noch den Link zur passenden Stelle',async t=>{
-  const {a,b,post,ausgang,speicher}=await starten(t)
+  const {a,b,pool,post,ausgang,speicher}=await starten(t)
   const auftrag=aufgabe()
   assert.equal((await schreiben(a,1,'aufgaben',auftrag)).status,200)
   await ausgang()
@@ -1467,6 +1467,10 @@ test('Ein fehlendes Profilfoto verhindert weder den Kommentar noch den Link zur 
   speicher.lesen=async()=>{throw new Error('Foto nicht verfügbar')}
   auftrag.kommentare=['Erster Beitrag','Zweiter Beitrag'].map(inhalt=>({inhalt,person:'Kai',zeit:Date.now()}))
   assert.equal((await schreiben(b,2,'aufgaben',auftrag,1)).status,200)
+  await ausgang()
+  // Der zweite Kommentar wartet auf die gemeinsame Mail. Allein behält er die ausführliche Vorlage.
+  assert.equal(post.length,2)
+  assert.equal((await pool.query("UPDATE mitte.hinweis SET ab=now() WHERE status='offen' AND ab>now()+interval '29 minutes'")).rowCount,1)
   await ausgang()
   assert.equal(post.length,3)
   for (const [i,brief] of post.slice(1).entries()) {
