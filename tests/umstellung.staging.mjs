@@ -220,6 +220,43 @@ test('Antworten und Aufgabenänderungen gehen zuerst sofort und danach höchsten
   assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status NOT IN ('offen') AND kontext IS NOT NULL")).rowCount,0)
 })
 
+test('Aus einer Sammlung kommt nur an, was beim Versand noch abonniert und ungelesen ist',async t=>{
+  const {pool,ausgang,post}=await umgebung(t)
+  const kommentar=nr=>hinweisPlanen(pool,{konto:2,art:'antwort',ziel:'aufgabe/x?kommentar='+nr,
+    kontext:{autor:1,typ:'kommentar',objekt:'Aufgabe MIT-07',titel:'Links prüfen',text:'Kommentar '+nr}},true,true)
+  const status=()=>hinweisPlanen(pool,{konto:2,art:'aufgabe',ziel:'aufgabe/x',
+    kontext:{autor:1,typ:'aufgabe',objekt:'Aufgabe MIT-07',titel:'Links prüfen',wechsel:[['Status','Offen','Erledigt']],angaben:[]}},true,true)
+  const antwort=nr=>hinweisPlanen(pool,{konto:2,art:'antwort',ziel:'frage/a?kommentar='+nr,
+    kontext:{autor:1,typ:'antwort',objekt:'Diskussion',titel:'Thema a',text:'Antwort '+nr}},true,true)
+  const spaeter=async persoenlich=>{
+    await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=2',[persoenlich])
+    await pool.query("UPDATE mitte.hinweis SET ab=ab-interval '30 minutes',sammeln_bis=sammeln_bis-interval '30 minutes'")
+    const vorher=post.length
+    await ausgang()
+    assert.equal(post.length,vorher+1)
+    return post.at(-1).text
+  }
+  await kommentar(1)
+  await ausgang()
+  await kommentar(2)
+  await status()
+  let text=await spaeter({mail:{antwort:false}})
+  assert.match(text,/Erledigt/)
+  assert.doesNotMatch(text,/Kommentar 2/)
+  await kommentar(3)
+  await status()
+  text=await spaeter({mail:{aufgabe:false}})
+  assert.match(text,/Kommentar 3/)
+  assert.match(text,/aufgabe\/x\?kommentar=3/)
+  assert.doesNotMatch(text,/Erledigt/)
+  await antwort(4)
+  await antwort(5)
+  text=await spaeter({gelesen:{a:4}})
+  assert.match(text,/Antwort 5/)
+  assert.match(text,/frage\/a\?kommentar=5/)
+  assert.doesNotMatch(text,/Antwort 4|2 neue/)
+})
+
 test('Stundenlimit zählt versandfähige Aufträge und lässt andere Auslöser unabhängig',async t=>{
   const {pool}=await umgebung(t)
   const melden=(autor,ziel)=>hinweisPlanen(pool,{konto:2,art:'erwaehnung',ziel,kontext:{autor}},true,true)

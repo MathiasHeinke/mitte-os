@@ -3,7 +3,8 @@ import { fusszeile, knopf, rahmen, sicher } from './mailvorlage.mjs'
 // Weitere Antworten und Änderungen gehen nach der ersten Mail gemeinsam raus.
 export const sammelarten=['antwort','artikel','aufgabe']
 export const sammelminuten=30
-const hoechstens=20
+const hoechstens=100
+const themengrenze=20
 
 const beitrag=typ=>['antwort','kommentar'].includes(typ)
 const schritte={geschlossen:'Diskussion abgeschlossen',geoeffnet:'Diskussion wieder geöffnet'}
@@ -26,43 +27,46 @@ function zusammenfuehren(bisher,neu) {
   return [...felder.values()]
 }
 
-// Pro Thema bleiben Anzahl, Beteiligte, der letzte Auszug und der Weg zum ersten neuen Beitrag.
+// Jedes Ereignis behält Art, Ziel und Inhalt. Erst beim Versand steht fest, was davon noch
+// gewünscht, ungelesen und sichtbar ist. Deshalb wird hier noch nichts zusammengefasst.
 export function sammeln(bisher,{art,ziel,kontext}) {
-  const {themen=[],weitere=0}=bisher||{}
-  const thema=ziel.split('?')[0]
-  const alt=themen.find(t=>t.thema===thema)
-  if (!alt && themen.length>=hoechstens) return {themen,weitere:weitere+1}
-  const {typ,objekt,titel,autor}=kontext
-  const istBeitrag=beitrag(typ)
-  const wechsel=schritte[typ]?[[schritte[typ]]]:kontext.wechsel||[]
-  const neu={
-    thema,art,objekt,titel,ziel:alt?.ziel??ziel,
-    beitraege:(alt?.beitraege||0)+(istBeitrag?1:0),
-    aenderungen:(alt?.aenderungen||0)+(istBeitrag?0:1),
-    letzter:istBeitrag?kommentarNummer(ziel)||0:alt?.letzter||0,
-    autoren:[...(alt?.autoren||[]).filter(id=>id!==autor),autor],
-    wechsel:zusammenfuehren(alt?.wechsel||[],wechsel),
-    auszug:istBeitrag?{autor,text:kuerzen(kontext.text)||kontext.anhang||''}:alt?.auszug
-  }
-  // Der erste neue Beitrag ist als Einstieg hilfreicher als eine frühere Änderung.
-  if (istBeitrag && !alt?.beitraege) neu.ziel=ziel
-  return {themen:[...themen.filter(t=>t!==alt),neu],weitere}
+  const {ereignisse=[],weitere=0}=bisher||{}
+  if (ereignisse.length>=hoechstens) return {ereignisse,weitere:weitere+1}
+  return {ereignisse:[...ereignisse,{art,ziel,kontext}],weitere}
 }
 
-export const ereignisse=sammlung=>sammlung.weitere+sammlung.themen.reduce((n,t)=>n+t.beitraege+t.aenderungen,0)
-
 // Inzwischen Gelesenes, Abbestelltes und Beiträge gesperrter Konten bleiben außen vor.
-export function auswahl({themen,weitere},namen,erlaubt,{gelesen,stumm}={}) {
-  const offen=themen.flatMap(t=>{
-    const frage=t.thema.startsWith('frage/')?t.thema.slice(6):null
-    if (!erlaubt(t.art) || (frage && stumm?.includes(frage))) return []
-    const personen=t.autoren.filter(id=>namen.has(id)).map(id=>namen.get(id))
-    if (!personen.length) return []
-    if (frage && !t.aenderungen && t.letzter && gelesen?.[frage]>=t.letzter) return []
-    const auszug=t.auszug && namen.has(t.auszug.autor)?{name:namen.get(t.auszug.autor),text:t.auszug.text}:null
-    return [{...t,personen,auszug}]
+export function auswahl({ereignisse,weitere},namen,erlaubt,{gelesen,stumm}={}) {
+  const offen=ereignisse.filter(({art,ziel,kontext})=>{
+    const thema=ziel.split('?')[0]
+    const frage=thema.startsWith('frage/')?thema.slice(6):null
+    if (!erlaubt(art) || !namen.has(kontext.autor) || (frage && stumm?.includes(frage))) return false
+    return !(frage && beitrag(kontext.typ) && gelesen?.[frage]>=kommentarNummer(ziel))
   })
-  return {themen:offen,weitere:offen.length?weitere:0}
+  return {ereignisse:offen,weitere:offen.length?weitere:0}
+}
+
+// Pro Thema bleiben Anzahl, Beteiligte, der letzte Auszug und der Weg zum ersten neuen Beitrag.
+function gruppieren(ereignisse,namen) {
+  const themen=new Map()
+  for (const {ziel,kontext} of ereignisse) {
+    const {typ,objekt,titel,autor}=kontext
+    const thema=ziel.split('?')[0], name=namen.get(autor)
+    const t=themen.get(thema)??{thema,ziel,beitraege:0,aenderungen:0,personen:new Map(),wechsel:[]}
+    // Wer zuletzt beigetragen hat, steht am Ende.
+    t.personen.delete(autor)
+    t.personen.set(autor,name)
+    if (beitrag(typ)) {
+      // Der erste neue Beitrag ist als Einstieg hilfreicher als eine frühere Änderung.
+      if (!t.beitraege++) t.ziel=ziel
+      t.auszug={name,text:kuerzen(kontext.text)||kontext.anhang||''}
+    } else {
+      t.aenderungen++
+      t.wechsel=zusammenfuehren(t.wechsel,schritte[typ]?[[schritte[typ]]]:kontext.wechsel||[])
+    }
+    themen.set(thema,Object.assign(t,{objekt,titel}))
+  }
+  return [...themen.values()].map(t=>({...t,personen:[...t.personen.values()]}))
 }
 
 function zaehlung({thema,beitraege,aenderungen}) {
@@ -78,7 +82,10 @@ function aufzaehlen(namen) {
   return [namen.slice(0,-1).join(', '),namen.at(-1)].filter(Boolean).join(' und ')
 }
 
-export function sammelmail(ursprung,{themen,weitere}) {
+export function sammelmail(ursprung,sammlung,namen) {
+  const alle=gruppieren(sammlung.ereignisse,namen)
+  const themen=alle.slice(0,themengrenze)
+  const weitere=sammlung.weitere+alle.slice(themengrenze).reduce((n,t)=>n+t.beitraege+t.aenderungen,0)
   const basis=ursprung+'/os/'
   const einzeln=themen.length===1 && !weitere
   const name=t=>(t.objekt?.startsWith('Aufgabe MIT-')?t.objekt.slice(8)+' ':'')+(t.titel||t.objekt||'')
