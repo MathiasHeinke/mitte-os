@@ -67,33 +67,30 @@ const seitensuche = (() => {
   }
 
   function stellenFinden(wurzel, begriff) {
-    const suche = begriff.toLowerCase()
-    if (!suche || !wurzel) return []
+    if (!begriff || !wurzel) return []
+    // Im Original suchen. Beim Kleinschreiben kann ein Zeichen wie İ länger
+    // werden und alle folgenden Positionen im Textknoten verschieben.
+    const suche = new RegExp(begriff.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
     const ergebnisse = []
     for (const gruppe of abschnitte(wurzel)) {
       let gesamt = ''
       const teile = []
       for (const knoten of gruppe) {
-        const roh = knoten.nodeValue
-        const klein = roh.toLowerCase()
         const start = gesamt.length
-        gesamt += klein
-        teile.push({knoten, start, ende: gesamt.length, laenge: roh.length})
+        gesamt += knoten.nodeValue
+        teile.push({knoten, start, ende: gesamt.length})
       }
-      let ab = 0
-      while (ab <= gesamt.length - suche.length) {
-        const pos = gesamt.indexOf(suche, ab)
-        if (pos === -1) break
-        const endePos = pos + suche.length
+      for (const fund of gesamt.matchAll(suche)) {
+        const pos = fund.index
+        const endePos = pos + fund[0].length
         const startTeil = teile.find(t => pos >= t.start && pos < t.ende)
         const endeTeil = teile.find(t => endePos > t.start && endePos <= t.ende)
         if (startTeil && endeTeil) {
           const range = document.createRange()
-          range.setStart(startTeil.knoten, Math.min(startTeil.laenge, pos - startTeil.start))
-          range.setEnd(endeTeil.knoten, Math.min(endeTeil.laenge, endePos - endeTeil.start))
+          range.setStart(startTeil.knoten, pos - startTeil.start)
+          range.setEnd(endeTeil.knoten, endePos - endeTeil.start)
           ergebnisse.push(range)
         }
-        ab = pos + Math.max(1, suche.length)
       }
     }
     return ergebnisse
@@ -123,6 +120,8 @@ const seitensuche = (() => {
   }
 
   const desktopAktiv = () => document.documentElement.dataset.desktopSuche === '1'
+  // Filter und Sortierung können Zeilen ohne vollständigen Seitenaufbau ersetzen.
+  const aenderungen = new MutationObserver(aktualisieren)
   let kasten, feld, stand, ansage, zurueck, weiter
   let offen = false, begriff = '', treffer = [], index = -1, rueckfokus = null
 
@@ -167,7 +166,12 @@ const seitensuche = (() => {
 
   function suchen(behalteIndex = false, scrollen = true) {
     if (!offen) return
-    treffer = begriff ? stellenFinden($('#seite'), begriff) : []
+    const seite = $('#seite')
+    aenderungen.disconnect()
+    treffer = stellenFinden(seite, begriff)
+    if (begriff && seite) aenderungen.observe(seite, {
+      childList: true, characterData: true, subtree: true, attributeFilter: ['hidden', 'open']
+    })
     if (!treffer.length) index = -1
     else if (behalteIndex && index >= 0) index = Math.min(index, treffer.length - 1)
     else index = 0
@@ -257,6 +261,7 @@ const seitensuche = (() => {
   function schliessen(fokusZurueck = true) {
     if (!offen) return
     offen = false
+    aenderungen.disconnect()
     treffer = []
     index = -1
     if (kasten) kasten.hidden = true

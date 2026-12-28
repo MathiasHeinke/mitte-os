@@ -80,6 +80,11 @@
   width: 15px;
   height: 15px;
 }
+/* In mehrzeilig gekürzten Titeln zeichnet Safari keine Suchmarkierungen.
+   Während der Suche bleiben auch Treffer jenseits der letzten Zeile sichtbar. */
+body:has(> #seitensuche:not([hidden]) > #seitensuche-feld:not(:placeholder-shown)) #seite .beschreibung strong {
+  display: block;
+}
 ::highlight(mitte-suche) {
   background-color: #fde68a;
   color: #191919;

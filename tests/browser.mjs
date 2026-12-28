@@ -1319,6 +1319,31 @@ async function seitensuchePruefen(a,weg) {
   await leiste.waitFor({state:'hidden'})
   assert.equal(await a.evaluate(()=>document.activeElement===document.querySelector('main')),true)
 
+  // Ein Listentitel wie unter „Abstimmungen“. WebKit zählt Treffer auch dann,
+  // wenn die gekürzte Darstellung ihre Markierung unterdrückt.
+  await a.evaluate(()=>{
+    const liste=document.createElement('div')
+    liste.id='suchprobe'
+    liste.innerHTML='<a class="reihe"><span class="beschreibung"><strong>İstanbul · Was wollen wir beim nächsten Treffen vertiefen?</strong></span></a>'
+    document.querySelector('#seite').prepend(liste)
+  })
+  const titel=a.locator('#suchprobe strong')
+  const markierung=()=>a.evaluate(()=>[...CSS.highlights.get('mitte-suche-aktiv')||[]].map(r=>r.toString()))
+  await a.keyboard.press('Control+f')
+  await feld.fill('WOLLEN')
+  assert.deepEqual(await markierung(),['wollen'])
+  assert.equal(await titel.evaluate(el=>getComputedStyle(el).display),'block')
+  await feld.fill('vertiefen?')
+  assert.deepEqual(await markierung(),['vertiefen?'])
+  // Wie beim Filtern und Sortieren in der Mitgliederliste werden Zeilen ersetzt.
+  await titel.evaluate(el=>el.replaceChildren('Kein Ergebnis'))
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  assert.deepEqual(await markierung(),[])
+  await titel.evaluate(el=>{el.innerHTML='Was ver<em>tiefen</em>?'})
+  assert.deepEqual(await markierung(),['vertiefen?'])
+  await a.keyboard.press('Escape')
+  await a.locator('#suchprobe').evaluate(el=>el.remove())
+
   // Mit visibility:hidden ausgeblendeter Text wird nicht als Treffer gezählt und lange Eingaben auf 500 Zeichen begrenzt.
   await a.evaluate(()=>{
     const p=document.createElement('p')
