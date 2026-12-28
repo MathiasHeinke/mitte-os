@@ -178,6 +178,8 @@ if (process.isMainFrame && ['http:', 'https:'].includes(location.protocol)) {
     stil.setProperty('--mac-rechts', ((windows ? 154 : 16) + (update ? 120 : 0)) / zoom + 'px')
   })
   window.addEventListener('DOMContentLoaded', () => {
+    // Die Desktop-App stellt ihre eigene native Suche auf der Seite bereit.
+    document.documentElement.dataset.desktopSuche = '1'
     document.body.append(verlauf)
     ipcRenderer.send('anordnung')
   })

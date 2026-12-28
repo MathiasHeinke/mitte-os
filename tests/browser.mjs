@@ -1142,6 +1142,7 @@ try {
   assert.equal(await zustandPerson.inputValue(),'Kai')
   console.log('Zuständigkeit in Entwurf, Detailansicht und Liste geprüft')
   await roadmapPruefen(a,weg,absenden)
+  await seitensuchePruefen(a,weg)
   await weg(a,'nachrichten/neu')
   // Nur im Browser ergänzen. Beim nächsten Seitenaufruf verschwinden die Testprofile.
   await a.evaluate(()=>{
@@ -1301,4 +1302,143 @@ async function roadmapPruefen(a,weg,absenden) {
   await a.reload()
   assert.equal(await a.locator('[name=release]').inputValue(),'')
   console.log('Roadmap, Fortschritt, Versionswechsel, Ablehnen und erneutes Einplanen geprüft')
+}
+
+async function seitensuchePruefen(a,weg) {
+  await weg(a,'aufgaben')
+  await a.keyboard.press('Control+f')
+  const leiste=a.locator('#seitensuche')
+  const feld=a.locator('#seitensuche-feld')
+  await leiste.waitFor({state:'visible'})
+  assert.equal(await feld.evaluate(el=>document.activeElement===el),true)
+  // Einträge aus der linken Navigation dürfen im Inhalt keine Treffer liefern.
+  await feld.fill('Dokumentation')
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  assert.equal(await leiste.locator('[data-suche=weiter]').isDisabled(),true)
+  // Im Inhalt sichtbare Treffer werden über CSS.highlights markiert.
+  await feld.fill('Aufgabe')
+  const stand=await a.locator('#seitensuche-stand').textContent()
+  const teile=stand.match(/^1 \/ (\d+)$/)
+  assert.ok(teile && Number(teile[1])>=1)
+  assert.equal(await a.evaluate(()=>CSS.highlights.get('mitte-suche-aktiv')?.size===1 &&
+    (CSS.highlights.get('mitte-suche')?.size||0)+1===Number(document.querySelector('#seitensuche-stand').textContent.split('/')[1])),true)
+  if (Number(teile[1])>=2) {
+    await a.keyboard.press('Enter')
+    assert.equal(await a.locator('#seitensuche-stand').textContent(),'2 / '+teile[1])
+    await a.keyboard.press('Shift+Enter')
+    assert.equal(await a.locator('#seitensuche-stand').textContent(),'1 / '+teile[1])
+  }
+  // Schmale und breite Darstellung ohne Überlauf.
+  const vorher=a.viewportSize()
+  for (const width of [375,1280]) {
+    await a.setViewportSize({width,height:800})
+    const kasten=await leiste.boundingBox()
+    assert.ok(kasten.x>=0 && kasten.x+kasten.width<=width && kasten.y>=(width<=600?52:0))
+  }
+  await a.setViewportSize(vorher)
+  // Escape schließt die Suche, räumt die Hervorhebung auf und fokussiert main statt body.
+  await a.keyboard.press('Escape')
+  await leiste.waitFor({state:'hidden'})
+  assert.equal(await a.evaluate(()=>CSS.highlights.has('mitte-suche') || CSS.highlights.has('mitte-suche-aktiv')),false)
+  await a.evaluate(()=>document.activeElement?.blur())
+  assert.equal(await a.evaluate(()=>document.activeElement===document.body),true)
+  await a.keyboard.press('Control+f')
+  await leiste.waitFor({state:'visible'})
+  await a.keyboard.press('Escape')
+  await leiste.waitFor({state:'hidden'})
+  assert.equal(await a.evaluate(()=>document.activeElement===document.querySelector('main')),true)
+
+  // Ein Listentitel wie unter „Abstimmungen“. WebKit zählt Treffer auch dann,
+  // wenn die gekürzte Darstellung ihre Markierung unterdrückt.
+  await a.evaluate(()=>{
+    const liste=document.createElement('div')
+    liste.id='suchprobe'
+    liste.innerHTML='<a class="reihe"><span class="beschreibung"><strong>İstanbul · Was wollen wir beim nächsten Treffen vertiefen?</strong></span></a>'
+    document.querySelector('#seite').prepend(liste)
+  })
+  const titel=a.locator('#suchprobe strong')
+  const markierung=()=>a.evaluate(()=>[...CSS.highlights.get('mitte-suche-aktiv')||[]].map(r=>r.toString()))
+  await a.keyboard.press('Control+f')
+  await feld.fill('WOLLEN')
+  assert.deepEqual(await markierung(),['wollen'])
+  assert.equal(await titel.evaluate(el=>getComputedStyle(el).display),'block')
+  await feld.fill('vertiefen?')
+  assert.deepEqual(await markierung(),['vertiefen?'])
+  // Wie beim Filtern und Sortieren in der Mitgliederliste werden Zeilen ersetzt.
+  await titel.evaluate(el=>el.replaceChildren('Kein Ergebnis'))
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  assert.deepEqual(await markierung(),[])
+  await titel.evaluate(el=>{el.innerHTML='Was ver<em>tiefen</em>?'})
+  assert.deepEqual(await markierung(),['vertiefen?'])
+  await a.keyboard.press('Escape')
+  await a.locator('#suchprobe').evaluate(el=>el.remove())
+
+  // Mit visibility:hidden ausgeblendeter Text wird nicht als Treffer gezählt und lange Eingaben auf 500 Zeichen begrenzt.
+  await a.evaluate(()=>{
+    const p=document.createElement('p')
+    p.style.visibility='hidden'
+    p.textContent='VersteckterTestbegriff777'
+    document.querySelector('#seite').append(p)
+  })
+  await a.keyboard.press('Control+f')
+  await feld.fill('VersteckterTestbegriff777')
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  await feld.fill('a'.repeat(550))
+  assert.equal((await feld.inputValue()).length,500)
+  await a.keyboard.press('Escape')
+  await leiste.waitFor({state:'hidden'})
+
+  await weg(a,'aufgabe/neu')
+  const editor=a.locator('#aufgaben-editor')
+  await editor.locator('.anhangwahl').click()
+  await editor.locator('[data-umfrage-wahl]').click()
+  const frage=a.locator('.umfragedialog [name=titel]')
+  await frage.fill('Wo treffen wir uns?')
+  // Im modalen Dialog muss das Kürzel für die Browser-Suche frei bleiben.
+  for (const key of ['f','g','F3']) {
+    assert.equal(await frage.evaluate((el,key)=>el.dispatchEvent(new KeyboardEvent('keydown',{
+      key,ctrlKey:key!=='F3',bubbles:true,cancelable:true
+    })),key),true)
+  }
+  assert.equal(await leiste.isVisible(),false)
+  await a.locator('.umfragedialog .weiter').click()
+
+  const entwurf=editor.locator('textarea[name=inhalt]')
+  await entwurf.fill('Musteraufgabe')
+  await entwurf.evaluate(el=>el.setSelectionRange(2,7,'backward'))
+  await a.keyboard.press('Control+f')
+  await feld.fill('Musteraufgabe')
+  await a.evaluate(()=>uebernehmen({},{...profil()}))
+  assert.equal(await feld.evaluate(el=>document.activeElement===el),true)
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  await a.keyboard.press('Escape')
+  assert.deepEqual(await entwurf.evaluate(el=>[document.activeElement===el,el.value,
+    el.selectionStart,el.selectionEnd,el.selectionDirection]),[true,'Musteraufgabe',2,7,'backward'])
+  // Nach dem Überschreiben enthält der Textknoten noch den alten Anfangswert.
+  await entwurf.fill('Ersatztext')
+  await a.keyboard.press('Control+f')
+  await feld.fill('Musteraufgabe')
+  assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+  await a.keyboard.press('Escape')
+  assert.equal(await entwurf.inputValue(),'Ersatztext')
+  // Formatierte Entwürfe erscheinen in der Schreibansicht. Auch sie liefert keine Treffer
+  // und erhält Fokus und Auswahl zurück, mit und ohne Abgleich während der Suche.
+  await entwurf.fill('Ein **Schreibansichtsbegriff** im Entwurf')
+  const ansicht=editor.locator('.schreibansicht')
+  await ansicht.waitFor({state:'visible'})
+  for (const abgleich of [false,true]) {
+    await entwurf.evaluate(el=>{el.setSelectionRange(8,12,'backward');el.editor.fokus()})
+    assert.equal(await ansicht.evaluate(el=>document.activeElement===el),true)
+    await a.keyboard.press('Control+f')
+    await feld.fill('Schreibansichtsbegriff')
+    assert.equal(await a.locator('#seitensuche-stand').textContent(),'0 / 0')
+    if (abgleich) await a.evaluate(()=>uebernehmen({},{...profil()}))
+    await a.keyboard.press('Escape')
+    assert.equal(await ansicht.evaluate(el=>document.activeElement===el),true)
+    assert.equal(await a.evaluate(()=>getSelection().toString()),'hrei')
+    assert.deepEqual(await entwurf.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),
+      ['Ein **Schreibansichtsbegriff** im Entwurf',8,12,'backward'])
+  }
+  await entwurf.evaluate(el=>{el.value='Ersatztext';el.dispatchEvent(new Event('input',{bubbles:true}))})
+  console.log('Suche auf der Seite in der Web-App geprüft')
 }
