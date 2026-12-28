@@ -111,6 +111,14 @@ export function wartebereich(zugang,lesen,dienst) {
       (neu.abgesagt || a.folge!==neu.folge || neu.kreis.includes(a.konto) ||
        (a.status==='erlaubt' && !neu.kreis.includes(a.durch)))) anfragen.delete(nr)
     if (!offen(alt,Date.now())) return
+    // Eine Absage oder ein neuer Zeitpunkt beendet den bisherigen Raum für alle,
+    // auch für eingelassene Gäste und Seiten mit veraltetem Stand.
+    if (neu.abgesagt || neu.folge!==alt.folge) {
+      await live.deleteRoom(raumname(alt,zugang)).catch(fehler=>{
+        if (fehler.code!=='not_found') console.warn('Das sofortige Schließen des Videoraums konnte nicht bestätigt werden.')
+      })
+      return
+    }
     const entfernt=alt.kreis.filter(k=>!neu.kreis.includes(k))
     await Promise.all(entfernt.map(k=>live.removeParticipant(raumname(alt,zugang),'mitglied-'+k,
       zugang.lokal?{}:{revokeTokenTs:BigInt(Math.floor(Date.now()/1000))}).catch(fehler=>{

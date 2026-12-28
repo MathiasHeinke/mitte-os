@@ -220,6 +220,34 @@ test('Nur Eingeladene im Anruf dürfen Einlass gewähren. Die Freigabe ist pers�
   await assert.rejects(r(lea,'anfragen'),{status:404})
 })
 
+test('Absage und neuer Zeitpunkt schließen den bisherigen Videoraum, eine neue Gästeliste nur den Zugang einzelner',async()=>{
+  const zugang={key:'test',secret:randomUUID(),url:'ws://127.0.0.1:7880',lokal:true}
+  const t=anlegen({fest:true,zeiten:[zeit],gaeste:[2,3]})
+  const raum='termin-'+t.id+'-0'
+  let aufrufe=[],fehler
+  const w=wartebereich(zugang,()=>t,{
+    async deleteRoom(name) {
+      aufrufe.push(['schliessen',name])
+      if (fehler) throw fehler
+    },
+    async removeParticipant(name,id){aufrufe.push(['entfernen',name,id])}
+  })
+  const abgleich=async(befehl,alt=t)=>{
+    aufrufe=[]
+    await w.abgleichen(alt,terminAendern(alt,{version:alt.version,...befehl},1,Date.now(),{profil:ich,daten:null,mitglieder:leute}))
+    return aufrufe
+  }
+  assert.deepEqual(await abgleich({aktion:'absagen'}),[['schliessen',raum]])
+  assert.deepEqual(await abgleich({...festlegen,zeit:zeit+3600000}),[['schliessen',raum]])
+  assert.deepEqual(await abgleich({...festlegen,ort:{art:'adresse',wert:'Forum'}}),[['schliessen',raum]])
+  assert.deepEqual(await abgleich({...festlegen,gaeste:[2]}),[['entfernen',raum,'mitglied-3']])
+  // Vor dem Einlass gibt es noch keinen Raum. Ein leerer Raum darf die Absage nicht verhindern.
+  const spaeter=anlegen({fest:true,zeiten:[zeit+86400000]})
+  assert.deepEqual(await abgleich({aktion:'absagen'},spaeter),[])
+  fehler=Object.assign(new Error(),{code:'not_found'})
+  assert.deepEqual(await abgleich({aktion:'absagen'}),[['schliessen',raum]])
+})
+
 test('Lokale Einladungen sind privat, doppelte Eingaben erzeugen keinen zweiten Termin',async t=>{
   const dienst=lokalerDienst(':memory:')
   dienst.listen(0,'127.0.0.1')
