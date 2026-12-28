@@ -131,10 +131,12 @@ async function posteingangLesen(db,profil,version) {
   const {rows:[{persoenlich}]}=await db.query('SELECT persoenlich FROM mitte.konto WHERE id=$1',[profil.id])
   const {rows}=await db.query(`SELECT inhalt->>'id' AS id, inhalt->>'von' AS von,
     inhalt->'an' AS an, inhalt->'gelesen' AS gelesen,to_jsonb(e)->'bezuege' AS bezuege FROM mitte.eintrag e
-    WHERE bereich='nachrichten' AND ${sichtbar} ORDER BY erstellt`,[profil.id])
+    WHERE bereich='nachrichten' AND $2 AND ${sichtbar} ORDER BY erstellt`,[profil.id,mitNachrichten(profil)])
   const namen=new Map(personen.map(k=>[k.id,k.name]))
   for (const m of rows) namenAufloesen(m,m.bezuege,namen)
-  return nachrichtenregeln.posteingang({...konto,persoenlich},rows,konten.map(k=>k.name),version)
+  const {rows:hinweise}=await db.query(`SELECT id,art,ziel FROM mitte.hinweis WHERE konto=$1
+    AND art NOT IN ('direkt','tagesrueckblick','wochenrueckblick') ORDER BY id DESC LIMIT 100`,[profil.id])
+  return nachrichtenregeln.posteingang({...konto,persoenlich:persoenlich||{}},rows,konten.map(k=>k.name),version,hinweise)
 }
 
 export async function laden(pool,profil,seit,versand,nurPost=false) {

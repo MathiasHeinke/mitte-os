@@ -3,8 +3,8 @@ const assert = require('node:assert/strict')
 const {EventEmitter} = require('node:events')
 const {aktualisierung, kanal, verzeichnis} = require('../aktualisierung.cjs')
 const {ursprung, intern, direktlink, extern, arbeitsbereich} = require('../adressen.cjs')
-const {posteingang} = require('../../web/lesestand.js')
-const {neueNachrichten} = require('../nachrichten.cjs')
+const {posteingang, hinweisBetreff: webBetreff, neueHinweise: webNeueHinweise, hinweisMeldung: webHinweisMeldung} = require('../../web/lesestand.js')
+const {hinweisBetreff, neueNachrichten, neueHinweise, nachrichtMeldung, hinweisMeldung} = require('../nachrichten.cjs')
 const {zentriert} = require('../fenstergroesse.cjs')
 const {seitensuche, position: suchlage} = require('../suche.cjs')
 const ort = 'https://mitte.de'
@@ -237,4 +237,54 @@ test('Die Suchleiste bleibt auf schmalen und breiten Fenstern unter der Kopfleis
     assert.ok(kasten.y >= 0 && kasten.y + kasten.height <= hoehe, 'Senkrecht im Fenster bei ' + hoehe)
     assert.ok(kasten.y >= 54 || hoehe < 114, 'Unterhalb der Kopfleiste bei ' + hoehe)
   }
+})
+
+test('Posteingangs-Hinweise filtern gelesene Einträge und verwenden identische Meldungen in App und Web', () => {
+  assert.deepEqual(hinweisBetreff, webBetreff)
+  const profil = {
+    id: 1, name: 'Mila',
+    persoenlich: {post: ['2'], frueherGelesen: {f1: 2}}
+  }
+  const liste = [
+    {id: '1', art: 'direkt', ziel: 'nachrichten'},
+    {id: '2', art: 'erwaehnung', ziel: 'frage/f1?kommentar=1'},
+    {id: '3', art: 'antwort', ziel: 'frage/f1?kommentar=2'},
+    {id: '4', art: 'erwaehnung', ziel: 'frage/f1?kommentar=2'},
+    {id: '5', art: 'zuweisung', ziel: 'aufgabe/a1'},
+    {id: '6', art: 'tagesrueckblick', ziel: 'start'},
+    {id: '7', art: 'antwort', ziel: 'frage/f1?kommentar=3'}
+  ]
+  const {hinweise} = posteingang(profil, [], ['Mila'], 9, liste)
+  assert.deepEqual(hinweise, [
+    {id: '4', art: 'erwaehnung', ziel: 'frage/f1?kommentar=2'},
+    {id: '5', art: 'zuweisung', ziel: 'aufgabe/a1'},
+    {id: '7', art: 'antwort', ziel: 'frage/f1?kommentar=3'}
+  ])
+
+  for (const [erzeugen, bauen] of [[neueHinweise, hinweisMeldung], [webNeueHinweise, webHinweisMeldung]]) {
+    const abgleichen = erzeugen()
+    const a = {id: '10', art: 'erwaehnung', ziel: 'frage/f1?kommentar=2'}
+    const b = {id: '11', art: 'antwort', ziel: 'frage/f1?kommentar=3'}
+    const c = {id: '12', art: 'zuweisung', ziel: 'aufgabe/a1'}
+    assert.deepEqual(abgleichen({konto: 1, hinweise: [a]}, true), [])
+    assert.deepEqual(abgleichen({konto: 1, hinweise: [b, a], thema: 'frage/f1'}, true), [])
+    assert.deepEqual(abgleichen({konto: 1, hinweise: [b, a], thema: 'frage/f1'}, false), [])
+    assert.deepEqual(abgleichen({konto: 1, hinweise: [c, b, a], thema: 'frage/f1'}, true), [c])
+    assert.deepEqual(abgleichen({konto: 1, hinweise: [c, b, a], thema: 'frage/f1'}, false), [])
+    const d = {id: '13', art: 'antwort', ziel: 'frage/f1?kommentar=4'}
+    assert.deepEqual(abgleichen({konto: 1, hinweise: [d, c, b, a], thema: 'frage/f1'}, false), [d])
+    assert.deepEqual(abgleichen({konto: 2, hinweise: [d]}, false), [])
+    abgleichen(null)
+    assert.deepEqual(abgleichen({konto: 2, hinweise: [c]}, true), [])
+
+    assert.deepEqual(bauen([c]), {text: 'Dir wurde eine Aufgabe zugewiesen', pfad: 'aufgabe/a1'})
+    assert.deepEqual(bauen([b, a]), {text: '2 neue Hinweise im Posteingang', pfad: 'frage/f1?kommentar=2'})
+    assert.deepEqual(bauen([c, a]), {text: '2 neue Hinweise im Posteingang', pfad: 'start'})
+  }
+  assert.deepEqual(nachrichtMeldung([{id: '1', ziel: 'nachrichten/mitglied-Leo'}]),
+    {text: 'Eine neue Nachricht', pfad: 'nachrichten/mitglied-Leo'})
+  assert.deepEqual(nachrichtMeldung([
+    {id: '1', ziel: 'nachrichten/mitglied-Leo'},
+    {id: '2', ziel: 'nachrichten/gruppe-a'}
+  ]), {text: '2 neue Nachrichten', pfad: 'nachrichten'})
 })

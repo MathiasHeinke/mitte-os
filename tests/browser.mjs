@@ -45,7 +45,8 @@ try {
   for (const [name,nr] of [['Kim',1],['Kai',2]]) {
     const mail=name.toLowerCase()+'@example.org'
     await pool.query('INSERT INTO mitte.konto(mail,verwaltung) VALUES($1,$2)',[mail,nr===1])
-    const p=await browser.newPage()
+    const kontext=await browser.newContext()
+    const p=await kontext.newPage()
     seiten.push(p)
     p.setDefaultTimeout(4500)
     await p.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>{throw new Error('Verstoß gegen '+e.violatedDirective)}))
@@ -1164,6 +1165,226 @@ try {
     return [stil.fontSynthesisWeight,stil.fontWeight]
   })
   assert.deepEqual(schrift,['none','460'])
+
+  // Optionale Systembenachrichtigungen im Browser (getrennt für Nachrichten und Posteingang, ohne doppelte Meldungen in zwei Tabs).
+  const benachrichtigungSimulieren=async (seite,erlaubnis)=>{
+    await seite.addInitScript(wert=>{
+      window.__meldungen=[]
+      window.__erlaubnis=wert
+      window.__naechsteErlaubnis='granted'
+      class TestNotification {
+        constructor(title,optionen={}) {
+          this.title=title
+          this.body=optionen.body
+          this.tag=optionen.tag
+          this.closed=false
+          window.__meldungen.push(this)
+        }
+        close() { this.closed=true }
+        static get permission() { return window.__erlaubnis }
+        static async requestPermission() {
+          window.__erlaubnis=window.__naechsteErlaubnis
+          return window.__erlaubnis
+        }
+      }
+      Object.defineProperty(window,'Notification',{value:TestNotification,configurable:true})
+    },erlaubnis)
+  }
+  const zwischenspeicher=()=>b.evaluate(()=>Object.keys(localStorage).filter(k=>/^mitte-systemhinweise-(gesehen|abruf)-/.test(k)))
+  assert.deepEqual(await zwischenspeicher(),[])
+  await benachrichtigungSimulieren(b,'default')
+  await weg(b,'konto/benachrichtigungen')
+  await b.evaluate(()=>{ window.__naechsteErlaubnis='denied' })
+  await b.locator('#system-posteingang').click()
+  assert.equal(await b.locator('#system-posteingang').isChecked(),false)
+  assert.match(await b.locator('#systemstatus').innerText(),/blockiert/)
+  await b.evaluate(()=>{ window.__erlaubnis='default'; window.__naechsteErlaubnis='granted' })
+  // Ein blockierter Schreibzugriff darf weder Erfolg melden noch den Schalter setzen.
+  await b.evaluate(()=>{
+    const schreiben=Storage.prototype.setItem
+    Storage.prototype.setItem=function(key,wert) {
+      if (key==='mitte-systemhinweise-'+profil().id) throw new DOMException('Speicher voll','QuotaExceededError')
+      schreiben.call(this,key,wert)
+    }
+    window.speicherFreigeben=()=>{ Storage.prototype.setItem=schreiben }
+  })
+  await b.locator('#system-posteingang').click()
+  assert.equal(await b.locator('#system-posteingang').isChecked(),false)
+  assert.match(await b.locator('#systemstatus').innerText(),/nicht gespeichert/)
+  await b.evaluate(()=>window.speicherFreigeben())
+  await b.locator('#system-posteingang').focus()
+  await b.keyboard.press('Space')
+  assert.equal(await b.locator('#system-posteingang').isChecked(),true)
+  assert.equal(await b.locator('#system-nachrichten').isChecked(),false)
+  assert.equal(await b.locator('#systemstatus').innerText(),'Aktiviert')
+
+  const sperreAbwarten=tab=>tab.evaluate(()=>navigator.locks.request('mitte-systemhinweise-'+profil().id,()=>{}))
+  const neuerTab=async()=>{
+    const tab=await b.context().newPage()
+    await benachrichtigungSimulieren(tab,'granted')
+    await weg(tab,'aufgaben')
+    await sperreAbwarten(tab)
+    assert.equal(await tab.evaluate(()=>window.__meldungen.length),0)
+    return tab
+  }
+  const pausieren=async tab=>{
+    await tab.waitForFunction(()=>!liest && !ausstehend)
+    await tab.evaluate(()=>clearTimeout(timer))
+  }
+  const b2=await neuerTab()
+  await Promise.all([b,b2].map(pausieren))
+  await eintragen(a,'frage/neu','fragen-editor',{titel:'Hinweisprüfung',grund:'Hallo @Kai, bitte kurz prüfen.'})
+  await a.waitForURL(url=>url.pathname.startsWith('/os/frage/') && url.pathname!=='/os/frage/neu')
+  const diskussionUrl=new URL(a.url()).pathname
+  // Der Anfangsbestand eines später geöffneten Tabs darf die Meldung in beiden laufenden Tabs nicht unterdrücken.
+  const nachErwaehnung=await neuerTab()
+  await nachErwaehnung.close()
+
+  // Beide Tabs müssen den neuen Stand verarbeitet haben, bevor wir die Meldungen zählen.
+  const abgleichen=async (tab,stand)=>{
+    await tab.evaluate(()=>planen(0))
+    await tab.waitForFunction(v=>version>=v,stand)
+    await sperreAbwarten(tab)
+  }
+  const versionLesen=async()=>Number((await pool.query('SELECT version FROM mitte.stand')).rows[0].version)
+  const nachFrage=await versionLesen()
+  await Promise.all([b,b2].map(tab=>abgleichen(tab,nachFrage)))
+  const bMeldungen=await b.evaluate(()=>window.__meldungen.map(m=>({title:m.title,body:m.body})))
+  const b2Meldungen=await b2.evaluate(()=>window.__meldungen.map(m=>({title:m.title,body:m.body})))
+  assert.equal(bMeldungen.length+b2Meldungen.length,1,'Zwei Tabs erzeugen genau eine Systembenachrichtigung')
+  const treffer=bMeldungen[0]||b2Meldungen[0]
+  assert.equal(treffer.title,'MITTE OS')
+  assert.equal(treffer.body,'Du wurdest erwähnt')
+  const melder=bMeldungen.length?b:b2
+  await melder.evaluate(()=>window.__meldungen[0].onclick?.())
+  await melder.waitForURL(ort+diskussionUrl)
+
+  // Direktnachrichten bleiben still, solange nur der Posteingang eingeschaltet ist.
+  await weg(a,'nachrichten/mitglied-Kai')
+  await a.fill('#direktnachricht textarea','Stille Nachricht ohne Schalter')
+  const stilleAntwort=a.waitForResponse(r=>speichert(r))
+  await a.click('#direktnachricht [type=submit]')
+  assert.equal((await stilleAntwort).status(),200)
+  const nachNachricht=await versionLesen()
+  await Promise.all([b,b2].map(tab=>abgleichen(tab,nachNachricht)))
+  assert.deepEqual(await b.evaluate(()=>JSON.parse(localStorage.getItem('mitte-systemhinweise-gesehen-'+profil().id)).nachrichten),[])
+  assert.equal((await b.evaluate(()=>window.__meldungen.length))+(await b2.evaluate(()=>window.__meldungen.length)),1)
+
+  // Jetzt getrennt Direktnachrichten einschalten.
+  await b2.close()
+  await b.evaluate(()=>navigieren('konto/benachrichtigungen'))
+  await b.locator('#system-nachrichten').check()
+  // Ein neuer Tab sieht die Nachricht als Anfangsbestand vor dem nächsten Abgleich im ersten Tab.
+  await pausieren(b)
+  await a.fill('#direktnachricht textarea','Aktive Browser-Meldung')
+  const aktiveAntwort=a.waitForResponse(r=>speichert(r))
+  await a.click('#direktnachricht [type=submit]')
+  assert.equal((await aktiveAntwort).status(),200)
+  const spaeter=await neuerTab()
+  await abgleichen(b,await versionLesen())
+  assert.equal(await b.evaluate(()=>window.__meldungen.filter(m=>m.body==='Eine neue Nachricht').length),1)
+  await spaeter.close()
+  // Ein Klick auf eine Mitteilung schützt angezeigte Wiederherstellungscodes und übernimmt bei konkurrierenden Klicks nur den letzten.
+  await b.evaluate(()=>{
+    navigieren('konto/sicherheit')
+  })
+  await b.waitForSelector('#nachweis',{state:'attached'})
+  await b.evaluate(()=>{
+    document.querySelector('#nachweis').innerHTML='<section><strong>Jetzt sicher aufbewahren</strong><pre>CODE-1234</pre></section>'
+    return systemhinweise.oeffnen('start',profil().id,version)
+  })
+  assert.equal(new URL(b.url()).pathname,'/os/konto/sicherheit')
+  assert.match(await b.locator('#meldung').innerText(),/Codes/)
+  await b.evaluate(()=>{ document.querySelector('#nachweis').textContent='' })
+  // Das Formular vor den Codes ist ebenfalls geschützt, enthält aber noch nichts zum Sichern.
+  await b.locator('[data-weg=codes]').click()
+  await b.locator('#nachweis [name=password]').waitFor()
+  await b.evaluate(()=>systemhinweise.oeffnen('start',profil().id,version))
+  assert.equal(new URL(b.url()).pathname,'/os/konto/sicherheit')
+  assert.match(await b.locator('#meldung').innerText(),/schließe zuerst deine Eingabe ab/)
+  await b.locator('#nachweis').getByRole('button',{name:'Abbrechen'}).click()
+  // Auch offene Termin- und Umfragedialoge behalten ihre Eingaben.
+  for (const art of ['termin-dialog','umfragedialog']) {
+    await b.evaluate(async art=>{
+      const fenster=document.createElement('dialog')
+      fenster.className=art
+      document.body.append(fenster)
+      fenster.showModal()
+      $('#meldung').textContent=''
+      await systemhinweise.oeffnen('start',profil().id,version)
+      fenster.remove()
+    },art)
+    assert.equal(new URL(b.url()).pathname,'/os/konto/sicherheit',art)
+    assert.match(await b.locator('#meldung').innerText(),/schließe zuerst deine Eingabe ab/)
+  }
+  await b.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{value:true,configurable:true})
+    void systemhinweise.oeffnen('aufgaben',profil().id,version)
+    void systemhinweise.oeffnen('nachrichten',profil().id,version)
+    delete document.hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await b.waitForURL(ort+'/os/nachrichten')
+  await b.evaluate(()=>navigieren('konto/benachrichtigungen'))
+  await b.waitForSelector('#system-nachrichten')
+  assert.ok((await zwischenspeicher()).length>0)
+  await b.locator('#system-posteingang').uncheck()
+  await b.locator('#system-nachrichten').uncheck()
+  assert.deepEqual(await zwischenspeicher(),[])
+  await b.locator('#system-nachrichten').check()
+  assert.ok((await zwischenspeicher()).length>0)
+
+  // Der eigene Abgleich vor dem Ausblenden verzögert den ersten Abruf im Hintergrund nicht. Der eines anderen Tabs schon.
+  await pausieren(b)
+  const imHintergrund=fremd=>b.evaluate(async fremd=>{
+    const spaeter=window.setTimeout,holen=window.fetch
+    const fristen=[]
+    let abrufe=0
+    window.setTimeout=(arbeit,ms,...rest)=>{
+      if (ms===5000||ms===15000) fristen.push(ms)
+      return spaeter(arbeit,ms===5000?20:ms,...rest)
+    }
+    window.fetch=(adresse,...rest)=>{
+      if (String(adresse).startsWith('/api/stand?posteingang=1')) abrufe++
+      return holen(adresse,...rest)
+    }
+    try {
+      systemhinweise.abgleichen(gemeinsam.lesestand())
+      if (fremd) localStorage.setItem('mitte-systemhinweise-abruf-'+profil().id,String(Date.now()-1000))
+      Object.defineProperty(document,'hidden',{value:true,configurable:true})
+      document.dispatchEvent(new Event('visibilitychange'))
+      for (let i=0;i<100 && fristen.length<2;i++) await new Promise(fertig=>spaeter(fertig,20))
+      return {abrufe,fristen}
+    } finally {
+      window.setTimeout=spaeter
+      window.fetch=holen
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+  },fremd)
+  assert.deepEqual(await imHintergrund(false),{abrufe:1,fristen:[5000,15000]})
+  await pausieren(b)
+  assert.deepEqual(await imHintergrund(true),{abrufe:0,fristen:[5000,15000]})
+
+  // Endet die Sitzung während der Berechtigungsabfrage, bleibt die Einstellung unverändert.
+  const abfrage=await b.context().newPage()
+  await benachrichtigungSimulieren(abfrage,'default')
+  await weg(abfrage,'konto/benachrichtigungen')
+  await abfrage.evaluate(()=>{
+    Notification.requestPermission=()=>new Promise(fertig=>{ window.__antworten=fertig })
+  })
+  await abfrage.locator('#system-posteingang').click()
+  await abfrage.waitForFunction(()=>!!window.__antworten)
+  await Promise.all([abfrage.waitForURL(ort+'/os/'),abfrage.evaluate(()=>{
+    window.__erlaubnis='granted'
+    zurStartseite()
+    window.__antworten('granted')
+  })])
+  await abfrage.waitForSelector('#profilknopf')
+  assert.deepEqual(await b.evaluate(()=>JSON.parse(localStorage.getItem('mitte-systemhinweise-'+profil().id))),{nachrichten:true,posteingang:false})
+  await abfrage.close()
+  console.log('Systembenachrichtigungen im Browser (Rechte, Posteingang, Nachrichten, zwei Tabs) ok')
+
   await a.setViewportSize({width:390,height:844})
   for(const s of ['start','posteingang','posteingang/ungelesen','neuigkeiten','gespeichert','fragen/vorstellungen','aufgaben/mithelfen','aufgaben/roadmap','aufgaben/abgelehnt','aufgaben','fragen','konto/sicherheit','mitglieder','mitglieder/einladen','feedback','feedback/neu','feedback/erledigt','projekte','wissen','teams','nachrichten','entscheidungen','konto/benachrichtigungen','info']) {
     await a.goto(ort+'/os/'+s)
@@ -1178,6 +1399,7 @@ try {
   await b.getByText('Abmelden',{exact:true}).first().click()
   await b.waitForURL(ort+'/')
   await b.locator('header a[href="/anmelden"]').waitFor()
+  assert.deepEqual(await zwischenspeicher(),[])
   // Selbst wenn das Marketing-Skript nie lädt, öffnet sich der Arbeitsbereich.
   await a.route('**/seite.js',route=>route.abort())
   await a.goto(ort+'/',{waitUntil:'commit'})

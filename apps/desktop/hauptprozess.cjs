@@ -4,7 +4,7 @@ const {join} = require('node:path')
 const {readFile} = require('node:fs/promises')
 const {ursprung, intern, arbeitsbereich, direktlink, extern} = require('./adressen.cjs')
 const {aktualisierung} = require('./aktualisierung.cjs')
-const {hintergrund, neueNachrichten} = require('./nachrichten.cjs')
+const {hinweisBetreff, hintergrund, neueNachrichten, neueHinweise, nachrichtMeldung, hinweisMeldung} = require('./nachrichten.cjs')
 const {zentriert} = require('./fenstergroesse.cjs')
 const {menue} = require('./menue.cjs')
 const {seitensuche, position: suchlage} = require('./suche.cjs')
@@ -81,11 +81,12 @@ function start() {
   let auswahlOffen = existsSync(neueAuswahl)
   const stand = mac && app.isPackaged ? mac.installation(process.execPath, app.getVersion()) : null
   const installation = stand && {kennung: stand.kennung, version: stand.version}
-  let symbol, hinweise = true, wechsel = false
+  let symbol, hinweise = true, postHinweise = false, wechsel = false
   try {
     const werte = JSON.parse(readFileSync(datei, 'utf8'))
     if (gueltig(werte.symbol)) symbol = werte.symbol
     hinweise = werte.hinweise !== false
+    postHinweise = werte.posteingang === true
     if (stand && symbol && !auswahlOffen) {
       auswahlOffen = mac.neuInstalliert(stand, werte.installation)
       wechsel = !auswahlOffen && stand.kennung !== werte.installation?.kennung
@@ -268,9 +269,9 @@ function start() {
     if (windows) fenster.focus()
     if (zustand.seite === 'web' && !web.isDestroyed()) web.focus()
   }
-  function sichern(nummer, benachrichtigen, uebernehmen = false) {
+  function sichern(nummer, benachrichtigen, uebernehmen = false, post = postHinweise) {
     try {
-      const werte = {symbol: nummer, hinweise: benachrichtigen}
+      const werte = {symbol: nummer, hinweise: benachrichtigen, posteingang: post}
       if (installation && (uebernehmen || !ersteAuswahl)) werte.installation = installation
       writeFileSync(datei + '.neu', JSON.stringify(werte), {mode: 0o600})
       renameSync(datei + '.neu', datei)
@@ -280,6 +281,7 @@ function start() {
       }
       symbol = nummer
       hinweise = benachrichtigen
+      postHinweise = post
       return true
     } catch {
       melden('Die Auswahl konnte nicht gespeichert werden.')
@@ -323,9 +325,33 @@ function start() {
   }
 
   const abgleichen = neueNachrichten()
+  const postAbgleichen = neueHinweise()
+  let postAnzahl = 0, postMitteilung
   function zurueckziehen() {
     mitteilung?.close()
     mitteilung = undefined
+  }
+  function postZurueckziehen() {
+    postMitteilung?.close()
+    postMitteilung = undefined
+  }
+  function anzeigen(meldung, stand, vorher, setzen, istAktuell) {
+    if (!meldung || !Notification.isSupported()) return
+    vorher?.close()
+    const hinweis = new Notification({title: 'Mitte', body: meldung.text})
+    setzen(hinweis)
+    hinweis.once('click', () => {
+      if (!istAktuell(hinweis) || schliessen || web.isDestroyed()) return
+      if (seite !== 'web' || !arbeitsbereich(web.getURL(), ort)) return aufrufen(ort + '/os/' + meldung.pfad)
+      // Im geladenen Arbeitsbereich bleiben Entwürfe und Verlauf beim Seitenwechsel erhalten.
+      zeigen()
+      auswahlSchliessen()
+      web.send('mitteilung-oeffnen', meldung.pfad, stand?.konto, stand?.version)
+    })
+    hinweis.once('failed', () => {
+      if (istAktuell(hinweis)) melden('Bitte erlaube Mitteilungen für Mitte in den Systemeinstellungen.')
+    })
+    hinweis.show()
   }
   function zaehlen(wert, stand) {
     const vorher = anzahl
@@ -333,42 +359,53 @@ function start() {
     if (vorher !== wert) taskleiste?.zaehlen(wert)
     app.dock?.setBadge(wert ? String(wert) : '')
     if (wert === null) {
+      postAnzahl = 0
       abgleichen(null)
+      postAbgleichen(null)
       zurueckziehen()
+      postZurueckziehen()
       return
     }
     const aktiv = fenster.isFocused() && zustand.seite === 'web'
     const neu = stand ? abgleichen(stand, aktiv) : []
     const zahl = stand ? neu.length : vorher === null ? 0 : wert - vorher
     if (!wert && aktiv) zurueckziehen()
-    if (!hinweise || zahl <= 0 || !Notification.isSupported()) return
-    const gespraech = neu[0]?.ziel
-    const pfad = gespraech && neu.every(m => m.ziel === gespraech) ? gespraech : 'nachrichten'
-    zurueckziehen()
-    const hinweis = new Notification({
-      title: 'Mitte', body: zahl === 1 ? 'Eine neue Nachricht' : zahl + ' neue Nachrichten'
-    })
-    mitteilung = hinweis
-    hinweis.once('click', () => {
-      if (mitteilung !== hinweis) return
-      aufrufen(ort + '/os/' + pfad)
-    })
-    hinweis.once('failed', () => {
-      if (mitteilung === hinweis) melden('Bitte erlaube Mitteilungen für Mitte in den Systemeinstellungen.')
-    })
-    hinweis.show()
+    if (hinweise && zahl > 0) {
+      const meldung = stand
+        ? nachrichtMeldung(neu)
+        : {text: zahl === 1 ? 'Eine neue Nachricht' : zahl + ' neue Nachrichten', pfad: 'nachrichten'}
+      anzeigen(meldung, stand, mitteilung, h => { mitteilung = h }, h => mitteilung === h)
+    }
+    if (stand?.hinweise) {
+      postAnzahl = stand.hinweise.length
+      const neuePost = postAbgleichen(stand, aktiv)
+      if (!postAnzahl && aktiv) postZurueckziehen()
+      if (postHinweise && neuePost.length > 0) {
+        anzeigen(hinweisMeldung(neuePost), stand, postMitteilung, h => { postMitteilung = h }, h => postMitteilung === h)
+      }
+    }
   }
-  fenster.on('focus', () => { if (!anzahl) zurueckziehen() })
+  fenster.on('focus', () => {
+    if (!anzahl) zurueckziehen()
+    if (!postAnzahl) postZurueckziehen()
+  })
   const eintrag = m => typeof m?.id === 'string' && m.id.length <= 128 &&
     typeof m.ziel === 'string' && /^nachrichten\/(?:gruppe-|mitglied-)(?:[\w.!~*'()-]|%[\da-fA-F]{2}){1,1000}$/.test(m.ziel)
-  const zaehler = hintergrund(sitzung, ort, zaehlen, eintrag)
+  const hinweisZiel = /^(?:aufgabe|projekt|frage|entscheidung|feedback)\/[a-zA-Z0-9_-]{1,64}(?:\?kommentar=[1-9]\d{0,5})?$|^wissen\/[a-zA-Z0-9_-]{1,64}(?:\/kommentare(?:\?kommentar=[1-9]\d{0,5})?)?$/
+  const themaPfad = /^(?:aufgabe|projekt|frage|entscheidung|feedback|wissen)\/[a-zA-Z0-9_-]{1,64}$/
+  const hinweisEintrag = h => typeof h?.id === 'string' && /^\d{1,20}$/.test(h.id) &&
+    typeof h.art === 'string' && Object.hasOwn(hinweisBetreff, h.art) &&
+    typeof h.ziel === 'string' && hinweisZiel.test(h.ziel)
+  const zaehler = hintergrund(sitzung, ort, zaehlen, eintrag, hinweisEintrag)
   const ausWeb = e => !web.isDestroyed() && e.sender === web && e.senderFrame === web.mainFrame &&
     intern(e.senderFrame?.url, ort)
   const vertraut = e => ausWeb(e) && arbeitsbereich(e.senderFrame?.url, ort)
   ipcMain.on('nachrichten', (e, wert, stand) => {
     if (!vertraut(e) || !Number.isSafeInteger(wert) || wert < 0) return
     const passt = stand?.konto && Array.isArray(stand.post) && stand.post.every(eintrag) &&
-      (!stand.offen || eintrag({...stand.offen, id: stand.offen.id ?? ''}))
+      (!stand.offen || eintrag({...stand.offen, id: stand.offen.id ?? ''})) &&
+      (stand.hinweise === undefined || (Array.isArray(stand.hinweise) && stand.hinweise.every(hinweisEintrag))) &&
+      (stand.thema === undefined || (typeof stand.thema === 'string' && themaPfad.test(stand.thema)))
     zaehlen(wert, passt ? stand : undefined)
   })
   ipcMain.on('verdeckt', (e, wert) => {
@@ -669,7 +706,7 @@ function start() {
     }
   })
   menue({
-    zeigen, pruefen: updates.pruefen, hinweise, verlauf,
+    zeigen, pruefen: updates.pruefen, hinweise, postHinweise, verlauf,
     zuruecksetzen,
     suchen() {
       if (zustand.seite !== 'web' || schliessen) return
@@ -691,6 +728,7 @@ function start() {
       zeigen()
     },
     umschalten(wert) { sichern(symbol, wert); if (!hinweise) zurueckziehen(); return hinweise },
+    postUmschalten(wert) { sichern(symbol, hinweise, false, wert); if (!postHinweise) postZurueckziehen(); return postHinweise },
     oeffnen: pfad => aufrufen(ort + pfad),
     laden() {
       if (waehlt) return

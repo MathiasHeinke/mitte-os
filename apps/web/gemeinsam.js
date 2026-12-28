@@ -345,8 +345,14 @@ const gemeinsam = (() => {
   function gespraeche() {
     return nachrichtenregeln.gespraeche(profil(), daten.nachrichten, teamnamen(), weg())
   }
+  function offenesThema() {
+    if (document.hidden || typeof seite !== 'string') return
+    if (!['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(seite) || !id || id==='neu') return
+    if (reiter==='bearbeiten' || (seite==='wissen' && reiter && reiter!=='kommentare')) return
+    return seite + '/' + id
+  }
   function lesestand() {
-    return nachrichtenregeln.lesestand(profil(), gespraeche(), document.hidden ? undefined : weg())
+    return nachrichtenregeln.lesestand(profil(), gespraeche(), document.hidden ? undefined : weg(), profil().hinweise, offenesThema())
   }
   function ungelesen() {
     return lesestand().post.length
