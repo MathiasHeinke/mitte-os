@@ -58,7 +58,8 @@ export function umfragePruefen(e,alt,profil,bereich='fragen') {
   anhangPruefen(e,alt,profil,bereich)
   if (bereich==='nachrichten') return
   const feld=bereich==='fragen'?'beitraege':'kommentare'
-  for (const [i,k] of (e[feld]??[]).entries()) anhangPruefen(k,alt?.[feld]?.[i],profil,'antwort')
+  // Mit einem gelöschten Kommentar entfällt auch seine Umfrage.
+  for (const [i,k] of (e[feld]??[]).entries()) if (!k?.geloescht) anhangPruefen(k,alt?.[feld]?.[i],profil,'antwort')
   if (e.vorstellung) pruefen(!e.umfrage && !e.beitraege?.some(b=>b.umfrage))
 }
 

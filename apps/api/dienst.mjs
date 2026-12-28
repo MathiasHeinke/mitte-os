@@ -163,7 +163,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
     if (paket.version!==vorher.version) return 409
     lokaleUmfragen(paket.daten,alt,profil)
     if (!zustimmungenGueltig(paket.daten.fragen,alt?.fragen,profil.name)) return 403
-    if (!lokaleKommentareGueltig(alt,paket.daten,profil.name)) return 403
+    if (!lokaleKommentareGueltig(alt,paket.daten,profil.name,!!profil.verwaltung)) return 403
     const nachrichten=lokaleNachrichten(alt?.nachrichten||[],paket.daten.nachrichten,profil.name,paket.daten.konten)
     if (!nachrichten) return 403
     const inhalt=JSON.stringify(paket.daten)

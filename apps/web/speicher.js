@@ -319,7 +319,10 @@ async function stimmenAbgleichen(paket,versuche) {
       }
     }
     abgleichen(basis,lokal,aktuell,neu)
-    basis.beitraege.forEach((b,i)=>abgleichen(b,lokal.beitraege[i],aktuell.beitraege[i],neu.beitraege[i]))
+    // Ein hier oder anderswo gelöschter Beitrag nimmt keine Stimmen mehr an.
+    basis.beitraege.forEach((b,i)=>{
+      if (!neu.beitraege[i].geloescht) abgleichen(b,lokal.beitraege[i],aktuell.beitraege[i],neu.beitraege[i])
+    })
   }
   // Eine vor der ersten Stimme geschlossene Frage hat noch keine Liste.
   for (const feld of stimmfelder) if (!neu[feld]) delete lokal[feld]

@@ -4,7 +4,15 @@ const gemerkt=f=>persoenlich().gemerkt?.includes(f.id)??false
 const abonniert=f=>!persoenlich().stumm?.includes(f.id) && (
   persoenlich().abos?.includes(f.id) || f.person===profil().name || f.beitraege.some(b=>b.person===profil().name)
 )
-const imPosteingang=()=> (profil().hinweise||[]).filter(h=>h.art!=='direkt').slice(0,100)
+// Zu gelöschten Kommentaren gibt es nichts mehr zu lesen.
+function kommentarEntfernt(h) {
+  const nummer=kommentarNummer(h)
+  if (!nummer) return false
+  const [bereich,kennung]=postThema(h.ziel).split('/')
+  const e=({frage:fragen,aufgabe:aufgaben,wissen:daten.dokumente,feedback:daten.feedback})[bereich]?.find(e=>e.id===kennung)
+  return !!(e?.beitraege??e?.kommentare)?.[nummer-1]?.geloescht
+}
+const imPosteingang=()=> (profil().hinweise||[]).filter(h=>h.art!=='direkt' && !kommentarEntfernt(h)).slice(0,100)
 // Ein Artikel und seine Kommentare teilen ein Thema. Eine Entscheidung bleibt
 // auch bei derselben Kennung von der zugrunde liegenden Frage getrennt.
 const postThema=ziel=>ziel.split('?')[0].split('/').slice(0,2).join('/')
@@ -55,7 +63,7 @@ async function persoenlichSpeichern(befehl) {
 function ersteUngelesene(f) {
   const ab=persoenlich().gelesen?.[f.id]||0
   const ich=profil().name
-  for (let i=ab;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich) return i
+  for (let i=ab;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich && !f.beitraege[i].geloescht) return i
   return -1
 }
 
@@ -63,7 +71,7 @@ function neueAntworten(f,erste) {
   if (erste<0) return 0
   const ich=profil().name
   let anzahl=1
-  for (let i=erste+1;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich) anzahl++
+  for (let i=erste+1;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich && !f.beitraege[i].geloescht) anzahl++
   return anzahl
 }
 
@@ -106,7 +114,7 @@ function lesenBeobachten() {
       if (e.isIntersecting && e.intersectionRect.height>0 && e.target.isConnected) gesehen.add(e.target)
     }
     const vorher=anzahl
-    while (anzahl<eintraege.length && (gesehen.has(eintraege[anzahl]) || frage.beitraege[anzahl].person===profil().name)) anzahl++
+    while (anzahl<eintraege.length && (gesehen.has(eintraege[anzahl]) || frage.beitraege[anzahl].person===profil().name || frage.beitraege[anzahl].geloescht)) anzahl++
     if (anzahl<=Math.max(vorher,lesemarke?.anzahl||0,persoenlich().gelesen?.[id]||0)) return
     lesemarke={id,anzahl}
     clearTimeout(lesetimer)

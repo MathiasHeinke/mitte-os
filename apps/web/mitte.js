@@ -10,7 +10,7 @@ const beschluss = f => f.verlauf.at(-1)?.ergebnis ? f.verlauf.at(-1) : null
 const projektname = id => text(findeProjekt(id)?.titel || 'Allgemein')
 // Eine Frage kann auch ohne förmliche Entscheidung erledigt sein.
 const istAbgeschlossen = f => !!(beschluss(f) || f.verlauf.at(-1)?.abgeschlossen)
-const beitragszeit = f => f.beitraege.at(-1)?.zeit??f.zeit
+const beitragszeit = f => loeschungen.vorhandene(f.beitraege).at(-1)?.zeit??f.zeit
 const offene = () => fragen.filter(f=>!istAbgeschlossen(f)).sort((a,b)=>beitragszeit(b)-beitragszeit(a))
 const abgeschlossene = () => fragen.filter(istAbgeschlossen).sort((a,b)=>b.verlauf.at(-1).zeit-a.verlauf.at(-1).zeit)
 const entschieden = () => fragen.filter(beschluss).sort((a,b)=>beschluss(b).zeit-beschluss(a).zeit)
@@ -89,8 +89,9 @@ const karma = name=>karmastand().get(name)||0
 function fragenliste(liste,leer='Keine offenen Fragen',thema='') {
   return `<div class="liste">${liste.map(f=>{
     const fertig=istAbgeschlossen(f)
-    const anzahl=f.beitraege.length
-    const letzte=f.beitraege.at(-1)
+    const antworten=loeschungen.vorhandene(f.beitraege)
+    const anzahl=antworten.length
+    const letzte=antworten.at(-1)
     const wer=letzte?.person||f.person
     const ungelesen=ersteUngelesene(f)
     const neu=neueAntworten(f,ungelesen)
@@ -302,7 +303,7 @@ function antwortVorschau(nummer) {
   const original=frage.beitraege[nummer-1]
   if (!original) return ''
   return `<div class="zitat">
-    <div><strong>Antwort an ${text(original.person)}</strong><span>${zitatText(original)}</span></div>
+    <div><strong>${original.geloescht?'Antwort':'Antwort an '+text(original.person)}</strong><span>${zitatText(original)}</span></div>
     <button type="button" data-aktion="antwort-entfernen" aria-label="Antwortbezug entfernen" title="Antwortbezug entfernen">${icon('schliessen',15)}</button>
   </div>`
 }
@@ -324,7 +325,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   function zitat(nummer,von) {
     if (!zitate.has(nummer)) {
       const original=eintraege[nummer-1]
-      zitate.set(nummer,`<div><strong>${text(original.person)}</strong><span>${zitatText(original)}</span></div>`)
+      zitate.set(nummer,`<div>${original.geloescht?'':`<strong>${text(original.person)}</strong>`}<span>${zitatText(original)}</span></div>`)
     }
     const ziel=text(pfad)+(pfad.includes('?')?'&amp;':'?')+'kommentar='+nummer
     return `<a class="zitat" data-antwort="${von}" href="/os/${ziel}" title="Zum ursprünglichen Beitrag">
@@ -337,19 +338,19 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   if (diskussion && neuAb<0) neuAb=ersteUngelesene(frage)
   const zeilen=eintraege.map((a,i)=>{
     const davor=eintraege[i-1]
-    const folge=!diskussion && davor && a.person===davor.person && a.zeit-davor.zeit<300000
+    const folge=!diskussion && davor && !davor.geloescht && !a.geloescht && a.person===davor.person && a.zeit-davor.zeit<300000
     const zeit=`<time datetime="${new Date(a.zeit).toISOString()}" title="${datum(a.zeit)} · ${new Date(a.zeit).toLocaleTimeString('de-DE')}">${abstand(a.zeit)}</time>`
     const {stift,inhalt}=beitraege.korrektur(a,i,geschlossen)
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
-    const reaktionen=diskussion?`
+    const reaktionen=diskussion && !a.geloescht?`
       ${stimmknoepfe(a,geschlossen,i)}
       ${geschlossen?'':knopf('antwort',icon('chat',15)+' Antworten',i,'antwort')}
     `:''
     // Stimmen und Antworten stehen unter dem Beitrag, der Stift bleibt in der Kopfzeile.
     const aktionen=stift?`<div class="reaktionen">${stift}</div>`:''
-    const angaben=folge?'':profilverweis(a.person,`<strong>${text(a.person)}</strong>`)+zeit
+    const angaben=folge || a.geloescht?'':profilverweis(a.person,`<strong>${text(a.person)}</strong>`)+zeit
     const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
-    return `${linie}<article data-verlauf-zeit="${Number(a.zeit)}" data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
+    return `${linie}<article data-verlauf-zeit="${Number(a.zeit)}" data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${a.geloescht?'Gelöschter Kommentar':text(a.person)}">
       <div class="wortlaut">
         ${angaben || markierung || aktionen?`<div class="beitragskopf">${angaben}${markierung}${aktionen}</div>`:''}
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
@@ -362,9 +363,10 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     </article>`
   }).join('')
   const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':ticket?'Antwort':'Kommentar'}" placeholder="${diskussion?'Beitrag':ticket?'Antwort':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
+  const anzahl=loeschungen.vorhandene(eintraege).length
   const senden=`<button type="submit" class="primaer" aria-label="${diskussion?'Beitrag senden':ticket?'Antwort senden':'Kommentar senden'}" title="Senden (⌘ oder Strg + Eingabe)" ${wert.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
   return `${erwaehnungWeiter(0)}<section class="austausch">
-    <h2>${diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}</h2>
+    <h2>${diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${anzahl?`<span>${anzahl}</span>`:''}</h2>
     ${zeilen}
     ${ticket?'':termine.verlauf(seite,id)}
     ${geschlossen?'':`<form id="${typ}">${diskussion?`<div class="antwortziel" aria-live="polite">${antwortVorschau(antwortAuf)}</div>`:''}${beitraege.feld(feld,senden)}</form>`}
@@ -739,6 +741,7 @@ document.addEventListener('click',e=>{
     case 'verwerfen': verwerfen(); break
     case 'kommentar-aendern': beitraege.bearbeiten(wert); break
     case 'kommentar-verwerfen': beitraege.beenden(wert); break
+    case 'kommentar-loeschen': beitraege.loeschen(wert); break
     case 'aufgabe': {
       const bezug=frage?'/aus-'+frage.id:neueAufgabeProjekt()
       navigieren(wert?mitEinstieg('aufgabe/'+wert+'/bearbeiten'):ausListe('aufgabe/neu'+bezug))

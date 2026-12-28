@@ -1,3 +1,4 @@
+import loeschungen from '../web/geloescht.js'
 import { oeffentlicheUpdates, versionsbeitraege } from '../web/neuerungen.js'
 import { rueckblickmail } from '../api/rueckblickmail.mjs'
 
@@ -34,12 +35,12 @@ async function abschnitte(pool,von,bis,wochenbrief,morgen=false) {
     FROM mitte.eintrag CROSS JOIN LATERAL (
       SELECT max((b->>'zeit')::bigint) AS antwort,count(*)::int AS anzahl
       FROM jsonb_array_elements(inhalt->'beitraege') b
-      WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2
+      WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2 AND b->>'inhalt' IS DISTINCT FROM $6
     ) reaktion WHERE bereich='fragen'
       OR (bereich='projekte' AND angelegt >= $3 AND angelegt < $4)
       OR (bereich='aufgaben' AND inhalt->>'status'='fertig' AND erledigt_am >= $3 AND erledigt_am < $4)
       OR ($5 AND bereich='aufgaben' AND COALESCE(zusatz,inhalt) ? 'hilfe' AND inhalt->>'status' IN ('offen','arbeit'))`,
-    [+von,+bis,von,bis,wochenbrief])
+    [+von,+bis,von,bis,wochenbrief,loeschungen.wortlaut])
   const fragen=[],vorstellungen=[],neu=[],antworten=[],entscheidungen=[],projekte=[],geschafft=[],hilfe=[]
   for (const e of rows) {
     const erfasst=Number(e.angelegt)

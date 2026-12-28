@@ -30,10 +30,10 @@ function palettenEintraege(wert='',auszuege) {
   for (const a of aufgaben) {
     const nummer=kuerzel(a)
     inhalt('aufgabe/'+a.id,a.titel,'aufgaben',nummer+(a.status==='abgelehnt'?' · Abgelehnt':''),
-      [nummer,a.titel,a.person,a.inhalt,...a.kommentare.map(k=>k.inhalt)],nummer)
+      [nummer,a.titel,a.person,a.inhalt,...loeschungen.vorhandene(a.kommentare).map(k=>k.inhalt)],nummer)
   }
   for (const f of fragen) {
-    const texte=[f.titel,f.grund,f.person,...f.beitraege.map(a=>a.inhalt),...f.verlauf.flatMap(b=>[b.ergebnis,b.grund])]
+    const texte=[f.titel,f.grund,f.person,...loeschungen.vorhandene(f.beitraege).map(a=>a.inhalt),...f.verlauf.flatMap(b=>[b.ergebnis,b.grund])]
     const entscheidung=beschluss(f)
     if (entscheidung) inhalt('entscheidung/'+f.id,entscheidung.ergebnis,'entscheidung','Entscheidung',texte)
     else inhalt('frage/'+f.id,f.titel,'diskussion',istAbgeschlossen(f)?'Abgeschlossen':'Offene Frage',texte)

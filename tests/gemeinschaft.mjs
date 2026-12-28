@@ -165,6 +165,66 @@ async function zusammenarbeitPruefen(a,b) {
   await a.setViewportSize({width:1280,height:880})
 }
 
+async function loeschenPruefen(a,b) {
+  const [ich,andere]=await Promise.all([a,b].map(p=>p.evaluate(()=>profil().name)))
+  await oeffnen(b,'frage/neu')
+  await b.fill('[name=titel]','Wer räumt auf?')
+  await speichern(b,()=>b.click('#fragen-editor [type=submit]'))
+  await b.waitForURL(/\/os\/frage\/(?!neu)/)
+  const ziel='frage/'+await b.evaluate(()=>id)
+  for (const [p,wert] of [[b,'Erster Beitrag'],[a,'Zweiter Beitrag'],[b,'Dritter Beitrag']]) {
+    await oeffnen(p,ziel)
+    if (p===a) await p.locator('.beitragszeile').first().getByText('Antworten',{exact:true}).click()
+    await p.fill('#beitrag textarea',wert)
+    await speichern(p,()=>p.click('#beitrag [type=submit]'))
+  }
+  const zeile=(p,i)=>p.locator('.beitragszeile').nth(i)
+  const papierkorb=(p,i)=>zeile(p,i).getByRole('button',{name:'Kommentar löschen'})
+  const loeschen=p=>speichern(p,()=>p.locator('.loeschfrage').getByRole('button',{name:'Löschen'}).click())
+  // Ohne Verwaltungsrecht gibt es den Papierkorb nur an eigenen Beiträgen.
+  await oeffnen(a,ziel)
+  await oeffnen(b,ziel)
+  assert.deepEqual(await Promise.all([0,1,2].map(i=>papierkorb(b,i).count())),[1,0,1])
+  await b.fill('#beitrag textarea','Mein Entwurf')
+  await papierkorb(b,0).click()
+  assert.match(await b.locator('.loeschfrage').innerText(),/Dein Kommentar wird für alle entfernt/)
+  await foto(b,'loeschfrage')
+  await b.keyboard.press('Escape')
+  await b.locator('.loeschfrage').waitFor({state:'detached'})
+  assert.match(await zeile(b,0).innerText(),/Erster Beitrag/)
+  await papierkorb(b,0).press('Enter')
+  await loeschen(b)
+  assert.equal(await zeile(b,0).innerText(),'Dieser Kommentar wurde gelöscht.')
+  assert.equal(await b.inputValue('#beitrag textarea'),'Mein Entwurf')
+  assert.equal(await b.locator('.austausch h2 span').innerText(),'2')
+  await a.evaluate(()=>aktualisieren())
+  await zeile(a,0).getByText('Dieser Kommentar wurde gelöscht.').waitFor()
+  assert.doesNotMatch(await zeile(a,1).locator('.zitat').innerText(),new RegExp(andere+'|Erster'))
+  assert.equal(await zeile(a,0).getByRole('button').count(),0)
+
+  // Die Verwaltung kann auch fremde Beiträge löschen, selbst nach dem Abschluss.
+  await u.pool.query('UPDATE mitte.konto SET verwaltung=true WHERE name=$1',[ich])
+  try {
+    await speichern(b,()=>b.click('[data-aktion="frage-status"]'))
+    await oeffnen(b,ziel)
+    assert.equal(await b.getByRole('button',{name:'Kommentar löschen'}).count(),0)
+    await oeffnen(a,ziel)
+    await foto(a,'loeschen-verwaltung')
+    await papierkorb(a,2).click()
+    assert.ok((await a.locator('.loeschfrage').innerText()).includes('Der Kommentar von '+andere+' wird für alle entfernt'))
+    await loeschen(a)
+    await a.setViewportSize({width:375,height:720})
+    await oeffnen(a,ziel+'?kommentar=3')
+    await a.locator('.beitragszeile.mailziel .geloescht').waitFor()
+    assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await foto(a,'loeschen-schmal')
+  } finally {
+    await u.pool.query('UPDATE mitte.konto SET verwaltung=false WHERE name=$1',[ich])
+    await a.setViewportSize({width:1280,height:880})
+  }
+  await oeffnen(a,'')
+}
+
 async function pdfPruefen(a,b) {
   await oeffnen(a,'frage/neu')
   const form=a.locator('#fragen-editor')
@@ -1221,6 +1281,7 @@ try {
   await lesestellePruefen(a)
   await antwortenPruefen(a,b)
   await zusammenarbeitPruefen(a,b)
+  await loeschenPruefen(a,b)
   await pdfPruefen(a,b)
   await formatgrenzenPruefen(a)
   await umfrageEntwurfPruefen(a)

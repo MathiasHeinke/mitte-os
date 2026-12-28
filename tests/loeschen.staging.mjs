@@ -1,0 +1,111 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import sharp from 'sharp'
+import {randomUUID} from 'node:crypto'
+import {pruefumgebung} from './pruefumgebung.mjs'
+import {postausgang} from '../apps/staging/postausgang.mjs'
+import {bildLesen,laden,speichern,umfrageErgebnis} from '../apps/staging/daten.mjs'
+import loeschungen from '../apps/web/geloescht.js'
+
+async function umgebung(t) {
+  const {pool}=await pruefumgebung(t)
+  const dateien=new Map(),post=[]
+  const speicher={async pruefen(){return 'NO_THREATS_FOUND'},async schreiben(b){dateien.set(b.pfad,b.puffer)},
+    async lesen(pfad){return dateien.get(pfad)},async entfernen(pfad){dateien.delete(pfad)}}
+  const versand={erlaubt:()=>true,async senden(mail,titel,text){post.push({mail,titel,text})}}
+  async function anmelden(name,verwaltung=false) {
+    const mail=name.toLowerCase()+'@example.org',kennung=randomUUID()
+    const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung) VALUES ($1,$2,$3,$4) RETURNING id',[mail,name,randomUUID(),verwaltung])
+    await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[kennung,id])
+    return {id,name,mail,kennung,generation:0,verwaltung}
+  }
+  const setzen=(profil,bereich,wert,fassung=0,bilder=[])=>
+    speichern(pool,profil,{aenderungen:[{bereich,fassung,wert:structuredClone(wert)}],bilder},speicher,versand)
+  const lesen=async(profil,bereich)=>(await laden(pool,profil,null,versand)).daten[bereich][0]
+  const ausgang=postausgang(pool,versand,'https://example.org',speicher)
+  return {pool,speicher,post,setzen,lesen,ausgang:async()=>{ausgang();await ausgang.warten()},
+    kim:await anmelden('Kim',true),lea:await anmelden('Lea'),nora:await anmelden('Nora')}
+}
+const aufgabe=person=>({id:randomUUID(),titel:'Treffen',nummer:1,inhalt:'',erstelltVon:person,kommentare:[],
+  status:'offen',fertig:false,person:'',prioritaet:'normal',projekt:''})
+
+test('Mit dem Kommentar entfallen Text, Umfrage und Anhang. Die übrigen Kommentare behalten ihre Nummer',async t=>{
+  const {pool,speicher,setzen,lesen,kim,lea,nora}=await umgebung(t)
+  const a=aufgabe(lea.name)
+  await setzen(lea,'aufgaben',a)
+  const umfrage={titel:'Wann?',optionen:['Heute','Morgen'],mehrfach:false,ohneNamen:false,frist:null}
+  const id='0123456789abcdef',zeit=Date.now()
+  const inhalt=(await sharp({create:{width:4,height:4,channels:3,background:'red'}}).png().toBuffer()).toString('base64')
+  a.kommentare=[{person:lea.name,zeit,inhalt:'Privates Foto ![Foto](bild:'+id+')',umfrage},{person:lea.name,zeit,inhalt:'Bleibt',umfrage}]
+  await setzen(lea,'aufgaben',a,1,[{id,format:'image/png',inhalt}])
+  for (const nr of [1,2]) await umfrageErgebnis(pool,nora,a.id,{vorher:[],auswahl:[nr-1]},'aufgaben',nr)
+  assert.equal((await bildLesen(pool,nora,id,speicher)).format,'image/png')
+
+  const alt=await lesen(lea,'aufgaben')
+  const neu={...alt,kommentare:[loeschungen.leeren(alt.kommentare[0]),alt.kommentare[1]]}
+  await assert.rejects(setzen(nora,'aufgaben',neu,2),{status:403})
+  await setzen(kim,'aufgaben',neu,2)
+  assert.deepEqual(await lesen(nora,'aufgaben'),neu)
+  const {rows:[zeile]}=await pool.query('SELECT to_jsonb(e)::text AS alles,umfrage FROM mitte.eintrag e WHERE id=$1',[a.id])
+  assert.doesNotMatch(zeile.alles,/Privates Foto|0123456789abcdef/)
+  assert.deepEqual(Object.keys(zeile.umfrage.antworten),['2'])
+  assert.deepEqual(Object.keys(zeile.umfrage.antwortstimmen),['2'])
+  await assert.rejects(umfrageErgebnis(pool,nora,a.id,undefined,'aufgaben',1),{status:404})
+  assert.equal((await umfrageErgebnis(pool,nora,a.id,undefined,'aufgaben',2)).ergebnis[1].anzahl,1)
+  await assert.rejects(bildLesen(pool,lea,id,speicher),{status:404})
+  assert.deepEqual((await pool.query('SELECT konto,aktion,ziel FROM mitte.protokoll')).rows,
+    [{konto:kim.id,aktion:'Kommentar gelöscht',ziel:'aufgaben/'+a.id+'?kommentar=1'}])
+
+  // Die letzte eigene Umfrage hinterlässt keine leere Hülle. Eigene Löschungen stehen nicht im Protokoll.
+  await setzen(lea,'aufgaben',{...neu,kommentare:[neu.kommentare[0],loeschungen.leeren(neu.kommentare[1])]},3)
+  assert.equal((await pool.query('SELECT umfrage FROM mitte.eintrag WHERE id=$1',[a.id])).rows[0].umfrage,null)
+  assert.equal((await pool.query('SELECT 1 FROM mitte.protokoll')).rowCount,1)
+})
+
+test('Ein in einer anderen Diskussion verwendetes Bild bleibt nach dem Löschen sichtbar',async t=>{
+  const {pool,speicher,setzen,lea,nora}=await umgebung(t)
+  const a=aufgabe(lea.name),id='fedcba9876543210',bild='![Foto](bild:'+id+')'
+  const inhalt=(await sharp({create:{width:4,height:4,channels:3,background:'blue'}}).png().toBuffer()).toString('base64')
+  await setzen(lea,'aufgaben',a)
+  a.kommentare=[{person:lea.name,zeit:Date.now(),inhalt:bild}]
+  await setzen(lea,'aufgaben',a,1,[{id,format:'image/png',inhalt}])
+  await setzen(nora,'aufgaben',{...aufgabe(nora.name),inhalt:bild})
+  a.kommentare=[loeschungen.leeren(a.kommentare[0])]
+  await setzen(lea,'aufgaben',a,2)
+  assert.equal((await bildLesen(pool,nora,id,speicher)).format,'image/png')
+})
+
+test('Noch nicht versandte E-Mails zitieren keinen gelöschten Kommentar',async t=>{
+  const {post,ausgang,setzen,kim,lea}=await umgebung(t)
+  const a=aufgabe(lea.name)
+  await setzen(lea,'aufgaben',a)
+  const kommentar=inhalt=>({person:kim.name,zeit:Date.now(),inhalt})
+  a.kommentare=[kommentar('Versehentlich geschrieben'),kommentar('Bleibt stehen')]
+  await setzen(kim,'aufgaben',a,1)
+  a.kommentare[0]=loeschungen.leeren(a.kommentare[0])
+  await setzen(kim,'aufgaben',a,2)
+  await ausgang()
+  assert.equal(post.length,1)
+  assert.match(post[0].text,/Bleibt stehen/)
+  assert.doesNotMatch(post[0].text,/Versehentlich/)
+})
+
+test('Gelöscht bleibt gelöscht, auch wenn die bisherige Version den Eintrag danach speichert',async t=>{
+  const {pool,setzen,lesen,lea,nora}=await umgebung(t)
+  const beitrag={person:lea.name,zeit:Date.now(),inhalt:'Weg damit',anzahl:0,zustimmung:[]}
+  const f={id:randomUUID(),titel:'Hallo',person:lea.name,zeit:Date.now(),grund:'',projekt:'',entwurf:'',verlauf:[],beitraege:[]}
+  await setzen(lea,'fragen',f)
+  f.beitraege=[beitrag]
+  await setzen(lea,'fragen',f,1)
+  await setzen(nora,'fragen',{...f,beitraege:[{...beitrag,ablehnung:[nora.name]}]},2)
+  const leer=loeschungen.leeren(beitrag)
+  await setzen(lea,'fragen',{...f,beitraege:[leer]},3)
+  const {rows:[e]}=await pool.query('SELECT inhalt,zusatz,gegenstimmen FROM mitte.eintrag WHERE id=$1',[f.id])
+  const {geloescht,...bekannt}=leer
+  assert.deepEqual(e,{inhalt:{...f,zeit:e.inhalt.zeit,beitraege:[{...bekannt,zeit:e.inhalt.beitraege[0].zeit}]},zusatz:null,gegenstimmen:null})
+  // Die bisherige Version ersetzt Inhalt und Zusatz vollständig aus den ihr bekannten Feldern.
+  e.inhalt.beitraege.push({...beitrag,person:nora.name,inhalt:'Antwort aus der alten App'})
+  await pool.query('UPDATE mitte.eintrag SET inhalt=$2,zusatz=NULL,fassung=fassung+1 WHERE id=$1',[f.id,e.inhalt])
+  const {beitraege}=await lesen(lea,'fragen')
+  assert.deepEqual(beitraege.map(b=>!!b.geloescht),[true,false])
+})

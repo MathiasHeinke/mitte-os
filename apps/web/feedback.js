@@ -29,7 +29,7 @@ function feedbackSeite() {
   }
   const archiv=id==='erledigt'
   const liste=daten.feedback.filter(t=>t.erledigt===archiv)
-  const zuletzt=t=>t.kommentare.at(-1)?.zeit??t.zeit
+  const zuletzt=t=>loeschungen.vorhandene(t.kommentare).at(-1)?.zeit??t.zeit
   return kopf('Feedback',`<a class="primaer zeile" href="/os/feedback/neu">${icon('plus',16)}Neues Ticket</a>`)+`
     <div class="reiter">
       <a href="/os/feedback" ${archiv?'':'aria-current="page"'}>Offen</a>
@@ -41,7 +41,7 @@ function feedbackSeite() {
         <span class="beschreibung"><strong>${text(t.titel)}</strong>
           <small>${ticketart(t)} ${punkt} ${abstand(zuletzt(t))}</small>
         </span>
-        <span class="anzahl" aria-label="${t.kommentare.length} Antworten">${icon('chat',17)} ${t.kommentare.length}</span>
+        <span class="anzahl" aria-label="${loeschungen.vorhandene(t.kommentare).length} Antworten">${icon('chat',17)} ${loeschungen.vorhandene(t.kommentare).length}</span>
       </a>`).join('') || `<p class="leer">${archiv?'Noch keine abgeschlossenen Tickets.':'Keine offenen Tickets. Melde einen Fehler oder schlage eine neue Funktion für MITTE OS vor.'}</p>`}</div>`
 }
 function speichereTicket({titel,art,inhalt}) {

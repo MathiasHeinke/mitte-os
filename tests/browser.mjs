@@ -688,7 +688,9 @@ try {
   // Nach der ersten Erwähnung ist das ursprüngliche Textfeld ausgeblendet.
   // Die Liste soll am zweiten @ bleiben, auch wenn der Cursor weiterwandert.
   async function amZeichen() {
-    const abstand=await formatiert.evaluate(feld=>{
+    // Ein Abgleich kann das Feld gerade ersetzt haben. Deshalb erst beim Messen nachschlagen.
+    const abstand=await a.evaluate(()=>{
+      const feld=document.querySelector('#kommentar .schreibansicht')
       const knoten=feld.lastElementChild.firstChild
       const index=knoten.data.lastIndexOf('@')
       const r=document.createRange()

@@ -5,6 +5,7 @@ import { bereinigen } from './bildschutz.mjs'
 import { freigeben } from './virenpruefung.mjs'
 import { anpassen, persoenlicherBefehl, sofortmail } from '../api/persoenlich.mjs'
 import nachrichtenregeln from '../web/lesestand.js'
+import loeschungen from '../web/geloescht.js'
 import { randomUUID } from 'node:crypto'
 import { profilPasst } from '../api/profil.mjs'
 import { kontaktErgaenzen } from '../api/kontakt.mjs'
@@ -42,8 +43,8 @@ function aufteilen(e) {
   if (hilfe) zusatz.hilfe=hilfe
   if (vorstellung) zusatz.vorstellung=true
   const feld=e.beitraege?'beitraege':'kommentare'
-  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf || k.ablehnung || k.umfrage)) {
-    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,ablehnung,umfrage,...k},i)=>{
+  if (e[feld]?.some(k=>k.bearbeitet || k.antwortAuf || k.ablehnung || k.umfrage || k.geloescht)) {
+    inhalt[feld]=e[feld].map(({bearbeitet,antwortAuf,ablehnung,umfrage,geloescht,...k},i)=>{
       if (bearbeitet) (zusatz.bearbeitet??=[]).push(i)
       if (antwortAuf) (zusatz.antworten??=[]).push([i,antwortAuf])
       if (ablehnung?.length) gegenstimmen[i+1]=ablehnung
@@ -59,6 +60,8 @@ function ergaenzen(inhalt,zusatz,gegenstimmen) {
     const beitrag=nr==='0'?inhalt:inhalt.beitraege[Number(nr)-1]
     beitrag.ablehnung=namen
   }
+  // Die bisherige Version schreibt den festen Text unverändert zurück, eigene Merkmale aber nicht.
+  for (const k of inhalt.beitraege??inhalt.kommentare??[]) if (k.inhalt===loeschungen.wortlaut) k.geloescht=true
   if (!zusatz) return inhalt
   if (zusatz.hilfe) inhalt.hilfe=zusatz.hilfe
   if (zusatz.vorstellung) inhalt.vorstellung=true
@@ -200,8 +203,12 @@ async function bildPruefen(bild,aenderungen) {
 }
 
 export async function bildLesen(pool,profil,id,speicher,privat=true) {
+  // Nach dem Löschen eines Kommentars ist sein Anhang nur noch erreichbar, wenn ihn ein sichtbarer Eintrag verwendet.
   const {rows}=await pool.query(`SELECT b.format,b.pfad FROM mitte.bild b JOIN mitte.eintrag e
     ON e.bereich=b.bereich AND e.id=b.eintrag WHERE ${sichtbar} AND b.id=$2 AND ($3 OR e.bereich<>'nachrichten')
+      AND CASE WHEN e.bereich='profil' OR position(b.id in e.inhalt::text)>0 THEN true ELSE EXISTS (
+        SELECT 1 FROM mitte.eintrag q WHERE position(b.id in q.inhalt::text)>0 AND ($3 OR q.bereich<>'nachrichten')
+          AND (q.empfang IS NULL OR q.autor=$1 OR q.empfang=$1 OR $1=ANY(q.weitere))) END
       AND (e.bereich<>'profil' OR (b.id=e.inhalt->>'foto' AND
         EXISTS (SELECT 1 FROM mitte.konto k WHERE k.id=e.autor AND k.aktiv)))`,[profil.id,id,privat])
   pruefe(rows.length,404)
@@ -264,6 +271,18 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
   }
   if (Object.keys(neu).length) await db.query(`UPDATE mitte.eintrag SET umfrage=coalesce(umfrage,'{}'::jsonb) || $3::jsonb
     WHERE bereich=$1 AND id=$2`,[bereich,e.id,neu])
+  for (const [i,k] of anhaenge.entries()) {
+    const vorher=alt?.[feld]?.[i]
+    if (!k.geloescht || !vorher || vorher.geloescht) continue
+    const nr=String(i+1)
+    if (vorher.umfrage) await db.query(`UPDATE mitte.eintrag SET umfrage=CASE
+      WHEN umfrage ? 'vorgabe' OR (umfrage->'antworten')-$3<>'{}'::jsonb
+        THEN umfrage #- ARRAY['antworten',$3] #- ARRAY['antwortstimmen',$3] END
+      WHERE bereich=$1 AND id=$2`,[bereich,e.id,nr])
+    // Nachvollziehbar bleibt nur, dass die Verwaltung eingegriffen hat, nicht der Inhalt.
+    if (vorher.person!==profil.name) await db.query('INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,$2,$3)',
+      [profil.id,'Kommentar gelöscht',bereich+'/'+e.id+'?kommentar='+nr])
+  }
   antwort.fassungen[key]=fassung+1
 }
 

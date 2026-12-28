@@ -4,6 +4,7 @@ import { hinweismail } from '../api/hinweismail.mjs'
 import { auszug } from '../api/mailinhalt.mjs'
 import { rueckblickZustellen } from './rueckblick.mjs'
 import { sofortmail } from '../api/persoenlich.mjs'
+import loeschungen from '../web/geloescht.js'
 
 // Nur das aktuelle Profilfoto verwenden. Keine öffentliche Bildadresse erzeugen.
 // Für aufeinanderfolgende Empfänger reicht eine Verkleinerung pro Bild.
@@ -19,6 +20,17 @@ async function portraet(speicher,pfad,cache) {
     // Bei einem fehlenden Bild zeigt die Mail die Initialen.
     return undefined
   }
+}
+
+// Zwischen Auftrag und Versand kann der Kommentar gelöscht worden sein.
+const bereiche={aufgabe:'aufgaben',frage:'fragen',wissen:'dokumente',feedback:'feedback'}
+async function kommentarGeloescht(pool,ziel) {
+  const [pfad,suche]=ziel.split('?'), [seite,id]=pfad.split('/')
+  const nummer=Number(new URLSearchParams(suche).get('kommentar'))
+  if (!nummer || !bereiche[seite]) return false
+  const {rows:[k]}=await pool.query(`SELECT coalesce(inhalt->'beitraege',inhalt->'kommentare')->($3::int-1)->>'inhalt' AS inhalt
+    FROM mitte.eintrag WHERE bereich=$1 AND id=$2`,[bereiche[seite],id,nummer])
+  return k?.inhalt===loeschungen.wortlaut
 }
 
 async function zustellen(pool,versand,ursprung,speicher,h,cache) {
@@ -48,6 +60,12 @@ async function zustellen(pool,versand,ursprung,speicher,h,cache) {
     if (!sofortmail(h.art,{mail:empfang.einstellungen})) return 'gesperrt'
     if (h.art==='antwort' && h.ziel.startsWith('frage/') && empfang.stumm?.includes(h.ziel.slice(6).split('?')[0])) return 'gesperrt'
     const daten={...kontext,name:person.name,foto}
+    if (await kommentarGeloescht(pool,kontext.sammelziel??h.ziel)) {
+      // Eine Sammelmail kündigt noch frühere Erwähnungen an, zitiert aber den gelöschten Text nicht mehr.
+      if (!(kontext.anzahl>1)) return 'gesperrt'
+      delete daten.text
+      delete daten.anhang
+    }
     if (direkt) Object.assign(daten,{gruppe:empfang.gruppe},empfang.inhalt?auszug(empfang.inhalt):
       {text:'Du hast eine neue Nachricht. Öffne dein Gespräch in MITTE OS, um sie zu lesen.'})
     brief=hinweismail(ursprung,{...h,empfaenger:empfang.name},daten)

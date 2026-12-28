@@ -1,5 +1,6 @@
 import { isDeepStrictEqual as gleich } from 'node:util'
 import { mitStimmenVon } from './zustimmung.mjs'
+import loeschungen from '../web/geloescht.js'
 
 // Wie bei Direktlinks zählt die erste Antwort als 1. Beiträge werden nur angehängt.
 export function antwortbezugGueltig(beitrag,index) {
@@ -11,9 +12,16 @@ export function antwortbezugGueltig(beitrag,index) {
 // Die Stimmen werden unabhängig davon geprüft.
 export function kommentarGueltig(alt,neu,ich) {
   if (gleich(alt,neu)) return true
-  return alt.person===ich && typeof neu?.inhalt==='string' && !!neu.inhalt.trim() &&
+  return !alt.geloescht && alt.person===ich && neu?.inhalt!==loeschungen.wortlaut && typeof neu?.inhalt==='string' && !!neu.inhalt.trim() &&
     neu.inhalt.length<=100000 && neu.inhalt!==alt.inhalt &&
     gleich(neu,{...alt,inhalt:neu.inhalt,bearbeitet:true})
+}
+
+// Eigene Kommentare löscht jedes Mitglied selbst, alle anderen nur die Verwaltung.
+// KI-Apps mit Webfreigabe dürfen nichts löschen. Vom Kommentar bleibt nur die Position.
+export function loeschungGueltig(alt,neu,profil) {
+  return !alt.geloescht && neu?.geloescht===true && !profil.freigabe &&
+    (profil.verwaltung===true || alt.person===profil.name) && gleich(neu,loeschungen.leeren(alt))
 }
 
 // Die Korrektur lässt Stimmen, Antworten und frühere Entscheidungen unangetastet.
@@ -30,7 +38,7 @@ export function startbeitragGueltig(alt,neu,ich) {
 }
 
 // Die lokale Vorschau speichert auch ältere Beispieldaten als vollständige Liste.
-export function lokaleKommentareGueltig(alt,neu,ich) {
+export function lokaleKommentareGueltig(alt,neu,ich,verwaltung=false) {
   if (neu.fragen?.some(f=>!f.beitraege.every(antwortbezugGueltig))) return false
   if (!alt) return true
   const vorherigeFragen=new Map(alt.fragen?.map(f=>[f.id,f]))
@@ -46,12 +54,18 @@ export function lokaleKommentareGueltig(alt,neu,ich) {
       const ende=diskussion && bisher.verlauf.at(-1)
       const zu=ende?.abgeschlossen || ende?.ergebnis
       const vorher=bisher[feld]||[], nachher=jetzt?.[feld]||[]
-      if (vorher.length>nachher.length || (zu && !gleich(vorher,nachher))) return false
+      if (vorher.length>nachher.length || (zu && vorher.length!==nachher.length)) return false
       for (const [i,k] of vorher.entries()) {
         const n=nachher[i]
+        if (gleich(k,n)) continue
+        if (n?.geloescht) {
+          if ((zu && !verwaltung) || !loeschungGueltig(k,n,{name:ich,verwaltung})) return false
+          continue
+        }
+        if (zu) return false
         if (!kommentarGueltig(k,diskussion?mitStimmenVon(n,k):n,ich)) return false
       }
-      if (nachher.slice(vorher.length).some(k=>k?.person!==ich)) return false
+      if (nachher.slice(vorher.length).some(k=>k?.person!==ich || k.geloescht)) return false
     }
   }
   return true

@@ -437,15 +437,19 @@ const beitraege = (() => {
     const liste={aufgabe:aufgaben,feedback:daten.feedback,wissen:daten.dokumente}[seite]
     return frage?frage.beitraege[i]:liste?.find(e=>e.id===id)?.kommentare?.[i]
   }
+  // Nach dem Abschluss einer Diskussion kann nur noch die Verwaltung löschen.
+  const darfLoeschen=(k,geschlossen)=>!k.geloescht && (!!profil().verwaltung || (k.person===profil().name && !geschlossen))
   function korrektur(k,i,geschlossen) {
     const eigen=k.person===profil().name
     const entwurf=eigen && korrekturen.get(schluessel(i))
     if (!entwurf) {
-      const stift=eigen && !geschlossen?taste('kommentar-aendern','stift','Kommentar bearbeiten',i):''
+      if (k.geloescht) return {stift:'',inhalt:`<p class="geloescht">${loeschungen.wortlaut}</p>`}
+      const stift=(eigen && !geschlossen?taste('kommentar-aendern','stift','Kommentar bearbeiten',i):'')+
+        (darfLoeschen(k,geschlossen)?taste('kommentar-loeschen','loeschen','Kommentar löschen',i):'')
       return {stift,inhalt:k.umfrage && k.umfrage.titel===k.inhalt?'':lesen(k.inhalt)}
     }
     const konflikt=geschlossen || k.inhalt!==entwurf.basis
-    const meldung=geschlossen?'Die Diskussion wurde inzwischen abgeschlossen.':'Dieser Kommentar wurde inzwischen geändert.'
+    const meldung=k.geloescht?loeschungen.wortlaut:geschlossen?'Die Diskussion wurde inzwischen abgeschlossen.':'Dieser Kommentar wurde inzwischen geändert.'
     const eingabe=`<textarea rows="2" name="inhalt" required aria-label="Kommentar bearbeiten">${text(entwurf.inhalt)}</textarea>`
     return {stift:'',inhalt:`<form id="korrektur-${i}" data-korrektur="${i}" ${konflikt?'data-konflikt':''}>
       ${konflikt?'<p role="alert">'+meldung+' Kopiere deinen Entwurf vor dem Abbrechen.</p>':''}
@@ -458,7 +462,7 @@ const beitraege = (() => {
   }
   function bearbeiten(i) {
     const k=kommentar(i)
-    if (!k || k.person!==profil().name || (frage && istAbgeschlossen(frage))) return
+    if (!k || k.geloescht || k.person!==profil().name || (frage && istAbgeschlossen(frage))) return
     korrekturen.set(schluessel(i),{basis:k.inhalt,inhalt:k.inhalt,dateien:new Set()})
     zeichnen()
     const eingabe=$('#korrektur-'+i+' textarea')
@@ -485,6 +489,38 @@ const beitraege = (() => {
     sichern()
     beenden(i,inhalt)
   }
+  function loeschen(i) {
+    const k=kommentar(i), ort=notizSchluessel()
+    if (!k || !darfLoeschen(k,frage && istAbgeschlossen(frage))) return
+    const stand=JSON.stringify([k.person,k.zeit,k.inhalt])
+    const dialog=document.createElement('dialog')
+    dialog.className='linkeingabe loeschfrage'
+    dialog.setAttribute('aria-labelledby','loeschfrage')
+    dialog.innerHTML=`<form method="dialog">
+      <h2 id="loeschfrage">Kommentar löschen?</h2>
+      <p>${k.person===profil().name?'Dein Kommentar':'Der Kommentar von '+text(k.person)} wird für alle entfernt${k.umfrage?', auch die Umfrage und ihre Stimmen':''}. Das lässt sich nicht rückgängig machen.</p>
+      <div class="aktionen"><button type="button" class="sekundaer" autofocus>Abbrechen</button><button type="submit" class="primaer">Löschen</button></div></form>`
+    dialog.querySelector('button').onclick=()=>dialog.close()
+    dialog.querySelector('form').onsubmit=e=>{
+      e.preventDefault()
+      dialog.close()
+      // Der Abgleich läuft bei offener Rückfrage weiter. Nur den gezeigten Stand löschen.
+      const jetzt=notizSchluessel()===ort && kommentar(i)
+      if (!jetzt || !darfLoeschen(jetzt,frage && istAbgeschlossen(frage)) || JSON.stringify([jetzt.person,jetzt.zeit,jetzt.inhalt])!==stand) {
+        return hinweis('Der Kommentar wurde inzwischen geändert. Bitte prüfe ihn noch einmal.')
+      }
+      const liste=frage?frage.beitraege:{aufgabe:aufgaben,feedback:daten.feedback,wissen:daten.dokumente}[seite].find(e=>e.id===id).kommentare
+      liste[i]=loeschungen.leeren(jetzt)
+      sichern()
+      zeichnen()
+      const zeile=alle('.austausch .beitragszeile')[i]
+      zeile.tabIndex=-1
+      zeile.focus({preventScroll:true})
+    }
+    dialog.onclose=()=>dialog.remove()
+    document.body.append(dialog)
+    dialog.showModal()
+  }
   function nachher(beitragBleibt) {
     for (const rahmen of alle('.schreibfeld')) {
       if (!beitragBleibt || !rahmen.closest('#beitrag')) verbinden(rahmen)
@@ -492,5 +528,5 @@ const beitraege = (() => {
     bilderAnzeigen()
   }
   const hatEntwurf=()=>umfrageanhaenge.hatEntwurf() || korrekturen.size>0 || vorlaeufig.size>0
-  return {hatEntwurf,lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,entwurfLaden,korrektur,bearbeiten,beenden,speichern}
+  return {hatEntwurf,lesen,mitLinks,kurz,feld,nachher,bildpaket,bestaetigen,entwurfLaden,korrektur,bearbeiten,beenden,speichern,loeschen}
 })()
