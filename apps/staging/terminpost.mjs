@@ -14,8 +14,15 @@ export function planeTerminpost(termin,aktiv,alt) {
   if (termin.zeit && !termin.abgesagt) termin.kalenderstand=termin.geaendert
   const nurGaeste=alt && !termin.abgesagt && alt.zeit===termin.zeit && alt.folge===termin.folge &&
     alt.vorschlagsversion===termin.vorschlagsversion
+  // Nach geänderten Vorschlägen nur Gäste anschreiben, denen noch eine Antwort fehlt.
+  const suche=alt && !termin.zeit && !termin.abgesagt
+  const fehlt=id=>termin.zeiten.some((z,i)=>z>Date.now() && !termin.antworten[id]?.[i])
   const offen=termin.kreis.filter(id=>(termin.zeit || id!==termin.von) &&
+    (!suche || nurGaeste || fehlt(id)) &&
     (!nurGaeste || id===termin.von || !alt.kreis.includes(id) || alt.post?.offen.includes(id)))
+  // Wer noch auf die erste Einladung wartet, bekommt weiterhin diese.
+  const zeitwechsel=suche?offen.filter(id=>alt.kreis.includes(id) &&
+    (!alt.post?.offen.includes(id) || alt.post.zeitwechsel?.includes(id))):[]
   // Absagen enthalten ausschließlich den bisher bekannten Zeitpunkt, nie neue Termindaten.
   const absagen={...alt?.post?.absagen}
   for (const id of termin.kreis) delete absagen[id]
@@ -23,7 +30,8 @@ export function planeTerminpost(termin,aktiv,alt) {
     if (!termin.kreis.includes(id)) absagen[id]={zeit:alt.zeit,folge:termin.kalenderNr??termin.folge}
   }
   offen.push(...Object.keys(absagen).map(Number))
-  if (offen.length) termin.post={offen,ab:Date.now(),versuch:0,absagen,...nurGaeste && termin.zeit && {aktualisierung:true}}
+  if (offen.length) termin.post={offen,ab:Date.now(),versuch:0,absagen,...nurGaeste && termin.zeit && {aktualisierung:true},
+    ...zeitwechsel.length && {zeitwechsel}}
 }
 
 // Kurz aufeinanderfolgende Antworten nur für die Organisation bündeln.
@@ -124,7 +132,8 @@ export function terminpost(pool,versand,basis,geheimnis) {
       const aktuell=t.abgesagt || (t.zeit?t.zeit+t.dauer*60000:t.zeiten.at(-1))>Date.now()
       if (gast && aktuell && versand.erlaubt(gast.mail)) {
         try {
-          const brief=terminbrief(t,basis,gast.name,false,ziel===t.von,eintrag.entfernt,ziel===t.von && post.aktualisierung)
+          const brief=terminbrief(t,basis,gast.name,false,ziel===t.von,eintrag.entfernt,ziel===t.von && post.aktualisierung,
+            post.zeitwechsel?.includes(ziel))
           const antwort=kalenderweg(t,ziel,gast.mail,geheimnis,basis)
           await versand.senden(gast.mail,brief.titel,brief.text,brief.html,{
             hinweis:true,antwort,kalender:t.zeit?kalender(t,basis,gast.mail,ziel,antwort,false,eintrag.personen):undefined

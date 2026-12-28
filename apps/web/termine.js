@@ -29,10 +29,11 @@ const termine=(()=>{
   const rueckmeldung={ja:'Zugesagt',nein:'Abgelehnt',vielleicht:'Vielleicht'}
   const teilnahme=(t,k)=>k===t.von?'Organisation':rueckmeldung[t.teilnahmen?.[k]?.wahl]??'Offen'
   const privat=()=>`<span class="termin-privat" title="Nur Eingeladene sehen diesen Termin">${icon('schloss',14)} Privat</span>`
-  const versandhinweis=(fest,absage=false)=>{
+  const versandhinweis=(fest,absage=false,geaendert=false)=>{
     if (profil().terminTestpost) return 'Lokaler Test. Die E-Mails bleiben im Testpostfach.'
     if (!profil().terminversand) return 'Es wird keine E-Mail verschickt.'
-    return fest?'Du und deine Gäste erhalten je nach Einstellung '+(absage?'eine Absage per E-Mail.':'eine persönliche Kalendereinladung. Bei Antworten erhältst du eine Aktualisierung.'):'Die Gäste erhalten je nach Einstellung eine E-Mail.'
+    return fest?'Du und deine Gäste erhalten je nach Einstellung '+(absage?'eine Absage per E-Mail.':'eine persönliche Kalendereinladung. Bei Antworten erhältst du eine Aktualisierung.'):
+      geaendert?'Gäste mit offenen Antworten erhalten je nach Einstellung eine E-Mail.':'Die Gäste erhalten je nach Einstellung eine E-Mail.'
   }
   const rahmen=(art='',quelle='')=>`<div data-termine="${art}" data-quelle="${text(quelle)}"></div>`
   let liste=[],konto,abfrage=0,uhr
@@ -153,6 +154,7 @@ const termine=(()=>{
       ${abgelaufen(t)?'':'<small>Jede Auswahl wird sofort gespeichert und ist für alle Eingeladenen sichtbar.</small>'}
       ${zeilen}</form>`
   }
+  const gleicheSuche=(alt,neu)=>!neu.abgesagt && !neu.zeit && neu.vorschlagsversion===alt.vorschlagsversion
   function antwortenVerbinden(artikel,t,form) {
     const ich=profil().id
     const status=form.querySelector('[role=status]')
@@ -186,7 +188,19 @@ const termine=(()=>{
         let vorher=t.antworten[ich]?.[i]??null
         do {
           const wahl=auswahl()
-          const ziel=await senden('/'+t.id,'PUT',{aktion:'antwort',zeit,wahl,vorher,version:t.version})
+          let ziel
+          try {
+            ziel=await senden('/'+t.id,'PUT',{aktion:'antwort',zeit,wahl,vorher,version:t.version})
+          } catch (e) {
+            if (e.status!==409 || ich!==profil().id) throw e
+            // Der Server kann eine Antwort gespeichert haben, deren Bestätigung verloren ging. Die letzte Auswahl gilt.
+            ziel=await senden('/'+t.id)
+            const gespeichert=ziel.antworten[ich]?.[i]??null
+            if (!gleicheSuche(t,ziel) || gespeichert===vorher) throw e
+            if (ziel.version>t.version) Object.assign(t,ziel)
+            vorher=gespeichert
+            continue
+          }
           if (ich!==profil().id) return
           // Antworten verschiedener Zeilen können in umgekehrter Reihenfolge eintreffen.
           if (ziel.version>t.version) Object.assign(t,ziel)
@@ -391,7 +405,7 @@ const termine=(()=>{
     if (document.hidden || $('.termin-dialog[open], [data-terminantwort][data-eingabe]')) uhr=setTimeout(auffrischen,4000)
     else anzeigen()
   }
-  async function speichern(form,t,befehl) {
+  async function speichern(form,t,befehl,beiKonflikt) {
     const teilnahme=befehl.aktion==='teilnahme'
     const taste=form.querySelector('button[type=submit],button:not([type])')
     if (form.getAttribute('aria-busy')==='true' || taste?.disabled) return
@@ -400,7 +414,14 @@ const termine=(()=>{
     if (taste) taste.disabled=true
     try {
       if (profil().terminversand && !['teilnahme','ausblenden'].includes(befehl.aktion)) befehl.perMail=true
-      const ziel=await senden(t?'/'+t.id:'',t?'PUT':'POST',t?{...befehl,version:t.version}:befehl)
+      let ziel
+      while (!ziel) {
+        try {
+          ziel=await senden(t?'/'+t.id:'',t?'PUT':'POST',t?{...befehl,version:t.version}:befehl)
+        } catch (e) {
+          if (e.status!==409 || !await beiKonflikt?.()) throw e
+        }
+      }
       ++abfrage
       if (!form.isConnected || konto!==profil().id) return anzeigen()
       form.closest('dialog')?.close()
@@ -720,6 +741,20 @@ const termine=(()=>{
       warnung.insertAdjacentHTML('beforebegin','<small data-verlust role="status"></small>')
     }
     const geaendert=zeiten=>zeiten.length!==t.zeiten.length || zeiten.some((z,i)=>z!==t.zeiten[i])
+    const verlust=zeiten=>t.zeiten.reduce((sum,z,i)=>sum+(zeiten.includes(z)?0:t.kreis.filter(k=>t.antworten[k]?.[i]).length),0)
+    // Neue Antworten der Gäste dürfen begonnene Änderungen nicht verwerfen. Entfallen dadurch mehr Stimmen, entscheidet die Organisation erneut.
+    async function nachziehen() {
+      const ich=profil().id
+      const neu=await senden('/'+t.id)
+      if (ich!==profil().id || !form.isConnected || neu.version===t.version || !gleicheSuche(t,neu) ||
+        JSON.stringify(neu.kreis)!==JSON.stringify(t.kreis)) return false
+      const zeiten=zeitenLesen(form)
+      const bisher=verlust(zeiten)
+      Object.assign(t,neu)
+      abgleichen(auswahl)
+      if (verlust(zeiten)===bisher) return true
+      throw new Error('Inzwischen haben Gäste geantwortet. Deine Änderungen sind noch da. Prüfe die entfallenden Antworten und speichere erneut.')
+    }
     const beginn=()=>t.zeit?Date.parse(form.elements.zeit.value):Number(new FormData(form).get('zeit'))
     function abgleichen(wahl) {
       const hinzu=[...wahl].filter(k=>!vorher.includes(k))
@@ -728,7 +763,7 @@ const termine=(()=>{
       const gleich=sucheAendern?!geaendert(zeiten):t.zeit && beginn()===t.zeit && ort().art===t.ort.art && ort().wert===t.ort.wert
       const info=[]
       if (sucheAendern) {
-        const anzahl=t.zeiten.reduce((sum,z,i)=>sum+(zeiten.includes(z)?0:t.kreis.filter(k=>t.antworten[k]?.[i]).length),0)
+        const anzahl=verlust(zeiten)
         form.querySelector('[data-verlust]').textContent=!anzahl?'':anzahl===1?
           'Eine Antwort auf die bisherige Zeit entfällt.':'Für geänderte oder entfernte Zeiten entfallen '+anzahl+' Antworten.'
         if (!gleich) info.push('Antworten auf unveränderte Zeiten bleiben erhalten.')
@@ -737,7 +772,7 @@ const termine=(()=>{
       if (hinzu.length) info.push('Du lädst '+hinzu.map(name).join(', ')+' ein.')
       if (weg.length) info.push('Du entfernst '+weg.map(name).join(', ')+'.')
       if (t.zeit && !wahl.size) info.push('Nur du bleibst im Termin.')
-      if (!gleich || !profil().terminversand || profil().terminTestpost) info.push(versandhinweis(!sucheAendern))
+      if (!gleich || !profil().terminversand || profil().terminTestpost) info.push(versandhinweis(!sucheAendern,false,sucheAendern))
       else if (t.zeit) info.push('Je nach Einstellung erhältst du die neue Gästeliste, neue Gäste eine Einladung und entfernte Gäste eine Absage.')
       else info.push('Nur neue Gäste erhalten je nach Einstellung eine E-Mail.')
       meldung.textContent=info.join(' ')
@@ -756,12 +791,12 @@ const termine=(()=>{
       const anders=vorher.length!==gaeste.length || vorher.some(k=>!auswahl.has(k))
       if (sucheAendern) {
         const zeiten=zeitenLesen(form)
-        if (!geaendert(zeiten)) return speichern(form,t,{aktion:'gaeste',gaeste})
+        if (!geaendert(zeiten)) return speichern(form,t,{aktion:'gaeste',gaeste},nachziehen)
         if (zeiten.some(z=>!(z>Date.now()) && !t.zeiten.includes(z)) || new Set(zeiten).size!==zeiten.length || !(zeiten.at(-1)>Date.now())) {
           warnung.textContent='Wähle für jeden neuen Vorschlag eine andere Zeit in der Zukunft.'
           return
         }
-        return speichern(form,t,{aktion:'vorschlaege',zeiten,...anders && {gaeste}})
+        return speichern(form,t,{aktion:'vorschlaege',zeiten,...anders && {gaeste}},nachziehen)
       }
       const zeit=beginn()
       if (t.zeit && zeit!==t.zeit && (!(zeit>Date.now()) || lokal(zeit)!==form.elements.zeit.value)) return warnung.textContent='Wähle eine gültige Zeit in der Zukunft.'

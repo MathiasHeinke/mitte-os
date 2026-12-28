@@ -215,15 +215,15 @@ export function lokaleTermine(db) {
   }
 }
 
-export function terminbrief(t,basis,organisator,vorschau=false,eigen=false,entfernt=false,aktualisierung=false) {
-  const titel=aktualisierung?'Gästeliste aktualisiert':t.abgesagt?'Abgesagt':!t.zeit?'Termin finden':t.folge?'Termin geändert':eigen?'Dein Termin':'Einladung'
+export function terminbrief(t,basis,organisator,vorschau=false,eigen=false,entfernt=false,aktualisierung=false,zeitwechsel=false) {
+  const titel=aktualisierung?'Gästeliste aktualisiert':t.abgesagt?'Abgesagt':!t.zeit?(zeitwechsel?'Zeiten geändert':'Termin finden'):t.folge?'Termin geändert':eigen?'Dein Termin':'Einladung'
   const video=t.zeit && !t.abgesagt && t.ort.art==='livekit'
   const ziel=basis+'/os/termine'+(entfernt?'':'/'+t.id)
   const antwort=t.zeit && !eigen && !t.abgesagt
   const zeit=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'full',timeStyle:'short',timeZone:'Europe/Berlin'})
   const wer=eigen?'Du hast':organisator+' hat'
   const einleitung=aktualisierung?'Die Gästeliste oder eine Antwort hat sich geändert. Die Uhrzeit bleibt gleich.':entfernt?'Deine Einladung zu diesem Termin wurde zurückgezogen.':t.abgesagt?wer+' das Treffen abgesagt.':t.zeit
-    ?wer+(t.folge?' den Termin geändert.':' den Termin festgelegt.'):organisator+' möchte wissen, wann du Zeit hast.'
+    ?wer+(t.folge?' den Termin geändert.':' den Termin festgelegt.'):zeitwechsel?organisator+' hat die Zeitvorschläge geändert. Antworten auf unveränderte Zeiten bleiben erhalten. Zu mindestens einer Zeit fehlt deine Antwort noch.':organisator+' möchte wissen, wann du Zeit hast.'
   const absaetze=t.abgesagt?[]:[
     ...t.zeit?[zeit(t.zeit)]:t.zeiten.map(zeit),
     t.dauer+' Minuten · Berliner Zeit',
