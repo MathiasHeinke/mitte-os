@@ -165,9 +165,10 @@ export function mcpZugang({pool,ursprung,konto,testbetrieb}) {
       const ergebnis=antwort(v,aktiv,3600)
       await db.query('INSERT INTO mitte.mcp_verbraucht(wert,verbindung) VALUES ($1,$2)',[alt,v.id])
       // Der Zugriff gilt nur eine Stunde. Eine genutzte App erneuert ihn und damit auch die Frist.
+      // 90 Tage und eine Stunde in Stunden, damit die Sommerzeit nichts abzieht.
       // Frühere Verbindungen lösen sich dabei von der Browsersitzung.
       await db.query(`UPDATE mitte.mcp_verbindung SET code=NULL,nachweis=NULL,sitzung=NULL,zugriff=$2,erneuerung=$3,
-        rechte=$4,gueltig=now()+interval '1 hour',bis=now()+interval '90 days 1 hour'
+        rechte=$4,gueltig=now()+interval '1 hour',bis=now()+interval '2161 hours'
         WHERE id=$1`,[v.id,hash(ergebnis.access_token),hash(ergebnis.refresh_token),aktiv])
       await db.query('UPDATE mitte.mcp_programm SET zuletzt=now() WHERE id=$1',[p.id])
       return ergebnis
