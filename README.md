@@ -16,7 +16,7 @@ Seit dem 27. Dezember 2026 könnt ihr in einer Diskussion eine Umfrage starten, 
 - **KI-Apps.** [MCP](apps/mcp/) ist ein Standard, über den du deine KI-App mit MITTE OS verbinden kannst. Frage sie zum Beispiel nach deinen offenen Aufgaben. Beim Verbinden kannst du den Morgenüberblick per E-Mail wählen. Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) verwaltest du die [Freigaben](dokumentation/rechte.md#welche-rechte-haben-verbundene-ki-apps).
 - **Desktop-Apps.** Unter **Mitte App laden** findest du im Kontomenü die passende Version und die Anleitung zur Installation. Auf dem [Mac](apps/macos/) siehst du ungelesene Nachrichten im Dock, unter [Windows](apps/windows/) in der Taskleiste. Das [signierte Installationsprogramm](https://mitte.de/os/download/windows) wählt automatisch die passende Windows-Version. Beide Apps laden Updates automatisch.
 
-[Öffentliche Updates](https://mitte.de/updates/) · [Changelog für Mitglieder](https://mitte.de/os/neuigkeiten) · [Video zu v0.3](https://youtu.be/Vm3iKtfdOWU)
+[Öffentliche Updates](https://mitte.de/updates/) · [Changelog für Mitglieder](https://mitte.de/os/neuigkeiten) · [Video zu v0.4](https://youtu.be/1PHm21A-qi4)
 
 ## Im Arbeitsbereich mitmachen
 
