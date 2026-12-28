@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const {EventEmitter} = require('node:events')
 const {aktualisierung, kanal, verzeichnis} = require('../aktualisierung.cjs')
-const {ursprung, intern, direktlink, extern, arbeitsbereich} = require('../adressen.cjs')
+const {ursprung, intern, direktlink, extern, arbeitsbereich, videoraum} = require('../adressen.cjs')
 const {posteingang} = require('../../web/lesestand.js')
 const {neueNachrichten} = require('../nachrichten.cjs')
 const {zentriert} = require('../fenstergroesse.cjs')
@@ -16,6 +16,15 @@ test('Die installierte App ignoriert abweichende Testdienste', () => {
   assert.throws(() => ursprung(false, 'http://localhost.example.org:4321'))
   assert.throws(() => ursprung(false, 'https://staging.mitte.de'))
   assert.throws(() => ursprung(false, 'http://127.0.0.1:80@fremd.de'))
+})
+
+test('Kamera, Mikrofon und Bildschirm gibt es nur auf der Raumseite von MITTE', () => {
+  const raum = ort + '/os/konferenz/00000000-0000-4000-8000-000000000001'
+  assert.ok(videoraum(raum, ort))
+  assert.ok(videoraum(raum + '#direkt', ort))
+  for (const url of [ort + '/os/', ort + '/os/konferenz/', ort + '/os/konferenz/1', raum + '/', raum + '?weiter=1', raum + '/../../aufgaben',
+    ort + '/os/konferenz.html', raum.replace('mitte.de', 'staging.mitte.de'), raum.replace('mitte.de', 'mitte.de.example.org'),
+    raum.replace('https:', 'http:'), raum.replace('//', '//a@'), 'about:blank', '']) assert.equal(videoraum(url, ort), false, url)
 })
 
 test('Privilegien sind an die MITTE-Adresse und den Arbeitsbereich gebunden', () => {

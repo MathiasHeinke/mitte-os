@@ -2,6 +2,12 @@
 
 Die App verwendet den [gemeinsamen Electron-Code](../desktop/) und lädt [mitte.de/os/](https://mitte.de/os/). Die installierte Version arbeitet mit echten Daten. Anmeldung, geschützte Entwürfe, Verlauf, Benachrichtigungen und Lesestand verwenden dieselben Abläufe wie auf dem Mac.
 
+## MITTE Video
+
+**Videoanruf beitreten** öffnet den Termin in einem eigenen Fenster. Die Anmeldung bleibt dieselbe. Du kannst im Hauptfenster weiterarbeiten. Nur die Raumseite im Anruffenster kann Kamera und Mikrofon verwenden. Wähle zum Teilen ein Fenster oder einen Bildschirm aus und bestätige mit **Teilen**. Beim Abmelden schließt sich der Anruf.
+
+Prüfe bei gesperrten Geräten unter **Einstellungen → Datenschutz und Sicherheit** die Kamera- und Mikrofonberechtigungen für Desktop-Apps. Alternativ öffnet **Im Browser öffnen** in den Termindetails den Raum im Standardbrowser. Dort musst du gegebenenfalls erneut dein Konto anmelden. In älteren Versionen kopierst du den Anruflink in den Browser.
+
 ## Installation und Updates
 
 Im Browser führt „Mitte App laden“ im Kontomenü zur aktuellen Fassung. Ab der signierten Version 0.2.0.4 wählt [Mitte installieren](https://mitte.de/os/download/windows) automatisch das passende Paket. Die Direktlinks für [Intel und AMD](https://mitte.de/os/download/windows-x64) und [ARM64](https://mitte.de/os/download/windows-arm64) bleiben verfügbar.

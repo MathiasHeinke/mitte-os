@@ -2,9 +2,10 @@ const {app, BrowserWindow, WebContentsView, screen, ipcMain, Notification, shell
 const {existsSync, readFileSync, writeFileSync, renameSync, rmSync} = require('node:fs')
 const {join} = require('node:path')
 const {readFile} = require('node:fs/promises')
-const {ursprung, intern, arbeitsbereich, direktlink, extern} = require('./adressen.cjs')
+const {ursprung, intern, arbeitsbereich, videoraum, direktlink, extern} = require('./adressen.cjs')
 const {aktualisierung} = require('./aktualisierung.cjs')
 const {hintergrund, neueNachrichten} = require('./nachrichten.cjs')
+const {anruffenster} = require('./anruffenster.cjs')
 const {zentriert} = require('./fenstergroesse.cjs')
 const {menue} = require('./menue.cjs')
 const {zuruecksetzen: profilLeeren} = require('./profil.cjs')
@@ -65,7 +66,7 @@ function start() {
       const bild = await readFile(join(windows.symbole(), motiv[1] + '.ico'))
       return new Response(bild, {headers: {'Content-Type': 'image/x-icon', 'X-Content-Type-Options': 'nosniff'}})
     }
-    if (!/^\/(?:fenster\.(?:html|css|js)|medien\/(?:(?:Tal|macOS-[2-6])\.webp|Wortmarke\.svg))$/.test(pathname)) {
+    if (!/^\/(?:(?:fenster|freigabe)\.(?:html|css|js)|medien\/(?:(?:Tal|macOS-[2-6])\.webp|Wortmarke\.svg))$/.test(pathname)) {
       return new Response(null, {status: 404})
     }
     const formate = {html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', svg: 'image/svg+xml'}
@@ -338,6 +339,7 @@ function start() {
   })
 
   function zurAnmeldung() {
+    anruf.schliessen()
     zaehler.stoppen()
     zaehlen(null)
     ziel = ort + '/os/'
@@ -369,6 +371,8 @@ function start() {
     })
   }
   aufrufen = url => {
+    // Ohne Anmeldung öffnet das Hauptfenster den Raum und fragt zuerst nach den Zugangsdaten.
+    if (url && warImArbeitsbereich && videoraum(url, ort)) return anruf.oeffnen(url)
     zeigen()
     if (!url) return
     ziel = url
@@ -416,8 +420,22 @@ function start() {
   lokal.setWindowOpenHandler(() => ({action: 'deny'}))
   const kopieren = (inhalt, recht) => inhalt === web && recht === 'clipboard-sanitized-write' &&
     web.isFocused() && arbeitsbereich(web.getURL(), ort)
-  sitzung.setPermissionRequestHandler((inhalt, recht, antwort) => antwort(kopieren(inhalt, recht)))
-  sitzung.setPermissionCheckHandler(kopieren)
+  const anruf = anruffenster({
+    sitzung, ort, schutz, ausserhalb, imBrowser,
+    symbol: windows && (() => join(windows.symbole(), (symbol || '6') + '.ico')),
+    aufrufen(url) {
+      if (!arbeitsbereich(url, ort)) return false
+      if (web.getURL() === url) zeigen()
+      else aufrufen(url)
+      return true
+    }
+  })
+  sitzung.setPermissionRequestHandler((inhalt, recht, antwort, details) => {
+    if (kopieren(inhalt, recht)) return antwort(true)
+    anruf.anfragen(inhalt, recht, details).then(antwort, () => antwort(false))
+  })
+  sitzung.setPermissionCheckHandler((inhalt, recht, herkunft, details) =>
+    kopieren(inhalt, recht) || (intern(herkunft, ort) && anruf.erlaubt(inhalt, recht, details)))
   // Bei macOS-Passwortmanagern wählt man direkt im Systemdialog. Andere
   // Geräte können die Kontenauswahl an Electron zurückgeben.
   if (process.platform === 'darwin') sitzung.on('select-webauthn-account', async (_e, details, antwort) => {
@@ -439,8 +457,14 @@ function start() {
   function ausserhalb(url) {
     if (extern(url)) shell.openExternal(url).catch(() => melden('Der Link konnte nicht geöffnet werden.'))
   }
+  function imBrowser(url) {
+    // Keine Sitzung oder sonstige Parameter an den externen Browser weitergeben.
+    if (videoraum(url, ort)) shell.openExternal(ort + new URL(url).pathname)
+      .catch(() => melden('Der Browser konnte nicht geöffnet werden.'))
+  }
   web.setWindowOpenHandler(({url}) => {
-    if (arbeitsbereich(url, ort)) aufrufen(url)
+    if (videoraum(url, ort) && new URL(url).hash === '#browser' && arbeitsbereich(web.getURL(), ort)) imBrowser(url)
+    else if (arbeitsbereich(url, ort)) aufrufen(url)
     else ausserhalb(url)
     return {action: 'deny'}
   })
@@ -450,6 +474,11 @@ function start() {
     if (e.url === ort + '/' && arbeitsbereich(web.getURL(), ort)) {
       e.preventDefault()
       zurAnmeldung()
+      return
+    }
+    if (arbeitsbereich(web.getURL(), ort) && videoraum(e.url, ort)) {
+      e.preventDefault()
+      anruf.oeffnen(e.url)
       return
     }
     if (intern(e.url, ort)) return
@@ -476,9 +505,16 @@ function start() {
     // Leere Startseite, Anmeldeformulare und der vorige Kontobereich dürfen nie
     // über Zurück oder Vorwärts wieder geöffnet werden.
     const imArbeitsbereich = arbeitsbereich(url, ort)
+    if (!imArbeitsbereich) anruf.schliessen()
     const anmeldung = ['/anmelden', '/zweiter-faktor', '/abmelden'].includes(new URL(url).pathname)
     if (warImArbeitsbereich !== imArbeitsbereich || anmeldung) historie.clear()
     warImArbeitsbereich = imArbeitsbereich
+    if (videoraum(url, ort)) {
+      // Ein Direktlink kann nach der Anmeldung hier landen. Anrufe laufen im eigenen Fenster.
+      anruf.oeffnen(url)
+      setImmediate(() => laden(ort + '/os/'))
+      return
+    }
     if (imArbeitsbereich) ziel = url
     seite = 'web'
     darstellen()
@@ -534,6 +570,7 @@ function start() {
   })
   web.on('destroyed', async () => {
     zaehler.stoppen()
+    anruf.schliessen()
     if (meldung && !meldung.webContents.isDestroyed()) meldung.webContents.close()
     await Promise.all([gespeichert, sitzung.cookies.flushStore().catch(() => {})])
     if (schliessen === 'zuruecksetzen') {
