@@ -37,6 +37,8 @@ header .aktionen form {margin:0}
   -webkit-font-smoothing:antialiased
 }
 .zugang header {height:76px;display:flex;align-items:center;padding:0 clamp(20px,5.6vw,130px)}
+.zugang #anwesend {margin-left:auto;color:#606060;font-size:13px;font-weight:460}
+.zugang #anwesend::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#16754c;margin-right:5px;vertical-align:2px}
 .zugang .marke {display:flex;align-items:center;gap:8px;font-size:26px;font-weight:680;letter-spacing:-.052em}
 .zugang .marke img {width:44px}
 .zugang a {text-decoration:none;color:inherit;font-weight:600}

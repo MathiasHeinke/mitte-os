@@ -228,7 +228,7 @@ export function mcpZugang({pool,ursprung,konto,testbetrieb}) {
       const {rows}=await pool.query(`SELECT v.id,v.ziel,v.rechte,least(v.bis,s.bis) AS bis FROM mitte.mcp_verbindung v
         JOIN mitte.sitzung s ON s.kennung=v.sitzung JOIN mitte.mcp_programm p ON p.id=v.programm
         WHERE s.konto=$1 AND p.ursprung=$2 AND s.bis>now() AND v.bis>now() AND v.code IS NULL ORDER BY v.erstellt DESC`,[profil.id,ursprung])
-      return html(verwalten(rows,ursprung))
+      return html(verwalten(rows,ursprung,profil.id))
     }
     if (!get) pruefe(req.method==='POST' && req.headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
     const f=get?{}:uniq(new URLSearchParams(await lesen(req,4096)))
