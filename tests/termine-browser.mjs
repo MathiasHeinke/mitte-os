@@ -69,7 +69,7 @@ try {
   anruf.setDefaultTimeout(5000)
   anruf.on('pageerror',e=>fehler.push(e.message))
   // Nur die Verbindung ersetzen. Die echte Raumseite verarbeitet die Ereignisse und den Vollbildwechsel.
-  await anruf.route('**/os/livekit.js',r=>r.fulfill({contentType:'text/javascript',body:`
+  await kim.context().route('**/os/livekit.js',r=>r.fulfill({contentType:'text/javascript',body:`
     class Room {
       localParticipant={identity:'mitglied-1',name:'Kim',getTrackPublication:()=>null,
         sendText:async(text,{topic})=>{
@@ -122,6 +122,11 @@ try {
   assert.ok(await anruf.evaluate(()=>!window.geteilt && !window.testRaum))
   await anruf.press('#beitreten','Enter')
   await anruf.waitForSelector('#werkzeuge')
+  const [mitglieder]=await Promise.all([anruf.waitForEvent('popup'),anruf.click('a#anwesend')])
+  await mitglieder.locator('.onlinefenster[open]').waitFor()
+  assert.equal(new URL(mitglieder.url()).pathname,'/os/mitglieder')
+  await mitglieder.close()
+  assert.ok(await anruf.isVisible('#werkzeuge'))
   assert.ok(await anruf.evaluate(()=>window.geteilt===window.probe))
   await anruf.evaluate(()=>window.testRaum.ereignisse.ActiveSpeakersChanged([window.testRaum.localParticipant]))
   assert.equal(await anruf.locator('.eigen.spricht').count(),1)
@@ -235,6 +240,51 @@ try {
   await anruf.getByText('Das Gespräch ist beendet.').waitFor()
   assert.equal(await anruf.locator('#termin').getAttribute('href'),raum.replace('/konferenz/','/termine/'))
   await anruf.close()
+  // Einzelne Aussetzer übersteht der Anruf. Eine Ablehnung oder ein langer Ausfall beendet ihn.
+  for (const fall of ['ablehnung','ausfall']) {
+    const p=await kim.context().newPage()
+    p.setDefaultTimeout(5000)
+    p.on('pageerror',e=>fehler.push(e.message))
+    await p.clock.install()
+    const abrufe=[]
+    let stand='ok'
+    await p.route('**/api/termine/'+raum.split('/').at(-1),r=>{
+      abrufe.push(stand)
+      if (stand==='netz') return r.abort()
+      if (stand==='ok') return r.continue()
+      return r.fulfill({status:stand,body:''})
+    })
+    await p.goto(basis+raum)
+    await p.click('#beitreten')
+    await p.waitForSelector('#werkzeuge')
+    const bis=async fertig=>{
+      for (let i=0;i<200 && !await fertig();i++) {
+        await p.clock.fastForward(1000)
+        await new Promise(r=>setTimeout(r,20))
+      }
+      assert.ok(await fertig())
+    }
+    const abruf=async(neu,anzahl=1)=>{
+      stand=neu
+      const ziel=abrufe.length+anzahl
+      await bis(()=>abrufe.length>=ziel)
+    }
+    for (const aussetzer of ['netz',502]) {
+      await abruf(aussetzer,2)
+      await abruf('ok',2)
+      assert.ok(await p.isVisible('#werkzeuge'))
+      assert.ok(await p.isHidden('#abschluss'))
+    }
+    const vorher=await p.evaluate(()=>Date.now())
+    const bisher=abrufe.length
+    stand=fall==='ablehnung'?403:'netz'
+    await bis(()=>p.isVisible('#abschluss'))
+    assert.match(await p.innerText('#grund'),/Zugang lässt sich nicht mehr bestätigen/)
+    const dauer=await p.evaluate(()=>Date.now())-vorher
+    if (fall==='ablehnung') assert.equal(abrufe.length,bisher+1)
+    else assert.ok(dauer>=60000 && dauer<120000 && abrufe.length>bisher+4)
+    await p.close()
+  }
   await kim.goto(basis+'/os/')
   const zentral=kim.locator('section').filter({hasText:'Aktive Abstimmungen'})
   await zentral.getByText('Was wollen wir beim nächsten Treffen vertiefen?').waitFor()

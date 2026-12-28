@@ -12,9 +12,9 @@ import {raumgeraete} from './raumgeraete.js'
   const profile=new Map(JSON.parse(decodeURIComponent(document.body.dataset.profile||'[]')).map(p=>[p.konto,p]))
   const gast=!profile.has(konto)
   let eigeneAnfrage
-  async function empfang(aktion,anfrage=eigeneAnfrage) {
+  async function empfang(aktion,anfrage=eigeneAnfrage,signal) {
     const r=await fetch(pfad+'/wartebereich',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
-      body:JSON.stringify({aktion,anfrage}),keepalive:aktion==='zurueckziehen'})
+      body:JSON.stringify({aktion,anfrage}),keepalive:aktion==='zurueckziehen',signal})
     if (!r.ok) throw Object.assign(new Error(),{status:r.status})
     return r.json()
   }
@@ -70,10 +70,10 @@ import {raumgeraete} from './raumgeraete.js'
       }
     })
   }
-  const laden=async()=>{
-    if (gast) return (await empfang('status')).raum
-    const r=await fetch(pfad,{headers})
-    if (!r.ok) throw new Error()
+  const laden=async signal=>{
+    if (gast) return (await empfang('status',eigeneAnfrage,signal)).raum
+    const r=await fetch(pfad,{headers,signal})
+    if (!r.ok) throw Object.assign(new Error(),{status:r.status})
     return r.json()
   }
   let termin
@@ -643,13 +643,25 @@ import {raumgeraete} from './raumgeraete.js'
       holen('mikrofon').disabled=holen('kamera').disabled=false
       if (document.activeElement===document.body) holen('mikrofon').focus()
       beschriften()
+      // Ein kurzer Ausfall des Dienstes unterbricht das laufende Gespräch nicht.
+      // Eine eindeutige Ablehnung beendet es sofort, fehlende Antworten nach einer Minute.
+      let ausfall=0
       async function gueltig() {
         if (ende) return
+        let pause=15000
         try {
-          const t=await laden()
-          if (t.folge!==termin.folge || t.abgesagt || Date.now()>=schluss) return beenden('Der Termin wurde geändert oder ist beendet.')
-        } catch { return beenden('Der Zugang lässt sich nicht mehr bestätigen.') }
-        setTimeout(gueltig,15000)
+          const t=await laden(AbortSignal.timeout(10000))
+          if (t.folge!==termin.folge || t.abgesagt) return beenden('Der Termin wurde geändert oder ist beendet.')
+          ausfall=0
+        } catch (fehler) {
+          ausfall||=Date.now()
+          if ([401,403,404].includes(fehler.status) || Date.now()-ausfall>=60000) {
+            return beenden('Der Zugang lässt sich nicht mehr bestätigen.')
+          }
+          pause=5000
+        }
+        if (Date.now()>=schluss) return beenden('Der Termin wurde geändert oder ist beendet.')
+        setTimeout(gueltig,pause)
       }
       gueltig()
     } catch {

@@ -216,13 +216,13 @@ nav a[aria-current] {background:var(--aktiv);color:var(--schrift)}
 #app-laden a:hover {background:var(--feld)}
 #app-laden small {margin-top:10px}
 .kurz {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13px;min-width:0}
-.pfad {gap:9px;min-width:0}
+header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13px;min-width:0;container:kopfzeile / inline-size}
+.pfad {gap:9px;min-width:0;flex:1}
 .pfad [aria-current],header button:hover,.pfad a:hover {color:var(--schrift)}
-.pfad a:first-of-type {flex:none;max-width:38vw}
+.pfad a:first-of-type {flex:none;max-width:min(38vw,45%)}
 .pfad a {font-weight:425}
 .pfad>svg {opacity:.7}
-.oben {gap:4px;margin-left:auto}
+.oben {gap:4px;margin-left:auto;flex:none}
 #anwesend:not([hidden]) {display:flex;align-items:center;padding:4px 6px;gap:0;white-space:nowrap;border-radius:20px}
 #anwesend:hover {background:var(--hover)}
 #anwesend .person,#anwesend .weitere {width:27px;height:27px;border:2px solid var(--rechts);border-radius:50%;font-size:10px}
@@ -230,10 +230,16 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
 #anwesend .weitere {display:grid;place-items:center;min-width:27px;width:auto;padding-inline:5px;background:var(--feld)}
 #anwesend .onlinetext {display:flex;gap:5px;align-items:center;margin-left:7px;font-size:12px}
 #anwesend .onlinetext::before {content:"";width:6px;height:6px;background:var(--gruen);border-radius:50%}
-@media (max-width:620px) {
+@container kopfzeile (max-width:600px) {
   #anwesend .onlinetext {font-size:0;gap:0;margin-left:3px}
   #anwesend .person,#anwesend .weitere {width:23px;height:23px}
   #anwesend .weitere {width:auto}
+}
+/* Auch neben dem Staging-Hinweis bleiben Seitenname und Suche erreichbar. */
+@container kopfzeile (max-width:380px) {
+  #anwesend :is(.person,.weitere) {display:none}
+  #anwesend .onlinetext {gap:5px;margin-left:0}
+  #anwesend .onlinetext::after {content:attr(data-anzahl);font-size:12px}
 }
 .onlinefenster {width:min(380px,92vw);max-height:76dvh;padding:18px 22px 10px;border:none;border-radius:16px;background:var(--rechts);color:var(--schrift)}
 .onlinefenster::backdrop {background:#17161466}
@@ -244,7 +250,7 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
 .onlinefenster li a:first-child {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;min-width:0}
 .onlinefenster li a:hover {color:var(--gruen)}
 .oben .testbetrieb {white-space:nowrap;line-height:18px;color:#704715;background:#fff0cd;border-color:#e4c990}
-@media(max-width:480px) {
+@container kopfzeile (max-width:460px) {
   header:has(.testbetrieb) .pfad a,header:has(.testbetrieb) .pfad>svg {display:none}
 }
 body:not(.schmal) header :is([data-aktion=menue],[data-aktion=suche]) {display:none}
@@ -359,7 +365,7 @@ progress::-moz-progress-bar {background:var(--blau);border-radius:10px}
   body:not(.schmal) header :is([data-aktion=menue],[data-aktion=suche]) {display:flex}
   .pfad {gap:5px}
   .pfad a:not(:last-of-type),.pfad a:not(:last-of-type)+svg {display:none}
-  .pfad a:last-of-type {max-width:40vw}
+  .pfad a:last-of-type {max-width:min(40vw,45%)}
   header {padding:0 12px}
   #seite {padding-top:17px}
   nav a {min-height:40px}

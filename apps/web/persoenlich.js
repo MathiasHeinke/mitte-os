@@ -203,7 +203,7 @@ function mailauswahl() {
     ${option('tag','Täglich · Diskussionen und Projektaktivität vom Vortag')}
     ${profil().staging?option('morgen','Um 8 Uhr auch neue Mitglieder, Vorstellungen und Funktionen zeigen')+'<small>Erweitert den täglichen Rückblick und schaltet ihn bei Bedarf ein. Keine zusätzliche Tagesmail. Die Zeit gilt für Berlin.</small>':''}
     ${option('woche','Montags · Wochenrückblick mit Vorstellungen, Diskussionen und Aufgaben')}
-    <small>Beide Rückblicke sind unabhängig voneinander. Wir schreiben dir nur, wenn es Neuigkeiten gibt.</small>
+    <small>Wenn du beide wählst, ersetzt der Wochenrückblick am Montag den täglichen. So bekommst du höchstens eine Übersicht pro Tag und nur, wenn es Neuigkeiten gibt.</small>
     <small role="status" id="mailstatus"></small></section>`
 }
 document.addEventListener('change',async e=>{
