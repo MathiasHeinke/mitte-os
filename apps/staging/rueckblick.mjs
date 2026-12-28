@@ -148,16 +148,18 @@ export async function rueckblickPlanen(pool,versand,jetzt=new Date(),ab=ersterTa
   const zeiten=await zeitraum(pool,jetzt)
   if (!zeiten.faellig || zeiten.bis<=ab) return 0
   let anzahl=0
-  for (const [wahl,art] of [['tag','tagesrueckblick'],['woche','wochenrueckblick']]) {
+  // Montags zuerst den Wochenbrief planen. Er enthält auch den Sonntag und ersetzt
+  // den Tagesrückblick, damit pro Morgen höchstens eine Übersicht ankommt.
+  for (const [wahl,art] of [['woche','wochenrueckblick'],['tag','tagesrueckblick']]) {
     if (!zeiten[wahl]) continue
     const von=zeiten[wahl]<ab?ab:zeiten[wahl]
     const {rows}=await pool.query(`${empfaenger}
-      AND NOT EXISTS (SELECT 1 FROM mitte.hinweis h WHERE h.konto=k.id AND h.art=$2 AND h.zeit=$3)`,
-      [wahl,art,zeiten.bis])
+      AND NOT EXISTS (SELECT 1 FROM mitte.hinweis h WHERE h.konto=k.id AND h.art=ANY($2::text[]) AND h.zeit=$3)`,
+      [wahl,wahl==='tag'?[art,'wochenrueckblick']:[art],zeiten.bis])
     const empfang=rows.filter(k=>versand.erlaubt(k.mail))
     if (!empfang.length) continue
     const {allgemein,woche,erweitert}=await abschnitte(pool,von,zeiten.bis,wahl==='woche',wahl==='tag' && empfang.some(k=>k.erweitert))
-    // Der Wochenbrief ist unabhängig von der Wahl des Tagesrückblicks.
+    // Der Inhalt des Wochenbriefs ist unabhängig von der Wahl des Tagesrückblicks.
     const varianten=wahl==='tag'
       ? [[allgemein,k=>!k.erweitert],[erweitert,k=>k.erweitert]]
       : [[woche,()=>true]]

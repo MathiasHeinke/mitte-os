@@ -50,6 +50,7 @@ test('Berliner Montag, beide Rückblicke als Standard, vollständige Woche und p
   const {pool,post,versand,ausgang,ursprung,konto,eintrag,planen}=await umgebung(t)
   await konto('kim')
   const ida=await konto('ida',{tag:false})
+  await konto('mia',{woche:false})
   await konto('jonas',{tag:false,woche:false},sonntag)
   await konto('inaktiv',{tag:true,woche:true},sonntag,false)
   await konto('falsch',{tag:'true',woche:1})
@@ -73,7 +74,8 @@ test('Berliner Montag, beide Rückblicke als Standard, vollständige Woche und p
   assert.equal(await planen(),0)
   assert.equal(post.length,3)
   const tag=post.find(b=>b.titel==='Gestern bei MITTE')
-  assert.equal(tag.mail,'kim@example.org')
+  assert.equal(tag.mail,'mia@example.org')
+  assert.deepEqual(post.map(b=>b.mail).sort(),['ida','kim','mia'].map(n=>n+'@example.org'))
   assert.match(tag.html,/Frage &lt;b&gt;mit HTML&lt;\/b&gt;/)
   assert.equal(tag.text.match(/Wieder aktiv/g)?.length,1)
   assert.match(tag.text,/Erst mobil testen/)
@@ -97,6 +99,31 @@ test('Berliner Montag, beide Rückblicke als Standard, vollständige Woche und p
   assert.equal((await pool.query("SELECT 1 FROM mitte.hinweis WHERE status<>'versandt' OR kontext IS NOT NULL")).rowCount,0)
 })
 
+test('Montags ersetzt der Wochenbrief den Tagesrückblick, auch erweitert, nach einem Neustart und ohne Lücke',async t=>{
+  const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
+  versand.produktiv=()=>true
+  const kim=await konto('kim',{},alt)
+  await konto('ida',{morgen:true},alt)
+  // Neue Antworten auf ältere Vorstellungen stehen nur im Tagesrückblick.
+  await eintrag('fragen','Hallo von Kim',alt,{beitraege:[{zeit:Date.parse(sonntag)}]})
+  await pool.query("UPDATE mitte.eintrag SET zusatz=$1",[{vorstellung:true}])
+  assert.equal(await planen(),1)
+  await ausgang()
+  assert.deepEqual(post.map(b=>[b.mail,b.titel]),[['kim@example.org','Gestern bei MITTE']])
+  await pool.query('DELETE FROM mitte.hinweis')
+  post.length=0
+  await eintrag('projekte','Vom Sonntag',sonntag)
+  assert.equal(await planen(),2)
+  await ausgang()
+  // Eine spätere Prüfung am selben Tag holt den ersetzten Tagesrückblick nicht nach.
+  await pool.query('UPDATE mitte.konto SET persoenlich=$1 WHERE id=$2',[{mail:{woche:false}},kim])
+  assert.equal(await planen(new Date(+montag+1800000)),0)
+  assert.deepEqual(post.map(b=>b.titel),['Diese Woche bei MITTE','Diese Woche bei MITTE'])
+  for (const brief of post) assert.match(brief.text,/Vom Sonntag/)
+  await eintrag('projekte','Vom Montag','2026-03-30T10:00:00Z')
+  assert.equal(await planen(new Date('2026-03-31T06:00:00Z')),2)
+})
+
 test('Nur fehlende Einstellungen erben den Standard, ungültige Werte sperren die Zustellung',async t=>{
   const {pool,post,versand,ausgang,konto,eintrag,planen}=await umgebung(t)
   versand.produktiv=()=>true
@@ -110,9 +137,9 @@ test('Nur fehlende Einstellungen erben den Standard, ungültige Werte sperren di
   }
   await eintrag('fragen','Frage',sonntag)
   await eintrag('aufgaben','Gesucht',sonntag,{hilfe:{zeit:Date.parse(sonntag)},status:'offen'})
-  assert.equal(await planen(),5)
+  assert.equal(await planen(),3)
   await ausgang()
-  assert.deepEqual(post.map(b=>b.mail).sort(),['ida','ida','kim','leer','leer'].map(n=>n+'@example.org'))
+  assert.deepEqual(post.map(b=>b.mail).sort(),['ida','kim','leer'].map(n=>n+'@example.org'))
   assert.equal(post.find(b=>b.mail==='kim@example.org').titel,'Gestern bei MITTE')
 })
 
