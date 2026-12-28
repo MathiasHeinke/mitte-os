@@ -155,8 +155,31 @@ const termine=(()=>{
       ${zeilen}</form>`
   }
   const gleicheSuche=(alt,neu)=>!neu.abgesagt && !neu.zeit && neu.vorschlagsversion===alt.vorschlagsversion
+  // Eine noch unbestätigte Auswahl übersteht das Neuladen in diesem Tab. Sie gehört zu Konto, Termin und Vorschlagsversion.
+  function merkzettel(t,ich) {
+    const praefix='mitte-terminantwort:',eigene=praefix+ich+':'
+    const name=zeit=>eigene+t.id+':'+zeit
+    try {
+      for (const k of Object.keys(sessionStorage)) if (k.startsWith(praefix) && !k.startsWith(eigene)) sessionStorage.removeItem(k)
+    } catch {}
+    return {
+      lesen(zeit) {
+        try {
+          const m=JSON.parse(sessionStorage.getItem(name(zeit)))
+          if (m && Object.hasOwn(auswahl,m.wahl) && Array.isArray(m.unbestaetigt) && m.vorschlaege===(t.vorschlagsversion??0)) return m
+        } catch {}
+      },
+      schreiben(zeit,m) {
+        try { sessionStorage.setItem(name(zeit),JSON.stringify({...m,vorschlaege:t.vorschlagsversion??0})) } catch {}
+      },
+      loeschen(zeit) { try { sessionStorage.removeItem(name(zeit)) } catch {} }
+    }
+  }
   function antwortenVerbinden(artikel,t,form) {
     const ich=profil().id
+    const merken=merkzettel(t,ich)
+    // Je Uhrzeit: zuletzt bestätigter Wert und eigene Anfragen, deren Ausgang unbekannt ist.
+    const verlauf=new Map()
     const status=form.querySelector('[role=status]')
     const aktiv=new Set()
     const zeilen=[...form.querySelectorAll('fieldset')]
@@ -173,52 +196,74 @@ const termine=(()=>{
         }
       })
     }
+    function melden(zeile,meldung,konflikt) {
+      const neu=document.createElement('button')
+      neu.type='button'
+      neu.className='weiter'
+      neu.textContent=konflikt?'Aktuellen Stand laden':'Erneut versuchen'
+      neu.onclick=()=>{
+        if (!konflikt) return antworten(zeile)
+        merken.loeschen(Number(zeile.dataset.zeit))
+        delete form.dataset.eingabe
+        stand.delete(artikel.parentElement)
+        anzeigen()
+      }
+      zeile.querySelector('.termin-fehler').replaceChildren(meldung,neu)
+    }
+    const andereAntwort=wahl=>(wahl?'Inzwischen ist „'+auswahl[wahl]+'“ gespeichert.':'Deine Antwort hat sich inzwischen geändert.')+' Prüfe den aktuellen Stand.'
     // Pro Uhrzeit immer nur eine Anfrage. Schnelle Wechsel übernehmen die letzte Auswahl.
     async function antworten(zeile) {
       if (aktiv.has(zeile)) return
       const zeit=Number(zeile.dataset.zeit),i=t.zeiten.indexOf(zeit)
       const fehler=zeile.querySelector('.termin-fehler')
-      const auswahl=()=>form.elements['zeit-'+zeit].value
+      const gewaehlt=()=>form.elements['zeit-'+zeit].value
+      const v=verlauf.get(zeile)??{unbestaetigt:new Set()}
+      verlauf.set(zeile,v)
+      const sichern=()=>merken.schreiben(zeit,{wahl:gewaehlt(),vorher:v.vorher,unbestaetigt:[...v.unbestaetigt]})
       aktiv.add(zeile)
       fehler.replaceChildren()
       form.dataset.eingabe='1'
       status.textContent='Wird gespeichert …'
       for (const b of artikel.querySelectorAll('.termin-links button')) b.disabled=true
       try {
-        let vorher=t.antworten[ich]?.[i]??null
+        v.vorher=t.antworten[ich]?.[i]??null
         do {
-          const wahl=auswahl()
+          const wahl=gewaehlt()
+          const neu=!v.unbestaetigt.has(wahl)
+          v.unbestaetigt.add(wahl)
+          sichern()
           let ziel
           try {
-            ziel=await senden('/'+t.id,'PUT',{aktion:'antwort',zeit,wahl,vorher,version:t.version})
+            ziel=await senden('/'+t.id,'PUT',{aktion:'antwort',zeit,wahl,vorher:v.vorher,version:t.version})
           } catch (e) {
+            // Abgelehnte Anfragen haben nichts gespeichert. Ohne Antwort oder bei Serverfehlern bleibt das offen.
+            if (neu && e.status>=400 && e.status<500) v.unbestaetigt.delete(wahl)
             if (e.status!==409 || ich!==profil().id) throw e
-            // Der Server kann eine Antwort gespeichert haben, deren Bestätigung verloren ging. Die letzte Auswahl gilt.
             ziel=await senden('/'+t.id)
+            if (ich!==profil().id) return
             const gespeichert=ziel.antworten[ich]?.[i]??null
-            if (!gleicheSuche(t,ziel) || gespeichert===vorher) throw e
+            if (!gleicheSuche(t,ziel) || gespeichert===v.vorher) throw e
             if (ziel.version>t.version) Object.assign(t,ziel)
-            vorher=gespeichert
+            v.vorher=gespeichert
+            // Nur eine eigene Antwort mit verlorener Bestätigung ersetzen. Eine Wahl aus einem anderen Fenster bleibt bestehen.
+            if (gespeichert!==wahl && !v.unbestaetigt.has(gespeichert)) {
+              v.unbestaetigt.clear()
+              throw Object.assign(new Error(andereAntwort(gespeichert)),{status:409})
+            }
             continue
           }
           if (ich!==profil().id) return
           // Antworten verschiedener Zeilen können in umgekehrter Reihenfolge eintreffen.
           if (ziel.version>t.version) Object.assign(t,ziel)
-          vorher=wahl
-        } while (auswahl()!==vorher)
+          v.vorher=wahl
+          v.unbestaetigt.clear()
+        } while (gewaehlt()!==v.vorher)
+        v.unbestaetigt.clear()
+        if (merken.lesen(zeit)?.wahl===v.vorher) merken.loeschen(zeit)
       } catch (e) {
-        const neu=document.createElement('button')
-        neu.type='button'
-        neu.className='weiter'
         const konflikt=[401,403,404,409].includes(e.status)
-        neu.textContent=konflikt?'Aktuellen Stand laden':'Erneut versuchen'
-        neu.onclick=()=>{
-          if (!konflikt) return antworten(zeile)
-          delete form.dataset.eingabe
-          stand.delete(artikel.parentElement)
-          anzeigen()
-        }
-        fehler.replaceChildren(konflikt?e.message:'Antwort nicht gespeichert.',neu)
+        if (e.status===409) merken.loeschen(zeit)
+        melden(zeile,konflikt?e.message:'Antwort nicht gespeichert.',konflikt)
       } finally {
         aktiv.delete(zeile)
         if (form.isConnected && ich===profil().id) {
@@ -233,7 +278,28 @@ const termine=(()=>{
       }
     }
     form.onsubmit=e=>e.preventDefault()
-    form.onchange=e=>antworten(e.target.closest('fieldset'))
+    form.onchange=e=>{
+      const zeile=e.target.closest('fieldset')
+      const v=verlauf.get(zeile)
+      if (aktiv.has(zeile)) merken.schreiben(Number(zeile.dataset.zeit),{wahl:e.target.value,vorher:v.vorher,unbestaetigt:[...v.unbestaetigt]})
+      antworten(zeile)
+    }
+    for (const [i,zeile] of zeilen.entries()) {
+      const zeit=t.zeiten[i],m=merken.lesen(zeit),gespeichert=t.antworten[ich]?.[i]??null
+      if (!m || zeit<=Date.now() || m.wahl===gespeichert) {
+        merken.loeschen(zeit)
+        continue
+      }
+      form.elements['zeit-'+zeit].value=m.wahl
+      verlauf.set(zeile,{unbestaetigt:new Set(m.unbestaetigt)})
+      if (gespeichert===m.vorher || m.unbestaetigt.includes(gespeichert)) antworten(zeile)
+      else {
+        form.dataset.eingabe='1'
+        status.textContent='Nicht gespeichert'
+        melden(zeile,andereAntwort(gespeichert),true)
+        for (const b of artikel.querySelectorAll('.termin-links button')) b.disabled=true
+      }
+    }
   }
   function terminbeginn(zeit) {
     const beginn=new Date(zeit)
@@ -410,7 +476,10 @@ const termine=(()=>{
     const taste=form.querySelector('button[type=submit],button:not([type])')
     if (form.getAttribute('aria-busy')==='true' || taste?.disabled) return
     const status=form.querySelector('.termin-fehler')
+    // Während des Speicherns bleibt genau der geprüfte Stand im Dialog.
+    const inhalt=form.querySelector('.termin-inhalt'),fokus=inhalt?.contains(document.activeElement)?document.activeElement:null
     form.setAttribute('aria-busy','true')
+    if (inhalt) inhalt.inert=true
     if (taste) taste.disabled=true
     try {
       if (profil().terminversand && !['teilnahme','ausblenden'].includes(befehl.aktion)) befehl.perMail=true
@@ -419,7 +488,7 @@ const termine=(()=>{
         try {
           ziel=await senden(t?'/'+t.id:'',t?'PUT':'POST',t?{...befehl,version:t.version}:befehl)
         } catch (e) {
-          if (e.status!==409 || !await beiKonflikt?.()) throw e
+          if (e.status!==409 || !await beiKonflikt?.(befehl)) throw e
         }
       }
       ++abfrage
@@ -458,7 +527,12 @@ const termine=(()=>{
         return
       }
       status.textContent=e instanceof TypeError?'Verbindung unterbrochen. Versuche es erneut.':e.message
-    } finally { form.removeAttribute('aria-busy'); if (taste) taste.disabled=false }
+    } finally {
+      form.removeAttribute('aria-busy')
+      if (inhalt) inhalt.inert=false
+      if (taste) taste.disabled=false
+      if (form.isConnected) fokus?.focus({preventScroll:true})
+    }
   }
   function dialog(titel,inhalt,aktion,schliessen='Abbrechen') {
     const fenster=document.createElement('dialog')
@@ -743,17 +817,20 @@ const termine=(()=>{
     const geaendert=zeiten=>zeiten.length!==t.zeiten.length || zeiten.some((z,i)=>z!==t.zeiten[i])
     const verlust=zeiten=>t.zeiten.reduce((sum,z,i)=>sum+(zeiten.includes(z)?0:t.kreis.filter(k=>t.antworten[k]?.[i]).length),0)
     // Neue Antworten der Gäste dürfen begonnene Änderungen nicht verwerfen. Entfallen dadurch mehr Stimmen, entscheidet die Organisation erneut.
-    async function nachziehen() {
+    async function nachziehen(befehl) {
       const ich=profil().id
       const neu=await senden('/'+t.id)
       if (ich!==profil().id || !form.isConnected || neu.version===t.version || !gleicheSuche(t,neu) ||
         JSON.stringify(neu.kreis)!==JSON.stringify(t.kreis)) return false
-      const zeiten=zeitenLesen(form)
+      // Verglichen wird der gesendete Stand. Wurde das Formular trotz Sperre verändert, entscheidet die Organisation neu.
+      const zeiten=befehl.zeiten??t.zeiten
+      const gesendet=JSON.stringify(zeiten)===JSON.stringify(zeitenLesen(form)) &&
+        (befehl.gaeste??vorher).every(k=>auswahl.has(k)) && (befehl.gaeste??vorher).length===auswahl.size
       const bisher=verlust(zeiten)
       Object.assign(t,neu)
       abgleichen(auswahl)
-      if (verlust(zeiten)===bisher) return true
-      throw new Error('Inzwischen haben Gäste geantwortet. Deine Änderungen sind noch da. Prüfe die entfallenden Antworten und speichere erneut.')
+      if (gesendet && verlust(zeiten)===bisher) return true
+      throw new Error('Inzwischen haben Gäste geantwortet. Deine Änderungen sind noch da. Prüfe sie und speichere erneut.')
     }
     const beginn=()=>t.zeit?Date.parse(form.elements.zeit.value):Number(new FormData(form).get('zeit'))
     function abgleichen(wahl) {

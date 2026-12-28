@@ -355,6 +355,94 @@ try {
   await kim.click('dialog button[type=submit]')
   await kim.waitForSelector('[data-version="9"]')
   assert.equal(await kim.locator('[data-terminantwort] fieldset').count(),4)
+  // Hält die nächste Anfrage zum Schreiben an, wahlweise vor oder nach dem Server.
+  async function anhalten(p,vorServer) {
+    const erreicht=Promise.withResolvers(),frei=Promise.withResolvers()
+    let angehalten=false
+    await p.route('**/api/termine/*',async r=>{
+      if (r.request().method()!=='PUT' || angehalten) return r.fallback()
+      angehalten=true
+      const antwort=vorServer?null:await r.fetch()
+      erreicht.resolve()
+      await frei.promise
+      // Nach dem Neuladen gibt es die ursprüngliche Anfrage nicht mehr.
+      await (antwort?r.fulfill({response:antwort}):r.continue()).catch(()=>{})
+    })
+    return {erreicht:erreicht.promise,weiter:()=>frei.resolve()}
+  }
+  const ersteWahl=p=>p.locator('[data-terminantwort] fieldset').first()
+  const waehlen=(p,wahl)=>ersteWahl(p).locator('label').filter({hasText:wahl+' ·'}).click()
+  // Eine verspätete Auswahl darf die bestätigte Antwort aus einem zweiten Fenster nicht ersetzen.
+  await lea.reload()
+  const zweites=await lea.context().newPage()
+  zweites.setDefaultTimeout(5000)
+  await zweites.goto(lea.url())
+  await ersteWahl(zweites).waitFor()
+  const verspaetet=await anhalten(lea,true)
+  await waehlen(lea,'Vielleicht')
+  await verspaetet.erreicht
+  await waehlen(zweites,'Nein')
+  await zweites.getByText('Gespeichert',{exact:true}).waitFor()
+  verspaetet.weiter()
+  await lea.getByText('Inzwischen ist „Nein“ gespeichert.').waitFor()
+  await lea.getByRole('button',{name:'Aktuellen Stand laden'}).click()
+  await lea.getByText('Inzwischen ist „Nein“ gespeichert.').waitFor({state:'detached'})
+  await lea.waitForSelector('[data-version="10"]')
+  assert.equal(await ersteWahl(lea).locator('input:checked').inputValue(),'nein')
+  await zweites.reload()
+  await ersteWahl(zweites).waitFor()
+  assert.equal(await ersteWahl(zweites).locator('input:checked').inputValue(),'nein')
+  await zweites.close()
+  await lea.unroute('**/api/termine/*')
+  // Ein Wechsel vor der Bestätigung übersteht das Neuladen.
+  const unbestaetigt=await anhalten(lea,false)
+  await waehlen(lea,'Ja')
+  await unbestaetigt.erreicht
+  await waehlen(lea,'Vielleicht')
+  await lea.reload()
+  await lea.waitForSelector('[data-version="12"]')
+  assert.equal(await ersteWahl(lea).locator('input:checked').inputValue(),'vielleicht')
+  unbestaetigt.weiter()
+  await lea.unroute('**/api/termine/*')
+  await lea.reload()
+  await lea.waitForSelector('[data-version="12"]')
+  assert.equal(await lea.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('mitte-terminantwort:')).length),0)
+  // Nach geänderten Vorschlägen oder für ein anderes Konto wird keine gemerkte Auswahl gesendet.
+  await lea.evaluate(()=>{
+    const termin=document.querySelector('[data-termin]').dataset.termin
+    const zeit=document.querySelector('[data-zeit]').dataset.zeit
+    const m={wahl:'nein',vorher:'vielleicht',unbestaetigt:[]}
+    sessionStorage.setItem('mitte-terminantwort:'+profil().id+':'+termin+':'+zeit,JSON.stringify({...m,vorschlaege:0}))
+    sessionStorage.setItem('mitte-terminantwort:999:'+termin+':'+zeit,JSON.stringify({...m,vorschlaege:9}))
+  })
+  await lea.reload()
+  await lea.waitForSelector('[data-version="12"]')
+  assert.equal(await ersteWahl(lea).locator('input:checked').inputValue(),'vielleicht')
+  assert.equal(await lea.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('mitte-terminantwort:')).length),0)
+  // Geprüft und gespeichert wird derselbe Stand, auch wenn sich das Formular währenddessen ändert.
+  const offeneZeit=await lea.locator('[data-terminantwort] fieldset').evaluateAll(f=>f.findIndex(e=>!e.querySelector('input:checked')))
+  assert.ok(offeneZeit>=0)
+  await kim.reload()
+  await kim.getByRole('button',{name:'Termin ändern',exact:true}).click()
+  const ursprung=await zeiten.nth(offeneZeit).inputValue()
+  await zeiten.nth(offeneZeit).fill('2099-12-30T18:00')
+  await lea.locator('[data-terminantwort] fieldset').nth(offeneZeit).locator('label').filter({hasText:'Ja ·'}).click()
+  await lea.waitForSelector('[data-version="13"]')
+  const konflikt=await anhalten(kim,false)
+  await kim.click('dialog button[type=submit]')
+  await konflikt.erreicht
+  assert.ok(await kim.locator('dialog .termin-inhalt').evaluate(e=>e.inert))
+  await zeiten.nth(offeneZeit).evaluate((e,wert)=>{e.value=wert},ursprung)
+  konflikt.weiter()
+  await kim.getByText(/Inzwischen haben Gäste geantwortet/).waitFor()
+  assert.ok(await kim.locator('dialog .termin-inhalt').evaluate(e=>!e.inert))
+  assert.equal(await zeiten.count(),4)
+  await kim.unroute('**/api/termine/*')
+  await kim.click('dialog .termin-aktionen .weiter')
+  await kim.reload()
+  await kim.waitForSelector('[data-version="13"]')
+  await lea.reload()
+  assert.equal(await lea.locator('[data-terminantwort] fieldset').nth(offeneZeit).locator('input:checked').inputValue(),'ja')
   await kim.click('[data-bestaetigen]')
   await kim.locator('dialog input[type=radio]').first().check()
   await kim.selectOption('dialog [name=art]','adresse')
@@ -376,7 +464,7 @@ try {
   await lea.waitForSelector('[data-teilnahme=nein][aria-pressed=true]')
   assert.ok(await lea.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await kim.reload()
-  await kim.waitForSelector('[data-version="13"]')
+  await kim.waitForSelector('[data-version="17"]')
   assert.deepEqual(await kim.locator('.termin-teilnahme').allTextContents(),['Organisation','Offen','Abgelehnt'])
   const aktionen=kim.locator('.termin-links')
   assert.deepEqual((await aktionen.locator('a,button').allTextContents()).map(n=>n.trim()),
@@ -386,7 +474,7 @@ try {
   assert.equal(await kim.locator('[data-absagen]:focus').count(),1)
   await kim.keyboard.press('Enter')
   await kim.click('dialog button[type=submit]')
-  await kim.waitForSelector('[data-version="14"]')
+  await kim.waitForSelector('[data-version="18"]')
   assert.match(await (await lea.request.get(basis+ics)).text(),/METHOD:CANCEL/)
   await lea.goto(basis+'/os/termine')
   await lea.click('[data-fest]')

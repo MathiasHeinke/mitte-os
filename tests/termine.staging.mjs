@@ -230,6 +230,27 @@ test('Geänderte Zeiten gehen nur an Gäste mit offenen Antworten. Neue Gäste b
   assert.equal((await lea(pfad)).status,200)
 })
 
+test('Wer während des Versands alles beantwortet, bekommt keine Mail zu geänderten Zeiten',async t=>{
+  const {kim,lea,versand,post,ausgang,pool}=await umgebung(t,true,video,true)
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES('jonas@example.org','Jonas',$1)",[randomUUID()])
+  const id=randomUUID(),pfad='/api/termine/'+id
+  assert.equal((await kim('/api/termine','POST',{...plan,vorgang:id,gaeste:[2,3],perMail:true})).status,200)
+  await ausgang.warten()
+  assert.equal(post.length,2)
+  const senden=versand.senden,erreicht=Promise.withResolvers(),frei=Promise.withResolvers()
+  versand.senden=async(...a)=>{ erreicht.resolve(); await frei.promise; return senden(...a) }
+  const zeiten=[zeit,zeit+60000]
+  assert.equal((await kim(pfad,'PUT',{aktion:'vorschlaege',version:0,zeiten,perMail:true})).status,200)
+  await erreicht.promise
+  assert.equal((await lea(pfad,'PUT',{aktion:'antwort',version:1,werte:['ja','nein'],vorher:null})).status,200)
+  frei.resolve()
+  await ausgang.warten()
+  assert.deepEqual(post.slice(2).map(p=>p.mail),['max@example.org'])
+  assert.match(post[2].titel,/Zeiten geändert/)
+  const {rows:[{inhalt}]}=await pool.query('SELECT inhalt FROM mitte.termin WHERE id=$1',[id])
+  assert.equal(inhalt.post,undefined)
+})
+
 test('Eine noch wartende erste Einladung bleibt nach geänderten Zeiten die erste Einladung',()=>{
   const alt={zeiten:[zeit],von:1,kreis:[1,2,3],antworten:{},folge:0,post:{offen:[2]}}
   const neu={...alt,zeiten:[zeit,zeit+60000],vorschlagsversion:1}
