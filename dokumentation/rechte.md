@@ -19,6 +19,7 @@ MITTE OS kennt zwei Rollen:
 | --- | --- | --- |
 | Mitglieder einladen | Ja. Eigene offene Einladungen auch erneut | Ja. Offene Einladungen anderer auch erneut |
 | Konten sperren und wieder freigeben | Nein | Ja, außer dem eigenen |
+| [Eigenes Konto löschen](#eigenes-konto-löschen) | Ja, auf mitte.de | Nein |
 | [Bewerbungen](../apps/staging/bewerbungen.mjs) einsehen, bearbeiten und löschen | Nein | Ja |
 | [Passkeys](passkeys.md) einrichten, umbenennen und entfernen | Nur eigene | Nur eigene |
 | Team ändern | Nur im eigenen Team | Ja |
@@ -73,6 +74,27 @@ Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) kannst du jede App ei
 **Aufgaben.** Alle Mitglieder können Aufgaben übernehmen und weitergeben. Für „In Arbeit“ muss ein aktives Mitglied verantwortlich sein. Wer die Zuweisung ganz entfernen möchte, setzt die Aufgabe zuerst auf „Offen“ oder „Erledigt“.
 
 **Gesperrte Konten.** Wird ein Konto gesperrt, bleibt der Name in Projekten, Aufgaben und Teams stehen. Das Team kann ein Projekt an eine andere Person übertragen. Hat das Projekt kein Team und ist das Konto der Person gesperrt, die es erstellt hat, kann nur die Verwaltung es bearbeiten.
+
+## Eigenes Konto löschen
+
+Mitglieder löschen ihr Konto unter [Sicherheit](https://mitte.de/os/konto/sicherheit). Dafür brauchen sie Passwort und App-Code oder einen Passkey. Der [Dienst](../apps/staging/kontoloeschung.mjs) führt den Vorgang sofort aus. Er lässt sich nicht rückgängig machen.
+
+| Bereich | Was geschieht? |
+| --- | --- |
+| Profil und Konto | Name, E-Mail-Adresse, Ort, Foto, Kontaktangaben, Einstellungen und die eigene Bewerbung samt Verlauf werden gelöscht. |
+| Zugänge | Sitzungen, Passkeys, Wiederherstellungscodes, Einladungslink, KI-Apps und die Anmeldung bei Supabase werden entfernt. |
+| Beiträge | Diskussionen, Kommentare, Artikel, Aufgaben, Stimmen und gesendete Nachrichten bleiben samt Anhängen erhalten. Statt des Namens steht „Ehemaliges Mitglied“ mit der Kontonummer. Das gilt auch für @-Verweise. Einen Namen im frei geschriebenen Text ändert der Dienst nicht. |
+| Teams | Das Mitglied scheidet aus. Nur wenn es allein im Team war, bleibt sein Platz ohne Namen stehen. |
+| Projekte und Aufgaben | Die Zuständigkeit bleibt ohne Namen stehen und lässt sich wie bei gesperrten Konten übertragen. |
+| Termine | Eigene kommende Termine werden abgesagt. Wer dazu eine Kalendereinladung per E-Mail hat, erhält auch die Absage. Aus anderen kommenden Terminen scheidet das Mitglied aus. Vergangene bleiben unverändert. |
+| Aufnahmen | Wer die Aufnahme gestartet hat oder als letzte Person löschen kann, muss vor der Kontolöschung das Ende der Aufnahme und der Verarbeitung abwarten. Wenn kein anderes aktives Mitglied mit Löschrecht bleibt, fragt MITTE zusätzlich nach. Ohne diese Bestätigung bleiben Konto und Aufnahmen erhalten. Mit Bestätigung sind die betroffenen Videos sofort gesperrt. Der Aufnahmedienst entfernt die Dateien beim nächsten Abgleich. Heruntergeladene Kopien bleiben bestehen. |
+| Protokoll und Sicherungen | Das interne Protokoll behält die Kontonummer. In [Sicherungen](datensicherung.md) können die Angaben noch rund 31 Tage stehen. |
+
+In Diskussionen ersetzt MITTE auch automatisch erzeugte Namen über Zitaten, wenn sich der Name und die Quelle dem Konto zuordnen lassen. Frei geschriebene Namen, Codebeispiele und der zitierte Wortlaut bleiben erhalten.
+
+Ist Supabase gerade nicht erreichbar, ist das Konto trotzdem sofort geschlossen. Der Hauptdienst entfernt Foto und Anmeldung dann beim nächsten stündlichen Lauf. Die Verwaltung kann ein gelöschtes Konto nicht wieder freigeben. Dieselbe Adresse lässt sich neu einladen und erhält ein neues Konto ohne Verbindung zum alten.
+
+Verwaltungskonten sind ausgenommen, weil der Dienst ohne die eingetragene Verwaltung nicht startet und sich das Recht in der Anwendung nicht entziehen lässt. KI-Apps können kein Konto löschen.
 
 ## Vorschläge zur Diskussion
 

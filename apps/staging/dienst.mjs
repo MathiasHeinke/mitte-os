@@ -29,6 +29,7 @@ import { bewerbungen } from './bewerbungen.mjs'
 import { postausgang } from './postausgang.mjs'
 import { pruefe } from './regeln.mjs'
 import { seite, zugang } from './zugang.mjs'
+import { kontoloeschung } from './kontoloeschung.mjs'
 import { eigenerLink } from './einladungslink.mjs'
 import { abmeldepfad, passkeypfad, sitzungsdauer } from '../api/sitzung.mjs'
 import { oberflaeche, oberflaechenVersion, statischeDatei } from './dateien.mjs'
@@ -51,6 +52,8 @@ const meldungen={
   405:'Diese Anfrage wird hier nicht unterstützt.',
   409:'Der Name oder die Adresse ist schon vergeben. Bitte prüfe deine Angaben.',
   413:'Der Inhalt ist zu groß.',415:'Dieses Bildformat wird nicht unterstützt.',422:'Diese Adresse ist für den Versandtest nicht freigegeben.',
+  423:'Bitte beende zuerst deine laufende Aufnahme und warte, bis sie verarbeitet ist.',
+  428:'Bitte bestätige das Löschen der Aufnahmen, die nur du löschen kannst.',
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
@@ -76,6 +79,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
     'SELECT name FROM mitte.konto WHERE id=$1 AND aktiv AND uid IS NOT NULL',[nr])).rows[0],undefined,(von,an,zeit)=>anrufVermerken(pool,von,an,zeit))
   const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
   const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
+  const {loeschen}=kontoloeschung(pool,anbieter,speicher)
   const online=anwesenheit()
   const abgleichen=abgleichErstellen()
   const beitragsbild=beitragsbilder(pool,speicher)
@@ -268,6 +272,20 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let f
           try { f=JSON.parse(await lesen(req,32768)) } catch { pruefe(false) }
+          if (f?.aktion==='loeschen') {
+            pruefe(!profil.verwaltung && f.geprueft===true,403)
+            konto.begrenzen('sicherheit'+profil.id,12)
+            await konto.passkeys.bestaetigen(profil,f,false)
+            const geaendert=await loeschen(profil,f.aufnahmenLoeschen)
+            online.entfernen(profil.id)
+            if (empfang) await Promise.all(geaendert.filter(([t])=>!!t.live===live)
+              .map(([alt,neu])=>empfang.abgleichen(alt,neu).catch(()=>console.warn('Videoraum nach Kontolöschung noch nicht abgeglichen.'))))
+            void terminSenden?.()
+            await konto.hilfsdienst.melden(profil.mail,'Dein MITTE-Konto wurde gelöscht',
+              'Dein Profil und deine Zugänge sind entfernt. Deine Beiträge bleiben ohne deinen Namen erhalten. In Sicherungen können deine Angaben noch rund 31 Tage stehen.',false,true)
+            res.setHeader('Set-Cookie',cookie('sitzung','',0))
+            return json({ziel:'/anmelden?geloescht=1'})
+          }
           if (f?.aktion==='wechsel') {
             const v=await konto.hilfsdienst.geraet(profil,f)
             res.setHeader('Set-Cookie',cookie('anmeldung',konto.tauschMerken(v),300))
