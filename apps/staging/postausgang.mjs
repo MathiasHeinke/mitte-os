@@ -22,6 +22,16 @@ async function portraet(speicher,pfad,cache) {
   }
 }
 
+const bereiche={aufgabe:'aufgaben',frage:'fragen',wissen:'dokumente',feedback:'feedback'}
+async function kommentarLesen(pool,ziel) {
+  const [pfad,suche]=ziel.split('?'), [seite,id]=pfad.split('/')
+  const nummer=Number(new URLSearchParams(suche).get('kommentar'))
+  if (!nummer || !bereiche[seite]) return
+  const {rows:[k]}=await pool.query(`SELECT coalesce(inhalt->'beitraege',inhalt->'kommentare')->($3::int-1)->>'inhalt' AS inhalt
+    FROM mitte.eintrag WHERE bereich=$1 AND id=$2`,[bereiche[seite],id,nummer])
+  return k?.inhalt
+}
+
 // Einstellungen, Lesestand und Namen erst beim Versand lesen, denn dazwischen liegt bis zu eine halbe Stunde.
 async function sammlungZustellen(pool,versand,ursprung,h) {
   const {rows:[empfang]}=await pool.query(`SELECT COALESCE(persoenlich,'{}'::jsonb) AS persoenlich
@@ -33,6 +43,11 @@ async function sammlungZustellen(pool,versand,ursprung,h) {
   const {persoenlich}=empfang, namen=new Map(rows.map(k=>[k.id,k.name]))
   const offen=auswahl(sammlung,namen,art=>sofortmail(art,persoenlich),persoenlich||{})
   if (!offen.ereignisse.length) return 'gesperrt'
+  // Wer einen Kommentar korrigiert, soll nicht mit der früheren Fassung zitiert werden.
+  for (const e of offen.ereignisse) {
+    const inhalt=await kommentarLesen(pool,e.ziel)
+    if (inhalt) e.kontext={...e.kontext,...auszug(inhalt)}
+  }
   // Bleibt nur eine Neuigkeit übrig, erhält genau sie die ausführliche Vorlage.
   if (offen.ereignisse.length===1 && !offen.weitere) return offen.ereignisse[0]
   const brief=sammelmail(ursprung,offen,namen)
