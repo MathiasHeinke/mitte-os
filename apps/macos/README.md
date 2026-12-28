@@ -38,6 +38,12 @@ Weboberfläche und Server ermitteln ungelesene Nachrichten mit [denselben Regeln
 
 Direktlinks wie `mitte://os/aufgaben` öffnen die passende Seite in der installierten App. Bei abgelaufener Sitzung gilt der vorhandene Anmeldeablauf. Gewöhnliche HTTPS-Links von außerhalb öffnen sich weiterhin im Browser.
 
+## Anrufe und Videoanrufe
+
+Anrufe und Videoanrufe öffnen sich in einem [eigenen Fenster](../desktop/anruffenster.cjs). Der Arbeitsbereich bleibt daneben benutzbar. Nur die Raumseite von MITTE in diesem Fenster kann Kamera, Mikrofon und Bildschirm verwenden. macOS fragt beim ersten Mal nach Mikrofon und Kamera. Zum Teilen öffnet sich ab macOS 15 die Auswahl des Systems. Auf älteren Systemen zeigt Mitte Bildschirme und Fenster selbst an und benötigt dafür die Erlaubnis **Bildschirmaufnahme**. Alle Freigaben änderst du unter „Systemeinstellungen → Datenschutz & Sicherheit“.
+
+Ruft dich jemand an, während Mitte im Hintergrund läuft, erscheint die Mitteilung „Eingehender Anruf“ ohne Namen. Das Symbol im Dock hüpft. Sind Mitteilungen im Menü „Mitte“ abgeschaltet, klingelt es nur im Arbeitsbereich. Der Zugriff auf Kamera und Mikrofon braucht die Berechtigungen aus [`rechte.plist`](rechte.plist) und damit ein neu signiertes Paket.
+
 ## Mit Passkey anmelden
 
 Bei **Mit Passkey anmelden** öffnet die App die Passkey-Auswahl von macOS. Aktiviere dafür den gewünschten Anbieter in den Systemeinstellungen unter **Allgemein → Automatisch ausfüllen & Passwörter**. Bei [1Password](https://support.1password.com/macos-autofill/) muss das automatische Ausfüllen für macOS eingerichtet sein. Alternativ kannst du dich mit Passwort und App-Code anmelden.

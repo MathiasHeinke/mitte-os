@@ -10,6 +10,8 @@ Ab 0.2.0.4 tragen die Windows-App, beide Installer und der Starter eine Windows-
 
 Wer die erste Beta oder eine lokale Testversion nutzt, beendet Mitte mit Strg + Q und installiert die neue Fassung einmal über die vorhandene App. Ab Beta 2 sucht Mitte kurz nach dem Start und anschließend etwa alle vier Stunden nach Updates. Im Menü kannst du jederzeit „Nach Updates suchen …“ wählen. Mitte lädt das passende Paket im Hintergrund. Erst „Neu starten“ installiert es. Ungespeicherte Eingaben können den Neustart aufhalten.
 
+Anrufe und Videoanrufe öffnen sich in einem eigenen Fenster. Nur dort kann Mitte Kamera, Mikrofon und Bildschirm verwenden. Falls Windows den Zugriff blockiert, erlaube ihn unter **Einstellungen → Datenschutz und Sicherheit** für Desktop-Apps. Zum Teilen wählst du in Mitte einen Bildschirm oder ein Fenster aus. Bei einem Anruf im Hintergrund erscheint „Eingehender Anruf“ und das Symbol in der Taskleiste blinkt.
+
 ### Beta-Updates veröffentlichen
 
 Die App prüft die ECDSA-Signatur der [Versionsliste](https://github.com/christianreber/mitte-os/releases/download/windows-beta-aktuell/mitte-windows.json) mit dem eingebauten [öffentlichen Prüfschlüssel](update-pruefschluessel.txt). Aus der signierten Version und dem Prozessor ergibt sich eine feste GitHub-Adresse. Die App prüft Größe und SHA-512-Prüfsumme nach dem Download und unmittelbar vor der Installation. Eine gleich alte oder ältere Fassung wird nicht installiert.

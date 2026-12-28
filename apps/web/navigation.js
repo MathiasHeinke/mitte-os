@@ -179,6 +179,8 @@ function profilSchliessen() {
 }
 
 const inDesktopApp=()=>navigator.userAgent.includes('Electron/') || !!$('#mac-verlauf')
+// Frühere Desktop-Apps geben weder Kamera noch Mikrofon frei.
+const videoMoeglich=()=>!inDesktopApp() || 'video' in document.documentElement.dataset
 function appLaden() {
   const bisher=$('#app-laden')
   if (bisher?.open) return
@@ -386,4 +388,5 @@ function leiste() {
     ${profil().testbetrieb?'<span class="markierung testbetrieb" title="Änderungen sind auch auf mitte.de sichtbar und können E-Mails auslösen.">Staging · Echte Daten</span>':''}
     ${taste('suche','suche','Suchen')}</div>`
   anwesenheit.aktualisieren()
+  anrufe.aktualisieren()
 }

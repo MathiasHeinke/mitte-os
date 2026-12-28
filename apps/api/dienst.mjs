@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { lokaleTermine, kalender, terminVorschau } from './termine.mjs'
+import { anrufe, anrufpfad } from './anrufe.mjs'
 import { konferenzZugang, konferenzKopf, raumseite, einlass, wartebereich } from './konferenz.mjs'
 import { auswerten, lokaleUmfragen, umfrageOrt } from './umfragen.mjs'
 import { appDownloads } from './app-download.mjs'
@@ -210,6 +211,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
   const termine=lokaleTermine(db)
   const zugang=konferenzZugang()
   const empfang=wartebereich(zugang,termine.raum)
+  const direkt=anrufe(zugang,nr=>konten.mitglieder().find(p=>p.konto===nr))
   const download=appDownloads()
   const dienst=createServer(async (anfrage,antwort)=>{
     const senden=(status,inhalt='',format='text/plain; charset=utf-8')=>{
@@ -264,6 +266,27 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (anfrage.method==='PUT') online.melden(profil.id)
         else if (anfrage.method!=='GET') return senden(405)
         return json(online.liste())
+      }
+      const anruf=anrufpfad.exec(pfad)
+      if (anruf) {
+        if (!direkt) return senden(404)
+        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
+        const [,id,teil]=anruf
+        if (anfrage.method==='POST') {
+          if (teil==='einlass') return json(await direkt.einlass(id,profil))
+          if (teil==='beenden') return json(direkt.beenden(id,profil.id))
+          if (id) return senden(405)
+          if (anfrage.headers['content-type']!=='application/json') return senden(415)
+          const befehl=JSON.parse(await lesen(anfrage,128))
+          if (!sitzung.gueltig()) return senden(401)
+          return json(await direkt.starten(profil,befehl?.an))
+        }
+        if (teil || anfrage.method!=='GET') return senden(405)
+        if (id) return json(direkt.stand(id,profil.id))
+        const abbruch=new AbortController()
+        antwort.once('close',()=>abbruch.abort())
+        const stand=await direkt.eingehend(profil.id,url.searchParams.get('kennt'),abbruch.signal)
+        return sitzung.gueltig()?json(stand):senden(401)
       }
       const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|wartebereich|vorschau|kalender\.ics))?)?$/.exec(pfad)
       if (termin) {
@@ -395,6 +418,12 @@ export function lokalerDienst(datei,website=nachbarseite) {
       }
       const raum=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(pfad)
       if (raum && profil) {
+        const personen=direkt?.personen(raum[1],profil.id)
+        if (personen) {
+          konferenzKopf(antwort,zugang)
+          const {inhalt}=await dateiLesen('/os/konferenz.html',website)
+          return html(raumseite(inhalt,profil.id,konten.mitglieder().filter(p=>personen.includes(p.konto)),true))
+        }
         const t=termine.raum(raum[1])
         if (!zugang && !t?.kreis.includes(profil.id)) return senden(404)
         konferenzKopf(antwort,zugang)
@@ -447,12 +476,17 @@ export function lokalerDienst(datei,website=nachbarseite) {
       return senden(200,datei.inhalt,datei.format)
     } catch (fehler) {
       if (fehler.code==='ENOENT') return senden(404)
-      if ([403,404,409].includes(fehler.status)) return senden(fehler.status)
+      if ([403,404,409,429].includes(fehler.status)) return senden(fehler.status)
       if (fehler instanceof SyntaxError || fehler.status===400) return senden(400)
       if (fehler instanceof RangeError) return senden(413)
       senden(500)
     }
   })
+  const schliessen=dienst.close.bind(dienst)
+  dienst.close=fertig=>{
+    direkt?.stoppen()
+    return schliessen(fertig)
+  }
   dienst.on('close',()=>db.close())
   return dienst
 }

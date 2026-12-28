@@ -33,6 +33,7 @@ else
 fi
 npm test
 npm run test:app
+npm run test:anrufe
 node tests/passkey.cjs
 
 # Im Standardlauf genügt die aktuelle App. Frühere Fassungen brauchen den vollständigen Lauf.

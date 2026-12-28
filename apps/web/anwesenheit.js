@@ -36,7 +36,7 @@ const anwesenheit=(()=>{
       const dialog=fenster
       dialog.querySelector('button').onclick=()=>dialog.close()
       dialog.onclick=e=>{
-        if (e.target.closest('a')) dialog.close()
+        if (e.target.closest('a, [data-aktion]')) dialog.close()
         if (e.target===dialog && !dialog.matches(':hover')) dialog.close()
       }
       dialog.onclose=()=>{dialog.remove();if (fenster===dialog) fenster=null}
@@ -47,7 +47,7 @@ const anwesenheit=(()=>{
     function liste() {
       const ul=fenster.querySelector('ul')
       const html=leute.map(p=>`<li><a href="/os/mitglieder/${p.konto}">${mitgliedsbild(p.name,p.foto)}${text(p.name)}</a>
-        ${p.konto===konto?'<small>Du</small>':`<a href="/os/${text(gemeinsam.direkt(p.name))}" class="symbol" aria-label="Nachricht an ${text(p.name)}" title="Nachricht schreiben">${icon('post',18)}</a>`}</li>`).join('')
+        ${p.konto===konto?'<small>Du</small>':`<span class="zeile">${anrufe.taste(p.konto,p.name,true)}<a href="/os/${text(gemeinsam.direkt(p.name))}" class="symbol" aria-label="Nachricht an ${text(p.name)}" title="Nachricht schreiben">${icon('post',18)}</a></span>`}</li>`).join('')
       if (ul.vorlage!==html) {
         const fokus=ul.contains(document.activeElement)?document.activeElement.getAttribute('href'):null
         ul.innerHTML=ul.vorlage=html

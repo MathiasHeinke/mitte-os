@@ -2,9 +2,10 @@ const {app, BrowserWindow, WebContentsView, screen, ipcMain, Notification, shell
 const {existsSync, readFileSync, writeFileSync, renameSync, rmSync} = require('node:fs')
 const {join} = require('node:path')
 const {readFile} = require('node:fs/promises')
-const {ursprung, intern, arbeitsbereich, direktlink, extern} = require('./adressen.cjs')
+const {ursprung, intern, arbeitsbereich, videoraum, direktlink, extern} = require('./adressen.cjs')
 const {aktualisierung} = require('./aktualisierung.cjs')
 const {hintergrund, neueNachrichten} = require('./nachrichten.cjs')
+const {anruffenster} = require('./anruffenster.cjs')
 const {zentriert} = require('./fenstergroesse.cjs')
 const {menue} = require('./menue.cjs')
 const {zuruecksetzen: profilLeeren} = require('./profil.cjs')
@@ -65,7 +66,7 @@ function start() {
       const bild = await readFile(join(windows.symbole(), motiv[1] + '.ico'))
       return new Response(bild, {headers: {'Content-Type': 'image/x-icon', 'X-Content-Type-Options': 'nosniff'}})
     }
-    if (!/^\/(?:fenster\.(?:html|css|js)|medien\/(?:(?:Tal|macOS-[2-6])\.webp|Wortmarke\.svg))$/.test(pathname)) {
+    if (!/^\/(?:(?:fenster|freigabe)\.(?:html|css|js)|medien\/(?:(?:Tal|macOS-[2-6])\.webp|Wortmarke\.svg))$/.test(pathname)) {
       return new Response(null, {status: 404})
     }
     const formate = {html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', svg: 'image/svg+xml'}
@@ -118,7 +119,8 @@ function start() {
   const lokal = fenster.webContents
   const macPasskey = !!mac && app.isPackaged && ort === 'https://mitte.de'
   const ansicht = new WebContentsView({
-    webPreferences: {...schutz, partition: 'persist:mitte-os', preload: join(__dirname, 'arbeitsbereich.cjs'),
+    // Der Klingelton muss auch ohne vorherigen Klick in der App zu hören sein.
+    webPreferences: {...schutz, partition: 'persist:mitte-os', autoplayPolicy: 'no-user-gesture-required', preload: join(__dirname, 'arbeitsbereich.cjs'),
       additionalArguments: macPasskey ? ['--mitte-passkey'] : []}
   })
   const web = ansicht.webContents
@@ -337,7 +339,33 @@ function start() {
     else zaehler.stoppen()
   })
 
+  // Die Meldung nennt wie bei Nachrichten keinen Namen. Wer anruft, steht in der App.
+  let anrufhinweis, huepfen
+  function anrufBeenden() {
+    anrufhinweis?.close()
+    if (huepfen !== undefined) app.dock?.cancelBounce(huepfen)
+    if (windows && !fenster.isDestroyed()) fenster.flashFrame(false)
+    anrufhinweis = huepfen = undefined
+  }
+  function anrufMelden() {
+    anrufBeenden()
+    if (!hinweise || (fenster.isFocused() && zustand.seite === 'web')) return
+    huepfen = app.dock?.bounce('critical')
+    if (windows) fenster.flashFrame(true)
+    if (!Notification.isSupported()) return
+    anrufhinweis = new Notification({title: 'Mitte', body: 'Eingehender Anruf'})
+    anrufhinweis.once('click', zeigen)
+    anrufhinweis.show()
+  }
+  ipcMain.on('anruf', (e, wert) => {
+    if (!vertraut(e)) return
+    if (wert === true) anrufMelden()
+    else anrufBeenden()
+  })
+
   function zurAnmeldung() {
+    anrufBeenden()
+    anruf.schliessen()
     zaehler.stoppen()
     zaehlen(null)
     ziel = ort + '/os/'
@@ -369,6 +397,8 @@ function start() {
     })
   }
   aufrufen = url => {
+    // Ohne Anmeldung öffnet das Hauptfenster den Raum und fragt zuerst nach den Zugangsdaten.
+    if (url && warImArbeitsbereich && videoraum(url, ort)) return anruf.oeffnen(url)
     zeigen()
     if (!url) return
     ziel = url
@@ -416,8 +446,21 @@ function start() {
   lokal.setWindowOpenHandler(() => ({action: 'deny'}))
   const kopieren = (inhalt, recht) => inhalt === web && recht === 'clipboard-sanitized-write' &&
     web.isFocused() && arbeitsbereich(web.getURL(), ort)
-  sitzung.setPermissionRequestHandler((inhalt, recht, antwort) => antwort(kopieren(inhalt, recht)))
-  sitzung.setPermissionCheckHandler(kopieren)
+  const anruf = anruffenster({
+    sitzung, ort, schutz, ausserhalb: url => ausserhalb(url),
+    symbol: windows && (() => join(windows.symbole(), (symbol || '6') + '.ico')),
+    aufrufen(url) {
+      if (!arbeitsbereich(url, ort)) return false
+      aufrufen(url)
+      return true
+    }
+  })
+  sitzung.setPermissionRequestHandler((inhalt, recht, antwort, details) => {
+    if (kopieren(inhalt, recht)) return antwort(true)
+    anruf.anfragen(inhalt, recht, details).then(antwort, () => antwort(false))
+  })
+  sitzung.setPermissionCheckHandler((inhalt, recht, _herkunft, details) =>
+    kopieren(inhalt, recht) || anruf.erlaubt(inhalt, recht, details))
   // Bei macOS-Passwortmanagern wählt man direkt im Systemdialog. Andere
   // Geräte können die Kontenauswahl an Electron zurückgeben.
   if (process.platform === 'darwin') sitzung.on('select-webauthn-account', async (_e, details, antwort) => {
@@ -452,6 +495,11 @@ function start() {
       zurAnmeldung()
       return
     }
+    if (arbeitsbereich(web.getURL(), ort) && videoraum(e.url, ort)) {
+      e.preventDefault()
+      anruf.oeffnen(e.url)
+      return
+    }
     if (intern(e.url, ort)) return
     e.preventDefault()
     ausserhalb(e.url)
@@ -479,6 +527,12 @@ function start() {
     const anmeldung = ['/anmelden', '/zweiter-faktor', '/abmelden'].includes(new URL(url).pathname)
     if (warImArbeitsbereich !== imArbeitsbereich || anmeldung) historie.clear()
     warImArbeitsbereich = imArbeitsbereich
+    if (videoraum(url, ort)) {
+      // Ein Direktlink kann nach der Anmeldung hier landen. Anrufe laufen im eigenen Fenster.
+      anruf.oeffnen(url)
+      setImmediate(() => laden(ort + '/os/'))
+      return
+    }
     if (imArbeitsbereich) ziel = url
     seite = 'web'
     darstellen()
@@ -534,6 +588,7 @@ function start() {
   })
   web.on('destroyed', async () => {
     zaehler.stoppen()
+    anruf.schliessen()
     if (meldung && !meldung.webContents.isDestroyed()) meldung.webContents.close()
     await Promise.all([gespeichert, sitzung.cookies.flushStore().catch(() => {})])
     if (schliessen === 'zuruecksetzen') {

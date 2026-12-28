@@ -97,6 +97,14 @@ if (process.isMainFrame && location.pathname.startsWith('/os/')) {
         document.title = document.body.dataset.seite === 'info' ? 'Über Mitte' : document.title.replace(/ · MITTE OS$/, ' · Mitte')
       }
     }
+    // Erst diese App kann Videoanrufe führen. Die Weboberfläche blendet sie sonst aus.
+    document.documentElement.dataset.video = ''
+    // Nur melden, ob es klingelt. Namen verlassen die Weboberfläche nicht.
+    let klingelt = false
+    new MutationObserver(() => {
+      const jetzt = !!document.body.dataset.anruf
+      if (jetzt !== klingelt) ipcRenderer.send('anruf', klingelt = jetzt)
+    }).observe(document.body, {attributes: true, attributeFilter: ['data-anruf']})
     let zuletzt
     function abgleichen() {
       appName()
