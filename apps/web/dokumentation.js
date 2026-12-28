@@ -28,7 +28,7 @@ const dokumentation = (() => {
   function suchbar() {
     return daten.dokumente.map(artikel => {
       const {titel,inhalt,person} = aktuell(artikel)
-      return ['wissen/'+artikel.id, titel, [titel,inhalt,person,...(artikel.kommentare||[]).map(k=>k.inhalt)]]
+      return ['wissen/'+artikel.id, titel, [titel,inhalt,person,...loeschungen.vorhandene(artikel.kommentare).map(k=>k.inhalt)]]
     })
   }
 
@@ -46,12 +46,12 @@ const dokumentation = (() => {
     const artikel = [...daten.dokumente].sort((a,b) => aktuell(b).zeit - aktuell(a).zeit)
     return kopf('Dokumentation',`<a href="/os/wissen/neu" class="primaer doku-knopf">${icon('plus',16)}${neu}</a>`) +
       `<div class="liste">${artikel.map(a => {
-        const {titel} = aktuell(a)
+        const {titel} = aktuell(a), anzahl = loeschungen.vorhandene(a.kommentare).length
         return `<a class="reihe doku-titel" href="/os/wissen/${a.id}" title="${text(titel)}">
           ${icon(vorlage(a.id)?.[2] || 'buch',17)}
           <span class="kurz">${text(titel)}</span>
           ${entwuerfe.has(schluessel(a.id)) ? '<span class="markierung">Entwurf</span>' : ''}
-          ${a.kommentare?.length ? `<span class="doku-anzahl" aria-label="${a.kommentare.length} ${a.kommentare.length===1?'Kommentar':'Kommentare'}">${icon('chat',15)}${a.kommentare.length}</span>` : ''}
+          ${anzahl ? `<span class="doku-anzahl" aria-label="${anzahl} ${anzahl===1?'Kommentar':'Kommentare'}">${icon('chat',15)}${anzahl}</span>` : ''}
         </a>`
       }).join('')}</div>`
   }
@@ -69,6 +69,7 @@ const dokumentation = (() => {
   }
   function lesen(artikel,reiter) {
     const {id,fassungen,kommentare=[]} = artikel
+    const anzahl = loeschungen.vorhandene(kommentare).length
     const index = /^v\d+$/.test(reiter) ? Number(reiter.slice(1))-1 : -1
     const fassung = fassungen[index] || aktuell(artikel)
     const offen = reiter === 'historie' || !!fassungen[index]
@@ -86,7 +87,7 @@ const dokumentation = (() => {
         ${fassung.id === 'vorlage' ? '<span class="markierung">Beispiel</span>' : ''}
         <div class="doku-verweise">
           ${istAktuell ? `<a class="weiter" href="/os/${mitEinstieg(ziel+'/kommentare')}">
-            ${icon('chat',16)} ${kommentare.length?'Kommentare ('+kommentare.length+')':'Kommentieren'}
+            ${icon('chat',16)} ${anzahl?'Kommentare ('+anzahl+')':'Kommentieren'}
           </a>` : ''}
           <a class="weiter" href="/os/${mitEinstieg(ziel+(offen ? '' : '/historie'))}" aria-expanded="${offen}">
             ${icon('verlauf',16)} Historie (${fassungen.length})

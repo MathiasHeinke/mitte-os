@@ -4,7 +4,7 @@ import { geplant, projektstatusGueltig } from '../api/projektstatus.mjs'
 import { releases, releaseplanungPruefen } from '../api/releaseplanung.mjs'
 import { aufgabenstatusGueltig } from '../api/aufgabenstatus.mjs'
 import { stimmenErgaenzen, stimmenGueltig, mitStimmenVon } from '../api/zustimmung.mjs'
-import { antwortbezugGueltig, kommentarGueltig, startbeitragGueltig } from '../api/kommentare.mjs'
+import { antwortbezugGueltig, kommentarGueltig, loeschungGueltig, startbeitragGueltig } from '../api/kommentare.mjs'
 import { z } from 'zod'
 import { isDeepStrictEqual as gleich } from 'node:util'
 
@@ -18,7 +18,7 @@ const person=z.string().max(48)
 const inhalt=z.string().max(100000)
 const zeit=z.number().int().positive().max(8640000000000000)
 const textfassung=z.strictObject({person,inhalt:inhalt.min(1),zeit})
-const kommentar=textfassung.extend({bearbeitet:z.literal(true).optional()})
+const kommentar=textfassung.extend({bearbeitet:z.literal(true).optional(),geloescht:z.literal(true).optional()})
 const kommentarMitUmfrage=kommentar.extend({umfrage:umfrage.optional()})
 const beitrag=kommentarMitUmfrage.extend({anzahl:z.literal(0),zustimmung:z.array(person),ablehnung:z.array(person).optional(),antwortAuf:z.number().int().positive().optional()})
 const schritt=z.strictObject({person:z.string().min(1).max(100),zeit,abgeschlossen:z.boolean().optional(),
@@ -52,12 +52,12 @@ export const paket=z.strictObject({
 function nurAnhaengen(alt,neu,ich) {
   pruefe(gleich(alt,neu.slice(0,alt.length)) && neu.slice(alt.length).every(e=>e.person===ich),403)
 }
-function kommentarePruefen(alt,neu,ich) {
+function kommentarePruefen(alt,neu,profil) {
   pruefe(alt.length<=neu.length,403)
   for (const [i,k] of neu.entries()) {
-    if (i<alt.length) pruefe(kommentarGueltig(alt[i],k,ich),403)
+    if (i<alt.length) pruefe(kommentarGueltig(alt[i],k,profil.name) || loeschungGueltig(alt[i],k,profil),403)
     else {
-      pruefe(k.person===ich,403)
+      pruefe(k.person===profil.name && !k.geloescht,403)
       pruefe(k.inhalt.trim())
     }
   }
@@ -74,7 +74,7 @@ function fragePruefen(f,alt,profil) {
   }
   // Ältere Diskussionen und Oberflächen kennen die Stimmen dagegen und die Zustimmung zum Ausgangsbeitrag noch nicht.
   stimmenErgaenzen(f,alt,ich)
-  f.beitraege.forEach((b,i)=>stimmenErgaenzen(b,alt.beitraege[i],ich))
+  f.beitraege.forEach((b,i)=>{ if (!b.geloescht) stimmenErgaenzen(b,alt.beitraege[i],ich) })
   const stimmen=e=>[e.zustimmung??[],e.ablehnung??[]]
   const historie=alt.verlauf
   const vorher=historie.at(-1)
@@ -92,14 +92,22 @@ function fragePruefen(f,alt,profil) {
     }
     return
   }
-  pruefe(gleich(f.verlauf,historie) && !fertig && f.beitraege.length>=alt.beitraege.length &&
+  // Nach dem Abschluss bleibt der Austausch unverändert. Nur die Verwaltung kann noch Beiträge löschen.
+  if (fertig) {
+    pruefe(gleich(f.verlauf,historie) && f.zeit===alt.zeit && gleich(stimmen(alt),stimmen(f)) &&
+      f.beitraege.length===alt.beitraege.length && profil.verwaltung &&
+      f.beitraege.every((b,i)=>gleich(b,alt.beitraege[i]) || loeschungGueltig(alt.beitraege[i],b,profil)),403)
+    return
+  }
+  pruefe(gleich(f.verlauf,historie) && f.beitraege.length>=alt.beitraege.length &&
     stimmenGueltig(f,alt,ich),403)
   // Eine Stimme allein verändert nicht den Zeitpunkt des letzten Beitrags.
   if (f.beitraege.length===alt.beitraege.length) pruefe(f.zeit===alt.zeit,403)
   for (const [i,b] of f.beitraege.entries()) {
     const v=alt.beitraege[i]
     pruefe(antwortbezugGueltig(b,i))
-    if (!v) pruefe(b.person===ich && !b.zustimmung.length && !b.ablehnung?.length && b.inhalt.trim(),403)
+    if (b.geloescht) pruefe(v && (gleich(b,v) || loeschungGueltig(v,b,profil)),403)
+    else if (!v) pruefe(b.person===ich && !b.zustimmung.length && !b.ablehnung?.length && b.inhalt.trim(),403)
     else pruefe(kommentarGueltig(v,mitStimmenVon(b,v),ich) && stimmenGueltig(b,v,ich),403)
   }
 }
@@ -138,7 +146,7 @@ export function validieren(bereich,wert,alt,daten,profil) {
     else {
       pruefe(gleich({...e,kommentare:alt.kommentare,erledigt:alt.erledigt},alt),403)
       if (e.erledigt!==alt.erledigt) pruefe(admin || ich===alt.person,403)
-      kommentarePruefen(alt.kommentare,e.kommentare,ich)
+      kommentarePruefen(alt.kommentare,e.kommentare,profil)
     }
   } else if (bereich==='aufgaben') {
     pruefe(!e.person || alt?.person===e.person || bekannt(e.person))
@@ -149,14 +157,14 @@ export function validieren(bereich,wert,alt,daten,profil) {
     }
     pruefe(e.erstelltVon===(alt?.erstelltVon??ich) && e.fertig===(e.status==='fertig'),403)
     if (alt) pruefe(e.nummer===alt.nummer && e.frage===alt.frage,403)
-    kommentarePruefen(alt?.kommentare||[],e.kommentare,ich)
+    kommentarePruefen(alt?.kommentare||[],e.kommentare,profil)
   } else if (bereich==='fragen') fragePruefen(e,alt,profil)
   else if (bereich==='dokumente') {
     pruefe(new Set(e.fassungen.map(f=>f.id)).size===e.fassungen.length)
     nurAnhaengen(alt?.fassungen||[],e.fassungen,ich)
     // Ältere Artikel enthalten noch keine Kommentarliste.
     const bisher=alt?.kommentare||[], kommentare=e.kommentare||[]
-    kommentarePruefen(bisher,kommentare,ich)
+    kommentarePruefen(bisher,kommentare,profil)
   }
   return e
 }

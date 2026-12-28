@@ -59,6 +59,8 @@ test('Berliner Montag, beide Rückblicke als Standard, vollständige Woche und p
   await eintrag('fragen','Nur wöchentlich','2026-03-28T22:59:59Z')
   await eintrag('fragen','Erst morgen','2026-03-29T22:00:00Z')
   await eintrag('fragen','Wieder aktiv',alt,{beitraege:[{zeit,inhalt:'Antworttext'},{zeit:zeit+1}]})
+  await eintrag('fragen','Antwort zurückgezogen',alt,{beitraege:[{zeit}]})
+  await pool.query("UPDATE mitte.eintrag SET geloescht='{1}' WHERE inhalt->>'titel'='Antwort zurückgezogen'")
   await eintrag('fragen','Alter Beitrag',alt,{zeit,beitraege:[{zeit:Date.parse(alt),bearbeitet:true}]})
   await eintrag('fragen','Geschlossen',alt,{verlauf:[{zeit,ergebnis:'Erst mobil testen'}]})
   await eintrag('projekte','Neues Projekt',sonntag)
@@ -72,6 +74,7 @@ test('Berliner Montag, beide Rückblicke als Standard, vollständige Woche und p
   await Promise.all([ausgang(),postausgang(pool,versand,ursprung)()])
   assert.equal(await planen(),0)
   assert.equal(post.length,3)
+  for (const brief of post) assert.doesNotMatch(brief.text,/Antwort zurückgezogen/)
   const tag=post.find(b=>b.titel==='Gestern bei MITTE')
   assert.equal(tag.mail,'kim@example.org')
   assert.match(tag.html,/Frage &lt;b&gt;mit HTML&lt;\/b&gt;/)
@@ -270,6 +273,8 @@ test('Der Wochenbrief verlinkt Vorstellungen vor Profilen und bindet Fotos nur b
   }
   const doppelt=await vorstellung(kai,'2026-03-26T14:00:00Z')
   const ohne=await vorstellung(kai,'2026-03-27T14:00:00Z')
+  // Eine gelöschte Antwort zählt nicht.
+  await pool.query(`UPDATE mitte.eintrag SET geloescht='{1}',inhalt=jsonb_set(inhalt,'{beitraege}','[{"zeit":1}]') WHERE id=$1`,[ohne])
   const mit=await vorstellung(lea,sonntag,true)
   await vorstellung(tom,sonntag)
   await vorstellung(eva,sonntag)

@@ -134,7 +134,7 @@ test('Schon vor der Umstellung geänderte Namen bleiben bei älteren Schreibzugr
   const alt=await lesen()
   await pool.query("UPDATE mitte.konto SET name='Jona Neu' WHERE id=2")
   await pool.query("UPDATE mitte.konto SET name='Jona' WHERE id=3")
-  await migrationen(pool,{anwenden:true,erwartet:['003_namenswechsel.sql','004_umfragen.sql','005_termine.sql','006_bewerbungsentwurf.sql']})
+  await migrationen(pool,{anwenden:true,erwartet:['003_namenswechsel.sql','004_umfragen.sql','005_termine.sql','006_bewerbungsentwurf.sql','007_geloeschte_kommentare.sql']})
   const stand=await lesen()
   assert.ok(stand.version>alt.version)
   assert.equal(stand.fassungen['fragen/'+id],2)
@@ -186,7 +186,7 @@ test('Bisherige Datenbank bleibt vor der Freigabe mit dem neuen Dienst lesbar',a
   await pool.query(`DROP TABLE mitte.bewerbungsentwurf,mitte.termin; DROP TRIGGER namenswechsel ON mitte.konto;
     DROP FUNCTION mitte.namenswechsel();
     DROP TRIGGER bezuege_sichern ON mitte.eintrag;
-    ALTER TABLE mitte.eintrag DROP COLUMN bezuege, DROP COLUMN umfrage;
+    ALTER TABLE mitte.eintrag DROP COLUMN bezuege, DROP COLUMN umfrage, DROP COLUMN geloescht;
     ALTER TABLE mitte.hinweis DROP COLUMN ausloeser, DROP COLUMN gespraech, DROP COLUMN sammeln_bis;
     DROP FUNCTION mitte.kontobezuege(); DROP TABLE mitte.migration`)
   const id=randomUUID()
@@ -195,7 +195,7 @@ test('Bisherige Datenbank bleibt vor der Freigabe mit dem neuen Dienst lesbar',a
   const p={id:1,name:'Lea',mail:'lea@example.org'}
   const vorher=await laden(pool,p,null,versand)
   const offen=await migrationen(pool)
-  assert.deepEqual(offen,['001_kontobezuege.sql','002_versand.sql','003_namenswechsel.sql','004_umfragen.sql','005_termine.sql','006_bewerbungsentwurf.sql'])
+  assert.deepEqual(offen,['001_kontobezuege.sql','002_versand.sql','003_namenswechsel.sql','004_umfragen.sql','005_termine.sql','006_bewerbungsentwurf.sql','007_geloeschte_kommentare.sql'])
   await assert.rejects(migrationen(pool,{anwenden:true,erwartet:[]}),/Freigabe/)
   await migrationen(pool,{anwenden:true,erwartet:offen})
   assert.deepEqual((await laden(pool,p,null,versand)).daten,vorher.daten)

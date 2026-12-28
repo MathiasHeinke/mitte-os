@@ -96,7 +96,7 @@ function startseite() {
   const themen=offene().filter(f=>!gezeigt.has('frage/'+f.id))
   const aktuell=themen.filter(f=>!f.vorstellung && !f.umfrage?.zentral)
   const fragen=aktuell.slice(0,4)
-  const still=aktuell.find(f=>!f.beitraege.length && f.person!==profil().name)
+  const still=aktuell.find(f=>!loeschungen.vorhandene(f.beitraege).length && f.person!==profil().name)
   if (still && !fragen.includes(still)) fragen.push(still)
   const hilfe=mitmachen().filter(a=>!gezeigt.has('aufgabe/'+a.id)).slice(0,4)
   const vorstellungen=themen.filter(f=>f.vorstellung).slice(0,2)

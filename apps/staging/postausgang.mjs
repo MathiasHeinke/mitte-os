@@ -21,6 +21,20 @@ async function portraet(speicher,pfad,cache) {
   }
 }
 
+// Zwischen Auftrag und Versand kann ein Kommentar gelöscht worden sein.
+// Liefert aus einer Liste von Zielen wie „frage/<id>?kommentar=2“ die gelöschten.
+const bereiche={aufgabe:'aufgaben',frage:'fragen',wissen:'dokumente',feedback:'feedback'}
+export async function geloeschteZiele(pool,ziele) {
+  const liste=ziele.map(ziel=>{
+    const [pfad,suche]=ziel.split('?'), [seite,id]=pfad.split('/')
+    return {ziel,bereich:bereiche[seite],id,nr:Number(new URLSearchParams(suche).get('kommentar'))}
+  }).filter(z=>z.bereich && z.nr)
+  if (!liste.length) return new Set()
+  const {rows}=await pool.query(`SELECT z.ziel FROM jsonb_to_recordset($1::jsonb) AS z(ziel text,bereich text,id uuid,nr int)
+    JOIN mitte.eintrag e ON e.bereich=z.bereich AND e.id=z.id WHERE to_jsonb(e)->'geloescht' @> to_jsonb(z.nr)`,[JSON.stringify(liste)])
+  return new Set(rows.map(z=>z.ziel))
+}
+
 async function zustellen(pool,versand,ursprung,speicher,h,cache) {
   if (!h.mail || !versand.erlaubt(h.mail)) return 'gesperrt'
   if (h.art==='tagesrueckblick' || h.art==='wochenrueckblick') {
@@ -48,6 +62,12 @@ async function zustellen(pool,versand,ursprung,speicher,h,cache) {
     if (!sofortmail(h.art,{mail:empfang.einstellungen})) return 'gesperrt'
     if (h.art==='antwort' && h.ziel.startsWith('frage/') && empfang.stumm?.includes(h.ziel.slice(6).split('?')[0])) return 'gesperrt'
     const daten={...kontext,name:person.name,foto}
+    if ((await geloeschteZiele(pool,[kontext.sammelziel??h.ziel])).size) {
+      // Eine Sammelmail kündigt noch frühere Erwähnungen an, zitiert aber den gelöschten Text nicht mehr.
+      if (!(kontext.anzahl>1)) return 'gesperrt'
+      delete daten.text
+      delete daten.anhang
+    }
     if (direkt) Object.assign(daten,{gruppe:empfang.gruppe},empfang.inhalt?auszug(empfang.inhalt):
       {text:'Du hast eine neue Nachricht. Öffne dein Gespräch in MITTE OS, um sie zu lesen.'})
     brief=hinweismail(ursprung,{...h,empfaenger:empfang.name},daten)

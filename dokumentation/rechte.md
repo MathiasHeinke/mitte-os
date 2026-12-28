@@ -29,10 +29,14 @@ MITTE OS kennt zwei Rollen:
 | Aufgaben einem Release zuordnen, ablehnen oder wieder öffnen | Ja, alle | Ja, alle |
 | Aufgaben bearbeiten | Ja, alle | Ja, alle |
 | Startbeitrag in einer offenen Diskussion ohne Umfrage bearbeiten | Nur eigene | Nur eigene |
+| Kommentare und Antworten bearbeiten | Nur eigene. In Diskussionen, solange sie offen sind | Nur eigene. In Diskussionen, solange sie offen sind |
+| Kommentare und Antworten löschen | Nur eigene. In Diskussionen, solange sie offen sind | Ja, alle. Auch in abgeschlossenen Diskussionen |
 | Diskussion abschließen oder wieder öffnen | Nur, wer sie eröffnet hat | Ja |
 | Entscheidung festhalten oder wieder öffnen | Nein | Ja. Zum Festhalten gehört eine Begründung |
 
 Vorstellungen lassen sich nicht abschließen. Eine festgehaltene Entscheidung lässt sich nur ändern, indem die Verwaltung sie wieder öffnet und neu festhält. Der bisherige Stand bleibt im Verlauf.
+
+Beim Löschen entfallen Text, Umfrage, Stimmen und Verweise auf Anhänge. Die Stelle im Verlauf bleibt mit einem Hinweis stehen, damit Links auf spätere Beiträge stimmen. Löscht die Verwaltung einen fremden Kommentar, hält das interne Protokoll Zeitpunkt, Konto und Stelle fest, aber keinen Inhalt. Startbeiträge, Aufgaben, Artikel und Nachrichten lassen sich nicht löschen.
 
 Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs). Für Bewerbungen und Passkeys gelten die oben verlinkten Regeln. Auf dem gemeinsamen Testdienst sind Bewerbungen gesperrt. Dort kann man sich mit bestehenden Passkeys anmelden. Die übrigen Rechte für gemeinsame Inhalte stehen in den [Regeln](../apps/staging/regeln.mjs).
 
@@ -50,7 +54,7 @@ Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs). Für Be
 
 Für [Bewerbungen](../apps/mcp/README.md#bewerbungen) braucht jede App eine eigene Freigabe. Bestehende Verbindungen erhalten keinen Zugriff. Auch der lokale MCP-Server benötigt die ausdrückliche Einstellung `MITTE_BEWERBUNGEN=1`.
 
-Einladungen, Kontoverwaltung, Profileinstellungen und lokale Dateien bleiben über den Webzugang gesperrt. Die App kann dort auch keine Entscheidungen festhalten oder aufheben. Das gilt selbst für Verwaltungskonten.
+Einladungen, Kontoverwaltung, Profileinstellungen und lokale Dateien bleiben über den Webzugang gesperrt. Die App kann dort auch keine Kommentare löschen und keine Entscheidungen festhalten oder aufheben. Das gilt selbst für Verwaltungskonten.
 
 Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) kannst du jede App einzeln trennen. Die Freigabe endet auch beim Abmelden der zugehörigen Browsersitzung oder spätestens nach 31 Tagen. Den Morgenüberblick per E-Mail schaltest du unabhängig davon unter [Benachrichtigungen](https://mitte.de/os/konto/benachrichtigungen) aus.
 

@@ -30,11 +30,11 @@ async function abschnitte(pool,von,bis,wochenbrief,morgen=false) {
       CASE WHEN inhalt->>'status'='fertig' THEN erledigt_am END AS erledigt_am,
       inhalt#>>'{verlauf,-1,ergebnis}' AS ergebnis,inhalt#>>'{verlauf,-1,zeit}' AS entscheidung,
       inhalt#>'{verlauf,-1,abgeschlossen}' AS abgeschlossen,
-      reaktion.antwort,reaktion.anzahl,coalesce(jsonb_array_length(inhalt->'beitraege'),0)=0 AS unbeantwortet
-    FROM mitte.eintrag CROSS JOIN LATERAL (
+      reaktion.antwort,reaktion.anzahl,coalesce(jsonb_array_length(inhalt->'beitraege'),0)=coalesce(jsonb_array_length(geloescht.nummern),0) AS unbeantwortet
+    FROM mitte.eintrag e CROSS JOIN LATERAL (SELECT nullif(to_jsonb(e)->'geloescht','null') AS nummern) geloescht CROSS JOIN LATERAL (
       SELECT max((b->>'zeit')::bigint) AS antwort,count(*)::int AS anzahl
-      FROM jsonb_array_elements(inhalt->'beitraege') b
-      WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2
+      FROM jsonb_array_elements(inhalt->'beitraege') WITH ORDINALITY AS a(b,nr)
+      WHERE (b->>'zeit')::bigint >= $1 AND (b->>'zeit')::bigint < $2 AND (geloescht.nummern @> to_jsonb(nr)) IS NOT TRUE
     ) reaktion WHERE bereich='fragen'
       OR (bereich='projekte' AND angelegt >= $3 AND angelegt < $4)
       OR (bereich='aufgaben' AND inhalt->>'status'='fertig' AND erledigt_am >= $3 AND erledigt_am < $4)
