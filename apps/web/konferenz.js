@@ -737,6 +737,12 @@ import {raumgeraete} from './raumgeraete.js'
       if (ende) return
       if (einstieg.hidden) return beenden('Die Verbindung wurde unterbrochen.')
       if (gast) return beenden('Bitte öffne den Anruflink erneut und frage nach Einlass.')
+      if (direkt) {
+        // Der Anruf kann während des Beitritts abgelehnt oder beendet worden sein.
+        const stand=await laden().catch(()=>null)
+        if (ende) return
+        if (stand?.status==='beendet') return anrufende(stand)
+      }
       verbindung=false
       bereit()
       holen('einlass').textContent='Verbindung fehlgeschlagen. '+(direkt?'Versuche es erneut.':'Prüfe den Termin und versuche es erneut.')

@@ -132,6 +132,14 @@ try {
   await kim.click(karte+' .ablehnen')
   await rueckruf.getByText('Anruf abgelehnt').waitFor()
 
+  // Lehnt Max ab, bevor Kims Seite beigetreten ist, nennt sie den Grund statt eines Verbindungsfehlers.
+  await kim.context().route('**/einlass',async r=>{
+    await Promise.all([max.waitForResponse(a=>a.url().endsWith('/beenden')),max.click(karte+' .ablehnen')])
+    await r.continue()
+  },{times:1})
+  const [frueh]=await Promise.all([kim.waitForEvent('popup'),kim.click('main [data-aktion=anrufen]')])
+  await frueh.getByText('Anruf abgelehnt').waitFor()
+
   assert.deepEqual(fehler,[])
   console.log('Direkte Anrufe mit Klingeln, Annehmen, Ablehnen, Besetzt und Rückruf in Chrome geprüft.')
 } finally {
