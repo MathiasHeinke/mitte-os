@@ -448,7 +448,7 @@ const beitraege = (() => {
         (darfLoeschen(k,geschlossen)?taste('kommentar-loeschen','loeschen','Kommentar löschen',i):'')
       return {stift,inhalt:k.umfrage && k.umfrage.titel===k.inhalt?'':lesen(k.inhalt)}
     }
-    const konflikt=geschlossen || k.inhalt!==entwurf.basis
+    const konflikt=geschlossen || k.geloescht || k.inhalt!==entwurf.basis
     const meldung=k.geloescht?loeschungen.wortlaut:geschlossen?'Die Diskussion wurde inzwischen abgeschlossen.':'Dieser Kommentar wurde inzwischen geändert.'
     const eingabe=`<textarea rows="2" name="inhalt" required aria-label="Kommentar bearbeiten">${text(entwurf.inhalt)}</textarea>`
     return {stift:'',inhalt:`<form id="korrektur-${i}" data-korrektur="${i}" ${konflikt?'data-konflikt':''}>

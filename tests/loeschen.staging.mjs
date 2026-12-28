@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
-import {postausgang} from '../apps/staging/postausgang.mjs'
+import {geloeschteZiele,postausgang} from '../apps/staging/postausgang.mjs'
 import {bildLesen,laden,speichern,umfrageErgebnis} from '../apps/staging/daten.mjs'
 import loeschungen from '../apps/web/geloescht.js'
 
@@ -100,12 +100,38 @@ test('Gelöscht bleibt gelöscht, auch wenn die bisherige Version den Eintrag da
   await setzen(nora,'fragen',{...f,beitraege:[{...beitrag,ablehnung:[nora.name]}]},2)
   const leer=loeschungen.leeren(beitrag)
   await setzen(lea,'fragen',{...f,beitraege:[leer]},3)
-  const {rows:[e]}=await pool.query('SELECT inhalt,zusatz,gegenstimmen FROM mitte.eintrag WHERE id=$1',[f.id])
-  const {geloescht,...bekannt}=leer
-  assert.deepEqual(e,{inhalt:{...f,zeit:e.inhalt.zeit,beitraege:[{...bekannt,zeit:e.inhalt.beitraege[0].zeit}]},zusatz:null,gegenstimmen:null})
+  const {rows:[e]}=await pool.query('SELECT inhalt,zusatz,gegenstimmen,geloescht FROM mitte.eintrag WHERE id=$1',[f.id])
+  const {geloescht:_,...bekannt}=leer
+  assert.deepEqual(e,{inhalt:{...f,zeit:e.inhalt.zeit,beitraege:[{...bekannt,zeit:e.inhalt.beitraege[0].zeit}]},zusatz:null,gegenstimmen:null,geloescht:[1]})
   // Die bisherige Version ersetzt Inhalt und Zusatz vollständig aus den ihr bekannten Feldern.
   e.inhalt.beitraege.push({...beitrag,person:nora.name,inhalt:'Antwort aus der alten App'})
   await pool.query('UPDATE mitte.eintrag SET inhalt=$2,zusatz=NULL,fassung=fassung+1 WHERE id=$1',[f.id,e.inhalt])
   const {beitraege}=await lesen(lea,'fragen')
   assert.deepEqual(beitraege.map(b=>!!b.geloescht),[true,false])
+  // Auch eine Korrektur des Hinweises in der bisherigen Version macht die Löschung nicht rückgängig.
+  Object.assign(e.inhalt.beitraege[0],{inhalt:'Doch wieder da',zustimmung:[nora.name]})
+  await pool.query('UPDATE mitte.eintrag SET inhalt=$2,zusatz=$3,fassung=fassung+1 WHERE id=$1',[f.id,e.inhalt,{bearbeitet:[0]}])
+  assert.deepEqual((await lesen(nora,'fragen')).beitraege,beitraege)
+})
+
+test('Ein Kommentar mit dem Wortlaut des Hinweises gilt nicht als gelöscht',async t=>{
+  const {pool,setzen,lesen,kim,lea,nora}=await umgebung(t)
+  const umfrage={titel:'Wann?',optionen:['Heute','Morgen'],mehrfach:false,ohneNamen:false,frist:null}
+  const a=aufgabe(lea.name)
+  await setzen(lea,'aufgaben',a)
+  a.kommentare=[{person:lea.name,zeit:Date.now(),inhalt:loeschungen.wortlaut,umfrage}]
+  await setzen(lea,'aufgaben',a,1)
+  await umfrageErgebnis(pool,nora,a.id,{vorher:[],auswahl:[1]},'aufgaben',1)
+  const ziel='aufgabe/'+a.id+'?kommentar=1'
+  const vorher=await lesen(nora,'aufgaben')
+  assert.equal(vorher.kommentare[0].geloescht,undefined)
+  assert.deepEqual(vorher.kommentare[0].umfrage,umfrage)
+  assert.equal((await umfrageErgebnis(pool,nora,a.id,undefined,'aufgaben',1)).ergebnis[1].anzahl,1)
+  assert.equal((await geloeschteZiele(pool,[ziel])).size,0)
+
+  await setzen(kim,'aufgaben',{...vorher,kommentare:[loeschungen.leeren(vorher.kommentare[0])]},2)
+  assert.equal((await lesen(nora,'aufgaben')).kommentare[0].geloescht,true)
+  await assert.rejects(umfrageErgebnis(pool,nora,a.id,undefined,'aufgaben',1),{status:404})
+  assert.equal((await pool.query('SELECT umfrage FROM mitte.eintrag WHERE id=$1',[a.id])).rows[0].umfrage,null)
+  assert.deepEqual([...await geloeschteZiele(pool,[ziel,'aufgabe/'+a.id+'?kommentar=2','aufgabe/'+a.id,'termin/'+a.id])],[ziel])
 })

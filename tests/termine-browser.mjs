@@ -424,6 +424,40 @@ try {
     await kim.locator('dialog [name=titel]').waitFor()
     await kim.keyboard.press('Escape')
   }
+  // Wer nur noch gelöschte Kommentare im Beitrag hat, steht nicht mehr in der Vorauswahl.
+  await kim.goto(basis+'/os/frage/neu')
+  await kim.fill('[name=titel]','Wann treffen wir uns?')
+  await kim.click('#fragen-editor [type=submit]')
+  await kim.waitForURL(/\/os\/frage\/(?!neu)/)
+  await kim.waitForFunction(()=>!schreibt && !offen)
+  const diskussion=kim.url()
+  const vorauswahl=async()=>{
+    await kim.goto(diskussion)
+    await kim.click('#beitrag .anhangwahl')
+    await kim.click('[data-termin-wahl]')
+    await gruppe.waitFor()
+    const namen=await gaeste.evaluateAll(tasten=>tasten.map(t=>t.getAttribute('aria-label')))
+    const beteiligte=await gruppe.locator('[value=beteiligte]').count()
+    await kim.keyboard.press('Escape')
+    return {namen,beteiligte}
+  }
+  await lea.goto(diskussion)
+  for (const inhalt of ['Am Montag','Oder am Dienstag']) {
+    await lea.fill('#beitrag textarea',inhalt)
+    await lea.click('#beitrag [type=submit]')
+    await lea.locator('.beitragszeile').getByText(inhalt).waitFor()
+    await lea.waitForFunction(()=>!schreibt && !offen)
+  }
+  const loeschen=async nr=>{
+    await lea.locator('.beitragszeile').nth(nr).getByRole('button',{name:'Kommentar löschen'}).click()
+    await lea.locator('.loeschfrage').getByRole('button',{name:'Löschen'}).click()
+    await lea.locator('.beitragszeile').nth(nr).locator('.geloescht').waitFor()
+    await lea.waitForFunction(()=>!schreibt && !offen)
+  }
+  await loeschen(0)
+  assert.deepEqual(await vorauswahl(),{namen:['Lea Beispiel entfernen'],beteiligte:1})
+  await loeschen(1)
+  assert.deepEqual((await vorauswahl()).namen,[])
   await kim.goto(basis+'/os/nachrichten/neu')
   await kim.fill('#empfang','lea')
   await kim.press('#empfang','Enter')

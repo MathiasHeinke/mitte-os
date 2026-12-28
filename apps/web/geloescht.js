@@ -1,6 +1,6 @@
 // Ein gelöschter Kommentar behält seine Position, damit Direktlinks, Antworten
-// und Lesestände der übrigen Kommentare stimmen. Der feste Text ist zugleich das
-// gespeicherte Merkmal. Frühere Fassungen zeigen ihn an und können ihn nicht verlieren.
+// und Lesestände der übrigen Kommentare stimmen. Maßgeblich ist allein das
+// Merkmal „geloescht“. Der feste Text steht nur für frühere Fassungen im Inhalt.
 const loeschungen = (() => {
   const wortlaut = 'Dieser Kommentar wurde gelöscht.'
   // Text, Anhänge, Umfrage, Stimmen und Antwortbezug entfallen.

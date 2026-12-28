@@ -12,7 +12,7 @@ export function antwortbezugGueltig(beitrag,index) {
 // Die Stimmen werden unabhängig davon geprüft.
 export function kommentarGueltig(alt,neu,ich) {
   if (gleich(alt,neu)) return true
-  return !alt.geloescht && alt.person===ich && neu?.inhalt!==loeschungen.wortlaut && typeof neu?.inhalt==='string' && !!neu.inhalt.trim() &&
+  return !alt.geloescht && alt.person===ich && typeof neu?.inhalt==='string' && !!neu.inhalt.trim() &&
     neu.inhalt.length<=100000 && neu.inhalt!==alt.inhalt &&
     gleich(neu,{...alt,inhalt:neu.inhalt,bearbeitet:true})
 }

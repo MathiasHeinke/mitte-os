@@ -500,7 +500,7 @@ const termine=(()=>{
     const g=art==='chat'?gemeinsam.gespraeche().find(g=>g.verlauf.some(m=>m.id===nr)):null
     if (art && !g && !f) return hinweis('Dieser Beitrag ist nicht mehr verfügbar.')
     const quelle=f?.fassungen?.at(-1)??f
-    const voraus=g?g.an:f?[quelle.person,f.erstelltVon,...(f.beitraege??f.kommentare??[]).map(b=>b.person)]:[]
+    const voraus=g?g.an:f?[quelle.person,f.erstelltVon,...loeschungen.vorhandene(f.beitraege??f.kommentare).map(b=>b.person)]:[]
     const personen=mitglieder().filter(p=>!g || voraus.includes(p.name))
     const beteiligt=personen.some(p=>voraus.includes(p.name))
     const teams=g?[]:daten.teams

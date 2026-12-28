@@ -55,20 +55,19 @@ function aufteilen(e) {
     gegenstimmen:Object.keys(gegenstimmen).length?gegenstimmen:null}
 }
 
-function ergaenzen(inhalt,zusatz,gegenstimmen) {
+function ergaenzen(inhalt,zusatz,gegenstimmen,geloescht) {
   if (gegenstimmen) for (const [nr,namen] of Object.entries(gegenstimmen)) {
     const beitrag=nr==='0'?inhalt:inhalt.beitraege[Number(nr)-1]
     beitrag.ablehnung=namen
   }
-  // Die bisherige Version schreibt den festen Text unverändert zurück, eigene Merkmale aber nicht.
-  for (const k of inhalt.beitraege??inhalt.kommentare??[]) if (k.inhalt===loeschungen.wortlaut) k.geloescht=true
-  if (!zusatz) return inhalt
-  if (zusatz.hilfe) inhalt.hilfe=zusatz.hilfe
-  if (zusatz.vorstellung) inhalt.vorstellung=true
-  if (zusatz.startBearbeitet) inhalt.bearbeitet=true
   const beitraege=inhalt.beitraege??inhalt.kommentare
-  for (const i of zusatz.bearbeitet??[]) beitraege[i].bearbeitet=true
-  for (const [i,nummer] of zusatz.antworten??[]) inhalt.beitraege[i].antwortAuf=nummer
+  if (zusatz?.hilfe) inhalt.hilfe=zusatz.hilfe
+  if (zusatz?.vorstellung) inhalt.vorstellung=true
+  if (zusatz?.startBearbeitet) inhalt.bearbeitet=true
+  for (const i of zusatz?.bearbeitet??[]) beitraege[i].bearbeitet=true
+  for (const [i,nummer] of zusatz?.antworten??[]) inhalt.beitraege[i].antwortAuf=nummer
+  // Auch was die bisherige Version danach an einem gelöschten Kommentar ändert, bleibt ausgeblendet.
+  for (const nr of geloescht??[]) beitraege[nr-1]=loeschungen.leeren(beitraege[nr-1])
   return inhalt
 }
 
@@ -106,14 +105,15 @@ async function datenLesen(db,profil) {
   const eigeneProjekte=[]
   for (const bereich of bereiche) daten[bereich]=[]
   const {rows}=await db.query(`SELECT bereich,inhalt,zusatz,gegenstimmen,fassung,autor=$1 AS eigen,to_jsonb(e)->'bezuege' AS bezuege,
-    to_jsonb(e)#>'{umfrage,vorgabe}' AS vorgabe,to_jsonb(e)#>'{umfrage,antworten}' AS antworten
+    to_jsonb(e)#>'{umfrage,vorgabe}' AS vorgabe,to_jsonb(e)#>'{umfrage,antworten}' AS antworten,
+    to_jsonb(e)->'geloescht' AS geloescht
     FROM mitte.eintrag e WHERE bereich<>'profil'
     AND ($2 OR bereich<>'nachrichten') AND ${sichtbar} ORDER BY erstellt`,[profil.id,mitNachrichten(profil)])
-  for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen,bezuege,vorgabe,antworten} of rows) {
+  for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen,bezuege,vorgabe,antworten,geloescht} of rows) {
     if (vorgabe) inhalt.umfrage=vorgabe
     for (const [nr,u] of Object.entries(antworten??{})) (inhalt.beitraege??inhalt.kommentare)[nr-1].umfrage=u
     if (bereich==='projekte' && eigen) eigeneProjekte.push(inhalt.id)
-    daten[bereich].push(namenAufloesen(ergaenzen(inhalt,zusatz,gegenstimmen),bezuege,namen))
+    daten[bereich].push(namenAufloesen(ergaenzen(inhalt,zusatz,gegenstimmen,geloescht),bezuege,namen))
     fassungen[bereich+'/'+inhalt.id]=fassung
   }
   daten.aufgaben.reverse()
@@ -275,6 +275,7 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
     const vorher=alt?.[feld]?.[i]
     if (!k.geloescht || !vorher || vorher.geloescht) continue
     const nr=String(i+1)
+    await db.query('UPDATE mitte.eintrag SET geloescht=array_append(geloescht,$3::int) WHERE bereich=$1 AND id=$2',[bereich,e.id,nr])
     if (vorher.umfrage) await db.query(`UPDATE mitte.eintrag SET umfrage=CASE
       WHEN umfrage ? 'vorgabe' OR (umfrage->'antworten')-$3<>'{}'::jsonb
         THEN umfrage #- ARRAY['antworten',$3] #- ARRAY['antwortstimmen',$3] END
