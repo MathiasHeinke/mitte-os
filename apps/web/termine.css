@@ -33,13 +33,23 @@
 .termin-gaeste {max-height:155px;overflow:auto}
 .termin-dialog small,.termin-detail small,.termin-detail .leise {display:block;color:var(--leise);font-size:12px;line-height:1.6}
 .termin-dialog .termin-mehr,.termin-detail .weiter,.termin-status {color:var(--gruen)}
-.termin-dialog .termin-mehr {justify-self:start;min-height:32px}
+.termin-dialog .termin-mehr {display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:32px}
+.termin-dialog [data-verlust]:not(:empty) {display:block;padding:8px 24px;color:var(--orange)}
+.termin-dialog [data-verlust]:empty {display:none}
+.termin-dialog .termin-zeit input:read-only {color:var(--leise);background:var(--feld)}
 .termin-dialog .termin-aktionen {justify-content:flex-end}
 .termin-aktionen {flex-wrap:wrap;gap:16px;margin-top:8px}
 .termin-fehler {color:var(--orange)}
 .termin-fehler:empty {display:none}
 .termin-detail {margin:24px 0;overflow-wrap:anywhere}
 .termin-detail fieldset {border-top:1px solid var(--linie);margin:18px 0}
+.termin-frage {display:flex;align-items:baseline;gap:12px;margin:17px 0 2px}
+.termin-frage [role=status] {color:var(--gruen)}
+.termin-detail [data-stimmen] {min-height:1.6em}
+.termin-detail [data-terminantwort] .termin-fehler {font-size:13px}
+.termin-detail [data-terminantwort] .termin-fehler button {margin-left:5px}
+.termin-detail [data-terminantwort] label:has(input:disabled) {cursor:default}
+.termin-detail [data-terminantwort]:has(.termin-fehler button) [role=status] {color:var(--orange)}
 .termin-wahl {flex-wrap:wrap}
 .termin-wahl label {position:relative;cursor:pointer}
 .termin-wahl span {display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:5px 12px;
