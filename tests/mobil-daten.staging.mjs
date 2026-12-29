@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {RoomServiceClient} from 'livekit-server-sdk'
+import {fassung as teilnahmefassung} from '../apps/staging/teilnahme.mjs'
 import {pruefumgebung} from './pruefumgebung.mjs'
 import {registrierung} from './profil.mjs'
 import {iphone,iosTest} from './iphone.mjs'
@@ -22,8 +23,14 @@ async function umgebung(t) {
       assert.equal(r.status,200,argumente[0]+' ergab '+r.status)
       return r.json()
     }
+    // Das isolierte Testkonto entscheidet im Web, unabhängig von seiner iPhone-Sitzung.
+    async function meinungswahl(aktiv,bisher=null) {
+      const r=await b('/api/teilnahme',{fassung:teilnahmefassung,aktiv,bisher},id)
+      assert.equal(r.status,200)
+      return (await r.json()).zeit
+    }
     const web=async()=>await (await b('/api/stand')).json()
-    return {name,id,api,b,roh,web,aufruf}
+    return {name,id,api,b,roh,web,aufruf,meinungswahl}
   }
   return {...u,person,regel}
 }
@@ -85,8 +92,61 @@ test('Aufgabe vom iPhone im Web, parallele Wiederholung, veraltete Fassung und U
   assert.equal((await kim.roh(pfad,{fassung:5,titel:'Titel'},'POST')).status,405)
 })
 
+async function einwilligungFehlt(anfrage) {
+  const antwort=await anfrage
+  assert.equal(antwort.status,412)
+  assert.deepEqual(await antwort.json(),{code:'CONSENT_REQUIRED'})
+}
+
+test('Ohne Einwilligung bleiben Diskussionen und angehängte Umfragen auf dem iPhone ungespeichert',async t=>{
+  const u=await umgebung(t),kim=await u.person('Kim'),lea=await u.person('Lea')
+  const titel='Wo treffen wir uns?',inhalt='Zwei Vorschläge'
+  const umfrage={titel,optionen:['Park','See'],mehrfach:false,ohneNamen:true}
+  const key=randomUUID()
+  const frage=()=>kim.roh('discussions',{titel,inhalt},'POST',key)
+  await einwilligungFehlt(frage())
+  const aufgabe=await kim.api('tasks',{titel:'Treffen organisieren'})
+  await einwilligungFehlt(kim.roh('tasks/'+aufgabe.id+'/comments',{fassung:1,inhalt,umfrage}))
+  await einwilligungFehlt(kim.roh('messages',{an:[lea.name],inhalt,umfrage}))
+  const datei={id:'a123456789012345',format:'text/markdown',inhalt:Buffer.from('Beispiel').toString('base64')}
+  u.speicher.pruefen=t.mock.fn(async()=>'NO_THREATS_FOUND')
+  await einwilligungFehlt(kim.roh('discussions',{titel,inhalt:'![Plan.md](md:'+datei.id+')',bilder:[datei]}))
+  assert.equal(u.speicher.pruefen.mock.callCount(),0)
+  assert.equal(u.dateien.size,0)
+  assert.deepEqual((await lea.api('discussions')).eintraege,[])
+  assert.deepEqual((await lea.api('messages')).eintraege,[])
+  assert.deepEqual((await lea.api('tasks/'+aufgabe.id)).kommentare,[])
+  assert.equal((await u.pool.query('SELECT teilnahme FROM mitte.konto WHERE id=$1',[kim.id])).rows[0].teilnahme,null)
+  // Die Ablehnung darf den Vorgangsschlüssel nicht als erfolgreich verbrauchen.
+  await kim.meinungswahl(true)
+  assert.equal((await frage()).status,200)
+  assert.equal((await lea.api('discussions')).eintraege.length,1)
+})
+
+test('Widerruf im Web stoppt neue Beiträge und Stimmen sofort. Rücknahmen bleiben auf dem iPhone möglich',async t=>{
+  const u=await umgebung(t),kim=await u.person('Kim'),lea=await u.person('Lea')
+  await kim.meinungswahl(true)
+  const zeit=await lea.meinungswahl(true)
+  const umfrage={optionen:['Blau','Grün'],mehrfach:false,ohneNamen:true}
+  const {id}=await kim.api('discussions',{titel:'Welche Farbe?',inhalt:'Vorschläge',umfrage})
+  const frage='discussions/'+id,stimme=frage+'/vote',wahl='polls/'+id
+  await lea.api(stimme,{fassung:1,nummer:0,stimme:1},'PUT')
+  await lea.api(wahl,{auswahl:[0],vorher:[]},'PUT')
+  await lea.meinungswahl(false,zeit)
+  await einwilligungFehlt(lea.roh(frage+'/replies',{fassung:2,inhalt:'Mein Vorschlag'}))
+  await einwilligungFehlt(lea.roh(stimme,{fassung:2,nummer:0,stimme:-1},'PUT'))
+  await einwilligungFehlt(lea.roh(wahl,{auswahl:[1],vorher:[0]},'PUT'))
+  assert.deepEqual((await lea.api(wahl)).eigene,[0])
+  assert.equal((await lea.api(frage)).stimme,1)
+  assert.deepEqual((await lea.api(wahl,{auswahl:[],vorher:[0]},'PUT')).eigene,[])
+  await lea.api(stimme,{fassung:2,nummer:0,stimme:0},'PUT')
+  assert.equal((await lea.api(frage)).stimme,0)
+})
+
 test('Fragen, Antwortbezüge, Merken, Stimmen und Abstimmungen verwenden die Webregeln',async t=>{
   const u=await umgebung(t),kim=await u.person('Kim'),lea=await u.person('Lea')
+  await kim.meinungswahl(true)
+  await lea.meinungswahl(true)
   const umfrage={optionen:['Gelb','Orange'],mehrfach:false,ohneNamen:true}
   const {id}=await kim.api('discussions',{titel:'Welche Farbe?',inhalt:'Unsere **Auswahl**',umfrage})
   const pfad='discussions/'+id
@@ -280,6 +340,7 @@ test('Projekte und Releases aus dem Web, Teams, aktuelle Doku, Mitglieder, Mithe
   }
   const nummer='MIT-'+String(alt.nummer).padStart(2,'0')
   assert.equal((await kim.api('search?q='+nummer)).eintraege[0].id,id)
+  await lea.meinungswahl(true)
   const frage=await lea.api('discussions',{titel:'Was steht an?',inhalt:'Programm'})
   const f=(await kim.web()).daten.fragen[0]
   await web('fragen',{...f,verlauf:[{person,zeit,ergebnis:'Erste Lesung',grund:'Zur Vorbereitung'}]},1)
@@ -342,6 +403,8 @@ test('Im Web gemeldete Kommentare bleiben auch auf dem iPhone in Aufgabe, Suche 
 
 test('Umfragen in Aufgaben, Kommentaren, Antworten und Nachrichten behalten ihre eigene Sichtbarkeit und Nummer',async t=>{
   const u=await umgebung(t),kim=await u.person('Kim'),lea=await u.person('Lea'),noa=await u.person('Noa')
+  await kim.meinungswahl(true)
+  await lea.meinungswahl(true)
   const umfrage={titel:'Welcher Tag?',optionen:['Montag','Freitag'],mehrfach:false,ohneNamen:true,frist:null}
   const auswahl={auswahl:[1],vorher:[]}
   const inhalt='Bitte auswählen'

@@ -15,7 +15,7 @@ SCHLUESSEL = "-----BEGIN PRIVATE KEY-----\nNur ein Testwert!\n-----END PRIVATE K
 CI = {
     "CI": "true",
     "APPLE_TEAM_ID": "TESTTEAM01",
-    "APPLE_BUNDLE_ID": "invalid.beispiel.mitte",
+    "APPLE_BUNDLE_ID": "de.mitte.os.iphone",
     "ASC_KEY_ID": "TESTKEY001",
     "ASC_ISSUER_ID": "00000000-0000-0000-0000-000000000001",
     "ASC_PRIVATE_KEY": SCHLUESSEL,
@@ -29,7 +29,7 @@ class TestTestflight(unittest.TestCase):
         prozess = patch("testflight.subprocess.run", side_effect=self.xcodebuild)
         self.ausfuehren = prozess.start()
         self.addCleanup(prozess.stop)
-        self.testdaten = (testflight.PROJEKT / "Mitte/Testdaten.json").read_bytes()
+        self.testdaten = None
         self.abweichung = {}
         self.abbruch = False
 
@@ -60,18 +60,22 @@ class TestTestflight(unittest.TestCase):
         app.mkdir(parents=True)
         werte = dict(arg.split("=", 1) for arg in befehl if "=" in arg)
         self.assertNotIn("PRODUCT_BUNDLE_IDENTIFIER", werte)
-        self.assertEqual(werte["MITTE_NETZ"], "NEIN")
-        self.assertEqual(werte["MITTE_DIENST"], "testdaten.invalid")
+        self.assertEqual(werte["MITTE_NETZ"], "JA")
+        self.assertEqual(werte["MITTE_DIENST"], "mitte.de")
         info = {
             "CFBundleIdentifier": werte["MITTE_APP_KENNUNG"],
             "DTPlatformName": "iphoneos",
             "MITTENetz": werte["MITTE_NETZ"],
             "MITTEDienst": werte["MITTE_DIENST"],
-            "CFBundleShortVersionString": "1.0", "CFBundleVersion": "1",
+            "CFBundleShortVersionString": "1.0.0", "CFBundleVersion": "2",
+            "UIUserInterfaceStyle": "Light",
+            "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"},
+                              "CFBundleAlternateIcons": {name: {} for name in testflight.ALTERNATIVEN}},
             **self.abweichung,
         }
         (app / "Info.plist").write_bytes(plistlib.dumps(info))
-        (app / "Testdaten.json").write_bytes(self.testdaten)
+        if self.testdaten is not None:
+            (app / "Testdaten.json").write_bytes(self.testdaten)
 
     def test_prueflauf_ohne_signatur_und_export(self):
         testflight.starten(False)
@@ -88,7 +92,7 @@ class TestTestflight(unittest.TestCase):
             testflight.starten(True)
         self.ausfuehren.assert_not_called()
 
-    def test_falsche_testdaten_sperren_den_export(self):
+    def test_verbliebene_testdaten_sperren_den_export(self):
         self.testdaten = b"{}"
         with self.assertRaisesRegex(SystemExit, "Testdaten"):
             testflight.starten(True)
@@ -99,7 +103,11 @@ class TestTestflight(unittest.TestCase):
         falsche_werte = {
             "CFBundleIdentifier": "invalid.andere.app",
             "DTPlatformName": "iphonesimulator",
-            "MITTENetz": "JA",
+            "MITTENetz": "NEIN",
+            "UIUserInterfaceStyle": "Dark",
+            "CFBundleVersion": "1",
+            "CFBundleIcons": {},
+            "ITSAppUsesNonExemptEncryption": False,
             "MITTEDienst": "anderer-dienst.invalid",
         }
         for feld, wert in falsche_werte.items():

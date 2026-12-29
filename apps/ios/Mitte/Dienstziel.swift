@@ -1,18 +1,28 @@
 import Foundation
 
-/// Der signierte Build bestimmt das Ziel, nie ein Link, ein Testkonto oder eine Eingabe.
+/// Dieselbe feste Herkunft für API, Systemanmeldung, App-Links und Schlüsselbund.
 enum Dienstziel {
-    static let host = Bundle.main.object(forInfoDictionaryKey: "MITTEDienst") as? String ?? ""
+    static let host = "mitte.de"
     static let ursprung = "https://" + host
-    static let live = host == "mitte.de"
+
+    static func erlaubt(dienst: String?, netz: String?) -> Bool {
+        dienst == host && netz == "JA"
+    }
+
     static var freigegeben: Bool {
-        guard Bundle.main.object(forInfoDictionaryKey: "MITTENetz") as? String == "JA",
-              host.range(of: #"^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$"#, options: .regularExpression) != nil,
-              live || host.hasPrefix("iphone-test.") else { return false }
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-NurTestdaten") ||
-            ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return false }
+        let prozess = ProcessInfo.processInfo
+        if prozess.arguments.contains("-OhneNetz") || prozess.environment["XCTestConfigurationFilePath"] != nil {
+            return false
+        }
         #endif
-        return true
+        return erlaubt(dienst: Bundle.main.object(forInfoDictionaryKey: "MITTEDienst") as? String,
+                       netz: Bundle.main.object(forInfoDictionaryKey: "MITTENetz") as? String)
+    }
+
+    static func gueltigerSchluessel(_ wert: String) -> Bool {
+        wert.utf8.count == 43 && wert.utf8.allSatisfy {
+            (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
+        }
     }
 }

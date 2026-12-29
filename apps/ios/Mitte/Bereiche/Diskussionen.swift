@@ -4,6 +4,17 @@ struct FragenListe: View {
     let umfragen: Bool
     @State private var neu = false
     @State private var filter = 0
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
+
+    private var ansicht: some View {
+        Picker("Ansicht", selection: $filter) {
+            Text("Offen").tag(0)
+            Text("Gespeichert").tag(1)
+            Text("Abgeschlossen").tag(2)
+        }
+        .padding(.bottom, 12)
+    }
 
     private var pfad: String {
         if umfragen { return "polls" }
@@ -17,21 +28,18 @@ struct FragenListe: View {
                     SeitenTitel(umfragen ? "Abstimmungen" : "Diskussionen") { neu = true }
                         .padding(.bottom, 16)
                     if !umfragen {
-                        Picker("Ansicht", selection: $filter) {
-                            Text("Offen").tag(0)
-                            Text("Gespeichert").tag(1)
-                            Text("Abgeschlossen").tag(2)
-                        }.pickerStyle(.segmented).padding(.bottom, 12)
+                        if masse.eng || schrift >= .xLarge { ansicht.pickerStyle(.menu) }
+                        else { ansicht.pickerStyle(.segmented) }
                     }
                     if liste.eintraege.isEmpty { Leer(text: "Keine passenden Beiträge") }
                     ForEach(liste.eintraege, id: \.id) { frage in
-                        NavigationLink(value: Ziel(.diskussionen, frage.id)) {
+                        BereichLink(value: Ziel(.diskussionen, frage.id)) {
                             FragenVorschau(frage: frage, gross: frage.id == liste.eintraege.first?.id)
                         }.buttonStyle(.plain)
                         Divider()
                     }
                 }
-                .padding(.horizontal, 22)
+                .seitenrand()
             }
         }
         .sheet(isPresented: $neu) { BeitragEditor(art: umfragen ? .umfrage : .frage) }
@@ -41,6 +49,8 @@ struct FragenListe: View {
 private struct FragenVorschau: View {
     let frage: JSON
     let gross: Bool
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
     private var neu: Int { max(0, frage["beitraege"].liste.count - frage["gelesen"].zahl) }
 
     var body: some View {
@@ -51,12 +61,21 @@ private struct FragenVorschau: View {
             }
             Text(frage.titel)
                 .font(gross ? .system(.title2, design: .serif, weight: .medium) : .headline)
-            HStack(spacing: 17) {
-                Label("\(frage["punkte"].zahl)", systemImage: "arrow.up.arrow.down")
-                Label("\(frage["beitraege"].liste.count)", systemImage: "bubble.left")
-                Spacer()
-                if !frage["umfrage"].objekt.isEmpty { Label("Umfrage", systemImage: "chart.bar") }
-                if neu > 0 { Text("\(neu) neu").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
+            let zeile = masse.eng || schrift >= .xLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 14))
+            zeile {
+                HStack(spacing: 14) {
+                    Label("\(frage["punkte"].zahl)", systemImage: "arrow.up.arrow.down")
+                    Label("\(frage["beitraege"].liste.count)", systemImage: "bubble.left")
+                    Spacer(minLength: 0)
+                }
+                if !frage["umfrage"].objekt.isEmpty || neu > 0 {
+                    HStack(spacing: 10) {
+                        if !frage["umfrage"].objekt.isEmpty { Label("Umfrage", systemImage: "chart.bar") }
+                        if neu > 0 { Text("\(neu) neu").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
+                    }
+                }
             }
             .font(.footnote).foregroundStyle(.secondary)
         }
@@ -67,12 +86,18 @@ private struct FragenVorschau: View {
 struct Verfasser: View {
     let person: String
     let datum: Date
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
     var body: some View {
+        let zeile = masse.eng || schrift >= .xLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            : AnyLayout(HStackLayout(spacing: 8))
         HStack(spacing: 8) {
             PersonenBild(name: person, groesse: 28)
-            Text(person).font(.subheadline.weight(.medium))
-            Spacer()
-            Text(datum, style: .relative).font(.caption).foregroundStyle(.secondary)
+            zeile {
+                Text(person).font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
+                Text(datum, style: .relative).font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -108,7 +133,7 @@ struct FragenDetail: View {
                         .accessibilityAddTraits(.isHeader)
                     Verfasser(person: frage["person"].text, datum: frage.zeitpunkt)
                     if !frage["projekt"].text.isEmpty {
-                        NavigationLink(value: Ziel(.projekte, frage["projekt"].text)) {
+                        BereichLink(value: Ziel(.projekte, frage["projekt"].text)) {
                             Label("Zugehöriges Projekt", systemImage: "folder").font(.subheadline)
                         }
                     }
@@ -119,7 +144,7 @@ struct FragenDetail: View {
                     reaktionen(frage, frage, 0)
                     antworten(frage)
                 }
-                .padding(22)
+                .seitenrand().padding(.vertical, 18)
             }
             .navigationTitle(frage["abgeschlossen"].bool ? "Abgeschlossen" : "Diskussion")
             .toolbar { einstellungen(frage) }
@@ -264,7 +289,7 @@ struct Abstimmung: View {
                             Text(option.text).multilineTextAlignment(.leading)
                             Spacer()
                             Text("\(stimmen)").monospacedDigit()
-                        }.frame(minHeight: 35)
+                        }.frame(minHeight: 44)
                     }
                     .buttonStyle(.plain).disabled(abgeschlossen || ergebnis["beendet"].bool || auftrag.aktiv)
                     ProgressView(value: Double(stimmen), total: Double(max(1, ergebnis["teilnahmen"].zahl)))

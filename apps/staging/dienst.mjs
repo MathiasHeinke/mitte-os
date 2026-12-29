@@ -655,7 +655,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       const meldung=meldungen[status]||'Der Dienst ist vorübergehend nicht erreichbar. Referenz '+referenz
       if (app) {
         const code=({400:'INVALID_REQUEST',401:'UNAUTHORIZED',403:'FORBIDDEN',404:'NOT_FOUND',405:'METHOD_NOT_ALLOWED',
-          409:'CONFLICT',413:'TOO_LARGE',415:'UNSUPPORTED_MEDIA_TYPE',422:'INVALID_INPUT',429:'RATE_LIMITED'})[status]||'UNAVAILABLE'
+          409:'CONFLICT',412:'CONSENT_REQUIRED',413:'TOO_LARGE',415:'UNSUPPORTED_MEDIA_TYPE',422:'INVALID_INPUT',429:'RATE_LIMITED'})[status]||'UNAVAILABLE'
         return antwort(status,JSON.stringify({code}),'application/json; charset=utf-8')
       }
       if (req.url.startsWith('/api/')) return antwort(status,meldung)

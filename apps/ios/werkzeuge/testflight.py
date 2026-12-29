@@ -1,4 +1,4 @@
-"""Interner TestFlight-Build mit ausschließlich eingebauten Beispieldaten."""
+"""Interner TestFlight-Build mit festem Anmeldeziel und ohne lokale Beispieldaten."""
 
 import argparse
 import os
@@ -9,7 +9,9 @@ import tempfile
 from pathlib import Path
 
 PROJEKT = Path(__file__).resolve().parents[1]
-TESTHOST = "testdaten.invalid"
+HOST = "mitte.de"
+BUNDLE = "de.mitte.os.iphone"
+ALTERNATIVEN = {"GipfelMitSchrift", "Abendrot", "Lichtkante", "Gipfel"}
 
 
 def kennung(name, muster):
@@ -22,13 +24,22 @@ def kennung(name, muster):
 def pruefen(archiv, bundle):
     app = archiv / "Products/Applications/Mitte.app"
     info = plistlib.loads((app / "Info.plist").read_bytes())
-    if info.get("CFBundleIdentifier") != bundle or info.get("DTPlatformName") != "iphoneos":
+    if bundle != BUNDLE or info.get("CFBundleIdentifier") != bundle or info.get("DTPlatformName") != "iphoneos":
         raise SystemExit("Das Archiv passt nicht zur iPhone-App.")
-    if info.get("MITTENetz") != "NEIN" or info.get("MITTEDienst") != TESTHOST:
-        raise SystemExit("Der MITTE-Dienst ist im Archiv nicht sicher deaktiviert.")
-    if (app / "Testdaten.json").read_bytes() != (PROJEKT / "Mitte/Testdaten.json").read_bytes():
-        raise SystemExit("Die Testdaten im Archiv weichen von der geprüften Fassung ab.")
-    print(f"iPhone-Archiv mit lokalen Testdaten geprüft. Version {info['CFBundleShortVersionString']}, Build {info['CFBundleVersion']}.", flush=True)
+    if info.get("MITTENetz") != "JA" or info.get("MITTEDienst") != HOST:
+        raise SystemExit("Das Archiv muss die Anmeldung auf mitte.de verwenden.")
+    if any(app.rglob("Testdaten.json")) or any(app.rglob("Testbereich.swift")):
+        raise SystemExit("Das App-Archiv enthält Testdaten.")
+    if info.get("UIUserInterfaceStyle") != "Light":
+        raise SystemExit("Das Archiv muss die helle Darstellung verwenden.")
+    symbole = info.get("CFBundleIcons", {})
+    if not symbole.get("CFBundlePrimaryIcon") or set(symbole.get("CFBundleAlternateIcons", {})) != ALTERNATIVEN:
+        raise SystemExit("Die fünf App-Symbole sind unvollständig.")
+    if not re.fullmatch(r"[1-9][0-9]*", info.get("CFBundleVersion", "")) or int(info["CFBundleVersion"]) < 2:
+        raise SystemExit("Ungültige iPhone-Buildnummer.")
+    if "ITSAppUsesNonExemptEncryption" in info or "ITSEncryptionExportComplianceCode" in info:
+        raise SystemExit("Die Exportangaben werden separat in App Store Connect geprüft.")
+    print(f"iPhone-Archiv für mitte.de geprüft. Version {info['CFBundleShortVersionString']}, Build {info['CFBundleVersion']}.", flush=True)
 
 
 def zugang(ordner):
@@ -54,17 +65,19 @@ def starten(hochladen):
         if hochladen:
             team = kennung("APPLE_TEAM_ID", r"[A-Z0-9]{10}")
             bundle = kennung("APPLE_BUNDLE_ID", r"[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+")
+            if bundle != BUNDLE:
+                raise SystemExit("Unbekannte App-Kennung.")
             apple = zugang(ordner)
             signatur = [f"DEVELOPMENT_TEAM={team}", "CODE_SIGN_STYLE=Automatic", *apple]
         else:
             os.environ.pop("ASC_PRIVATE_KEY", None)
-            bundle = "de.mitte.os.iphone"
+            bundle = BUNDLE
             signatur = ["CODE_SIGNING_ALLOWED=NO"]
 
         subprocess.run(["xcodebuild", "-quiet", "-project", str(PROJEKT / "Mitte.xcodeproj"),
                         "-scheme", "Mitte", "-configuration", "Release", "-destination", "generic/platform=iOS",
                         "-archivePath", str(archiv), f"MITTE_APP_KENNUNG={bundle}",
-                        "MITTE_NETZ=NEIN", f"MITTE_DIENST={TESTHOST}", *signatur, "archive"], check=True)
+                        "MITTE_NETZ=JA", f"MITTE_DIENST={HOST}", *signatur, "archive"], check=True)
         pruefen(archiv, bundle)
         if not hochladen:
             return

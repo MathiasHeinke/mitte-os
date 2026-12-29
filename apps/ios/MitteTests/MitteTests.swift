@@ -40,17 +40,76 @@ final class MitteTests: XCTestCase {
         }
     }
 
-    @MainActor
-    func testRuecksprungUndLinks() async throws {
-        let code = String(repeating: "a", count: 43)
-        let basis = Anmeldung.rueckweg + "?iss=" + Dienstziel.ursprung + "&state=Test&code=" + code
-        XCTAssertEqual(try Anmeldung.code(URL(string: basis)!, state: "Test"), code)
-        XCTAssertThrowsError(try Anmeldung.code(URL(string: basis)!, state: "Falsch"))
-        for wert in [basis + "&state=Test", basis + "#x", basis + "&error=denied",
-                     basis.replacingOccurrences(of: "?iss=", with: "?iss=https://example.org/"),
-                     basis.replacingOccurrences(of: "/auth/", with: "/fremd/")] {
-            XCTAssertThrowsError(try Anmeldung.code(URL(string: wert)!, state: "Test"))
+    func testNurFestesDienstziel() {
+        XCTAssertEqual(Dienstziel.ursprung, "https://mitte.de")
+        XCTAssertTrue(Dienstziel.erlaubt(dienst: "mitte.de", netz: "JA"))
+        for ungueltig: String? in [nil, "", "mitte.de.", "mitte.de:443", "https://mitte.de",
+                                  "mitte.de@example.org", "staging.mitte.de", "mitte.de.example.org"] {
+            XCTAssertFalse(Dienstziel.erlaubt(dienst: ungueltig, netz: "JA"))
         }
+        XCTAssertFalse(Dienstziel.erlaubt(dienst: "mitte.de", netz: nil))
+        XCTAssertFalse(Dienstziel.erlaubt(dienst: "mitte.de", netz: "NEIN"))
+        #if DEBUG
+        XCTAssertFalse(Dienstziel.freigegeben)
+        #endif
+    }
+
+    @MainActor
+    func testAnmeldeadresseUndRuecksprung() async throws {
+        let state = String(repeating: "s", count: 43)
+        let code = String(repeating: "a", count: 43)
+        let pruefwert = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        let url = try Anmeldung.adresse(build: 120, state: state, pruefwert: pruefwert)
+        let anfrage = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(anfrage.scheme, "https")
+        XCTAssertEqual(anfrage.host, "mitte.de")
+        XCTAssertEqual(anfrage.path, "/api/v1/auth/authorize")
+        let felder = Dictionary(uniqueKeysWithValues: (anfrage.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        XCTAssertEqual(felder["client_id"], "mitte-ios")
+        XCTAssertEqual(felder["build"], "120")
+        XCTAssertEqual(felder["response_type"], "code")
+        XCTAssertEqual(felder["code_challenge_method"], "S256")
+        XCTAssertEqual(felder["code_challenge"], "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+        XCTAssertEqual(felder["state"], state)
+        XCTAssertEqual(felder["redirect_uri"], "https://mitte.de/api/v1/auth/callback")
+        XCTAssertFalse(url.absoluteString.contains(pruefwert))
+        XCTAssertThrowsError(try Anmeldung.adresse(build: 0, state: state, pruefwert: pruefwert))
+
+        let basis = Anmeldung.rueckweg + "?iss=https%3A%2F%2Fmitte.de&state=" + state
+        let gut = basis + "&code=" + code
+        XCTAssertEqual(try Anmeldung.code(URL(string: gut)!, state: state), code)
+        XCTAssertThrowsError(try Anmeldung.code(URL(string: gut)!, state: code))
+        let abbruch = URL(string: basis + "&error=access_denied")!
+        XCTAssertThrowsError(try Anmeldung.code(abbruch, state: state)) { XCTAssertTrue($0 is CancellationError) }
+        for wert in [gut + "&state=" + state, gut + "&code=" + code, gut + "#x", gut + "&error=denied",
+                     gut.replacingOccurrences(of: "?iss=", with: "?iss=https://example.org/"),
+                     gut.replacingOccurrences(of: "/auth/", with: "/fremd/"),
+                     gut.replacingOccurrences(of: "https://mitte.de/", with: "https://mitte.de:443/"),
+                     gut.replacingOccurrences(of: "https://mitte.de/", with: "https://name@mitte.de/"),
+                     basis + "&code=kurz", basis + "&code=" + String(repeating: ".", count: 43)] {
+            XCTAssertThrowsError(try Anmeldung.code(URL(string: wert)!, state: state))
+        }
+    }
+
+    func testTokenAntwort() throws {
+        let zugriff = String(repeating: "a", count: 43)
+        let erneuerung = String(repeating: "_", count: 43)
+        let daten: JSON = ["token_type":"Bearer", "access_token":.string(zugriff),
+                           "refresh_token":.string(erneuerung), "expires_in":900]
+        let paar = try Tokenpaar(JSONEncoder().encode(daten))
+        XCTAssertEqual(paar.zugriff, zugriff)
+        XCTAssertEqual(paar.erneuerung, erneuerung)
+        XCTAssertEqual(paar.dauer, 900)
+        let ungueltig: [(String, JSON)] = [("token_type","Basic"), ("expires_in",0), ("access_token",""),
+                                          ("refresh_token",.string(zugriff)), ("refresh_token","fremd\n")]
+        for (feld, wert) in ungueltig {
+            var falsch = daten
+            falsch[feld] = wert
+            XCTAssertThrowsError(try Tokenpaar(JSONEncoder().encode(falsch)))
+        }
+    }
+
+    func testAppLinks() {
         let id = UUID().uuidString.lowercased()
         XCTAssertEqual(Ziel.web(URL(string: Dienstziel.ursprung + "/os/aufgabe/" + id)!), Ziel(.aufgaben, id))
         XCTAssertEqual(Ziel.web(URL(string: Dienstziel.ursprung + "/os/konferenz/" + id)!), Ziel(.termine, id))
@@ -62,103 +121,131 @@ final class MitteTests: XCTestCase {
     }
 
     @MainActor
-    func testAufgabeWiederholungUndKonflikt() async throws {
-        let test = Testbereich()
-        let aufgabe = try XCTUnwrap(test.start["aufgaben"].liste.first { $0["nummer"].zahl == 108 })
-        let pfad = "tasks/" + aufgabe.id
-        let aenderung: JSON = ["fassung":aufgabe["fassung"], "status":"arbeit"]
-        let neu = try test.schreiben(pfad + "/status", aenderung, "PUT", "A")
-        XCTAssertEqual(try test.schreiben(pfad + "/status", aenderung, "PUT", "A"), neu)
-        XCTAssertThrowsError(try test.schreiben(pfad + "/status", aenderung, "PUT", "B"))
-        XCTAssertThrowsError(try test.schreiben("messages", ["inhalt":"Test"], "POST", "A"))
-        let stand = try test.lesen(pfad)
-        XCTAssertEqual(stand["status"], "arbeit")
-        XCTAssertEqual(stand["person"], aufgabe["person"])
-        XCTAssertEqual(stand["fassung"].zahl, aufgabe["fassung"].zahl + 1)
-        XCTAssertEqual(try Testbereich().lesen(pfad)["status"], "offen")
+    func testErstNachAnmeldungInhalteUndAppLinkOeffnen() async throws {
+        let dienst = Pruefverbindung()
+        let modell = MitteModell(build: 120) { _ in dienst }
+        let id = UUID().uuidString.lowercased()
+        modell.oeffnen(URL(string: "https://mitte.de/os/aufgabe/" + id)!)
+        await modell.vorbereiten()
+        XCTAssertEqual(modell.phase, .auswahl)
+        XCTAssertTrue(dienst.aufrufe.isEmpty)
+        XCTAssertTrue(modell.wege.isEmpty)
+        await modell.anmelden()
+        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "auth/authorize", "me", "home"])
+        XCTAssertEqual(modell.phase, .bereit)
+        XCTAssertEqual(modell.tab, .aufgaben)
+        XCTAssertEqual(modell.wege[.aufgaben], [Ziel(.aufgaben, id)])
+        XCTAssertEqual(modell.ich["id"], 1)
+        XCTAssertTrue(modell.updateHinweis)
+        modell.spaeter()
+        await modell.pruefen(unterSichtschutz: true)
+        XCTAssertFalse(modell.updateHinweis)
+        XCTAssertEqual(dienst.aufrufe.suffix(3), ["app-config/ios", "me", "home"])
+    }
+
+    @MainActor
+    func testAbbruchUndFehlendeFreigabe() async {
+        let dienst = Pruefverbindung()
+        let modell = MitteModell(build: 120) { _ in dienst }
+        dienst.freigegeben = false
+        await modell.vorbereiten()
+        await modell.anmelden()
+        XCTAssertTrue(dienst.aufrufe.isEmpty)
+        XCTAssertEqual(modell.phase, .auswahl)
+        modell.hinweis = nil
+        dienst.freigegeben = true
+        dienst.abbrechenBeiAnmeldung = true
+        await modell.anmelden()
+        XCTAssertEqual(modell.phase, .auswahl)
+        XCTAssertNil(modell.hinweis)
+        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "auth/authorize"])
     }
 
     @MainActor
     func testSperreRuecknahmeUndKontowechsel() async throws {
-        let modell = MitteModell()
-        modell.demoStarten()
+        let dienst = Pruefverbindung()
+        dienst.angemeldet = true
+        let modell = MitteModell(build: 120) { _ in dienst }
+        await modell.vorbereiten()
+        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "me", "home"])
         modell.entwuerfe["A"] = "Entwurf"
         modell.anhaenge["A"] = [Anhang(id: "123", name: "Test", art: "bild")]
-        modell.demoVersion(.empfohlen)
-        XCTAssertTrue(modell.updateHinweis)
-        modell.spaeter()
-        modell.demoVersion(.erforderlich)
+        dienst.minimum = 121
+        await modell.pruefen(unterSichtschutz: true)
         XCTAssertEqual(modell.phase, .gesperrt)
+        XCTAssertTrue(dienst.angemeldet)
         XCTAssertEqual(modell.start, .null)
         XCTAssertEqual(modell.ich, .null)
         do { _ = try await modell.laden("home"); XCTFail("Sperre fehlt") } catch is CancellationError {}
         do { _ = try await modell.senden("messages", [:]); XCTFail("Schreibsperre fehlt") } catch is CancellationError {}
-        modell.demoVersion(.aktuell)
+        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "me", "home", "app-config/ios"])
+        dienst.offline = true
+        await modell.pruefen()
+        XCTAssertEqual(modell.phase, .gesperrt)
+        dienst.offline = false
+        dienst.minimum = 120
+        await modell.pruefen()
         XCTAssertEqual(modell.entwuerfe["A"], "Entwurf")
         XCTAssertEqual(modell.phase, .bereit)
-        XCTAssertFalse(modell.start["aufgaben"].liste.isEmpty)
-        await modell.abmelden()
+        dienst.konto = 2
+        await modell.pruefen(unterSichtschutz: true)
         XCTAssertEqual(modell.phase, .auswahl)
         XCTAssertTrue(modell.entwuerfe.isEmpty)
         XCTAssertTrue(modell.anhaenge.isEmpty)
         XCTAssertEqual(modell.start, .null)
+        XCTAssertFalse(dienst.angemeldet)
+        XCTAssertEqual(dienst.aufrufe.last, "auth/revoke")
     }
 
     @MainActor
-    func testNachrichtAnhangUndAbstimmungBleibenImTestbereich() async throws {
-        let test = Testbereich()
-        let anhang: JSON = ["id":"abcd1234abcd1234","inhalt":"YWJj","format":"text/plain"]
-        let daten: JSON = ["an":["Lea Hahn"],"inhalt":"Hallo!", "bilder":[anhang]]
-        let neu = try test.schreiben("messages", daten, "POST", "A")
-        XCTAssertEqual(try test.schreiben("messages", daten, "POST", "A"), neu)
-        XCTAssertEqual(try test.lesen("messages").eintraege.filter { $0.id == neu.id }.count, 1)
-        XCTAssertEqual(try test.datei("media/" + anhang.id), Data("abc".utf8))
-        XCTAssertThrowsError(try Testbereich().datei("media/" + anhang.id))
-        let pfad = "polls/" + (try XCTUnwrap(test.lesen("polls").eintraege.first)).id
-        let stimmzettel: JSON = ["vorher":[0],"auswahl":[1]]
-        XCTAssertEqual(try test.schreiben(pfad, stimmzettel, "PUT", "B")["eigene"], [1])
-        XCTAssertThrowsError(try test.schreiben(pfad, stimmzettel, "PUT", "C"))
-        XCTAssertThrowsError(try test.schreiben("calls", ["an":2], "POST", "D"))
+    func testDienstNichtErreichbarUndSitzungEntzogen() async throws {
+        let dienst = Pruefverbindung()
+        dienst.angemeldet = true
+        dienst.offline = true
+        let modell = MitteModell(build: 120) { _ in dienst }
+        await modell.vorbereiten()
+        XCTAssertEqual(modell.phase, .stoerung)
+        XCTAssertEqual(dienst.aufrufe, ["app-config/ios"])
+        dienst.offline = false
+        await modell.pruefen()
+        XCTAssertEqual(modell.phase, .bereit)
+        dienst.fehler = DienstFehler(status: 401)
+        await modell.neuLaden()
+        XCTAssertEqual(modell.phase, .auswahl)
+        XCTAssertEqual(modell.start, .null)
+        XCTAssertFalse(dienst.angemeldet)
+        XCTAssertNotNil(modell.hinweis)
     }
 
     @MainActor
-    func testTerminGehoertDerOrganisatorin() async throws {
-        let test = Testbereich()
-        let id = UUID().uuidString.lowercased()
-        let zeit = (Int(Date.now.timeIntervalSince1970 / 60) + 60) * 60_000
-        let termin: JSON = ["vorgang":.string(id), "titel":"Beispiele prüfen", "zeiten":[.int(zeit)],
-                            "dauer":30, "gaeste":[2], "ort":["art":"adresse","wert":"Halle"], "fest":true]
-        let neu = try test.schreiben("events", termin, "POST", "A")
-        XCTAssertEqual(neu.id, id)
-        let pfad = "events/" + id
-        let kalender = try test.datei(pfad + "/calendar")
-        XCTAssertTrue(String(decoding: kalender, as: UTF8.self).contains("BEGIN:VEVENT"))
-        let befehl: JSON = ["aktion":"absagen", "version":neu["version"]]
-        XCTAssertTrue(try test.schreiben(pfad, befehl, "PUT", "B")["abgesagt"].bool)
-        XCTAssertThrowsError(try test.schreiben(pfad, befehl, "PUT", "C"))
-        let fremd = try XCTUnwrap(test.lesen("events").eintraege.first { $0["von"] != test.ich["id"] })
-        let absage: JSON = ["aktion":"absagen","version":fremd["version"]]
-        XCTAssertThrowsError(try test.schreiben("events/" + fremd.id, absage, "PUT", "D")) { error in
-            XCTAssertEqual((error as? DienstFehler)?.status, 403)
-        }
+    func testSperreWaehrendLaufenderSitzung() async throws {
+        let dienst = Pruefverbindung()
+        dienst.angemeldet = true
+        let modell = MitteModell(build: 120) { _ in dienst }
+        await modell.vorbereiten()
+        dienst.minimum = 121
+        dienst.fehler = DienstFehler(status: 403, code: "APP_UPDATE_REQUIRED")
+        await modell.neuLaden()
+        XCTAssertEqual(modell.phase, .gesperrt)
+        XCTAssertEqual(modell.start, .null)
+        XCTAssertTrue(dienst.angemeldet)
+        await modell.abmelden()
+        XCTAssertEqual(modell.phase, .auswahl)
+        XCTAssertFalse(dienst.angemeldet)
     }
 
     @MainActor
-    func testEingebetteteUmfrageUndPersoenlicherHinweis() async throws {
-        let test = Testbereich()
-        let umfrage: JSON = ["titel":"Ort?", "optionen":["A","B"], "mehrfach":false, "ohneNamen":true, "frist":.null]
-        let nachricht: JSON = ["an":["Lea Hahn"],"inhalt":"Wo treffen wir uns?", "umfrage":umfrage]
-        let neu = try test.schreiben("messages", nachricht, "POST", "A")
-        let pfad = "polls/" + neu.id + "?bereich=nachrichten&nr=0"
-        XCTAssertEqual(try test.lesen(pfad)["teilnahmen"], 0)
-        let ergebnis = try test.schreiben(pfad, ["vorher":[],"auswahl":[1]], "PUT", "B")
-        XCTAssertEqual(ergebnis["teilnahmen"], 1)
-        XCTAssertThrowsError(try test.lesen("polls/" + neu.id))
-        XCTAssertThrowsError(try test.lesen("polls/" + neu.id + "?bereich=nachrichten&nr=1"))
-        let hinweis = try XCTUnwrap(test.start["hinweise"].liste.first)
-        _ = try test.schreiben("home/read", ["id":.string(hinweis.id)], "PUT", "C")
-        XCTAssertFalse(test.start["hinweise"].liste.contains { $0.id == hinweis.id })
-        XCTAssertTrue(Testbereich().start["hinweise"].liste.contains { $0.id == hinweis.id })
+    func testSpaeteAntwortNachAbmeldungVerwerfen() async {
+        let dienst = Pruefverbindung()
+        dienst.angemeldet = true
+        let modell = MitteModell(build: 120) { _ in dienst }
+        await modell.vorbereiten()
+        dienst.vorAntwort = { await modell.abmelden() }
+        await modell.neuLaden()
+        XCTAssertEqual(modell.phase, .auswahl)
+        XCTAssertEqual(modell.ich, .null)
+        XCTAssertEqual(modell.start, .null)
+        XCTAssertNil(modell.hinweis)
     }
 
     func testWiederholenNachGeschlossenemEditor() throws {
@@ -173,5 +260,51 @@ final class MitteTests: XCTestCase {
         XCTAssertNotEqual(erster.schluessel, neu.schluessel)
         offen.bestaetigen(zweiter)
         XCTAssertEqual(neu.schluessel, try offen.beginnen("POST", "messages", inhalt).schluessel)
+    }
+}
+
+@MainActor
+private final class Pruefverbindung: AppVerbindung {
+    var freigegeben = true
+    var angemeldet = false
+    var offline = false
+    var abbrechenBeiAnmeldung = false
+    var minimum = 120
+    var konto = 1
+    var fehler: DienstFehler?
+    var vorAntwort: (@MainActor () async -> Void)?
+    var aufrufe: [String] = []
+
+    func sitzungVorhanden() throws -> Bool { angemeldet }
+    func konfiguration() async throws -> Versionen {
+        aufrufe.append("app-config/ios")
+        if offline { throw URLError(.notConnectedToInternet) }
+        return Versionen(minimumBuild: minimum, latestBuild: 140, latestVersion: "1.4.0",
+                         updateUrl: URL(string: "https://apps.apple.com/de/app/id123456")!)
+    }
+    func anmelden() async throws {
+        aufrufe.append("auth/authorize")
+        if abbrechenBeiAnmeldung { throw CancellationError() }
+        angemeldet = true
+    }
+    func abbrechen() {}
+    func abmelden() async throws {
+        aufrufe.append("auth/revoke")
+        angemeldet = false
+    }
+    func senden(_ pfad: String, _ methode: String, _ daten: JSON?, _ schluessel: String?) async throws -> Data {
+        guard angemeldet else { throw DienstFehler(status: 401) }
+        aufrufe.append(pfad)
+        if let fehler { throw fehler }
+        let auftrag = vorAntwort
+        vorAntwort = nil
+        await auftrag?()
+        let antwort: JSON
+        switch pfad {
+        case "me": antwort = ["id":.int(konto), "name":"Mitglied", "aktionen":["tasks"]]
+        case "home": antwort = ["aufgaben":[], "hinweise":[], "termine":[], "abstimmungen":[], "ungelesen":0]
+        default: throw DienstFehler(status: 404)
+        }
+        return try JSONEncoder().encode(antwort)
     }
 }

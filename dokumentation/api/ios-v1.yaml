@@ -652,7 +652,7 @@
       },
       "Fehler": {
         "type": "object",
-        "properties": {"code":{"type":"string"},"minimumBuild":{"type":"integer"},"fehler":{"type":"string"}},
+        "properties": {"code":{"type":"string","description":"Bei HTTP 412 meldet CONSENT_REQUIRED eine fehlende Einwilligung."},"minimumBuild":{"type":"integer"},"fehler":{"type":"string"}},
         "example": {"code":"APP_UPDATE_REQUIRED","minimumBuild":120}
       },
       "Anmeldung": {

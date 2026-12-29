@@ -3,7 +3,10 @@ import SwiftUI
 struct Startseite: View {
     @EnvironmentObject private var modell: MitteModell
     @Environment(\.accessibilityReduceTransparency) private var undurchsichtig
-    @Environment(\.colorScheme) private var schema
+    @Environment(\.colorSchemeContrast) private var kontrast
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.spaltenauswahl) private var spalten
+    @Environment(\.dynamicTypeSize) private var schrift
 
     private var begruessung: String {
         switch Calendar.current.component(.hour, from: Date()) {
@@ -17,48 +20,75 @@ struct Startseite: View {
         modell.ich.name.split(separator: " ").first.map(String.init) ?? modell.ich.name
     }
 
+    private var doppelt: Bool { spalten != nil && masse.breite >= 630 && !schrift.isAccessibilitySize }
+    private var spaltenbreite: CGFloat {
+        let platz = max(0, masse.breite - 2 * masse.rand)
+        return doppelt ? (platz - 30) / 2 : platz
+    }
+
     var body: some View {
-        let start = modell.start
+        let raster = doppelt
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 30))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 22))
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                begruessungsbild
-                let hinweise = start["hinweise"].liste
-                VStack(spacing: 0) {
-                    link("Posteingang", hinweise.count, .hinweise)
-                    if hinweise.isEmpty {
-                        Leer(text: "Du bist auf dem Laufenden.", symbol: "checkmark.circle")
-                    }
-                    ForEach(hinweise.prefix(2), id: \.kennung) { hinweis in
-                        HinweisZeile(hinweis: hinweis)
-                    }
+            raster {
+                VStack(alignment: .leading, spacing: 22) {
+                    begruessungsbild
+                    hinweise
                 }
-                let eigene = start["aufgaben"].liste
-                VStack(spacing: 0) {
-                    link("Meine Aufgaben", eigene.count, .aufgaben)
-                    if eigene.isEmpty { Leer(text: "Keine offenen Aufgaben", symbol: "checkmark.circle") }
-                    ForEach(eigene.prefix(3), id: \.id) { aufgabe in
-                        AufgabenZeile(aufgabe: aufgabe, kurz: true)
-                    }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 22) {
+                    aufgaben
+                    abstimmungen
                 }
-                if !start["abstimmungen"].liste.isEmpty {
-                    VStack(spacing: 4) {
-                        link("Abstimmungen", start["abstimmungen"].liste.count, .abstimmungen)
-                        ForEach(start["abstimmungen"].liste, id: \.id) { frage in
-                            NavigationLink(value: Ziel(.diskussionen, frage.id)) {
-                                Label(frage.titel, systemImage: "chart.bar.fill")
-                                    .font(.body.weight(.medium))
-                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                            }
-                        }
-                    }
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, doppelt ? 10 : 0)
             }
-            .padding(.horizontal, 22)
+            .environment(\.seitenmass, Seitenmass(breite: spaltenbreite, flach: masse.flach))
+            .padding(.horizontal, masse.rand)
             .padding(.bottom, 35)
         }
         .refreshable { await modell.neuLaden() }
         .task(id: modell.aktualisierung) {
-            if !modell.istDemo && modell.aktualisierung > 0 { await modell.neuLaden() }
+            if modell.aktualisierung > 0 { await modell.neuLaden() }
+        }
+    }
+
+    private var hinweise: some View {
+        let liste = modell.start["hinweise"].liste
+        return VStack(spacing: 0) {
+            link("Posteingang", liste.count, .hinweise)
+            if liste.isEmpty { Leer(text: "Du bist auf dem Laufenden.", symbol: "checkmark.circle") }
+            ForEach(liste.prefix(2), id: \.kennung) { hinweis in
+                HinweisZeile(hinweis: hinweis)
+            }
+        }
+    }
+
+    private var aufgaben: some View {
+        let liste = modell.start["aufgaben"].liste
+        return VStack(spacing: 0) {
+            link("Meine Aufgaben", liste.count, .aufgaben)
+            if liste.isEmpty { Leer(text: "Keine offenen Aufgaben", symbol: "checkmark.circle") }
+            ForEach(liste.prefix(3), id: \.id) { aufgabe in
+                AufgabenZeile(aufgabe: aufgabe, kurz: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var abstimmungen: some View {
+        let liste = modell.start["abstimmungen"].liste
+        if !liste.isEmpty {
+            VStack(spacing: 4) {
+                link("Abstimmungen", liste.count, .abstimmungen)
+                ForEach(liste, id: \.id) { frage in
+                    BereichLink(value: Ziel(.diskussionen, frage.id)) {
+                        Label(frage.titel, systemImage: "chart.bar.fill")
+                            .font(.body.weight(.medium))
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                }
+            }
         }
     }
 
@@ -67,15 +97,16 @@ struct Startseite: View {
         return VStack(alignment: .leading, spacing: 9) {
             Text(heute).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             (Text(begruessung + ", ") + Text(vorname + ".").italic())
-                .font(.system(.largeTitle, design: .serif, weight: .medium))
+                .font(.system(spaltenbreite < 306 || masse.flach ? .title : .largeTitle, design: .serif, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
                 .kerning(-1.3).accessibilityAddTraits(.isHeader)
-            Color.clear.frame(height: 92)
+            Color.clear.frame(height: masse.flach ? 48 : (doppelt ? 112 : 92))
             if let termin = modell.start["termine"].liste.first {
-                NavigationLink(value: Ziel(.termine, termin.id)) {
+                BereichLink(value: Ziel(.termine, termin.id)) {
                     TerminZeile(termin: termin)
-                        .padding(15)
+                        .padding(spaltenbreite < 306 ? 12 : 15)
                         .background {
-                            if undurchsichtig { Color.papier }
+                            if undurchsichtig || kontrast == .increased { Color.papier }
                             else { Rectangle().fill(.regularMaterial) }
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -84,30 +115,31 @@ struct Startseite: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Color.clear.frame(height: 36)
+                Color.clear.frame(height: masse.flach ? 12 : 36)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 14)
+        .padding(.top, masse.flach ? 4 : 14)
         .background {
             GeometryReader { geo in
+                let rand = doppelt ? 14 : masse.rand
                 Image("Morgenlicht").resizable().scaledToFill()
-                    .frame(width: geo.size.width + 44, height: geo.size.height + 18)
+                    .frame(width: geo.size.width + 2 * rand, height: geo.size.height + 18)
                     .clipped()
-                    .opacity(schema == .dark ? 0.66 : 1)
                     .mask(LinearGradient(stops: [
-                        .init(color: .clear, location: 0.03), .init(color: .black.opacity(0.08), location: 0.24),
-                        .init(color: .black, location: 0.53), .init(color: .black, location: 0.74),
+                        .init(color: .clear, location: 0.07),
+                        .init(color: .black.opacity(0.10), location: schrift.isAccessibilitySize ? 0.45 : 0.24),
+                        .init(color: .black, location: 0.56), .init(color: .black, location: 0.80),
                         .init(color: .clear, location: 1)
                     ], startPoint: .top, endPoint: .bottom))
-                    .offset(x: -22)
+                    .offset(x: -rand)
                     .accessibilityHidden(true)
             }
         }
     }
 
     private func link(_ titel: String, _ anzahl: Int, _ bereich: Bereich) -> some View {
-        NavigationLink(value: Ziel(bereich, bereich == .aufgaben ? "meine" : "")) {
+        BereichLink(value: Ziel(bereich, bereich == .aufgaben ? "meine" : "")) {
             HStack(spacing: 7) {
                 Text(titel).font(.title3.weight(.semibold))
                 Text("\(anzahl)").font(.subheadline).foregroundStyle(.secondary)
@@ -131,7 +163,7 @@ struct Posteingang: View {
                 ForEach(modell.start["hinweise"].liste, id: \.kennung) { hinweis in
                     HinweisZeile(hinweis: hinweis)
                 }
-            }.padding(.horizontal, 22)
+            }.seitenrand()
         }
         .refreshable { await modell.neuLaden() }
     }
@@ -140,6 +172,9 @@ struct Posteingang: View {
 private struct HinweisZeile: View {
     let hinweis: JSON
     @EnvironmentObject private var modell: MitteModell
+    @Environment(\.spaltenauswahl) private var spalten
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
     @State private var liest = false
     private var ziel: Ziel? {
         let teile = hinweis["ziel"].text.prefix { $0 != "?" }.split(separator: "/")
@@ -161,7 +196,8 @@ private struct HinweisZeile: View {
             if let ziel {
                 Button {
                     alsGelesen()
-                    modell.zeige(ziel)
+                    if let spalten, ziel.istEintrag { spalten.oeffnen(ziel) }
+                    else { modell.zeige(ziel) }
                 } label: { inhalt }.buttonStyle(.plain)
             } else {
                 inhalt
@@ -181,14 +217,13 @@ private struct HinweisZeile: View {
     private func alsGelesen() {
         guard !liest, !hinweis.id.isEmpty, modell.phase == .bereit else { return }
         liest = true
-        let demo = modell.istDemo
         let konto = modell.ich.id
         Task {
             defer { liest = false }
-            guard modell.istDemo == demo, modell.ich.id == konto else { return }
+            guard modell.ich.id == konto else { return }
             do {
                 try await modell.senden("home/read", ["id": .string(hinweis.id)], methode: "PUT")
-                if !demo { await modell.neuLaden() }
+                await modell.neuLaden()
             } catch { modell.melden(error) }
         }
     }
@@ -198,10 +233,15 @@ private struct HinweisZeile: View {
             Image(systemName: hinweis["art"].text == "erwaehnung" ? "at" : ziel?.bereich.symbol ?? "bell")
                 .font(.body).foregroundStyle(.secondary)
                 .frame(width: 40, height: 40).background(Color.feineLinie, in: Circle())
-            Text(hinweis["betreff"].text).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
-            if hinweis["zeit"].zahl > 0 {
-                Text(hinweis.zeitpunkt, style: .relative).font(.caption).foregroundStyle(.secondary)
-            }
+            let zeile = masse.eng || schrift >= .xLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 10))
+            zeile {
+                Text(hinweis["betreff"].text).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
+                if hinweis["zeit"].zahl > 0 {
+                    Text(hinweis.zeitpunkt, style: .relative).font(.caption).foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 12).contentShape(Rectangle())
     }

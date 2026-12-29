@@ -30,17 +30,15 @@ struct BereichAnsicht: View {
                 Verzeichnis(ziel: ziel)
             }
         }
+        .frame(maxWidth: ziel.bereich == .start ? 1080 : 780)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.papier.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 extension Color {
-    static let papier = Color(uiColor: UIColor { merkmale in
-        merkmale.userInterfaceStyle == .dark
-            ? UIColor(red: 0.06, green: 0.064, blue: 0.066, alpha: 1)
-            : UIColor(red: 0.987, green: 0.983, blue: 0.97, alpha: 1)
-    })
+    static let papier = Color(red: 0.987, green: 0.983, blue: 0.97)
     static let feineLinie = Color.primary.opacity(0.10)
 }
 
@@ -63,6 +61,8 @@ extension JSON {
 struct SeitenTitel: View {
     let titel: String
     var anlegen: (() -> Void)? = nil
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
 
     init(_ titel: String, anlegen: (() -> Void)? = nil) {
         self.titel = titel
@@ -70,9 +70,13 @@ struct SeitenTitel: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        let anordnung = schrift.isAccessibilitySize && anlegen != nil
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
+        anordnung {
             Text(titel)
-                .font(.system(.largeTitle, design: .serif, weight: .medium))
+                .font(.system(masse.flach || masse.eng ? .title : .largeTitle, design: .serif, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
                 .kerning(-0.9)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
@@ -88,7 +92,7 @@ struct SeitenTitel: View {
                 .accessibilityLabel("Neu erstellen").accessibilityIdentifier("neu-erstellen")
             }
         }
-        .padding(.top, 12)
+        .padding(.top, masse.flach ? 4 : 12)
     }
 }
 
@@ -104,10 +108,7 @@ struct PersonenBild: View {
         let farbe = farben[name.utf8.reduce(0) { ($0 + Int($1)) % farben.count }]
         ZStack {
             Circle().fill(farbe.opacity(0.19))
-            if modell.istDemo, let vorname = name.split(separator: " ").first,
-               ["Kim", "Anna", "Lea", "Noah", "Tom", "Ida"].contains(String(vorname)) {
-                Image(String(vorname)).resizable().scaledToFill()
-            } else if let bild {
+            if let bild {
                 Image(uiImage: bild).resizable().scaledToFill()
             } else if name.isEmpty {
                 Image(systemName: "person").foregroundStyle(.secondary)
@@ -214,7 +215,7 @@ struct DienstAnsicht<Inhalt: View>: View {
             await holen()
             // Auch nach einer Meldung im Web geöffnete Details neu prüfen.
             // Die bereits geladenen Listenseiten und Entwürfe bleiben erhalten.
-            guard !modell.istDemo, verfolgen, !seiten,
+            guard verfolgen, !seiten,
                   ["tasks/", "discussions/", "events/"].contains(where: { pfad.hasPrefix($0) }) else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(60)) } catch { return }
@@ -257,7 +258,6 @@ struct DienstAnsicht<Inhalt: View>: View {
 extension MitteModell {
     // Auswahlfelder müssen auch Personen und Projekte jenseits der ersten Seite anbieten.
     func auswahl(_ pfad: String) async throws -> [JSON] {
-        let demo = istDemo
         let konto = ich.id
         var alle = [JSON]()
         var cursor = ""
@@ -265,7 +265,7 @@ extension MitteModell {
         var bekannt = Set<String>()
         repeat {
             try Task.checkCancellation()
-            guard phase == .bereit, istDemo == demo, ich.id == konto else { throw CancellationError() }
+            guard phase == .bereit, ich.id == konto else { throw CancellationError() }
             let folge = cursor.isEmpty ? "" : "&cursor=" + cursor.urlTeil
             let seite = try await laden(pfad + (pfad.contains("?") ? "&" : "?") + "limit=100" + folge)
             alle.append(contentsOf: seite.eintraege.filter { bekannt.insert($0.id).inserted })

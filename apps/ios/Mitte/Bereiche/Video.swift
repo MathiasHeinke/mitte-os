@@ -4,7 +4,7 @@ import SwiftUI
 
 extension MitteModell {
     var anrufeErlaubt: Bool {
-        !istDemo && Dienstziel.freigegeben && phase == .bereit && ich["aktionen"].liste.contains("calls")
+        Dienstziel.freigegeben && phase == .bereit && ich["aktionen"].liste.contains("calls")
     }
 }
 
@@ -172,7 +172,7 @@ struct VideoRaum: View {
     }
 
     private func verbinden() async {
-        guard !modell.istDemo, Dienstziel.freigegeben, modell.phase == .bereit else { schliessen(); return }
+        guard Dienstziel.freigegeben, modell.phase == .bereit else { schliessen(); return }
         do {
             let daten: JSON = istTermin ? ["aufnahme":true] : [:]
             let zugang = try await modell.senden(pfad + "/join", daten)

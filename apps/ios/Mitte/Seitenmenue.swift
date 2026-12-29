@@ -2,9 +2,8 @@ import SwiftUI
 
 struct Seitenmenue: View {
     @EnvironmentObject private var modell: MitteModell
-    @Binding var geraete: Bool
+    @Binding var einstellungen: Bool
     @State private var beenden = false
-    @Environment(\.colorScheme) var farbe
 
     var body: some View {
         ScrollView {
@@ -12,19 +11,17 @@ struct Seitenmenue: View {
                 HStack {
                     PersonenBild(name: modell.ich.name, groesse: 58, foto: modell.ich["foto"].text)
                     Spacer()
-                    if !modell.istDemo {
-                        Button { modell.menue = false; geraete = true } label: {
-                            Image(systemName: "gearshape").frame(width: 42, height: 42)
-                        }.accessibilityLabel("Angemeldete Geräte")
-                    }
+                    Button { modell.menue = false; einstellungen = true } label: {
+                        Image(systemName: "gearshape").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Einstellungen").accessibilityIdentifier("einstellungen")
                     Button { modell.menue = false } label: {
-                        Image(systemName: "xmark").frame(width: 40, height: 40).background(.regularMaterial, in: Circle())
+                        Image(systemName: "xmark").frame(width: 44, height: 44).background(.regularMaterial, in: Circle())
                     }.accessibilityLabel("Schließen")
                 }
                 Button { modell.zeige(Ziel(.profil)) } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(modell.ich.name).font(.system(.title, design: .serif, weight: .medium))
-                        Text(modell.istDemo ? "Mein Profil · Testdaten" : (Dienstziel.live ? "Mein Profil · Live" : "Mein Profil · Testdienst"))
+                        Text("Mein Profil")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
@@ -32,19 +29,15 @@ struct Seitenmenue: View {
                 gruppe([.termine, .abstimmungen, .entscheidungen, .projekte, .dokumentation])
                 gruppe([.mitglieder, .teams, .mithelfen, .roadmap])
                 Divider()
-                if modell.istDemo {
-                    Menu {
-                        Button("Update empfohlen") { modell.menue = false; modell.demoVersion(.empfohlen) }
-                        Button("Update erforderlich") { modell.demoVersion(.erforderlich) }
-                    } label: { Label("Update simulieren", systemImage: "arrow.triangle.2.circlepath") }
-                        .frame(minHeight: 40)
+                Button { modell.menue = false; einstellungen = true } label: {
+                    Label("Einstellungen", systemImage: "gearshape").frame(minHeight: 44)
                 }
                 Button { beenden = true } label: {
-                    Label(modell.istDemo ? "Testdaten verlassen" : "Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
+                    Label("Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
                         .foregroundStyle(Color.akzent).frame(minHeight: 44)
                 }
-                .confirmationDialog("Zur Auswahl zurückkehren?", isPresented: $beenden, titleVisibility: .visible) {
-                    Button(modell.istDemo ? "Beispieldaten zurücksetzen" : "Abmelden", role: .destructive) {
+                .confirmationDialog("Auf diesem iPhone abmelden?", isPresented: $beenden, titleVisibility: .visible) {
+                    Button("Abmelden", role: .destructive) {
                         Task { await modell.abmelden() }
                     }
                     Button("Abbrechen", role: .cancel) {}
@@ -57,7 +50,7 @@ struct Seitenmenue: View {
             .background(alignment: .top) {
                 Image("Morgenlicht").resizable().scaledToFill().frame(height: 182).clipped()
                     .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
-                    .opacity(farbe == .dark ? 0.3 : 0.69).accessibilityHidden(true)
+                    .opacity(0.69).accessibilityHidden(true)
             }
         }
         .accessibilityAction(.escape) { modell.menue = false }
@@ -82,7 +75,37 @@ struct Seitenmenue: View {
     }
 }
 
-struct Geraete: View {
+struct Einstellungen: View {
+    @EnvironmentObject private var modell: MitteModell
+    @Environment(\.dismiss) private var schliessen
+    let angemeldet: Bool
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    NavigationLink { AppSymbolAuswahl() } label: {
+                        Label("App-Symbol", systemImage: "app.dashed")
+                    }
+                    .accessibilityIdentifier("symbol-auswahl")
+                    if angemeldet {
+                        NavigationLink { Geraete() } label: {
+                            Label("Angemeldete Geräte", systemImage: "iphone")
+                        }
+                    }
+                } footer: {
+                    Text("MITTE \(modell.appVersion) · Build \(modell.build)")
+                }
+            }
+            .scrollContentBackground(.hidden).background(Color.papier.ignoresSafeArea())
+            .navigationTitle("Einstellungen")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { schliessen() } } }
+        }
+        .preferredColorScheme(.light)
+    }
+}
+
+private struct Geraete: View {
     @EnvironmentObject private var modell: MitteModell
     @Environment(\.dismiss) var schliessen
     @State private var liste = [JSON]()
@@ -90,32 +113,30 @@ struct Geraete: View {
     @State private var laedt = false
 
     var body: some View {
-        NavigationStack {
-            List(liste, id: \.id) { geraet in
-                VStack(alignment: .leading, spacing: 7) {
-                    Label(geraet["current"].bool ? "Dieses iPhone" : "Anderes iPhone", systemImage: "iphone")
-                    if let datum = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(geraet["lastSeen"].text) {
-                        Text("Zuletzt aktiv am \(datum.formatted())").font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Button("Sitzung beenden", role: .destructive) { auswahl = geraet }.disabled(laedt)
-                }.padding(.vertical, 5)
-            }
-            .overlay { if laedt { ProgressView() } }
-            .navigationTitle("Angemeldete Geräte")
-            .toolbar { Button("Fertig") { schliessen() } }
-            .confirmationDialog("Diese Sitzung wirklich beenden?", isPresented: Binding(get: { auswahl != nil },
-                set: { if !$0 { auswahl = nil } }), titleVisibility: .visible, presenting: auswahl) { geraet in
-                Button("Beenden", role: .destructive) {
-                    Task {
-                        if geraet["current"].bool {
-                            schliessen()
-                            await modell.abmelden()
-                        } else { await laden(widerruf: geraet.id) }
-                    }
+        List(liste, id: \.id) { geraet in
+            VStack(alignment: .leading, spacing: 7) {
+                Label(geraet["current"].bool ? "Dieses iPhone" : "Anderes iPhone", systemImage: "iphone")
+                if let datum = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(geraet["lastSeen"].text) {
+                    Text("Zuletzt aktiv am \(datum.formatted())").font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Sitzung beenden", role: .destructive) { auswahl = geraet }.disabled(laedt)
+            }.padding(.vertical, 5)
+        }
+        .overlay { if laedt { ProgressView() } }
+        .navigationTitle("Angemeldete Geräte")
+        .confirmationDialog("Diese Sitzung wirklich beenden?", isPresented: Binding(get: { auswahl != nil },
+            set: { if !$0 { auswahl = nil } }), titleVisibility: .visible, presenting: auswahl) { geraet in
+            Button("Beenden", role: .destructive) {
+                Task {
+                    if geraet["current"].bool {
+                        schliessen()
+                        await modell.abmelden()
+                    } else { await laden(widerruf: geraet.id) }
                 }
             }
-            .task { await laden() }
         }
+        .scrollContentBackground(.hidden).background(Color.papier.ignoresSafeArea())
+        .task { await laden() }
     }
 
     private func laden(widerruf: String? = nil) async {

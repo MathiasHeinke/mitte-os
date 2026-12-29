@@ -50,7 +50,6 @@ struct DienstFehler: LocalizedError, Equatable {
     var errorDescription: String? {
         switch code {
         case "APP_UPDATE_REQUIRED": return "Bitte aktualisiere MITTE."
-        case "DEMO": return "Diese Aktion ist mit lokalen Beispieldaten nicht verfügbar."
         case "KEYCHAIN": return "Die Anmeldung konnte nicht im Schlüsselbund gesichert werden."
         case "KONFIGURATION": return "Die Versionsprüfung ist momentan nicht verfügbar."
         case "ANMELDUNG": return "Die Anmeldung konnte nicht bestätigt werden. Bitte versuche es erneut."
@@ -62,6 +61,7 @@ struct DienstFehler: LocalizedError, Equatable {
         case 403: return "Dir fehlt die Freigabe für diese Aktion."
         case 404: return "Dieser Inhalt ist nicht verfügbar."
         case 409: return "Zwischenzeitlich hat sich etwas geändert. Prüfe den neuen Stand, bevor du erneut speicherst."
+        case 412: return "Für diese Aktion fehlt deine Einwilligung. Bitte prüfe die Hinweise zur Einwilligung."
         case 413: return "Die Datei ist zu groß."
         case 429: return "Zu viele Versuche. Bitte warte einen Moment."
         default: return "Der Dienst ist gerade nicht erreichbar. Bitte versuche es erneut."
@@ -154,5 +154,41 @@ struct Ziel: Hashable {
             "konferenz": .termine, "projekt": .projekte, "wissen": .dokumentation, "teams": .teams,
             "entscheidung": .entscheidungen]
         return inhalte[teile[2]].map { Ziel($0, id.uuidString.lowercased()) }
+    }
+}
+
+extension Ziel {
+    var istEintrag: Bool {
+        switch bereich {
+        case .start, .hinweise, .suche, .roadmap: return false
+        case .profil: return true
+        case .aufgaben: return !id.isEmpty && id != "meine"
+        default: return !id.isEmpty
+        }
+    }
+}
+
+/// Beide Darstellungen verwenden denselben Pfad. Ein Wechsel der Fenstergröße
+/// ändert nur den Ort der Trennung, nie die ausgewählten Einträge.
+struct Spaltenplan {
+    let breit: Bool
+    let geteilt: Bool
+    let listenbreite: CGFloat
+    let liste: [Ziel]
+    let detail: [Ziel]
+
+    init(bereich: Bereich, weg: [Ziel], breite: CGFloat, schriftfaktor: CGFloat, barrierefrei: Bool) {
+        let faktor = max(1, schriftfaktor)
+        let mindestliste = (292 * faktor).rounded(.up)
+        let mindestdetail = (340 * faktor).rounded(.up)
+        breit = !barrierefrei && breite >= mindestliste + 1 + mindestdetail
+        let grenze = breit ? weg.firstIndex(where: { $0.istEintrag }) ?? weg.count : weg.count
+        liste = Array(weg.prefix(grenze))
+        detail = Array(weg.dropFirst(grenze))
+        // Die Startseite nutzt die freie Fläche für einen zweispaltigen Überblick.
+        let uebersicht = liste.last?.bereich ?? bereich
+        geteilt = breit && (uebersicht != .start || !detail.isEmpty)
+        let ideal = min((breite * 0.41).rounded(), 420 * faktor)
+        listenbreite = geteilt ? min(max(mindestliste, ideal), breite - mindestdetail - 1) : max(0, breite)
     }
 }

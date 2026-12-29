@@ -18,6 +18,7 @@ struct MitteApp: App {
                 }
             }
             .environmentObject(modell)
+            .preferredColorScheme(.light)
             .tint(.akzent)
             .task { await modell.vorbereiten() }
             .onOpenURL { modell.oeffnen($0) }
@@ -27,7 +28,7 @@ struct MitteApp: App {
             .onChange(of: szene) { _, neu in
                 if neu == .background { hintergrund = true }
                 guard neu == .active else { schutz.zeigen(); return }
-                if hintergrund && [.bereit, .gesperrt, .stoerung].contains(modell.phase) && !modell.istDemo {
+                if hintergrund && [.bereit, .gesperrt, .stoerung].contains(modell.phase) {
                     Task {
                         await modell.pruefen(unterSichtschutz: true)
                         if szene == .active { schutz.ausblenden() }
@@ -43,26 +44,22 @@ struct MitteApp: App {
 }
 
 extension Color {
-    static let akzent = Color(uiColor: UIColor { merkmale in
-        merkmale.userInterfaceStyle == .dark
-            ? UIColor(red: 1, green: 0.62, blue: 0.37, alpha: 1)
-            : UIColor(red: 0.73, green: 0.21, blue: 0.11, alpha: 1)
-    })
+    static let akzent = Color(red: 0.73, green: 0.21, blue: 0.11)
 }
 
 struct Wortmarke: View {
-    @Environment(\.colorScheme) var farbe
     var breite: CGFloat = 120
     var body: some View {
-        Image(farbe == .dark ? "WortmarkeDunkel" : "Wortmarke")
+        Image("Wortmarke")
             .resizable().scaledToFit().frame(width: breite)
             .accessibilityLabel("MITTE")
     }
 }
 
 private struct Einstieg: View {
-    @EnvironmentObject var modell: MitteModell
-    @State private var bestaetigen = false
+    @EnvironmentObject private var modell: MitteModell
+    @Environment(\.dynamicTypeSize) private var schrift
+    @State private var einstellungen = false
 
     var body: some View {
         ZStack {
@@ -70,79 +67,103 @@ private struct Einstieg: View {
             switch modell.phase {
             case .bereit: Arbeitsbereich()
             case .pruefung, .anmeldung:
-                ProgressView(modell.phase == .anmeldung ? "Anmelden …" : "Version prüfen …")
-            case .auswahl, .gesperrt, .stoerung:
-                ScrollView {
-                    VStack(spacing: 17) {
-                        wortbild
-                        switch modell.phase {
-                        case .auswahl:
-                            titel("Willkommen bei MITTE")
-                            Text(Dienstziel.freigegeben ? "Entdecke den Arbeitsbereich mit Beispieldaten oder melde dich mit deinem Konto an." : "Lerne MITTE mit erfundenen Aufgaben, Gesprächen und Terminen kennen.")
-                                .foregroundStyle(.secondary)
-                            Button("Testdaten ausprobieren") { modell.demoStarten() }
-                                .buttonStyle(.borderedProminent).accessibilityIdentifier("testdaten")
-                            if Dienstziel.freigegeben {
-                                Button(Dienstziel.live ? "Mit Live-Daten anmelden" : "Am Testdienst anmelden") { bestaetigen = true }
-                                    .buttonStyle(.bordered).accessibilityIdentifier("live")
-                            }
-                            Text("Testdaten bleiben auf diesem iPhone und werden beim Verlassen zurückgesetzt.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        case .gesperrt:
-                            titel("Update erforderlich")
-                            Text("Aktualisiere MITTE, um deinen Arbeitsbereich wieder zu öffnen.")
-                            if modell.istDemo {
-                                Button("Update simulieren") { modell.demoVersion(.aktuell) }.buttonStyle(.borderedProminent)
-                                    .accessibilityIdentifier("update-zuruecknehmen")
-                            } else if let url = modell.version?.updateUrl {
-                                if let version = modell.version {
-                                    Text("Neue Version \(version.latestVersion)").font(.subheadline)
-                                }
-                                Link("Jetzt aktualisieren", destination: url).buttonStyle(.borderedProminent)
-                            }
-                            erneut
-                        case .stoerung:
-                            titel("Verbindung prüfen")
-                            Text("Der Dienst konnte den App-Stand oder deine Anmeldung nicht prüfen. Dein Arbeitsbereich bleibt geschützt.")
-                            erneut
-                        default: EmptyView()
-                        }
-                    }
-                    .font(.body)
-                    .controlSize(.large).buttonBorderShape(.capsule)
-                    .multilineTextAlignment(.center).padding(.horizontal, 27).padding(.bottom, 30)
+                VStack(spacing: 28) {
+                    Wortmarke()
+                    ProgressView(modell.phase == .anmeldung ? "Anmelden …" : "Version prüfen …")
                 }
-                .ignoresSafeArea(edges: .top)
+            case .auswahl, .gesperrt, .stoerung:
+                GeometryReader { geo in
+                    let quer = geo.size.width >= 650 && !schrift.isAccessibilitySize
+                    let anordnung = quer ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+                    ScrollView {
+                        anordnung {
+                            wortbild
+                                .frame(width: quer ? geo.size.width * 0.45 : nil,
+                                       height: quer ? max(260, geo.size.height) : min(400, max(180, geo.size.height * 0.45)))
+                            VStack(spacing: 18) { inhalt }
+                                .multilineTextAlignment(.center)
+                                .controlSize(.large).buttonBorderShape(.capsule)
+                                .padding(.horizontal, 24)
+                                .padding(.vertical, 30)
+                                .frame(maxWidth: 450)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if modell.phase == .auswahl {
+                        Button { einstellungen = true } label: {
+                            Image(systemName: "gearshape").frame(width: 44, height: 44)
+                                .foregroundStyle(.primary).background(.regularMaterial, in: Circle())
+                        }
+                        .accessibilityLabel("Einstellungen").accessibilityIdentifier("einstellungen")
+                        .padding(12)
+                    }
+                }
+                .sheet(isPresented: $einstellungen) { Einstellungen(angemeldet: false) }
             }
-        }
-        .confirmationDialog("Mit \(Dienstziel.host) verbinden?", isPresented: $bestaetigen, titleVisibility: .visible) {
-            Button(Dienstziel.live ? "Live-Anmeldung starten" : "Testanmeldung starten") { Task { await modell.liveStarten() } }
-            Button("Abbrechen", role: .cancel) {}
-        } message: {
-            Text(Dienstziel.live ? "Du verwendest das echte MITTE OS. Änderungen, Nachrichten und Einladungen erreichen echte Mitglieder." : "Melde dich nur mit einem Testkonto an. Änderungen sind für die übrigen Testkonten sichtbar.")
         }
     }
 
     private var wortbild: some View {
-        ZStack(alignment: .top) {
-            Image("Morgenlicht").resizable().scaledToFill().frame(height: 320)
-                .containerRelativeFrame(.horizontal).clipped()
-                .mask(LinearGradient(colors: [.clear, .black.opacity(0.35), .black, .black, .clear],
-                                     startPoint: .top, endPoint: .bottom))
-            Wortmarke(breite: 190).padding(.top, 104)
+        GeometryReader { rahmen in
+            let breite = rahmen.size.width
+            let hoehe = rahmen.size.height
+            ZStack {
+                Image("Morgenlicht").resizable().scaledToFill()
+                    .frame(width: breite, height: hoehe).clipped()
+                    .mask(LinearGradient(stops: [
+                        .init(color: .clear, location: 0), .init(color: .black.opacity(0.35), location: 0.31),
+                        .init(color: .black, location: 0.61), .init(color: .black, location: 0.78),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                Wortmarke(breite: min(212, breite * 0.54)).offset(y: -hoehe * 0.15)
+            }
         }
-        .padding(.horizontal, -27).accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var inhalt: some View {
+        switch modell.phase {
+        case .auswahl:
+            titel("Willkommen bei MITTE")
+            Text("Melde dich mit deinem Konto auf mitte.de an, um deinen Arbeitsbereich zu öffnen.")
+                .foregroundStyle(.secondary)
+            Button {
+                Task { await modell.anmelden() }
+            } label: {
+                Label("Bei MITTE anmelden", systemImage: "person.crop.circle")
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 28)
+            }
+            .buttonStyle(.borderedProminent).accessibilityIdentifier("anmelden")
+            .disabled(!Dienstziel.freigegeben)
+        case .gesperrt:
+            titel("Update erforderlich")
+            Text("Aktualisiere MITTE, um deinen Arbeitsbereich wieder zu öffnen.")
+            if let version = modell.version {
+                Text("Neue Version \(version.latestVersion)").font(.subheadline)
+                Link("Jetzt aktualisieren", destination: version.updateUrl).buttonStyle(.borderedProminent)
+            }
+            erneut
+        case .stoerung:
+            titel("Verbindung prüfen")
+            Text("Deine Anmeldung oder die App-Version konnte nicht geprüft werden. Dein Arbeitsbereich bleibt geschützt.")
+            erneut
+            if Dienstziel.freigegeben, let url = URL(string: Dienstziel.ursprung + "/os/") {
+                Link("MITTE im Browser öffnen", destination: url)
+            }
+        default: EmptyView()
+        }
     }
 
     private func titel(_ text: String) -> some View {
-        Text(text).font(.system(.largeTitle, design: .serif, weight: .medium))
+        Text(text).font(.system(.largeTitle, design: .serif, weight: .medium)).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var erneut: some View {
-        if !modell.istDemo {
-            Button("Erneut prüfen") { Task { await modell.pruefen() } }.buttonStyle(.bordered)
-        }
-        Button(modell.istDemo ? "Testdaten verlassen" : "Abmelden") { Task { await modell.abmelden() } }
+        Button("Erneut prüfen") { Task { await modell.pruefen() } }.buttonStyle(.bordered)
+        Button("Abmelden") { Task { await modell.abmelden() } }
     }
 }
 
@@ -150,7 +171,7 @@ struct Arbeitsbereich: View {
     @EnvironmentObject var modell: MitteModell
     @Environment(\.accessibilityReduceMotion) var ohneBewegung
     @GestureState private var gezogen: CGFloat = 0
-    @State private var geraete = false
+    @State private var einstellungen = false
 
     var body: some View {
         GeometryReader { geo in
@@ -161,14 +182,14 @@ struct Arbeitsbereich: View {
                     .accessibilityHidden(modell.menue)
                     .overlay {
                         if x > 0 {
-                            Color.black.opacity(0.21 * x / breite)
+                            Color.black.opacity(0.21 * x / max(breite, 1))
                                 .ignoresSafeArea()
                                 .onTapGesture { modell.menue = false }
                                 .accessibilityHidden(true)
                         }
                     }
                     .offset(x: x)
-                Seitenmenue(geraete: $geraete)
+                Seitenmenue(einstellungen: $einstellungen)
                     .frame(width: breite)
                     .background(Color.papier.ignoresSafeArea())
                     .offset(x: x - breite)
@@ -189,10 +210,10 @@ struct Arbeitsbereich: View {
                 }
             })
         }
-        .sheet(isPresented: $geraete) { Geraete() }
+        .sheet(isPresented: $einstellungen) { Einstellungen(angemeldet: true) }
         .modifier(AnrufEmpfang())
         .alert("Update verfügbar", isPresented: $modell.updateHinweis) {
-            if let url = modell.version?.updateUrl, !modell.istDemo { Link("Aktualisieren", destination: url) }
+            if let url = modell.version?.updateUrl { Link("Aktualisieren", destination: url) }
             Button("Später", role: .cancel) { modell.spaeter() }
         } message: { Text("Du kannst MITTE weiter nutzen und das Update später installieren.") }
         .task {
@@ -216,9 +237,8 @@ struct Arbeitsbereich: View {
     }
 
     private func stapel(_ bereich: Bereich) -> some View {
-        NavigationStack(path: Binding(get: { modell.wege[bereich] ?? [] }, set: { modell.wege[bereich] = $0 })) {
+        BereichNavigation(bereich: bereich) {
             BereichAnsicht(ziel: Ziel(bereich))
-                .navigationDestination(for: Ziel.self) { BereichAnsicht(ziel: $0) }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { modell.menueOeffnen() } label: {
@@ -236,13 +256,6 @@ struct Arbeitsbereich: View {
                                     }
                                 }
                         }.accessibilityLabel("Posteingang")
-                    }
-                }
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if modell.istDemo || !Dienstziel.live {
-                        Text(modell.istDemo ? "Testdaten · nur auf diesem Gerät" : "Testdienst · " + Dienstziel.host)
-                            .font(.caption2.weight(.medium)).frame(maxWidth: .infinity).padding(.vertical, 3)
-                            .foregroundStyle(.secondary).background(Color.papier)
                     }
                 }
         }

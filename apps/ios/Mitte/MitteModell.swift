@@ -6,7 +6,6 @@ final class MitteModell: ObservableObject {
     enum Phase: Equatable { case auswahl, pruefung, anmeldung, bereit, gesperrt, stoerung }
     @Published private(set) var phase: Phase = .auswahl
     @Published private(set) var version: Versionen?
-    @Published private(set) var istDemo = false
     @Published private(set) var start: JSON = .null
     @Published private(set) var ich: JSON = .null
     @Published var aktualisierung = 0
@@ -18,106 +17,121 @@ final class MitteModell: ObservableObject {
     var entwuerfe: [String:String] = [:]
     var anhaenge: [String:[Anhang]] = [:]
     private var vorgaenge = OffeneVorgaenge()
-    private var test: Testbereich?
-    private var live: Verbindung?
+    private let verbinden: @MainActor (Int) -> AppVerbindung
+    private var dienst: AppVerbindung
     private var wartendesZiel: Ziel?
     private var stand = UUID()
-    private var prueflauf = UUID()
+    private var prueflauf: Task<Void, Never>?
     private var geladen = false
+    private var abmeldungOffen = false
+    private var kontoID: Int?
     private var zurueckgestellt: Int?
-    let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-    let build = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
+    let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    let build: Int
+
+    convenience init() {
+        let nummer = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
+        self.init(build: nummer) { Verbindung(build: $0) }
+    }
+
+    init(build: Int, verbinden: @escaping @MainActor (Int) -> AppVerbindung) {
+        self.build = build
+        self.verbinden = verbinden
+        self.dienst = verbinden(build)
+    }
 
     func vorbereiten() async {
         guard !geladen else { return }
         geladen = true
         Medienablage.leeren()
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-Beispieldaten") {
-            demoStarten()
+        guard dienst.freigegeben else { return }
+        do {
+            if try dienst.sitzungVorhanden() { await pruefen() }
+        } catch {
+            if (error as? DienstFehler)?.status == 401 { await abmelden() }
+            else { phase = .stoerung }
+            melden(error)
+        }
+    }
+
+    /// Nur die bewusste Auswahl des Mitglieds öffnet die Systemanmeldung.
+    func anmelden() async {
+        guard phase == .auswahl else { return }
+        await pruefen(interaktiv: true)
+    }
+
+    /// Beim Aufwachen wartet auch ein zweiter Auslöser auf dieselbe Prüfung.
+    func pruefen(unterSichtschutz: Bool = false) async {
+        await pruefen(interaktiv: false, unterSichtschutz: unterSichtschutz)
+    }
+
+    private func pruefen(interaktiv: Bool, unterSichtschutz: Bool = false) async {
+        guard dienst.freigegeben else {
+            hinweis = "Die Verbindung zu MITTE ist in dieser App-Version nicht freigegeben."
             return
         }
-        #endif
-        guard Dienstziel.freigegeben else { return }
-        do {
-            if try Schluesselbund.lesen() != nil {
-                await liveStarten()
-            }
-        } catch { melden(error) }
-    }
-
-    func demoStarten() {
-        guard phase == .auswahl else { return }
-        let daten = Testbereich()
-        istDemo = true
-        wartendesZiel = nil
-        test = daten
-        ich = daten.ich
-        start = daten.start
-        phase = .bereit
-    }
-
-    func demoVersion(_ zustand: Versionen.Stand) {
-        guard istDemo else { return }
-        updateHinweis = zustand == .empfohlen
-        phase = zustand == .erforderlich ? .gesperrt : .bereit
-        if phase == .gesperrt {
-            menue = false
-            start = .null
-            ich = .null
-        } else if let test {
-            start = test.start
-            ich = test.ich
+        if let prueflauf { await prueflauf.value; return }
+        if abmeldungOffen { await abmelden(); return }
+        let alt = stand
+        let lauf = Task {
+            await pruefeSitzung(interaktiv: interaktiv, unterSichtschutz: unterSichtschutz, stand: alt)
         }
-    }
-
-    func liveStarten() async {
-        guard Dienstziel.freigegeben, !istDemo, phase == .auswahl else { return }
-        live = Verbindung(build: build)
-        await pruefen()
-    }
-
-    /// Die Inhaltsansicht wird beim Start erst nach der Prüfung erzeugt.
-    /// Bei Wiederaufnahme bleibt die Navigation unter einem Sichtschutz erhalten.
-    func pruefen(unterSichtschutz: Bool = false) async {
-        if istDemo { return }
-        guard let dienst = live, phase != .anmeldung else { return }
-        let lauf = UUID()
         prueflauf = lauf
+        await lauf.value
+        if stand == alt { prueflauf = nil }
+    }
+
+    private func pruefeSitzung(interaktiv: Bool, unterSichtschutz: Bool, stand alt: UUID) async {
+        guard alt == stand else { return }
         let vorherGesperrt = phase == .gesperrt
         if !unterSichtschutz || phase != .bereit { phase = .pruefung }
         do {
             let v = try await dienst.konfiguration()
-            guard prueflauf == lauf else { return }
-            version = v
+            guard alt == stand else { return }
             let art = try v.pruefen(build)
-            if art == .erforderlich { sperren(); return }
-            if try Schluesselbund.lesen() == nil {
+            version = v
+            if art == .erforderlich { schuetzen(.gesperrt); return }
+            if try !dienst.sitzungVorhanden() {
+                guard interaktiv else {
+                    if kontoID != nil { await abmelden() }
+                    else { phase = .auswahl }
+                    return
+                }
                 phase = .anmeldung
                 try await dienst.anmelden()
-                guard prueflauf == lauf else { return }
+                guard alt == stand else { return }
                 phase = .pruefung
             }
-            if ich == .null {
-                let konto = try await laden("me")
-                guard prueflauf == lauf, konto["id"].zahl > 0 else { throw DienstFehler(status: 401) }
-                ich = konto
-            }
+            // Auch nach einer Pause die Identität und aktuellen Berechtigungen neu abrufen.
+            let konto = try await laden("me")
+            guard alt == stand else { return }
+            let id = konto["id"].zahl
+            guard id > 0, kontoID == nil || kontoID == id else { throw DienstFehler(status: 401) }
             let inhalt = try await laden("home")
-            guard prueflauf == lauf else { return }
+            guard alt == stand else { return }
+            guard !konto["name"].text.isEmpty, case .array = konto["aktionen"],
+                  case .array = inhalt["aufgaben"], case .array = inhalt["hinweise"] else {
+                throw DienstFehler(status: 503)
+            }
+            kontoID = id
+            ich = konto
             start = inhalt
             phase = .bereit
             if unterSichtschutz { aktualisierung += 1 }
             updateHinweis = art == .empfohlen && zurueckgestellt != v.latestBuild
             if let ziel = wartendesZiel { wartendesZiel = nil; zeige(ziel) }
         } catch {
-            guard prueflauf == lauf else { return }
-            if (error as? DienstFehler)?.code == "APP_UPDATE_REQUIRED" { sperren() }
-            else if phase == .anmeldung || (error as? DienstFehler)?.status == 401 {
+            guard alt == stand else { return }
+            let fehler = error as? DienstFehler
+            if fehler?.code == "APP_UPDATE_REQUIRED" { schuetzen(.gesperrt) }
+            else if phase == .anmeldung {
+                phase = .auswahl
+                melden(error)
+            } else if fehler?.status == 401 {
                 await abmelden()
-                if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin { melden(error) }
+                melden(error)
             } else {
-                phase = vorherGesperrt ? .gesperrt : .stoerung
+                schuetzen(vorherGesperrt ? .gesperrt : .stoerung)
             }
         }
     }
@@ -127,19 +141,17 @@ final class MitteModell: ObservableObject {
         updateHinweis = false
     }
 
-    private func sperren() {
+    private func schuetzen(_ zustand: Phase) {
         stand = UUID()
-        prueflauf = UUID()
+        prueflauf = nil
         menue = false
         updateHinweis = false
         hinweis = nil
-        live?.abbrechen()
-        live = Verbindung(build: build)
-        // Nur den Verweis auf die Aufgabe behalten. Nach einer Rücknahme
-        // muss der Server das Detail mit den aktuellen Rechten neu liefern.
-        if wartendesZiel == nil, let ziel = wege[tab]?.last, ziel.bereich == .aufgaben,
-           UUID(uuidString: ziel.id) != nil { wartendesZiel = ziel }
-        phase = .gesperrt
+        dienst.abbrechen()
+        dienst = verbinden(build)
+        // Verweise bleiben erhalten. Inhalte muss der Server nach der Prüfung erneut freigeben.
+        if wartendesZiel == nil { wartendesZiel = wege[tab]?.last }
+        phase = zustand
         Medienablage.leeren()
         start = .null
         ich = .null
@@ -148,7 +160,7 @@ final class MitteModell: ObservableObject {
     }
 
     private func anfordern(_ pfad: String, _ methode: String, _ daten: JSON?, _ schluessel: String?) async throws -> Data {
-        guard let dienst = live, phase == .bereit || phase == .pruefung else { throw CancellationError() }
+        guard phase == .bereit || phase == .pruefung else { throw CancellationError() }
         let alt = stand
         do {
             let ergebnis = try await dienst.senden(pfad, methode, daten, schluessel)
@@ -158,21 +170,23 @@ final class MitteModell: ObservableObject {
             guard alt == stand else { throw CancellationError() }
             if let fehler = error as? DienstFehler {
                 if fehler.code == "APP_UPDATE_REQUIRED" {
-                    sperren()
-                    if let neu = try? await live?.konfiguration(), phase == .gesperrt { version = neu }
+                    schuetzen(.gesperrt)
+                    let sperre = stand
+                    if let neu = try? await dienst.konfiguration(), stand == sperre, phase == .gesperrt,
+                       (try? neu.pruefen(build)) != nil { version = neu }
                     throw CancellationError()
                 }
-                if fehler.status == 401 { await abmelden() }
+                if fehler.status == 401 {
+                    await abmelden()
+                    if phase == .auswahl, hinweis == nil { melden(fehler) }
+                    throw CancellationError()
+                }
             }
             throw error
         }
     }
 
     func laden(_ pfad: String) async throws -> JSON {
-        if let test {
-            guard phase == .bereit else { throw CancellationError() }
-            return try test.lesen(pfad)
-        }
         let d = try await anfordern(pfad, "GET", nil, nil)
         return try JSONDecoder().decode(JSON.self, from: d)
     }
@@ -180,24 +194,17 @@ final class MitteModell: ObservableObject {
     @discardableResult
     func senden(_ pfad: String, _ daten: JSON, methode: String = "POST") async throws -> JSON {
         guard phase == .bereit else { throw CancellationError() }
-        let ergebnis: JSON
-        if let test {
-            ergebnis = try test.schreiben(pfad, daten, methode, UUID().uuidString)
-            start = test.start
-        } else {
-            let vorgang = try vorgaenge.beginnen(methode, pfad, daten)
-            do {
-                let d = try await anfordern(pfad, methode, daten, vorgang.schluessel)
-                if d.isEmpty { ergebnis = .null }
-                else { ergebnis = try JSONDecoder().decode(JSON.self, from: d) }
-                vorgaenge.bestaetigen(vorgang)
-            } catch let fehler as DienstFehler {
-                if fehler.status < 500 && fehler.status != 408 { vorgaenge.bestaetigen(vorgang) }
-                throw fehler
-            }
+        let vorgang = try vorgaenge.beginnen(methode, pfad, daten)
+        do {
+            let d = try await anfordern(pfad, methode, daten, vorgang.schluessel)
+            let ergebnis: JSON = d.isEmpty ? .null : try JSONDecoder().decode(JSON.self, from: d)
+            vorgaenge.bestaetigen(vorgang)
+            aktualisierung += 1
+            return ergebnis
+        } catch let fehler as DienstFehler {
+            if fehler.status < 500 && fehler.status != 408 { vorgaenge.bestaetigen(vorgang) }
+            throw fehler
         }
-        aktualisierung += 1
-        return ergebnis
     }
 
     func neuLaden() async {
@@ -206,50 +213,40 @@ final class MitteModell: ObservableObject {
 
     func datei(_ pfad: String) async throws -> Data {
         guard phase == .bereit else { throw CancellationError() }
-        if let test { return try test.datei(pfad) }
         return try await anfordern(pfad, "GET", nil, nil)
     }
 
     func bild(_ id: String) async throws -> Data { try await datei("media/" + id) }
 
     func abmelden() async {
-        let dienst = live
-        stand = UUID()
-        prueflauf = UUID()
-        dienst?.abbrechen()
-        live = nil
-        test = nil
-        istDemo = false
-        ich = .null
-        start = .null
-        tab = .start
-        wege = [:]
+        let alt = dienst
+        schuetzen(.auswahl)
+        kontoID = nil
         entwuerfe.removeAll()
         anhaenge.removeAll()
-        Medienablage.leeren()
         vorgaenge = OffeneVorgaenge()
         wartendesZiel = nil
-        hinweis = nil
-        menue = false
         version = nil
         zurueckgestellt = nil
-        updateHinweis = false
-        phase = .auswahl
-        guard dienst != nil else { return }
+        let abmeldung = stand
+        abmeldungOffen = false
         do {
-            let wert = try Schluesselbund.lesen()
-            try Schluesselbund.entfernen()
-            if let wert {
-                let widerruf = Verbindung(build: build)
-                defer { widerruf.abbrechen() }
-                do { try await widerruf.widerrufen(wert) }
-                catch { hinweis = "Lokal abgemeldet. Bitte beende die Sitzung zur Sicherheit auch in der Geräteübersicht im Web." }
+            try await alt.abmelden()
+        } catch {
+            guard stand == abmeldung, phase == .auswahl else { return }
+            if (error as? DienstFehler)?.code == "KEYCHAIN" {
+                abmeldungOffen = true
+                phase = .stoerung
+                hinweis = "Entsperre das iPhone und wiederhole das Abmelden, um die Sitzung vom Gerät zu entfernen."
+            } else {
+                hinweis = "Lokal abgemeldet. Bitte beende die Sitzung zur Sicherheit auch in der Geräteübersicht im Web."
             }
-        } catch { melden(error) }
+        }
     }
 
     func menueOeffnen() { menue = true }
     func zeige(_ ziel: Ziel) {
+        guard phase == .bereit else { return }
         menue = false
         if Bereich.tabs.contains(ziel.bereich) {
             tab = ziel.bereich
@@ -258,13 +255,17 @@ final class MitteModell: ObservableObject {
     }
 
     func oeffnen(_ url: URL) {
-        guard Dienstziel.freigegeben, !istDemo, let ziel = Ziel.web(url) else { return }
+        guard dienst.freigegeben, let ziel = Ziel.web(url) else { return }
         wartendesZiel = ziel
-        if phase == .bereit || phase == .gesperrt { Task { await pruefen() } }
+        if phase == .bereit || phase == .gesperrt {
+            let alt = stand
+            Task { if alt == stand { await pruefen() } }
+        }
     }
 
     func melden(_ fehler: Error) {
-        if fehler is CancellationError || (fehler as? URLError)?.code == .cancelled || phase == .gesperrt { return }
+        if fehler is CancellationError || (fehler as? ASWebAuthenticationSessionError)?.code == .canceledLogin ||
+            (fehler as? URLError)?.code == .cancelled || phase == .gesperrt { return }
         hinweis = fehler.localizedDescription
     }
 }

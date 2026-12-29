@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {readFileSync} from 'node:fs'
+import {readFileSync, readdirSync} from 'node:fs'
 import test from 'node:test'
 import worker from '../apps/staging/weiterleitung.mjs'
 
@@ -55,25 +55,25 @@ test('Alle iPhone-Operationen passieren den lokalen Worker ohne Browser-Cookies'
   }
 })
 
-test('Prüfbuild und Testdaten sind unabhängig vom Dienst',()=>{
+test('Das iPhone-Archiv nutzt nur mitte.de und enthält keine lokalen Konten oder Demo-Dateien',()=>{
   const projekt=lesen('apps/ios/Mitte.xcodeproj/project.pbxproj')
-  assert.equal(projekt.match(/MITTE_NETZ = NEIN;/g)?.length,2)
+  assert.equal(projekt.match(/MITTE_NETZ = NEIN;/g)?.length,1)
+  assert.equal(projekt.match(/MITTE_NETZ = JA;/g)?.length,1)
+  assert.equal(projekt.match(/MITTE_DIENST = "mitte.de";/g)?.length,2)
   assert(!projekt.includes('DEVELOPMENT_TEAM'))
-  const testbereich=lesen('apps/ios/Mitte/Testbereich.swift')
-  assert.doesNotMatch(testbereich,/URLSession|Schluesselbund|LiveKit|https:\/\//)
-  const daten=JSON.parse(lesen('apps/ios/Mitte/Testdaten.json'))
-  const aufgabe=daten.tasks.find(t=>t.nummer===108)
-  assert.equal(aufgabe.status,'offen')
-  assert.equal(aufgabe.person,daten.members[0].name)
-  assert(daten.tasks.some(t=>!t.person))
-  const meine=daten.tasks.filter(t=>t.person===aufgabe.person && ['offen','arbeit'].includes(t.status))
-  assert.deepEqual(meine.slice(0,3).map(t=>String(t.nummer).length),[2,3,4])
-  assert(meine[2].titel.length>50)
-  for (const typ of ['tasks','messages','discussions','events','members','teams','projects','documents','decisions']) {
-    assert(daten[typ].length>0)
-    assert.equal(new Set(daten[typ].map(e=>e.id)).size,daten[typ].length)
+  const dateien=readdirSync(new URL('../apps/ios/Mitte/',import.meta.url),{recursive:true})
+  for (const datei of dateien) {
+    assert.doesNotMatch(datei,/Testdaten|Testbereich|Teilhabe.imageset|Kim.imageset/)
+    if (datei.endsWith('.swift')) assert.doesNotMatch(lesen('apps/ios/Mitte/'+datei),/demoStarten|istDemo|Beispieldaten|Testbereich|iphone-test\./)
   }
-  for(const [name,objekt] of [['Aufgabe',aufgabe],['Nachricht',daten.messages[0]],['Frage',daten.discussions[0]]]) {
-    for(const feld of vertrag.components.schemas[name].required) assert(feld in objekt,name+'.'+feld)
+  assert.match(lesen('apps/ios/Info.plist'),/UIUserInterfaceStyle<\/key>\s*<string>Light<\/string>/)
+  for(const name of ['AppIcon','GipfelMitSchrift','Abendrot','Lichtkante','Gipfel']) {
+    const katalog='apps/ios/Mitte/Medien.xcassets/'+name+'.appiconset/'
+    const eintrag=JSON.parse(lesen(katalog+'Contents.json')).images.find(b=>b.size==='1024x1024')
+    const bild=readFileSync(new URL('../'+katalog+eintrag.filename,import.meta.url))
+    assert.equal(bild.readUInt32BE(16),1024)
+    assert.equal(bild.readUInt32BE(20),1024)
+    assert.equal(bild[25],2,'RGB ohne Alphakanal')
+    assert(projekt.includes(name))
   }
 })

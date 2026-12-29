@@ -55,7 +55,7 @@ struct Nachrichten: View {
             if !laeuft { Task { await laden() } }
         }
         .task(id: phase) {
-            guard phase == .active, !modell.istDemo else { return }
+            guard phase == .active else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(15)) } catch { return }
                 if !beschaeftigt && !schreiben && !laeuft && modell.phase == .bereit { await laden() }
@@ -75,7 +75,7 @@ struct Nachrichten: View {
                 if chats.isEmpty { Leer(text: "Noch keine Nachrichten", symbol: "envelope") }
                 ForEach(chats) { gruppe in
                     if let letzte = gruppe.verlauf.first {
-                        NavigationLink(value: Ziel(.nachrichten, letzte.id)) {
+                        BereichLink(value: Ziel(.nachrichten, letzte.id), gleicheEintraege: gruppe.verlauf.map(\.id)) {
                             NachrichtZeile(chat: gruppe, letzte: letzte)
                         }
                         .buttonStyle(.plain)
@@ -83,7 +83,7 @@ struct Nachrichten: View {
                     }
                 }
                 mehr
-            }.padding(.horizontal, 22)
+            }.seitenrand()
         }
     }
 
@@ -162,7 +162,7 @@ struct Nachrichten: View {
                 guard !Task.isCancelled, durchlauf == lauf, phase == .active else { return }
                 let antwort = try await modell.senden("messages/\(n.id)/read", ["fassung": n["fassung"]], methode: "PUT")
                 guard !Task.isCancelled, durchlauf == lauf else { return }
-                if n["an"].liste.count > 1 && !modell.istDemo {
+                if n["an"].liste.count > 1 {
                     // Der Server setzt für Gruppen den Lesestand bis zum jüngsten Eingang.
                     let ids = Set(neu.map(\.id))
                     for i in nachrichten.indices where ids.contains(nachrichten[i].id) { nachrichten[i]["gelesen"] = true }
@@ -173,7 +173,7 @@ struct Nachrichten: View {
                     nachrichten[i]["fassung"] = antwort["fassung"]
                 }
             }
-            if !modell.istDemo { await modell.neuLaden() }
+            await modell.neuLaden()
         } catch { if !Task.isCancelled && lauf == durchlauf { fehler = error.localizedDescription } }
     }
 }
@@ -181,6 +181,8 @@ struct Nachrichten: View {
 private struct NachrichtZeile: View {
     let chat: Unterhaltung
     let letzte: JSON
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
     @EnvironmentObject private var modell: MitteModell
 
     var body: some View {
@@ -195,14 +197,17 @@ private struct NachrichtZeile: View {
                 PersonenBild(name: chat.personen.first ?? "", groesse: 44)
             }
             VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(chat.name).font(.body.weight(.semibold)).lineLimit(2)
-                    Spacer()
+                let zeile = masse.eng || schrift >= .xLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                zeile {
+                    Text(chat.name).font(.body.weight(.semibold)).lineLimit(schrift.isAccessibilitySize ? nil : 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Text(letzte.zeitpunkt, style: .relative).font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
                     let prefix = letzte["von"].text == modell.ich.name ? "Du · " : ""
-                    Text(prefix + letzte.inhalt).lineLimit(1).font(.subheadline)
+                    Text(prefix + letzte.inhalt).lineLimit(schrift.isAccessibilitySize ? 3 : 1).font(.subheadline)
                         .foregroundStyle(chat.ungelesen > 0 ? Color.primary : Color.secondary)
                     Spacer()
                     if chat.ungelesen > 0 {
@@ -220,11 +225,14 @@ private struct NachrichtZeile: View {
 private struct Sprechblase: View {
     let nachricht: JSON
     let eigen: Bool
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 9) {
-            if eigen { Spacer(minLength: 35) }
-            else { PersonenBild(name: nachricht["von"].text, groesse: 32) }
+        let eng = masse.eng || schrift.isAccessibilitySize || !nachricht["umfrage"].objekt.isEmpty
+        HStack(alignment: .bottom, spacing: eng ? 0 : 9) {
+            if eigen { Spacer(minLength: eng ? 0 : 35) }
+            else if !eng { PersonenBild(name: nachricht["von"].text, groesse: 32) }
             VStack(alignment: .leading, spacing: 6) {
                 if !eigen { Text(nachricht["von"].text).font(.caption.weight(.semibold)) }
                 BeitragText(text: nachricht.inhalt)
@@ -238,7 +246,7 @@ private struct Sprechblase: View {
             .padding(.horizontal, 15).padding(.vertical, 12)
             .foregroundStyle(eigen ? Color.papier : Color.primary)
             .background(eigen ? Color.primary : Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 20))
-            if !eigen { Spacer(minLength: 24) }
+            if !eigen { Spacer(minLength: eng ? 0 : 24) }
         }
     }
 }

@@ -10,7 +10,6 @@ on:
       - 'dokumentation/api/ios-v1.yaml'
       - 'tests/ios-vertrag.test.mjs'
       - '.github/workflows/iphone.yml'
-      - '.github/workflows/testflight.yml'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +21,7 @@ concurrency:
 
 jobs:
   archiv:
-    name: iPhone-Archiv mit Testdaten
+    name: iPhone-Archiv mit Anmeldung prüfen
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -33,10 +32,15 @@ jobs:
         working-directory: apps/ios/werkzeuge
         run: python3 -B -m unittest test_testflight
       - name: Release für iPhone ohne Apple-Zugang archivieren und prüfen
-        run: python3 apps/ios/werkzeuge/testflight.py pruefen
+        run: |
+          set -o pipefail
+          python3 apps/ios/werkzeuge/testflight.py pruefen 2>&1 | tee "$RUNNER_TEMP/archiv.log" || {
+            grep -Ei 'error:|Archiv|App-Symbole|Exportangaben' "$RUNNER_TEMP/archiv.log" | tail -10 | sed 's/^/::error title=Archiv::/'
+            exit 1
+          }
 
   simulator:
-    name: iPhone mit lokalen Testdaten
+    name: iPhone-Oberfläche ohne Dienstzugriff
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -56,16 +60,22 @@ jobs:
           projekt=(-project apps/ios/Mitte.xcodeproj -scheme Mitte)
           # Nur Ziele berücksichtigen, die das aktive Xcode für dieses Scheme anbietet.
           ziele=$(xcodebuild "${projekt[@]}" -showdestinations)
+          # Wenn die installierte Runtime das Duo anbietet, hat es Vorrang.
+          duo=$(awk -F 'id:' '/platform:iOS Simulator,/ && /OS:26[.]/ && /name:iPhone Duo/ {
+            split($2, teile, ","); print teile[1]; exit
+          }' <<< "$ziele")
           geraet=$(awk -F 'id:' '/platform:iOS Simulator,/ && /OS:26[.]/ && /name:iPhone / {
             split($2, teile, ","); print teile[1]; exit
           }' <<< "$ziele")
+          geraet=${duo:-$geraet}
           if [[ -z "$geraet" ]]; then
             echo "::error::Kein passender iPhone-Simulator mit iOS 26 verfügbar."
             printf '%s\n' "$ziele"
             exit 1
           fi
+          grep -F "id:$geraet" <<< "$ziele" | sed 's/^/::notice title=Simulator::/'
           echo "IPHONE_ID=$geraet" >> "$GITHUB_ENV"
       - name: App und Testziele bauen
         run: bash apps/ios/werkzeuge/xcode-test.sh build-for-testing
-      - name: Unit- und UI-Tests mit erfundenen Daten ausführen
+      - name: Anmeldung, Layout und Symbolauswahl ohne Netz prüfen
         run: bash apps/ios/werkzeuge/xcode-test.sh test-without-building

@@ -7,10 +7,40 @@ private final class FesteAdresse: NSObject, URLSessionTaskDelegate {
     }
 }
 
-/// Eine Instanz pro Anmeldung. Im Testdatenmodus wird keine Verbindung angelegt.
 @MainActor
-final class Verbindung {
+protocol AppVerbindung: AnyObject {
+    var freigegeben: Bool { get }
+    func sitzungVorhanden() throws -> Bool
+    func konfiguration() async throws -> Versionen
+    func anmelden() async throws
+    func senden(_ pfad: String, _ methode: String, _ daten: JSON?, _ schluessel: String?) async throws -> Data
+    func abbrechen()
+    func abmelden() async throws
+}
+
+/// Der Zugriffsschlüssel bleibt im Arbeitsspeicher. Nur der rotierende Schlüssel
+/// zur Erneuerung darf im gerätegebundenen Schlüsselbund liegen.
+struct Tokenpaar {
+    let zugriff: String
+    let erneuerung: String
+    let dauer: Int
+
+    init(_ daten: Data) throws {
+        let antwort = try JSONDecoder().decode(JSON.self, from: daten)
+        zugriff = antwort["access_token"].text
+        erneuerung = antwort["refresh_token"].text
+        dauer = antwort["expires_in"].zahl
+        guard antwort["token_type"].text == "Bearer", dauer > 0, zugriff != erneuerung,
+              Dienstziel.gueltigerSchluessel(zugriff), Dienstziel.gueltigerSchluessel(erneuerung) else {
+            throw DienstFehler(status: 401, code: "ANMELDUNG")
+        }
+    }
+}
+
+@MainActor
+final class Verbindung: AppVerbindung {
     let build: Int
+    var freigegeben: Bool { Dienstziel.freigegeben && build > 0 }
     private var zugang: String?
     private var bis = Date.distantPast
     private var erneuerung: Task<String,Error>?
@@ -32,13 +62,17 @@ final class Verbindung {
 
     private func abruf(_ pfad: String, _ methode: String, daten: JSON? = nil,
                        token: String? = nil, schluessel: String? = nil) async throws -> Data {
-        guard Dienstziel.freigegeben, !geschlossen else { throw CancellationError() }
+        guard freigegeben, !geschlossen else { throw CancellationError() }
+        try Task.checkCancellation()
         var anfrage = try MobilAPI.anfrage(pfad, methode: methode, build: build, daten: daten,
                                            token: token, schluessel: schluessel)
         if pfad == "auth/revoke" { anfrage.timeoutInterval = 5 }
         let (inhalt, antwort) = try await netz.data(for: anfrage)
         try Task.checkCancellation()
-        guard !geschlossen, let http = antwort as? HTTPURLResponse else { throw CancellationError() }
+        guard !geschlossen else { throw CancellationError() }
+        guard let http = antwort as? HTTPURLResponse, http.url == anfrage.url else {
+            throw DienstFehler(status: 503)
+        }
         if !(200..<300).contains(http.statusCode) {
             let fehler = try? JSONDecoder().decode(JSON.self, from: inhalt)
             throw DienstFehler(status: http.statusCode, code: fehler?["code"].text ?? "")
@@ -55,27 +89,39 @@ final class Verbindung {
 
     private func tauschen(_ parameter: JSON) async throws -> String {
         let daten = try await abruf("auth/token", "POST", daten: parameter)
-        let antwort = try JSONDecoder().decode(JSON.self, from: daten)
-        let token = antwort["access_token"].text
-        let weiter = antwort["refresh_token"].text
-        guard !token.isEmpty, !weiter.isEmpty, antwort["expires_in"].zahl > 0 else {
-            throw DienstFehler(status: 401, code: "ANMELDUNG")
+        let token = try Tokenpaar(daten)
+        do {
+            try Schluesselbund.speichern(token.erneuerung)
+        } catch {
+            // Der Server hat den Einmalcode bereits eingelöst.
+            try? await widerrufen(token.erneuerung)
+            throw error
         }
-        try Schluesselbund.speichern(weiter)
-        zugang = token
-        bis = Date().addingTimeInterval(Double(antwort["expires_in"].zahl - 30))
-        return token
+        zugang = token.zugriff
+        bis = Date().addingTimeInterval(Double(token.dauer) - 30)
+        return token.zugriff
+    }
+
+    func sitzungVorhanden() throws -> Bool {
+        guard freigegeben, !geschlossen, let wert = try Schluesselbund.lesen() else { return false }
+        guard Dienstziel.gueltigerSchluessel(wert) else { throw DienstFehler(status: 401) }
+        return true
     }
 
     func anmelden() async throws {
+        guard freigegeben, !geschlossen else { throw CancellationError() }
         let parameter = try await anmeldung.starten(build: build)
         _ = try await tauschen(parameter)
     }
 
     private func aktuell() async throws -> String {
+        guard freigegeben, !geschlossen else { throw CancellationError() }
         if let zugang, Date() < bis { return zugang }
+        // Derselbe Erneuerungsschlüssel darf bei parallelen Abrufen nur einmal zum Server.
         if let erneuerung { return try await erneuerung.value }
-        guard let wert = try Schluesselbund.lesen() else { throw DienstFehler(status: 401) }
+        guard let wert = try Schluesselbund.lesen(), Dienstziel.gueltigerSchluessel(wert) else {
+            throw DienstFehler(status: 401)
+        }
         let auftrag = Task {
             try await tauschen(["client_id":"mitte-ios","grant_type":"refresh_token","refresh_token":.string(wert)])
         }
@@ -103,7 +149,18 @@ final class Verbindung {
         netz.invalidateAndCancel()
     }
 
-    func widerrufen(_ wert: String) async throws {
+    private func widerrufen(_ wert: String) async throws {
         _ = try await abruf("auth/revoke", "POST", daten: ["token":.string(wert)])
+    }
+
+    func abmelden() async throws {
+        abbrechen()
+        guard freigegeben else { return }
+        let wert = try? Schluesselbund.lesen()
+        try Schluesselbund.entfernen()
+        guard let wert, Dienstziel.gueltigerSchluessel(wert) else { return }
+        let widerruf = Verbindung(build: build)
+        defer { widerruf.abbrechen() }
+        try await widerruf.widerrufen(wert)
     }
 }

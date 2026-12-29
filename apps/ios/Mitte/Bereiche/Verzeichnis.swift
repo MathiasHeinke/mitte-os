@@ -3,6 +3,10 @@ import SwiftUI
 struct Suche: View {
     @State private var eingabe = ""
     @State private var begriff = ""
+    @FocusState private var aktiv: Bool
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.spaltenauswahl) private var spalten
+    @Environment(\.dynamicTypeSize) private var schrift
     private let zuordnung: [String: Bereich] = [
         "tasks": .aufgaben, "discussions": .diskussionen, "messages": .nachrichten,
         "projects": .projekte, "members": .mitglieder, "teams": .teams, "documents": .dokumentation
@@ -10,13 +14,14 @@ struct Suche: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SeitenTitel("Suche")
+            if !masse.flach && (!aktiv || !schrift.isAccessibilitySize) { SeitenTitel("Suche") }
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("MITTE OS durchsuchen", text: $eingabe)
                     .accessibilityIdentifier("suche-eingabe")
+                    .focused($aktiv)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
-                    .onSubmit { begriff = eingabe.getrimmt }
+                    .onSubmit { begriff = eingabe.getrimmt; aktiv = false }
                 if !eingabe.isEmpty {
                     Button("Löschen", systemImage: "xmark.circle.fill") { eingabe = ""; begriff = "" }
                         .labelStyle(.iconOnly).foregroundStyle(.secondary)
@@ -36,7 +41,7 @@ struct Suche: View {
                             if treffer.eintraege.isEmpty { Leer(text: "Keine Treffer für „\(begriff)“") }
                             ForEach(Array(treffer.eintraege.enumerated()), id: \.offset) { _, e in
                                 if let bereich = zuordnung[e["art"].text] {
-                                    NavigationLink(value: Ziel(bereich, e.id)) {
+                                    BereichLink(value: Ziel(bereich, e.id)) {
                                         Suchtreffer(bereich: bereich, eintrag: e, begriff: begriff)
                                     }.buttonStyle(.plain)
                                     Divider()
@@ -48,7 +53,8 @@ struct Suche: View {
                 }
             }
         }
-        .padding(.horizontal, 22)
+        .seitenrand()
+        .onChange(of: spalten?.eintrag) { if spalten?.eintrag != nil { aktiv = false } }
         .task(id: eingabe) {
             do {
                 try await Task.sleep(for: .milliseconds(350))
@@ -62,11 +68,15 @@ private struct Suchtreffer: View {
     let bereich: Bereich
     let eintrag: JSON
     let begriff: String
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: bereich.symbol).foregroundStyle(.secondary)
-                .frame(width: 42, height: 42).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13))
+        HStack(alignment: .top, spacing: masse.eng ? 9 : 14) {
+            if !schrift.isAccessibilitySize {
+                Image(systemName: bereich.symbol).foregroundStyle(.secondary)
+                    .frame(width: 42, height: 42).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13))
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(bereich.titel).font(.footnote).foregroundStyle(.secondary)
                 markiert(eintrag.titel).font(.body.weight(.medium))
@@ -95,6 +105,7 @@ struct Verzeichnis: View {
     @State private var fehler: String?
     @State private var schreiben = false
     @State private var suche = ""
+    @Environment(\.dynamicTypeSize) private var schrift
 
     private var mitglieder: Bool { [.mitglieder, .online, .profil].contains(ziel.bereich) }
     private var pfad: String {
@@ -133,14 +144,14 @@ struct Verzeichnis: View {
                     }
                     if gefiltert.isEmpty { Leer(text: "Keine passenden Einträge") }
                     ForEach(gefiltert, id: \.id) { eintrag in
-                        NavigationLink(value: Ziel(mitglieder ? .mitglieder : ziel.bereich, eintrag.id)) {
+                        BereichLink(value: Ziel(mitglieder ? .mitglieder : ziel.bereich, eintrag.id)) {
                             zeile(eintrag)
                         }
                         .buttonStyle(.plain)
                         Divider()
                     }
                 }
-            }.padding(.horizontal, 22)
+            }.seitenrand()
         }
         .task(id: ziel) { await laden() }
         .refreshable { await laden() }
@@ -170,7 +181,10 @@ struct Verzeichnis: View {
             if eintrag["online"].bool { Label("Gerade online", systemImage: "circle.fill").foregroundStyle(.green).font(.footnote) }
             if !eintrag["ort"].text.isEmpty { Label(eintrag["ort"].text, systemImage: "mappin") }
             if eintrag.id != modell.ich.id {
-                HStack {
+                let aktionen = schrift >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                aktionen {
                     Button("Nachricht", systemImage: "envelope") { schreiben = true }
                         .buttonStyle(.borderedProminent)
                     if modell.anrufeErlaubt { AnrufKnopf(person: eintrag) }

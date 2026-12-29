@@ -46,12 +46,14 @@ struct AufgabenZeile: View {
     var kurz = false
     @ScaledMetric(relativeTo: .caption) private var nummernBreite: CGFloat = 66
     @Environment(\.dynamicTypeSize) private var groesse
+    @Environment(\.seitenmass) private var masse
 
     var body: some View {
-        NavigationLink(value: Ziel(.aufgaben, aufgabe.id)) {
+        let eng = groesse.isAccessibilitySize || (masse.eng && groesse >= .xLarge)
+        BereichLink(value: Ziel(.aufgaben, aufgabe.id)) {
             HStack(spacing: 12) {
                 aufgabe.zustand.symbol.frame(width: 19)
-                if kurz && !groesse.isAccessibilitySize {
+                if kurz && !eng {
                     Text(aufgabe.aufgabennummer).font(.caption.monospacedDigit())
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .foregroundStyle(.secondary)
@@ -59,16 +61,21 @@ struct AufgabenZeile: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(aufgabe.titel).font(.body.weight(.medium))
-                    if !kurz || groesse.isAccessibilitySize {
+                    if !kurz || eng {
                         let text = [aufgabe.aufgabennummer, projekt].filter { !$0.isEmpty }.joined(separator: " · ")
                         Text(text).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if !kurz && (masse.eng || eng) {
+                        let person = aufgabe["person"].text
+                        let angaben = [person, aufgabe.prioritaet].filter { !$0.isEmpty }.joined(separator: " · ")
+                        Text(angaben).font(.caption).foregroundStyle(.secondary)
                     }
                     if !aufgabe["hilfe"]["faehigkeiten"].text.isEmpty && !kurz {
                         Text(aufgabe["hilfe"]["faehigkeiten"].text).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !kurz && !groesse.isAccessibilitySize {
+                if !kurz && !eng && !masse.eng {
                     Image(systemName: "chart.bar.fill")
                         .foregroundStyle(aufgabe["prioritaet"].text == "hoch" ? Color.accentColor : Color.secondary)
                         .font(.caption2).accessibilityLabel("Priorität " + aufgabe.prioritaet)
@@ -88,6 +95,8 @@ struct AufgabenZeile: View {
 
 struct AufgabenListe: View {
     let bereich: Bereich
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
     @EnvironmentObject private var modell: MitteModell
     @State private var meine = false
     @State private var neu = false
@@ -121,7 +130,7 @@ struct AufgabenListe: View {
                                 AufgabenZeile(aufgabe: aufgabe, projekt: projektname(aufgabe))
                             }
                         }
-                        .padding(.horizontal, 22)
+                        .seitenrand()
                     }
                 }
             }
@@ -142,13 +151,21 @@ struct AufgabenListe: View {
         return [p.titel, release?["version"].text ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    private var aufgabenwahl: some View {
+        Picker("Filter", selection: $meine) {
+            Text("Alle Aufgaben").tag(false)
+            Text("Meine").tag(true)
+        }
+    }
+
     private var filter: some View {
         HStack {
-            Picker("Filter", selection: $meine) {
-                Text("Alle Aufgaben").tag(false)
-                Text("Meine").tag(true)
+            if masse.breite < 330 || schrift >= .xxLarge {
+                aufgabenwahl.pickerStyle(.menu)
+                Spacer(minLength: 4)
+            } else {
+                aufgabenwahl.pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
             Menu {
                 Button("Roadmap", systemImage: "map") { modell.zeige(Ziel(.roadmap)) }
                 Button("Mithelfen", systemImage: "hand.raised") { modell.zeige(Ziel(.mithelfen)) }
@@ -191,7 +208,7 @@ private struct Roadmap: View {
                         gruppe(.null)
                     }
                 }
-            }.padding(.horizontal, 22)
+            }.seitenrand()
         }
         .task(id: modell.aktualisierung) { await laden() }
         .refreshable { await laden() }
@@ -279,7 +296,7 @@ struct AufgabenDetail: View {
                             Abstimmung(id: aufgabe.id, vorlage: kommentar["umfrage"], bereich: "aufgaben", nummer: index + 1)
                         }
                     }
-                }.padding(22)
+                }.seitenrand().padding(.vertical, 18)
             }
             .navigationTitle(aufgabe.aufgabennummer)
             .toolbar {

@@ -60,11 +60,11 @@ struct Termine: View {
                         SeitenTitel("Termine") { erstellen = true }
                         if liste.eintraege.isEmpty { Leer(text: "Noch keine Einladungen", symbol: "calendar") }
                         ForEach(liste.eintraege, id: \.id) { termin in
-                            NavigationLink(value: Ziel(.termine, termin.id)) { TerminZeile(termin: termin) }
+                            BereichLink(value: Ziel(.termine, termin.id)) { TerminZeile(termin: termin) }
                                 .buttonStyle(.plain)
                             Divider()
                         }
-                    }.padding(.horizontal, 22).padding(.bottom)
+                    }.seitenrand().padding(.bottom)
                 }
             }
             .sheet(isPresented: $erstellen) { TerminPlanen() }
@@ -91,7 +91,7 @@ private struct TerminPlanen: View {
     @State private var pruefen = false
     @State private var ausstehend: JSON?
 
-    private var entwurf: String { "termin/" + (modell.istDemo ? "demo/" : "konto/") + modell.ich.id }
+    private var entwurf: String { "termin/konto/" + modell.ich.id }
     private var ungueltig: Bool {
         gaeste.isEmpty || !ortGueltig || !(1...160).contains(titel.getrimmt.count) ||
             Set(termine).count != termine.count || (termine.first ?? 0) <= Int(Date.now.timeIntervalSince1970 * 1000)
@@ -155,7 +155,7 @@ private struct TerminPlanen: View {
                 Picker("Ort", selection: $art) {
                     Text("Adresse").tag("adresse")
                     Text("Link").tag("link")
-                    if !modell.istDemo && modell.ich["aktionen"].liste.contains("video") { Text("MITTE Video").tag("livekit") }
+                    if modell.ich["aktionen"].liste.contains("video") { Text("MITTE Video").tag("livekit") }
                 }
                 if art != "livekit" {
                     TextField(art == "adresse" ? "Treffpunkt" : "https://…", text: $ort)
@@ -274,7 +274,7 @@ struct TerminDetail: View {
                 VStack(alignment: .leading, spacing: 20) {
                     SeitenTitel(termin.titel)
                     Label("\(termin["dauer"].zahl) Minuten", systemImage: "clock")
-                    if !modell.istDemo, !termin["abgesagt"].bool, termin["ort"]["art"] == "link", let link = URL(string: termin["ort"]["wert"].text),
+                    if !termin["abgesagt"].bool, termin["ort"]["art"] == "link", let link = URL(string: termin["ort"]["wert"].text),
                        link.scheme == "https", let host = link.host {
                         Link(destination: link) { Label(host, systemImage: "link") }
                     } else {
@@ -293,13 +293,13 @@ struct TerminDetail: View {
                                 }
                                 Button("Abbrechen", role: .cancel) {}
                             } message: {
-                                Text(modell.istDemo ? "Die Absage betrifft nur die lokalen Testdaten." : "Die Einladung wird für alle zurückgenommen. Die Mitglieder können eine Benachrichtigung erhalten.")
+                                Text("Die Einladung wird für alle zurückgenommen. Die Mitglieder können eine Benachrichtigung erhalten.")
                             }
                     }
                     Divider()
                     Text("Eingeladen").font(.headline)
                     ForEach(termin["kreis"].liste.map(\.zahl), id: \.self) { konto in
-                        NavigationLink(value: Ziel(.mitglieder, String(konto))) {
+                        BereichLink(value: Ziel(.mitglieder, String(konto))) {
                             HStack {
                                 let name = namen[String(konto)] ?? "Mitglied \(konto)"
                                 PersonenBild(name: name)
@@ -310,7 +310,7 @@ struct TerminDetail: View {
                             }
                         }.buttonStyle(.plain)
                     }
-                }.padding(.horizontal, 22).padding(.bottom, 30)
+                }.seitenrand().padding(.bottom, 30)
             }
             .onChange(of: termin["version"]) { kalender = nil }
             .confirmationDialog("Zeit verbindlich festlegen?", isPresented: Binding(
@@ -357,9 +357,7 @@ struct TerminDetail: View {
                                    "folge":termin["folge"], "vorher":bisher["zeit"]])
                     }
                     if termin["ort"]["art"] == "livekit" {
-                        if modell.istDemo {
-                            HinweisFeld(text: "In der Testumgebung werden keine echten Videoverbindungen aufgebaut.")
-                        } else if modell.ich["aktionen"].liste.contains("video") {
+                        if modell.ich["aktionen"].liste.contains("video") {
                             if zeit.date < termin.zeitpunkt.addingTimeInterval(-900) {
                                 HinweisFeld(text: "Der Videoraum öffnet 15 Minuten vor Beginn.")
                             } else {

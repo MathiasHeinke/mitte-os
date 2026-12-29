@@ -91,7 +91,6 @@ private struct Bestandteile {
 
 struct BeitragText: View {
     let text: String
-    @EnvironmentObject private var modell: MitteModell
     @State private var datei: Anhang?
 
     var body: some View {
@@ -121,7 +120,7 @@ struct BeitragText: View {
         var wert = (try? AttributedString(markdown: inhalt, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(inhalt)
         for abschnitt in wert.runs {
-            if let url = abschnitt.link, modell.istDemo || url.scheme != "https" || url.user != nil || url.password != nil {
+            if let url = abschnitt.link, url.scheme != "https" || url.user != nil || url.password != nil {
                 wert[abschnitt.range].link = nil
             }
         }
