@@ -51,7 +51,31 @@ Der aktive Host steht im signierten Build. Die App akzeptiert keine frei eingebb
 | 11 | [Nachrichten](Mitte/Bereiche/Nachrichten.swift), [Mitglieder und Verzeichnisse](Mitte/Bereiche/Verzeichnis.swift) |
 | 12 | [Termine und Kalender](Mitte/Bereiche/Termine.swift), [Abstimmungen](Mitte/Bereiche/Diskussionen.swift), [Video](Mitte/Bereiche/Video.swift), Projekte, Teams, Entscheidungen und Dokumentation im Verzeichnis |
 
-## Vor einem TestFlight-Upload
+## Interner TestFlight-Build mit lokalen Testdaten
+
+Der [Simulator- und Archivtest](../../.github/workflows/iphone.yml) braucht keinen Apple-Zugang. Er prüft im Release-Archiv für echte iPhones die Bundle-ID, die Plattform, die eingebauten Testdaten und die beiden Einstellungen `MITTE_NETZ=NEIN` und `MITTE_DIENST=testdaten.invalid`. Das Archiv dient nur der Prüfung und wird danach verworfen.
+
+Für den [internen Upload](werkzeuge/testflight.py) die registrierte Bundle-ID der App unter **App Store Connect → App-Informationen** und die Team-ID unter **Apple Developer → Mitgliedschaft** prüfen. In TestFlight die automatische Verteilung an andere Gruppen vor dem Upload prüfen. Zum Ausprobieren genügt eine interne Gruppe mit dem eigenen Apple-Konto. Die Testversion braucht keine Domainzuordnung und keinen Server.
+
+### Auf einem Mac mit Xcode 26
+
+In Xcode den Apple-Account des Entwicklerteams mit Zugriff auf die App und die automatische Signierung einrichten. Im Repository die beiden Platzhalter durch die bestätigten Kennungen ersetzen. Der erste Befehl erzeugt ausschließlich ein Prüfarchiv. Der zweite signiert ein neues Release-Archiv, prüft es erneut und lädt es zu Apple hoch.
+
+```sh
+python3 apps/ios/werkzeuge/testflight.py pruefen
+APPLE_TEAM_ID=TEAMKENNUNG APPLE_BUNDLE_ID=BUNDLEKENNUNG python3 apps/ios/werkzeuge/testflight.py hochladen
+```
+
+### Über GitHub Actions
+
+1. In GitHub unter **Settings → Environments** die Umgebung `testflight-intern` anlegen. Unter **Deployment branches and tags** ausschließlich Tags nach dem Muster `testflight-intern-*` erlauben. Die verantwortliche Person als **Required reviewer** eintragen. Vor der Bestätigung den ausgewählten Commit und den Workflow prüfen.
+2. Unter **App Store Connect → Benutzer und Zugriff → Integrationen → App Store Connect API** einen eigenen Teamschlüssel mit den erforderlichen Rechten für Signierung und Upload verwenden. Zugriff auf Zertifikate, Kennungen und Profile sowie die automatische Verteilungssignatur im Entwicklerteam prüfen. Die einmalig herunterladbare Datei sicher verwahren.
+3. In der GitHub-Umgebung die vier **Environment variables** `APPLE_TEAM_ID`, `APPLE_BUNDLE_ID`, `ASC_KEY_ID` und `ASC_ISSUER_ID` setzen. Den vollständigen Text aus der `.p8`-Datei ausschließlich als **Environment secret** `ASC_PRIVATE_KEY` hinterlegen. Zugangsdaten gehören weder in Git noch in Nachrichten oder Screenshots.
+4. Nach erfolgreichen iPhone-Prüfungen kann der Inhaber des Repositorys mit einem neuen, leichten Tag `testflight-intern-<vollständiger Commit-Hash>` auf dem aktuellen Stand von `ios-app` den [TestFlight-Workflow](../../.github/workflows/testflight.yml) starten. Der Upload wartet bei eingerichteter Umgebung auf die Freigabe. Ein Branch-Push oder Pull Request lädt nichts hoch.
+
+Beide Uploadwege nutzen Apples Option `testFlightInternalTestingOnly`. Xcode verwaltet die Buildnummer. Nach dem Upload die Verarbeitung in App Store Connect abwarten, gegebenenfalls die Exportfragen zur Verschlüsselung einschließlich eingebundener Bibliotheken beantworten und den Build nur der vorgesehenen internen Gruppe zuweisen. Auf dem iPhone in TestFlight installieren und **Testdaten ausprobieren** wählen.
+
+## Vor einem TestFlight-Build mit Serverzugang
 
 - Die [Zugangsregeln](../../dokumentation/iphone-zugang.md), die [Fach-API](../../dokumentation/iphone-daten.md) und die [Anleitung für den isolierten Dienst](../../dokumentation/iphone-pruefdienst.md) prüfen. Die gemeinsam genutzte Staging-Datenbank ist für diese Tests ausgeschlossen.
 - Im Apple-Entwicklerkonto die tatsächliche Kennung prüfen. Vorgeschlagen ist `de.mitte.os.iphone`. Team, App-Store-Connect-Eintrag und Associated Domains für `applinks` und `webcredentials` einrichten. Für den geprüften Host die Apple-Zuordnungsdatei mit dem tatsächlichen App-Identifier bereitstellen. Auf mitte.de ist `MITTE_IOS_KENNUNG` zusätzlich zur bestehenden Mac-Kennung erforderlich.
@@ -60,4 +84,4 @@ Der aktive Host steht im signierten Build. Die App akzeptiert keine frei eingebb
 - LiveKit fordert Kamera und Mikrofon erst beim Einschalten an. Anrufe werden nur im aktiven Arbeitsbereich signalisiert. Zwei physische Geräte, Aufnahmehinweis, Tonwechsel und Abbruch beim Wechsel in den Hintergrund prüfen.
 - Vor externer Verteilung Datenflüsse, Datenschutzangaben, Melden und Blockieren, Kontolöschung, Berechtigungstexte, Paketversionen und Apple-Prüfkonto abnehmen. Verwaltung, Bewerbungen und MCP-Verbindungen verbleiben im Web. Push bei geschlossener App und Offline-Synchronisation sind ausgenommen.
 
-Ein lokaler Quellstand, ein TestFlight-Upload und eine Veröffentlichung im App Store sind drei getrennte Schritte. Die eingecheckten Workflows enthalten keinen iPhone-Upload.
+Ein lokaler Quellstand, ein TestFlight-Upload und eine Veröffentlichung im App Store sind drei getrennte Schritte. Der interne Uploadweg unterstützt ausschließlich lokale Testdaten.

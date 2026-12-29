@@ -10,6 +10,7 @@ on:
       - 'dokumentation/api/ios-v1.yaml'
       - 'tests/ios-vertrag.test.mjs'
       - '.github/workflows/iphone.yml'
+      - '.github/workflows/testflight.yml'
   workflow_dispatch:
 
 permissions:
@@ -20,6 +21,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  archiv:
+    name: iPhone-Archiv mit Testdaten
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Schutz vor unbeabsichtigtem Upload prüfen
+        working-directory: apps/ios/werkzeuge
+        run: python3 -B -m unittest test_testflight
+      - name: Release für iPhone ohne Apple-Zugang archivieren und prüfen
+        run: python3 apps/ios/werkzeuge/testflight.py pruefen
+
   simulator:
     name: iPhone mit lokalen Testdaten
     runs-on: macos-26
