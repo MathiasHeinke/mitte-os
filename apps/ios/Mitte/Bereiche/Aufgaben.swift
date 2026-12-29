@@ -81,7 +81,7 @@ struct AufgabenZeile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("aufgabe-" + aufgabe.aufgabennummer)
+        .accessibilityIdentifier((kurz ? "kurzaufgabe-" : "aufgabe-") + aufgabe.aufgabennummer)
         Divider()
     }
 }
@@ -241,6 +241,7 @@ struct AufgabenDetail: View {
     @StateObject private var auftrag = Schreibauftrag()
     @State private var bearbeiten = false
     @State private var startStatus: Aufgabenstand?
+    @State private var statusAuswaehlen = false
     @State private var antwort = false
     @State private var neuLaden = UUID()
     @State private var beabsichtigt: Aufgabenstand?
@@ -303,29 +304,34 @@ struct AufgabenDetail: View {
         let projekt = projekte.first { $0.id == aufgabe["projekt"].text }
         let release = projekt?["releases"].liste.first { $0.id == aufgabe["release"].text }
         return VStack(spacing: 12) {
-            LabeledContent("Status") {
-                Menu {
-                    ForEach(Aufgabenstand.allCases, id: \.self) { status in
-                        Button(status.bezeichnung) {
-                            if status == .arbeit && aufgabe["person"].text.isEmpty {
-                                startStatus = .arbeit
-                                bearbeiten = true
-                            } else {
-                                Task { await setzen(aufgabe, auf: status) }
-                            }
-                        }.disabled(aufgabe.zustand == status)
-                    }
-                } label: {
-                    HStack {
-                        aufgabe.zustand.symbol
-                        Text(aufgabe.zustand.bezeichnung)
-                        Image(systemName: "chevron.down").font(.caption)
-                    }
-                    .frame(minHeight: 34)
+            Button { statusAuswaehlen = true } label: {
+                HStack {
+                    Text("Status").foregroundStyle(.primary)
+                    Spacer()
+                    aufgabe.zustand.symbol
+                    Text(aufgabe.zustand.bezeichnung)
+                    Image(systemName: "chevron.down").font(.caption)
                 }
-                .disabled(auftrag.aktiv)
-                .accessibilityLabel("Status · " + aufgabe.zustand.bezeichnung)
-                .accessibilityIdentifier("aufgabenstatus")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(auftrag.aktiv)
+            .accessibilityLabel("Status")
+            .accessibilityValue(aufgabe.zustand.bezeichnung)
+            .accessibilityIdentifier("aufgabenstatus")
+            .confirmationDialog("Status ändern", isPresented: $statusAuswaehlen, titleVisibility: .visible) {
+                ForEach(Aufgabenstand.allCases.filter { $0 != aufgabe.zustand }, id: \.self) { status in
+                    Button(status.bezeichnung) {
+                        if status == .arbeit && aufgabe["person"].text.isEmpty {
+                            startStatus = .arbeit
+                            bearbeiten = true
+                        } else {
+                            Task { await setzen(aufgabe, auf: status) }
+                        }
+                    }
+                }
+                Button("Abbrechen", role: .cancel) {}
             }
             Divider()
             LabeledContent("Priorität", value: aufgabe.prioritaet)

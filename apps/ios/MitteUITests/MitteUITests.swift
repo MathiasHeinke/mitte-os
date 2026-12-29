@@ -23,10 +23,13 @@ final class MitteUITests: XCTestCase {
         XCTAssertTrue(aufgabe.waitForExistence(timeout: 6))
         aufgabe.tap()
         let status = app.buttons["aufgabenstatus"]
-        XCTAssertTrue(status.waitForExistence(timeout: 6))
+        XCTAssertTrue(status.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(status.value as? String, "Offen")
         status.tap()
-        app.buttons["In Arbeit"].tap()
-        let gesetzt = NSPredicate(format: "label CONTAINS %@", "In Arbeit")
+        let inArbeit = app.buttons["In Arbeit"]
+        XCTAssertTrue(inArbeit.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        inArbeit.tap()
+        let gesetzt = NSPredicate(format: "value == %@", "In Arbeit")
         let pruefung = XCTNSPredicateExpectation(predicate: gesetzt, object: status)
         XCTAssertEqual(XCTWaiter.wait(for: [pruefung], timeout: 5), .completed)
     }
@@ -36,6 +39,7 @@ final class MitteUITests: XCTestCase {
         let app = starten()
         app.buttons["seitenmenue"].tap()
         let menu = app.buttons["Update simulieren"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
         for _ in 0..<4 where !menu.isHittable { app.swipeUp() }
         XCTAssertTrue(menu.isHittable)
         menu.tap()

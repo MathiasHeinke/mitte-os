@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 zeilen = Path(sys.argv[1]).read_text(errors="replace").splitlines()
-fehler = dict.fromkeys(z.strip() for z in zeilen if re.search(r"error:|failed \(|Failure:|Testing failed:|Failed to|timed out|XCTAssert", z, re.I))
+fehler = dict.fromkeys(z.strip() for z in zeilen if re.search(r"error:|failed \(|Failure:|Testing failed:|timed out|XCTAssert", z, re.I))
 if not fehler:
     fehler = zeilen[-8:]
 for meldung in list(fehler)[:9]:
