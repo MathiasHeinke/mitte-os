@@ -14,6 +14,8 @@ Alle folgenden Pfade beginnen mit `/api/v1/`. Jede Fachanfrage braucht eine gül
 
 ## Schreibaktionen und Wiederholungen
 
+Fehlt bei einem Beitrag oder einer Abstimmung die erforderliche Einwilligung in die Verarbeitung politischer Meinungen, lehnt der Dienst die Aktion mit `412 CONSENT_REQUIRED` ab. Die Einwilligung ist freiwillig und von der Gerätefreigabe getrennt. Die App verweist zur Verwaltung auf **Sicherheit** im Web. Wer keine eigene politische Meinung angibt, kann den Vorgang im Web mit **Ohne politische Meinung senden** abschließen. Diese Auswahl pro Vorgang gibt es bisher nur im Web.
+
 Für Aufgaben, Diskussionen und Nachrichten je beabsichtigter Änderung einen UUID-Wert als `Idempotency-Key` erzeugen. Bei einem Verbindungsabbruch denselben Befehl mit demselben Schlüssel wiederholen. Die Antwort enthält `id` und `fassung`. Der Server speichert die Bestätigung in derselben Transaktion wie die Änderung. Auch zwei gleichzeitige Anfragen erzeugen nur einen Beitrag. Der Schlüssel gilt pro Konto. Eine andere Anfrage unter demselben Schlüssel ergibt `409`. Die Bestätigung enthält eine Prüfsumme, keine Kopie des Texts oder der Dateien. Nach sieben Tagen darf der Server sie beim nächsten Schreibvorgang bereinigen. Danach vor dem erneuten Senden den tatsächlichen Stand prüfen.
 
 | Methode und Pfad | Verhalten |
@@ -47,12 +49,14 @@ Bei einem Rückfall die App-Routen deaktivieren und den bisherigen Dienst mit de
 
 ### Lokal nachprüfen
 
-Die [isolierte PostgreSQL-Instanz aus CONTRIBUTING](../CONTRIBUTING.md#lokal-prüfen) verwenden. Der Test legt je Fall eine eigene Datenbank an. `umstellung.staging.mjs` prüft die Migration vom früheren Schema, Wiederholung und Prüfsummen. Der zusätzliche Rückfalltest lädt die Datenlogik des Ausgangsstands mit Meldeschutz. Eine am iPhone angelegte Testaufgabe wechselt im bisherigen Code zu „In Arbeit“. Danach schließt der neue API-Client die Aufgabe ab und der frühere Code liest Fassung 3.
+Die [isolierte PostgreSQL-Instanz aus CONTRIBUTING](../CONTRIBUTING.md#lokal-prüfen) verwenden. Der Test legt je Fall eine eigene Datenbank an. `umstellung.staging.mjs` prüft die Migration vom früheren Schema, Wiederholung und Prüfsummen.
+
+Der [Rückfalltest](../tests/iphone-rueckfall.mjs) war mit der Datenlogik aus `origin/main` bei `53412e02d01e9949c1f96d55f8f9f227ea737def` erfolgreich. Die iPhone-API legte eine Testaufgabe an. Der bisherige Code setzte sie auf „In Arbeit“. Danach schloss der API-Client die Aufgabe ab und der bisherige Code las Fassung 3.
 
 ```sh
 node --test tests/mobil-daten.staging.mjs tests/umstellung.staging.mjs tests/kontoloeschung.staging.mjs
 ALT=$(mktemp -d)
-git archive 1eccb2c11bf3e359f7c3d8cc32ca69b15eaac229 apps/api apps/staging apps/web apps/desktop/medien | tar -xf - -C "$ALT"
+git archive 53412e02d01e9949c1f96d55f8f9f227ea737def apps/api apps/staging apps/web apps/desktop/medien | tar -xf - -C "$ALT"
 ln -s "$PWD/node_modules" "$ALT/node_modules"
 node tests/iphone-rueckfall.mjs "$ALT"
 ```

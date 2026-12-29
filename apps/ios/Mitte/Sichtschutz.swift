@@ -1,5 +1,28 @@
 import SwiftUI
 
+/// Ein zweiter Wechsel zu „inaktiv“ darf die laufende Prüfung nicht aufheben.
+struct Wiederaufnahme {
+    private var aktiv = true
+    private var imHintergrund = false
+    private var lauf: UUID?
+    var verdeckt: Bool { !aktiv || lauf != nil }
+
+    mutating func wechsel(_ phase: ScenePhase, pruefungNoetig: Bool) -> UUID? {
+        aktiv = phase == .active
+        if phase == .background { imHintergrund = true }
+        guard aktiv, imHintergrund else { return nil }
+        imHintergrund = false
+        guard pruefungNoetig else { return nil }
+        let id = UUID()
+        lauf = id
+        return id
+    }
+
+    mutating func fertig(_ id: UUID) {
+        if lauf == id { lauf = nil }
+    }
+}
+
 /// Ein eigenes Fenster deckt auch modale Blätter und Vollbildansichten im App-Umschalter ab.
 @MainActor
 final class Sichtschutz {
@@ -13,6 +36,7 @@ final class Sichtschutz {
             Color.papier.ignoresSafeArea()
             Wortmarke()
         })
+        decke.overrideUserInterfaceStyle = .light
         decke.windowLevel = .alert + 1
         decke.isHidden = false
         fenster = decke

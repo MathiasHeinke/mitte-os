@@ -23,18 +23,22 @@ async function umgebung(t) {
 
 test('Der Lesetest lässt offene Migrationen selbst mit gültiger Sicherung und Freigabe unangetastet',async t=>{
   const {pool}=await umgebung(t)
-  const datei='010_meldungen.sql'
-  await pool.query('DROP TABLE mitte.meldung; ALTER TABLE mitte.konto DROP COLUMN teilnahme')
-  await pool.query('DELETE FROM mitte.migration WHERE datei=$1',[datei])
-  const env={MITTE_SICHERUNG_TAG:'2026-01-01',MITTE_FREIGABE:datei}
+  // Den lückenlosen Stand vor den beiden iPhone-Migrationen nachbilden.
+  const dateien=['011_mobil.sql','012_mobil_vorgaenge.sql']
+  await pool.query('DROP TABLE mitte.mobil_vorgang,mitte.mobil_freigabe,mitte.mobil_verbraucht,mitte.mobil_geraet')
+  await pool.query('DELETE FROM mitte.migration WHERE datei=ANY($1)',[dateien])
+  const env={MITTE_SICHERUNG_TAG:'2026-01-01',MITTE_FREIGABE:dateien.join(',')}
   await assert.rejects(wartung(pool,env,true),/Sicherung/)
   await pool.query("INSERT INTO mitte.sicherung(tag,pfad,dateien,eintraege) VALUES ($1,'probe',0,0)",[env.MITTE_SICHERUNG_TAG])
-  await assert.rejects(wartung(pool,{...env,MITTE_FREIGABE:'001_alt.sql'},true),/Freigabe/)
+  await assert.rejects(wartung(pool,{...env,MITTE_FREIGABE:dateien[0]},true),/Freigabe/)
   await wartung(pool,env,false)
-  assert.deepEqual(await migrationen(pool),[datei])
-  assert.equal((await pool.query("SELECT to_regclass('mitte.meldung') AS t")).rows[0].t,null)
+  assert.deepEqual(await migrationen(pool),dateien)
+  const tabellen=async()=>(await pool.query(`SELECT to_regclass('mitte.mobil_geraet') AS geraet,
+    to_regclass('mitte.mobil_vorgang') AS vorgang`)).rows[0]
+  assert.deepEqual(await tabellen(),{geraet:null,vorgang:null})
   await wartung(pool,env,true)
   assert.deepEqual(await migrationen(pool),[])
+  assert.deepEqual(await tabellen(),{geraet:'mitte.mobil_geraet',vorgang:'mitte.mobil_vorgang'})
 })
 
 test('Migrationen sind wiederholbar, unbekannte Prüfsummen stoppen die Freigabe',async t=>{

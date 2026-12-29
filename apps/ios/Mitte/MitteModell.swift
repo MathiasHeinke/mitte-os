@@ -109,8 +109,7 @@ final class MitteModell: ObservableObject {
             guard id > 0, kontoID == nil || kontoID == id else { throw DienstFehler(status: 401) }
             let inhalt = try await laden("home")
             guard alt == stand else { return }
-            guard !konto["name"].text.isEmpty, case .array = konto["aktionen"],
-                  case .array = inhalt["aufgaben"], case .array = inhalt["hinweise"] else {
+            guard !konto["name"].text.isEmpty, case .array = konto["aktionen"] else {
                 throw DienstFehler(status: 503)
             }
             kontoID = id
@@ -188,7 +187,15 @@ final class MitteModell: ObservableObject {
 
     func laden(_ pfad: String) async throws -> JSON {
         let d = try await anfordern(pfad, "GET", nil, nil)
-        return try JSONDecoder().decode(JSON.self, from: d)
+        let inhalt = try JSONDecoder().decode(JSON.self, from: d)
+        if pfad == "home" {
+            guard case .array = inhalt["aufgaben"], case .array = inhalt["hinweise"],
+                  case .array = inhalt["termine"], case .array = inhalt["abstimmungen"],
+                  case let .int(ungelesen) = inhalt["ungelesen"], ungelesen >= 0 else {
+                throw DienstFehler(status: 503)
+            }
+        }
+        return inhalt
     }
 
     @discardableResult

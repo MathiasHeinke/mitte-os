@@ -62,6 +62,7 @@ struct Nachrichten: View {
             }
         }
         .refreshable { await laden() }
+        .blattAktiv(schreiben)
         .sheet(isPresented: $schreiben) {
             BeitragEditor(art: .nachricht, an: chat?.personen ?? [])
         }

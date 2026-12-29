@@ -61,7 +61,7 @@ struct DienstFehler: LocalizedError, Equatable {
         case 403: return "Dir fehlt die Freigabe für diese Aktion."
         case 404: return "Dieser Inhalt ist nicht verfügbar."
         case 409: return "Zwischenzeitlich hat sich etwas geändert. Prüfe den neuen Stand, bevor du erneut speicherst."
-        case 412: return "Für diese Aktion fehlt deine Einwilligung. Bitte prüfe die Hinweise zur Einwilligung."
+        case 412: return "Bitte prüfe deine Auswahl zu politischen Meinungen in MITTE OS im Web. Du findest sie unter „Sicherheit“. Die Einwilligung ist freiwillig."
         case 413: return "Die Datei ist zu groß."
         case 429: return "Zu viele Versuche. Bitte warte einen Moment."
         default: return "Der Dienst ist gerade nicht erreichbar. Bitte versuche es erneut."

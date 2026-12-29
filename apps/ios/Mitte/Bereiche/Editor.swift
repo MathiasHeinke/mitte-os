@@ -56,6 +56,8 @@ struct BeitragEditor: View {
     @State private var neuerStand: JSON?
     @State private var erfolg = false
     @State private var dateiLaedt = false
+    @Environment(\.verticalSizeClass) private var hoehe
+    @Environment(\.dynamicTypeSize) private var schrift
     @State private var projekt = ""
     @State private var projekte: [JSON] = []
     @State private var projektFehler: String?
@@ -83,7 +85,7 @@ struct BeitragEditor: View {
                         BeitragText(text: text)
                     } else {
                         TextField("Text schreiben …", text: $text, axis: .vertical)
-                            .lineLimit(5...16)
+                            .lineLimit((hoehe == .compact ? 2 : 5)...16)
                             .accessibilityIdentifier("beitragstext")
                     }
                     werkzeuge
@@ -219,24 +221,33 @@ struct BeitragEditor: View {
     }
 
     private var werkzeuge: some View {
-        HStack(spacing: 16) {
-            Button("Datei", systemImage: "paperclip") { dateiOeffnen = true }
-            PhotosPicker(selection: $foto, matching: .images) { Label("Foto", systemImage: "photo") }
+        let breite: CGFloat = schrift.isAccessibilitySize ? 68 : 44
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: breite, maximum: 84), spacing: 4)], spacing: 10) {
+            Button { dateiOeffnen = true } label: {
+                Label("Datei", systemImage: "paperclip").frame(minWidth: 44, minHeight: 44)
+            }
+            PhotosPicker(selection: $foto, matching: .images) {
+                Label("Foto", systemImage: "photo").frame(minWidth: 44, minHeight: 44)
+            }
             if art != .nachricht {
-                Button("Erwähnen", systemImage: "at") { personWaehlen = true }
+                Button { personWaehlen = true } label: {
+                    Label("Erwähnen", systemImage: "at").frame(minWidth: 44, minHeight: 44)
+                }
             }
             Menu {
                 Button("Fett") { text += "**Text**" }
                 Button("Kursiv") { text += "*Text*" }
                 Button("Link") { text += "[Titel](https://)" }
                 Button("Liste") { text += "\n- " }
-            } label: { Label("Formatierung", systemImage: "textformat") }
-            Spacer()
-            Button(vorschau ? "Bearbeiten" : "Vorschau", systemImage: vorschau ? "pencil" : "eye") { vorschau.toggle() }
+            } label: { Label("Formatierung", systemImage: "textformat").frame(minWidth: 44, minHeight: 44) }
+            Button { vorschau.toggle() } label: {
+                Label(vorschau ? "Bearbeiten" : "Vorschau", systemImage: vorschau ? "pencil" : "eye")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
         }
         .buttonStyle(.borderless)
         .labelStyle(.iconOnly)
-        .frame(minHeight: 42)
+        .frame(maxWidth: 440, minHeight: 44, alignment: .leading)
     }
 
     private func aufnehmen(_ datei: Anhang) {
@@ -396,6 +407,7 @@ struct UmfrageFelder: View {
     @Binding var entwurf: UmfrageEntwurf
     let mitTitel: Bool
     var immer = false
+    @Environment(\.dynamicTypeSize) private var schrift
 
     var body: some View {
         if !immer {
@@ -414,9 +426,12 @@ struct UmfrageFelder: View {
                         set: { if entwurf.optionen.indices.contains(i) { entwurf.optionen[i] = $0 } }
                     ))
                 }
-                HStack {
+                let zeile = schrift >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                zeile {
                     Button("Hinzufügen") { entwurf.optionen.append("") }.disabled(entwurf.optionen.count >= 10)
-                    Spacer()
+                    if schrift < .xxLarge { Spacer() }
                     Button("Letzte entfernen") { entwurf.optionen.removeLast() }.disabled(entwurf.optionen.count <= 2)
                 }.buttonStyle(.borderless)
                 Toggle("Mehrfachauswahl", isOn: $entwurf.mehrfach)

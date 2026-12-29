@@ -42,6 +42,7 @@ struct FragenListe: View {
                 .seitenrand()
             }
         }
+        .blattAktiv(neu)
         .sheet(isPresented: $neu) { BeitragEditor(art: umfragen ? .umfrage : .frage) }
     }
 }
@@ -153,6 +154,7 @@ struct FragenDetail: View {
                     SchreibKnopf(titel: "Antwort schreiben") { antwortAuf = nil; editor = true }
                 }
             }
+            .blattAktiv(editor)
             .sheet(isPresented: $editor) {
                 BeitragEditor(art: .antwort, eintrag: frage, nummer: antwortAuf)
             }

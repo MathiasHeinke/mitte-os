@@ -112,6 +112,7 @@ struct BeitragText: View {
                 }
             }
         }
+        .blattAktiv(datei != nil)
         .sheet(item: $datei) { Vorschau(anhang: $0) }
         .onChange(of: text) { datei = nil }
     }

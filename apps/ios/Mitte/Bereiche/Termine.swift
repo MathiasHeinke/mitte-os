@@ -16,18 +16,27 @@ private extension JSON {
 
 struct TerminZeile: View {
     let termin: JSON
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
 
     var body: some View {
         let datum = termin.terminBeginn
-        HStack(spacing: 14) {
-            VStack(spacing: 1) {
-                Text(datum.formatted(.dateTime.month(.abbreviated)).uppercased())
-                    .font(.caption2.weight(.bold)).foregroundStyle(Color.accentColor)
-                Text(datum.formatted(.dateTime.day())).font(.title2.weight(.semibold))
+        let anordnung = schrift.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: masse.eng ? 10 : 14))
+        anordnung {
+            if schrift.isAccessibilitySize {
+                Text(datum.formatted(date: .long, time: .omitted))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor)
+            } else {
+                VStack(spacing: 1) {
+                    Text(datum.formatted(.dateTime.month(.abbreviated)).uppercased())
+                        .font(.caption2.weight(.bold)).foregroundStyle(Color.accentColor)
+                    Text(datum.formatted(.dateTime.day())).font(.title2.weight(.semibold))
+                }.frame(minWidth: 40)
             }
-            .frame(minWidth: 40)
             VStack(alignment: .leading, spacing: 5) {
-                Text(termin.titel).font(.body.weight(.semibold)).lineLimit(2)
+                Text(termin.titel).font(.body.weight(.semibold)).lineLimit(schrift.isAccessibilitySize ? nil : 2)
                 Group {
                     if termin["abgesagt"].bool {
                         Text("Abgesagt")
@@ -36,9 +45,11 @@ struct TerminZeile: View {
                     } else {
                         Text(datum.formatted(date: .omitted, time: .shortened) + " · " + termin.terminOrt)
                     }
-                }.font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                }.font(.subheadline).foregroundStyle(.secondary).lineLimit(schrift.isAccessibilitySize ? nil : 2)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            if termin["ort"]["art"] == "livekit" {
+            if schrift.isAccessibilitySize || (masse.eng && schrift >= .xLarge) {
+                EmptyView()
+            } else if termin["ort"]["art"] == "livekit" {
                 Image(systemName: "video.fill").foregroundStyle(Color.papier)
                     .frame(width: 40, height: 40).background(Color.primary, in: Circle())
             } else {
@@ -67,6 +78,7 @@ struct Termine: View {
                     }.seitenrand().padding(.bottom)
                 }
             }
+            .blattAktiv(erstellen)
             .sheet(isPresented: $erstellen) { TerminPlanen() }
         } else {
             Leer(text: "Die Terminplanung ist für dieses Konto nicht verfügbar.", symbol: "calendar")
@@ -255,6 +267,8 @@ private struct Einladungsdatei: Transferable {
 
 struct TerminDetail: View {
     let id: String
+    @Environment(\.seitenmass) private var masse
+    @Environment(\.dynamicTypeSize) private var schrift
     @EnvironmentObject private var modell: MitteModell
     @StateObject private var auftrag = Schreibauftrag()
     @State private var kalender: Einladungsdatei?
@@ -300,13 +314,19 @@ struct TerminDetail: View {
                     Text("Eingeladen").font(.headline)
                     ForEach(termin["kreis"].liste.map(\.zahl), id: \.self) { konto in
                         BereichLink(value: Ziel(.mitglieder, String(konto))) {
+                            let zeile = masse.eng || schrift >= .xLarge
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                                : AnyLayout(HStackLayout(spacing: 8))
                             HStack {
                                 let name = namen[String(konto)] ?? "Mitglied \(konto)"
                                 PersonenBild(name: name)
-                                Text(name)
-                                Spacer()
-                                if konto == termin["von"].zahl { Text("Organisation").font(.caption) }
-                                else { Text(termin["teilnahmen"][String(konto)]["wahl"].text.capitalized).font(.caption) }
+                                zeile {
+                                    Text(name).frame(maxWidth: .infinity, alignment: .leading)
+                                    if konto == termin["von"].zahl { Text("Organisation").font(.caption) }
+                                    else if !termin["teilnahmen"][String(konto)]["wahl"].text.isEmpty {
+                                        Text(termin["teilnahmen"][String(konto)]["wahl"].text.capitalized).font(.caption)
+                                    }
+                                }
                             }
                         }.buttonStyle(.plain)
                     }
@@ -326,6 +346,7 @@ struct TerminDetail: View {
             } message: {
                 Text("Dieser Termin kann aufgezeichnet werden. Mit dem Beitritt stimmst du einer möglichen Aufnahme von Bild und Ton zu. Kamera und Mikrofon bleiben zunächst aus.")
             }
+            .blattAktiv(video)
             .fullScreenCover(isPresented: $video) { VideoRaum(pfad: pfad, titel: termin.titel, istTermin: true) }
         }
         .id(stand)
@@ -411,7 +432,10 @@ struct TerminDetail: View {
     }
 
     private func auswahl(_ bisher: JSON, setzen: @escaping (JSON) -> Void) -> some View {
-        HStack {
+        let anordnung = masse.eng || schrift >= .xLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return anordnung {
             ForEach(["ja", "vielleicht", "nein"], id: \.self) { wahl in
                 Button {
                     setzen(.string(wahl))

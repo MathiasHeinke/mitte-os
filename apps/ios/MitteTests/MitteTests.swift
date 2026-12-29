@@ -1,7 +1,38 @@
+import SwiftUI
 import XCTest
 @testable import Mitte
 
 final class MitteTests: XCTestCase {
+    func testSichtschutzBisZurLetztenPruefung() throws {
+        var schutz = Wiederaufnahme()
+        XCTAssertNil(schutz.wechsel(.background, pruefungNoetig: true))
+        let erste = try XCTUnwrap(schutz.wechsel(.active, pruefungNoetig: true))
+        XCTAssertNil(schutz.wechsel(.inactive, pruefungNoetig: true))
+        XCTAssertNil(schutz.wechsel(.active, pruefungNoetig: true))
+        XCTAssertTrue(schutz.verdeckt)
+        XCTAssertNil(schutz.wechsel(.background, pruefungNoetig: true))
+        let zweite = try XCTUnwrap(schutz.wechsel(.active, pruefungNoetig: true))
+        schutz.fertig(erste)
+        XCTAssertTrue(schutz.verdeckt)
+        XCTAssertNil(schutz.wechsel(.inactive, pruefungNoetig: true))
+        schutz.fertig(zweite)
+        XCTAssertTrue(schutz.verdeckt)
+        XCTAssertNil(schutz.wechsel(.active, pruefungNoetig: true))
+        XCTAssertFalse(schutz.verdeckt)
+    }
+
+    @MainActor
+    func testUnvollstaendigeStartseiteBleibtVerdeckt() async {
+        let dienst = Pruefverbindung()
+        dienst.angemeldet = true
+        dienst.startAntwort = ["aufgaben":[], "hinweise":[]]
+        let modell = MitteModell(build: 120) { _ in dienst }
+        await modell.vorbereiten()
+        XCTAssertEqual(modell.phase, .stoerung)
+        XCTAssertEqual(modell.start, .null)
+        XCTAssertEqual(modell.ich, .null)
+    }
+
     func testDreiUpdatezustaendeUndUngueltigeZiele() throws {
         func regeln(_ minimum: Int, _ ziel: String = "https://apps.apple.com/de/app/id123456") -> Versionen {
             Versionen(minimumBuild: minimum, latestBuild: 140, latestVersion: "1.4.0", updateUrl: URL(string: ziel)!)
@@ -274,6 +305,7 @@ private final class Pruefverbindung: AppVerbindung {
     var fehler: DienstFehler?
     var vorAntwort: (@MainActor () async -> Void)?
     var aufrufe: [String] = []
+    var startAntwort: JSON = ["aufgaben":[], "hinweise":[], "termine":[], "abstimmungen":[], "ungelesen":0]
 
     func sitzungVorhanden() throws -> Bool { angemeldet }
     func konfiguration() async throws -> Versionen {
@@ -302,7 +334,7 @@ private final class Pruefverbindung: AppVerbindung {
         let antwort: JSON
         switch pfad {
         case "me": antwort = ["id":.int(konto), "name":"Mitglied", "aktionen":["tasks"]]
-        case "home": antwort = ["aufgaben":[], "hinweise":[], "termine":[], "abstimmungen":[], "ungelesen":0]
+        case "home": antwort = startAntwort
         default: throw DienstFehler(status: 404)
         }
         return try JSONEncoder().encode(antwort)

@@ -5,14 +5,14 @@ struct MitteApp: App {
     @StateObject private var modell = MitteModell()
     @Environment(\.scenePhase) private var szene
 
-    @State private var hintergrund = false
+    @State private var rueckkehr = Wiederaufnahme()
     @State private var schutz = Sichtschutz()
 
     var body: some Scene {
         WindowGroup {
             ZStack {
-                Einstieg()
-                if szene != .active {
+                Einstieg().accessibilityHidden(szene != .active || rueckkehr.verdeckt)
+                if szene != .active || rueckkehr.verdeckt {
                     Color.papier.ignoresSafeArea()
                     Wortmarke()
                 }
@@ -26,15 +26,15 @@ struct MitteApp: App {
                 if let url = aktivitaet.webpageURL { modell.oeffnen(url) }
             }
             .onChange(of: szene) { _, neu in
-                if neu == .background { hintergrund = true }
-                guard neu == .active else { schutz.zeigen(); return }
-                if hintergrund && [.bereit, .gesperrt, .stoerung].contains(modell.phase) {
+                let lauf = rueckkehr.wechsel(neu, pruefungNoetig: [.bereit, .gesperrt, .stoerung].contains(modell.phase))
+                if rueckkehr.verdeckt { schutz.zeigen() } else { schutz.ausblenden() }
+                if let lauf {
                     Task {
                         await modell.pruefen(unterSichtschutz: true)
-                        if szene == .active { schutz.ausblenden() }
+                        rueckkehr.fertig(lauf)
+                        if !rueckkehr.verdeckt { schutz.ausblenden() }
                     }
-                } else { schutz.ausblenden() }
-                hintergrund = false
+                }
             }
             .alert("MITTE", isPresented: Binding(get: { modell.hinweis != nil }, set: { if !$0 { modell.hinweis = nil } })) {
                 Button("OK") { modell.hinweis = nil }

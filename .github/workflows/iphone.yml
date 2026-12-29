@@ -61,7 +61,7 @@ jobs:
           # Nur Ziele berücksichtigen, die das aktive Xcode für dieses Scheme anbietet.
           ziele=$(xcodebuild "${projekt[@]}" -showdestinations)
           # Wenn die installierte Runtime das Duo anbietet, hat es Vorrang.
-          duo=$(awk -F 'id:' '/platform:iOS Simulator,/ && /OS:26[.]/ && /name:iPhone Duo/ {
+          duo=$(awk -F 'id:' '/platform:iOS Simulator,/ && /name:iPhone Duo/ {
             split($2, teile, ","); print teile[1]; exit
           }' <<< "$ziele")
           geraet=$(awk -F 'id:' '/platform:iOS Simulator,/ && /OS:26[.]/ && /name:iPhone / {
@@ -75,6 +75,7 @@ jobs:
           fi
           grep -F "id:$geraet" <<< "$ziele" | sed 's/^/::notice title=Simulator::/'
           echo "IPHONE_ID=$geraet" >> "$GITHUB_ENV"
+          xcrun simctl boot "$geraet" || xcrun simctl bootstatus "$geraet"
       - name: App und Testziele bauen
         run: bash apps/ios/werkzeuge/xcode-test.sh build-for-testing
       - name: Anmeldung, Layout und Symbolauswahl ohne Netz prüfen

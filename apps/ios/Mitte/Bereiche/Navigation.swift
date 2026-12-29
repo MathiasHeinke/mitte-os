@@ -37,7 +37,7 @@ extension EnvironmentValues {
 /// In der kompakten Ansicht bleibt die native Zurückgeste erhalten.
 struct BereichLink<Inhalt: View>: View {
     let value: Ziel
-    var gleicheEintraege: [String]
+    let gleicheEintraege: [String]
     let label: () -> Inhalt
     @Environment(\.spaltenauswahl) private var auswahl
 
@@ -79,6 +79,7 @@ struct BereichNavigation<Inhalt: View>: View {
     @Environment(\.dynamicTypeSize) private var schrift
     @Environment(\.verticalSizeClass) private var hoehe
     @ScaledMetric(relativeTo: .body) private var mass: CGFloat = 100
+    @State private var offenesBlatt: Spaltenplan?
 
     init(bereich: Bereich, @ViewBuilder inhalt: @escaping () -> Inhalt) {
         self.bereich = bereich
@@ -88,28 +89,37 @@ struct BereichNavigation<Inhalt: View>: View {
     var body: some View {
         GeometryReader { geo in
             let weg = modell.wege[bereich] ?? []
-            let plan = Spaltenplan(bereich: bereich, weg: weg, breite: geo.size.width,
-                                   schriftfaktor: mass / 100, barrierefrei: schrift.isAccessibilitySize)
+            let aktuell = Spaltenplan(bereich: bereich, weg: weg, breite: geo.size.width,
+                                      schriftfaktor: mass / 100, barrierefrei: schrift.isAccessibilitySize)
+            let plan = offenesBlatt ?? aktuell
+            let angezeigt = plan.liste + plan.detail
+            let links = plan.geteilt ? min(plan.listenbreite, geo.size.width * 0.49) : geo.size.width
             let flach = hoehe == .compact || geo.size.height < 440
             HStack(spacing: 0) {
-                NavigationStack(path: pfad(plan.liste, ursprung: weg)) {
+                NavigationStack(path: pfad(plan.liste, ursprung: angezeigt)) {
                     inhalt().navigationDestination(for: Ziel.self) { ziel in
                         BereichAnsicht(ziel: ziel)
                     }
                 }
-                .environment(\.seitenmass, Seitenmass(breite: plan.listenbreite, flach: flach))
+                .environment(\.seitenmass, Seitenmass(breite: links, flach: flach))
                 .environment(\.spaltenauswahl, auswahl(plan))
-                .frame(width: plan.listenbreite)
+                .frame(width: links)
                 if plan.geteilt {
                     Color.feineLinie.frame(width: 1).accessibilityHidden(true)
-                    let rechts = max(0, geo.size.width - plan.listenbreite - 1)
-                    zweiteSpalte(plan, weg: weg)
+                    let rechts = max(0, geo.size.width - links - 1)
+                    zweiteSpalte(plan, weg: angezeigt)
                         .environment(\.seitenmass, Seitenmass(breite: rechts, flach: flach))
                         .frame(width: rechts)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .background(Color.papier.ignoresSafeArea())
+            .onPreferenceChange(BlattAktiv.self) { aktiv in
+                // Beim Drehen keinen präsentierenden Stack entfernen. So bleiben
+                // Dateiauswahl, laufende Anrufe und Eingabefokus erhalten.
+                if aktiv && offenesBlatt == nil { offenesBlatt = aktuell }
+                else if !aktiv { offenesBlatt = nil }
+            }
         }
     }
 
@@ -212,6 +222,15 @@ private struct Seitenabstand: ViewModifier {
     }
 }
 
+private struct BlattAktiv: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        let naechster = nextValue()
+        value = value || naechster
+    }
+}
+
 extension View {
+    func blattAktiv(_ aktiv: Bool) -> some View { preference(key: BlattAktiv.self, value: aktiv) }
     func seitenrand() -> some View { modifier(Seitenabstand()) }
 }

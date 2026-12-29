@@ -140,6 +140,7 @@ struct AufgabenListe: View {
             do { projekte = try await modell.auswahl("projects") }
             catch { if !Task.isCancelled { modell.melden(error) } }
         }
+        .blattAktiv(neu)
         .sheet(isPresented: $neu) { AufgabenFormular(projekt: projekt) }
     }
 
@@ -212,6 +213,7 @@ private struct Roadmap: View {
         }
         .task(id: modell.aktualisierung) { await laden() }
         .refreshable { await laden() }
+        .blattAktiv(neuesRelease != nil)
         .sheet(isPresented: Binding(get: { neuesRelease != nil }, set: { if !$0 { neuesRelease = nil } })) {
             AufgabenFormular(projekt: projekt, release: neuesRelease ?? "")
         }
@@ -305,6 +307,7 @@ struct AufgabenDetail: View {
             .safeAreaInset(edge: .bottom) {
                 SchreibKnopf(titel: "Kommentieren") { antwort = true }
             }
+            .blattAktiv(bearbeiten || antwort)
             .sheet(isPresented: $bearbeiten) {
                 AufgabenFormular(aufgabe: aufgabe, startStatus: startStatus)
             }

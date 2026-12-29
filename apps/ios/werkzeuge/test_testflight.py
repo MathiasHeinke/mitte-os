@@ -29,6 +29,11 @@ class TestTestflight(unittest.TestCase):
         prozess = patch("testflight.subprocess.run", side_effect=self.xcodebuild)
         self.ausfuehren = prozess.start()
         self.addCleanup(prozess.stop)
+        rechte = {"application-identifier": CI["APPLE_TEAM_ID"] + "." + CI["APPLE_BUNDLE_ID"],
+                  "com.apple.developer.associated-domains": ["applinks:mitte.de", "webcredentials:mitte.de"]}
+        signatur = patch("testflight.subprocess.check_output", return_value=plistlib.dumps(rechte))
+        self.signatur = signatur.start()
+        self.addCleanup(signatur.stop)
         self.testdaten = None
         self.abweichung = {}
         self.abbruch = False
@@ -119,6 +124,15 @@ class TestTestflight(unittest.TestCase):
                     testflight.starten(True)
                 self.ausfuehren.assert_called_once()
                 self.assertFalse(self.archiv.parent.exists())
+
+    def test_fehlende_signierte_domain_sperrt_export(self):
+        self.signatur.return_value = plistlib.dumps({
+            "application-identifier": CI["APPLE_TEAM_ID"] + "." + CI["APPLE_BUNDLE_ID"],
+            "com.apple.developer.associated-domains": ["applinks:mitte.de"]})
+        with self.assertRaisesRegex(SystemExit, "Domainzuordnung"):
+            testflight.starten(True)
+        self.ausfuehren.assert_called_once()
+        self.assertFalse(self.archiv.parent.exists())
 
     def test_export_nur_fuer_interne_tests(self):
         testflight.starten(True)

@@ -20,7 +20,7 @@ Seit dem 27. Dezember 2026 könnt ihr in einer Diskussion eine Umfrage starten, 
 
 ## iPhone-App in Entwicklung
 
-Der [native Prüfbuild](apps/ios/) bringt erfundene Aufgaben, Gespräche und Termine mit. Die [Anmeldung](dokumentation/iphone-zugang.md) und die [Schnittstelle für Mitglieder](dokumentation/iphone-daten.md) lassen sich getrennt prüfen. Der Netzwerkzugang ist im Projekt standardmäßig ausgeschaltet.
+Die [native iPhone-App](apps/ios/) verwendet im Release die [Anmeldung über mitte.de](dokumentation/iphone-zugang.md). Für den internen Test muss die [Schnittstelle für Mitglieder](dokumentation/iphone-daten.md) auf dem Dienst freigeschaltet sein. Die App enthält keine Beispieldaten. Die automatisierten iPhone-Tests laufen ohne Verbindung zum Dienst.
 
 ## Im Arbeitsbereich mitmachen
 

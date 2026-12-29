@@ -189,6 +189,7 @@ struct Verzeichnis: View {
                         .buttonStyle(.borderedProminent)
                     if modell.anrufeErlaubt { AnrufKnopf(person: eintrag) }
                 }
+                .blattAktiv(schreiben)
                 .sheet(isPresented: $schreiben) { BeitragEditor(art: .nachricht, an: [eintrag.name]) }
             }
             BeitragText(text: eintrag["beitrag"].text)

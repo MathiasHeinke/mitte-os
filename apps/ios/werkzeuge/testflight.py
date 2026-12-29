@@ -42,6 +42,16 @@ def pruefen(archiv, bundle):
     print(f"iPhone-Archiv für mitte.de geprüft. Version {info['CFBundleShortVersionString']}, Build {info['CFBundleVersion']}.", flush=True)
 
 
+def signatur_pruefen(archiv, team):
+    app = archiv / "Products/Applications/Mitte.app"
+    daten = subprocess.check_output(["/usr/bin/codesign", "-d", "--entitlements", "-", str(app)])
+    rechte = plistlib.loads(daten)
+    if (rechte.get("application-identifier") != team + "." + BUNDLE or
+            set(rechte.get("com.apple.developer.associated-domains", [])) !=
+            {"applinks:" + HOST, "webcredentials:" + HOST}):
+        raise SystemExit("Signierte Kennung oder Domainzuordnung für die Anmeldung fehlt.")
+
+
 def zugang(ordner):
     # Lokal kann Xcode das angemeldete Apple-Konto verwenden.
     privat = os.environ.pop("ASC_PRIVATE_KEY", "")
@@ -82,6 +92,7 @@ def starten(hochladen):
         if not hochladen:
             return
 
+        signatur_pruefen(archiv, team)
         export = ordner / "ExportOptions.plist"
         export.write_bytes(plistlib.dumps({
             "method": "app-store-connect", "destination": "upload", "teamID": team,

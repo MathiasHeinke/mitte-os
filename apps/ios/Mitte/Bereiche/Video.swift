@@ -89,6 +89,7 @@ struct AnrufKnopf: View {
                     }
                 }
                 .meldeFehler(auftrag)
+                .blattAktiv(gespraech != nil)
                 .fullScreenCover(item: $gespraech) { ruf in VideoRaum(pfad: ruf.pfad, titel: ruf.name) }
         }
     }
@@ -109,41 +110,37 @@ struct VideoRaum: View {
     @State private var fehler: String?
 
     var body: some View {
-        VStack(spacing: 18) {
-            Text(titel).font(.title2.bold()).multilineTextAlignment(.center)
-            if raum.isRecording {
-                Label("Aufzeichnung läuft", systemImage: "record.circle.fill").foregroundStyle(.red)
-            }
-            if let fehler {
-                Spacer()
-                Text(fehler).multilineTextAlignment(.center)
-                Spacer()
-            } else if verbunden {
-                if klingelt { Text("Es klingelt …").foregroundStyle(.secondary) }
-                if raum.connectionState == .reconnecting { ProgressView("Erneut verbinden …") }
-                personen
-            } else {
-                Spacer()
-                ProgressView("Verbinden …").tint(.white)
-                Spacer()
-            }
-            HStack(spacing: 24) {
-                if verbunden && fehler == nil { Mediensteuerung(person: raum.localParticipant) }
-                Button {
-                    auflegen()
-                    schliessen()
-                } label: {
-                    Image(systemName: "phone.down.fill").font(.title2)
-                        .frame(width: 60, height: 60).background(Color.red, in: Circle())
+        GeometryReader { geo in
+            let quer = geo.size.width > geo.size.height && geo.size.width >= 520 && geo.size.height >= 234
+            let anordnung = quer
+                ? AnyLayout(HStackLayout(spacing: 14))
+                : AnyLayout(VStackLayout(spacing: 16))
+            anordnung {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        Text(titel).font(.title2.bold()).multilineTextAlignment(.center)
+                        if raum.isRecording {
+                            Label("Aufzeichnung läuft", systemImage: "record.circle.fill").foregroundStyle(.red)
+                        }
+                        if let fehler {
+                            Text(fehler).multilineTextAlignment(.center)
+                        } else if verbunden {
+                            if klingelt { Text("Es klingelt …").foregroundStyle(.secondary) }
+                            if raum.connectionState == .reconnecting { ProgressView("Erneut verbinden …") }
+                            personen(quer: quer, hoehe: geo.size.height)
+                        } else {
+                            ProgressView("Verbinden …").tint(.akzent)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .accessibilityLabel("Auflegen")
+                steuerung(quer: quer)
             }
-            .buttonStyle(.plain)
+            .padding(quer ? 10 : 16)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .padding()
-        .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.papier.ignoresSafeArea())
         .interactiveDismissDisabled()
         .task { await verbinden() }
         .task { if !istTermin && modell.anrufeErlaubt { await anrufPruefen() } }
@@ -159,15 +156,34 @@ struct VideoRaum: View {
         .onDisappear { auflegen() }
     }
 
-    private var personen: some View {
-        let gaeste = raum.remoteParticipants.values.sorted { ($0.name ?? "") < ($1.name ?? "") }
-        return ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: gaeste.count > 1 ? 145 : 240))], spacing: 12) {
-                ForEach(gaeste, id: \.identity) { gast in
-                    Videobild(person: gast)
-                }
-                Videobild(person: raum.localParticipant, eigen: true)
+    private func steuerung(quer: Bool) -> some View {
+        let leiste = quer
+            ? AnyLayout(VStackLayout(spacing: 14))
+            : AnyLayout(HStackLayout(spacing: 20))
+        return leiste {
+            if verbunden && fehler == nil { Mediensteuerung(person: raum.localParticipant) }
+            Button {
+                auflegen()
+                schliessen()
+            } label: {
+                Image(systemName: "phone.down.fill").font(.title2).foregroundStyle(.white)
+                    .frame(width: 60, height: 60).background(Color.red, in: Circle())
             }
+            .accessibilityLabel("Auflegen")
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    private func personen(quer: Bool, hoehe: CGFloat) -> some View {
+        let gaeste = raum.remoteParticipants.values.sorted { ($0.name ?? "") < ($1.name ?? "") }
+        let breite: CGFloat = gaeste.count > 1 ? 145 : (quer ? 192 : 240)
+        let bildhoehe: CGFloat = quer ? max(145, min(360, hoehe - 80)) : 260
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: breite))], spacing: 12) {
+            ForEach(gaeste, id: \.identity) { gast in
+                Videobild(person: gast, hoehe: bildhoehe)
+            }
+            Videobild(person: raum.localParticipant, eigen: true, hoehe: quer ? bildhoehe : 170)
         }
     }
 
@@ -223,21 +239,24 @@ struct VideoRaum: View {
 private struct Videobild: View {
     @ObservedObject var person: Participant
     var eigen = false
+    var hoehe: CGFloat
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 22).fill(.white.opacity(0.13))
-            if let video = person.firstScreenShareVideoTrack ?? person.firstCameraVideoTrack {
+            RoundedRectangle(cornerRadius: 22).fill(Color.feineLinie)
+            if let bildschirm = person.firstScreenShareVideoTrack {
+                SwiftUIVideoView(bildschirm, layoutMode: .fit)
+            } else if let video = person.firstCameraVideoTrack {
                 SwiftUIVideoView(video)
             } else {
                 PersonenBild(name: person.name ?? "", groesse: 74)
             }
         }
-        .frame(height: eigen ? 170 : 260)
+        .frame(height: hoehe)
         .overlay(alignment: .bottomLeading) {
             Label(eigen ? "Du" : (person.name ?? "Mitglied"), systemImage: person.isMicrophoneEnabled() ? "mic" : "mic.slash")
                 .font(.subheadline.weight(.medium))
-                .padding(9).background(.black.opacity(0.64), in: Capsule())
+                .foregroundStyle(.white).padding(9).background(.black.opacity(0.64), in: Capsule())
                 .padding(8)
         }
         .clipShape(RoundedRectangle(cornerRadius: 22))
@@ -277,9 +296,9 @@ private struct Mediensteuerung: View {
             }
         } label: {
             Image(systemName: symbol + (an ? ".fill" : ".slash.fill"))
-                .font(.title2).foregroundStyle(an ? Color.black : Color.white)
+                .font(.title2).foregroundStyle(an ? Color.white : Color.primary)
                 .frame(width: 60, height: 60)
-                .background(an ? Color.white : Color.white.opacity(0.24), in: Circle())
+                .background(an ? Color.akzent : Color.feineLinie, in: Circle())
         }
         .accessibilityLabel((kamera ? "Kamera" : "Mikrofon") + (an ? " ausschalten" : " einschalten"))
     }
