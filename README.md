@@ -14,7 +14,7 @@ Seit dem 27. Dezember 2026 könnt ihr in einer Diskussion eine Umfrage starten, 
 - **Diskussionen.** Bewerte einzelne Beiträge mit den Pfeilen. Die Punkte daraus ergeben das Karma im Profil. Entscheidungen hält die Verwaltung separat mit einer Begründung fest.
 - **Bewerbungen.** Die Verwaltung kann Bewerbungen prüfen, Rückfragen stellen und zu- oder absagen. Nach einer Zusage folgt die Einladung separat.
 - **KI-Apps.** [MCP](apps/mcp/) ist ein Standard, über den du deine KI-App mit MITTE OS verbinden kannst. Frage sie zum Beispiel nach deinen offenen Aufgaben. Beim Verbinden kannst du den Morgenüberblick per E-Mail wählen. Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) verwaltest du die [Freigaben](dokumentation/rechte.md#welche-rechte-haben-verbundene-ki-apps).
-- **Desktop-Apps.** Unter **Mitte App laden** findest du im Kontomenü die passende Version und die Anleitung zur Installation. Auf dem [Mac](apps/macos/) siehst du ungelesene Nachrichten im Dock, unter [Windows](apps/windows/) in der Taskleiste. Das [signierte Installationsprogramm](https://mitte.de/os/download/windows) wählt automatisch die passende Windows-Version. Beide Apps laden Updates automatisch.
+- **Desktop-Apps.** Unter **Mitte App laden** findest du im Kontomenü die passende Version und die Anleitung zur Installation. Auf dem [Mac](apps/macos/) siehst du ungelesene Nachrichten im Dock, unter [Windows](apps/windows/) in der Taskleiste. Das [signierte Installationsprogramm](https://mitte.de/os/download/windows) wählt automatisch die passende Windows-Version. Beide Apps laden Updates automatisch. Ab Version 0.2.0.5 öffnen sie Videotermine und Direktanrufe in einem eigenen Fenster. Unterstützte Links aus Mail und Kalender können direkt zum verlinkten Beitrag oder Termin führen. Ob sich die App öffnet, hängt vom Quellprogramm und deinen Systemeinstellungen ab.
 
 [Öffentliche Updates](https://mitte.de/updates/) · [Changelog für Mitglieder](https://mitte.de/os/neuigkeiten) · [Video zu v0.4](https://youtu.be/1PHm21A-qi4)
 
@@ -94,7 +94,7 @@ Die S3-Speicher für eingehende Kalenderpost, Prüfkopien, Tagesstände und Aufn
 | Baustein | Daten und Aufgabe |
 | --- | --- |
 | [Website](https://github.com/christianreber/mitte.de/tree/main/website) und Cloudflare | Cloudflare liefert die öffentliche Website aus und leitet Anfragen an MITTE OS weiter. Die Aufrufstatistik bleibt vom Mitgliederbereich getrennt. |
-| [Mac und Windows](apps/desktop/) | Beide Apps laden die Weboberfläche und ergänzen Systemhinweise und Updates. In der [lokalen Vorschau](dokumentation/lokaler-test.md) öffnen sich Videotermine und Direktanrufe in einem eigenen Fenster. Im Termin kannst du auch **Im Browser öffnen** wählen. Für die Veröffentlichung sind neue App-Pakete nötig. |
+| [Mac und Windows](apps/desktop/) | Beide Apps laden die Weboberfläche und ergänzen Systemhinweise, Updates und Anruffenster. Für [Weblinks](dokumentation/freigabe.md#weblinks-für-die-desktop-apps) prüft das Betriebssystem die Zuordnung zu mitte.de. Im Termin kannst du auch **Im Browser öffnen** wählen. |
 | [MITTE OS auf Render](apps/staging/dienst.mjs) | Je ein Node.js-Dienst in Frankfurt liefert die [Weboberfläche](apps/web/) aus und prüft Sitzungen und Zugriffsrechte für den Hauptbetrieb und Staging. Die Online-Anzeige zeigt die in den letzten fünf Minuten aktiven Mitglieder. Der letzte Aktivitätszeitpunkt bleibt vorübergehend im Arbeitsspeicher. |
 | [Supabase](apps/staging/supabase.mjs) | Supabase verwaltet die Anmeldung. PostgreSQL speichert die [Einträge und ihre Fassungen](apps/staging/schema.sql), darunter Beiträge mit ihren Umfragen und private Termine mit den Antworten. Bilder, Videos und PDFs liegen im privaten Dateispeicher. |
 | [KI-Apps über MCP](apps/mcp/) | Der MCP-Server läuft auf dem eigenen Gerät oder im Webdienst. Jede Webverbindung ist einzeln widerrufbar. Für Umfragen und die Bearbeitung von Bewerbungen gelten [eigene Freigaben](apps/mcp/README.md#bewerbungen). Nur die Verwaltung kann Bewerbungsnachrichten vorbereiten lassen und persönlich zum Versand bestätigen. Beide MCP-Zugänge lassen private Termine, Raumchat und Online-Liste außen vor. |
@@ -144,7 +144,7 @@ Die [Betriebsanleitung](dokumentation/staging.md) beschreibt Einrichtung, Mailve
 
 ## Vorschau lokal ausprobieren
 
-Für v0.5 bereiten wir [Weblinks für die Desktop-Apps](dokumentation/freigabe.md#weblinks-für-die-desktop-apps) vor. Ein Klick in Mail oder Kalender soll nach der Anmeldung den verlinkten Inhalt öffnen. Die lokale Prüfung simuliert die Übergabe durch das Betriebssystem. Die öffentliche Zuordnung und die signierten Pakete werden getrennt freigegeben.
+Die [lokale Prüfung der App-Links](dokumentation/freigabe.md#weblinks-für-die-desktop-apps) simuliert die Übergabe durch das Betriebssystem. Die Testversion verändert die Zuordnung für mitte.de nicht.
 
 Für die Roadmap mit erfundenen Aufgaben und Releases nutze `MITTE_WEBSITE="$PWD/quellen/mitte.de/website" node tests/roadmap-vorschau.mjs`. Melde dich auf der [lokalen Roadmap](http://127.0.0.1:4314/os/aufgaben/roadmap) als Verwaltung mit `kim@example.org` oder als Mitglied mit `max@example.org` an. Beide verwenden das lokale Testpasswort `Mitte-Roadmap-2026!`. Die Daten bleiben im Arbeitsspeicher.
 
