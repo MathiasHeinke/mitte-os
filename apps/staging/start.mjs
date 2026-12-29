@@ -84,6 +84,8 @@ try {
     if (speicher && env.MITTE_SICHERUNG_SPEICHER) beenden=tageslauf(pool,speicher,ziel(env))
     else console.warn('Datensicherung nicht eingerichtet')
   }
+  // Bei einer fehlenden Freigabe den alten Dienst weiterlaufen lassen.
+  await pool.query('SELECT k.teilnahme,m.stand FROM mitte.konto k,mitte.meldung m LIMIT 0')
   const liveTermine=!testbetrieb && env.MITTE_TERMINE==='aktiv'
   const video=testbetrieb || liveTermine?konferenzZugang(env):undefined
   if (testbetrieb || liveTermine) {

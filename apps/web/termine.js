@@ -360,7 +360,7 @@ const termine=(()=>{
       title="Kalenderdatei (.ics) zum Öffnen in deiner Kalender-App">${icon('kalender',16)} ${t.abgesagt?'Absage herunterladen':eintragen?'In Kalender eintragen':'Termin herunterladen'}</a>`:''
     return `<article class="termin-detail" data-termin="${t.id}" data-version="${t.version}">
       <div class="termin-kopf"><div>
-        <div class="termin-titel"><h1>${text(t.titel)}</h1>${privat()}</div>
+        <div class="termin-titel"><h1>${text(t.titel)}</h1>${privat()}${meldestelle.flagge('termine',t.id,name(t.von),0,t.version)}</div>
         <div class="termin-datum">${status?`<span class="termin-status">${status}</span> · `:''}${zeit?zeit+' · ':''}${t.dauer} Min</div>
         ${ort?`<div class="leise">${ort}</div>`:''}
       </div>${direkt || gesperrterBeitritt(t)}</div>

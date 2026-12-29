@@ -50,6 +50,7 @@ export function terminverwaltung(pool,live=false) {
         if (id) {
           const alt=await terminLesen(db,profil.id,id,live,true)
           await sitzungPruefen(db,profil)
+          pruefe(!(await db.query("SELECT 1 FROM mitte.meldung WHERE bereich='termine' AND eintrag=$1 AND stand='offen' AND verdeckt",[id])).rowCount,409)
           let kontext
           if (befehl?.gaeste && alt.von===profil.id) {
             const {rows:mitglieder}=await db.query("SELECT id AS konto,name,'aktiv' AS status FROM mitte.konto WHERE aktiv AND uid IS NOT NULL")

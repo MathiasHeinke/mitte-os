@@ -100,6 +100,8 @@ try {
     }
     await p.fill('[name=ort]',nr===1?'Berlin':'Leipzig')
     if (nr===1) await p.fill('[name=beitrag]','Ich teste neue Funktionen auf dem Smartphone.')
+    assert.equal(await p.isChecked('[name=meinungen]'),false)
+    await p.check('[name=regeln]')
     await p.setInputFiles('[name=foto]','apps/web/medien/favicon.png')
     await p.waitForSelector('.fotokreis img:visible')
     await p.fill('[name=passwort]',pw)
@@ -1037,6 +1039,7 @@ try {
   await gast.waitForURL(ort+'/einladung/abschliessen')
   await gast.fill('[name=name]','Lena')
   await gast.fill('[name=ort]','Bremen')
+  await gast.check('[name=regeln]')
   await gast.setInputFiles('[name=foto]','apps/web/medien/favicon.png')
   await gast.fill('[name=passwort]',randomUUID())
   await gast.click('form button.weiter')

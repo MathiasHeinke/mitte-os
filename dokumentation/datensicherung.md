@@ -13,8 +13,11 @@
 | Konten und Arbeitsbereich | Kontozuordnungen, Profile samt freiwilligen Kontaktangaben, Projekte, Teams, Aufgaben, Diskussionen mit Umfragen und Stimmen, Entscheidungen, Nachrichten, Feedback und Dokumente mit ihren Fassungen. |
 | Dateien | Bilder, PDFs, Markdown-Dateien und Videos aus dem privaten Speicher einschließlich des jeweils aktuellen Profilbilds. Eine [Datenbanksicherung von Supabase](https://supabase.com/docs/guides/platform/backups) allein erfasst die Dateien nicht. |
 | Termine | Die Tabelle `mitte.termin` enthält die privaten Termine beider Dienste mit Eingeladenen, Vorschlägen, Antworten, Zu- und Absagen und gegebenenfalls offenen Versandaufträgen. Das Feld `live` trennt die Termine von mitte.de (`true`) und Staging (`false` oder fehlend). |
+| Meldungen und Teilnahme ab Erweiterung 010 | Fälle in `mitte.meldung`, vorläufig gesperrte Originale einschließlich gemeldeter Profilfotos sowie Nachweise und offene Widerrufe in `konto.teilnahme`. Die Ausnahme für Terminaufnahmen gilt weiterhin. |
 | Bewerbungen | Bewerbungen und ihr Verlauf. Gelöschte Bewerbungen bleiben in älteren Tagesständen, bis diese ablaufen. |
 | Benachrichtigungen | Der Import sperrt offene Aufträge in `mitte.hinweis`. Für Kalenderpost gilt eine [eigene Prüfung vor dem Wiederanlauf](#kalenderpost-vor-dem-wiederanlauf-prüfen). |
+
+Ab Erweiterung 010 entfernt die nächste erfolgreiche Tagessicherung abgeschlossene Fälle, deren Entscheidung mehr als sechs Monate zurückliegt, aus der Datenbank. Ältere Sicherungen bleiben bis zu ihrem Ablauf geschützt. Vor dem Wiederanlauf spätere Meldungen, Entscheidungen und Widerrufe abgleichen. Ein Stand vor Erweiterung 010 enthält keine Fälle oder Einwilligungen. Bei unklarer Zuordnung die betroffenen Inhalte gesperrt lassen und die [Verwaltung hinzuziehen](inhaltsschutz.md).
 
 ### Was fehlt nach einer Wiederherstellung?
 

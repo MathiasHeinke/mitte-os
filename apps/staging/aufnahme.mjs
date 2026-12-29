@@ -66,7 +66,8 @@ export function aufnahmen({pool,zugang,termine,live,dienst,speicher}) {
   }
 
   async function zeigen(t,konto,gast) {
-    const {rows}=await pool.query(`SELECT *,${aktiv} AS aktiv FROM mitte.aufnahme WHERE termin=$1 ORDER BY beginn`,[t.id])
+    const {rows}=await pool.query(`SELECT a.*, ${aktiv} AS aktiv, EXISTS (SELECT 1 FROM mitte.meldung m WHERE m.bereich='aufnahmen'
+      AND m.eintrag=a.id AND m.stand='offen' AND m.verdeckt) AS gesperrt FROM mitte.aufnahme a WHERE termin=$1 ORDER BY beginn`,[t.id])
     const kreis=t.kreis.includes(konto)
     pruefe(kreis || gast || rows.some(a=>a.beteiligte.includes(konto)),404)
     const a=rows.find(a=>a.aktiv)
@@ -76,9 +77,9 @@ export function aufnahmen({pool,zugang,termine,live,dienst,speicher}) {
       aktiv:a && (kreis || gast || a.beteiligte.includes(konto))?{id:a.id,status:a.status,eigene:a.von===konto}:null,
       letzte:letzte && (kreis || gast)?{id:letzte.id,status:letzte.status}:null,
       aufnahmen:rows.filter(a=>!a.aktiv && (kreis || a.beteiligte.includes(konto)))
-        .map(a=>({id:a.id,status:a.status,beginn:a.beginn.getTime(),dauer:a.dauer,
+        .map(a=>({id:a.id,status:a.gesperrt?'pruefung':a.status,beginn:a.beginn.getTime(),dauer:a.dauer,
           loeschbar:a.status==='fertig' && a.beteiligte.includes(konto),
-          ...kreis && a.status==='fertig' && {abspielbar:true,groesse:Number(a.groesse)}}))
+          ...kreis && !a.gesperrt && a.status==='fertig' && {abspielbar:true,groesse:Number(a.groesse)}}))
     }
   }
 
@@ -160,6 +161,8 @@ export function aufnahmen({pool,zugang,termine,live,dienst,speicher}) {
       const {rows:[weg]}=await pool.query("UPDATE mitte.aufnahme SET status='geloescht' WHERE id=$1 AND status='fertig' RETURNING *",[a.id])
       pruefe(weg || a.status==='geloescht',409)
       wach=true
+      if (weg) await pool.query(`UPDATE mitte.meldung SET original=NULL,stand='entfernt',entschieden=now(),
+        begruendung='Aufnahme durch eine beteiligte Person gelöscht.' WHERE bereich='aufnahmen' AND eintrag=$1 AND stand='offen'`,[a.id])
       if (weg) await bereinigen(weg).catch(fehler=>melden('Aufnahme noch nicht gelöscht',fehler))
     }
     return zeigen(t,konto,gast)
@@ -169,6 +172,15 @@ export function aufnahmen({pool,zugang,termine,live,dienst,speicher}) {
     pruefe(t.kreis.includes(profil.id),404)
     const a=nr.safeParse(id).success && await lesen(id,t.id)
     pruefe(a?.status==='fertig',404)
+    pruefe(!(await pool.query("SELECT 1 FROM mitte.meldung WHERE bereich='aufnahmen' AND eintrag=$1 AND stand='offen' AND verdeckt",[id])).rowCount,404)
+    return stream(a,req,res,download)
+  }
+  async function pruefen(id,req,res) {
+    const {rows:[a]}=await pool.query("SELECT * FROM mitte.aufnahme WHERE id=$1 AND status='fertig'",[id])
+    pruefe(a,404)
+    return stream(a,req,res,false)
+  }
+  async function stream(a,req,res,download) {
     const bereich=/^bytes=(?:\d+-\d*|-\d+)$/.test(req.headers.range||'')?req.headers.range:undefined
     const abbruch=new AbortController()
     res.once('close',()=>abbruch.abort())
@@ -226,7 +238,7 @@ export function aufnahmen({pool,zugang,termine,live,dienst,speicher}) {
     })().catch(fehler=>melden('Aufnahmen nicht abgeglichen',fehler)).finally(()=>{lauf=null})
     return lauf
   }
-  return {zeigen,bearbeiten,senden,takt,
+  return {zeigen,bearbeiten,senden,pruefen,takt,
     async einlassPruefen(termin,bestaetigt) {
       pruefe(bestaetigt,409)
       const {rowCount}=await pool.query("SELECT 1 FROM mitte.aufnahme WHERE termin=$1 AND status='stoppt'",[termin])

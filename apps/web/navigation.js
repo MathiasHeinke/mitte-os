@@ -239,6 +239,7 @@ function profilmenue(konto) {
     <div id="profilmenue" aria-label="Profil" hidden>
       ${punkt('konto-profil','person','Mein Profil')}
       ${konto.staging?`<a class="menuepunkt" target="_self" href="/os/verbindungen">${icon('link',16)}MCP-Verbindungen</a>`:''}
+      ${meldestelle.zugang(konto)}
       ${punkt('konto-sicherheit','schloss','Sicherheit')}
       ${punkt('konto-benachrichtigungen','post','Benachrichtigungen')}
       ${konto.verwaltung && !konto.testbetrieb?punkt('konto-verwaltung','einstellungen','Verwaltung'):''}

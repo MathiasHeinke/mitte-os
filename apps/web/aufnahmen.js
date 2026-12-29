@@ -16,6 +16,7 @@ const aufnahmen=(()=>{
     a.dauer!==null && laenge(a.dauer),
     a.groesse>0 && groesse(a.groesse),
     a.status==='fehlgeschlagen' && 'Fehlgeschlagen',
+    a.status==='pruefung' && 'In Prüfung',
     a.status==='geloescht' && 'Gelöscht'
   ].filter(Boolean).join(' · ')}</small>`
   function zeichnen(feld,termin,{aufnahmen:liste,aktiv}) {
@@ -35,9 +36,10 @@ const aufnahmen=(()=>{
         const datei=`/api/termine/${termin}/aufnahme/${a.id}.mp4`
         neu.innerHTML=`<div class="aufnahme-kopf"><div>${kopfzeile(a)}</div>
           ${a.abspielbar?`<div class="aufnahme-aktionen">
+            ${meldestelle.flagge('aufnahmen',a.id,null,0,0)}
             <a class="weiter" href="${datei}?download=1" download aria-label="Aufnahme vom ${tag(a.beginn)} herunterladen">${icon('herunterladen',16)} Herunterladen</a>
             ${a.loeschbar?'<button type="button" class="weiter" data-loeschen>Löschen</button>':''}
-          </div>`:''}</div>
+          </div>`:a.loeschbar?'<button type="button" class="weiter" data-loeschen>Löschen</button>':''}</div>
           ${a.abspielbar?`<video controls preload="metadata" playsinline src="${datei}" aria-label="Aufnahme vom ${tag(a.beginn)}"></video>`:''}`
         if (e) e.replaceWith(neu)
         else stand.after(neu)
