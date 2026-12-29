@@ -34,7 +34,7 @@ jobs:
           package-manager-cache: false
       - name: API-Vertrag und erzeugten Client vergleichen
         run: node --test tests/ios-vertrag.test.mjs
-      - name: App bauen und mit erfundenen Daten testen
+      - name: Simulator für das Projekt auswählen
         run: |
           set -euo pipefail
           xcodebuild -version
@@ -49,7 +49,8 @@ jobs:
             printf '%s\n' "$ziele"
             exit 1
           fi
-          xcodebuild "${projekt[@]}" \
-            -destination "platform=iOS Simulator,id=$geraet" \
-            -parallel-testing-enabled NO -configuration Debug \
-            MITTE_NETZ=NEIN test
+          echo "IPHONE_ID=$geraet" >> "$GITHUB_ENV"
+      - name: App und Testziele bauen
+        run: bash apps/ios/werkzeuge/xcode-test.sh build-for-testing
+      - name: Unit- und UI-Tests mit erfundenen Daten ausführen
+        run: bash apps/ios/werkzeuge/xcode-test.sh test-without-building
