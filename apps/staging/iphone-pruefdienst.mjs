@@ -1,0 +1,62 @@
+// Separater Einstieg für einen privaten HTTPS-Prüfstand hinter einem lokalen TLS-Proxy.
+// Verwendet weder die Render-Einstellungen noch den im automatischen Test simulierten Login.
+import {once} from 'node:events'
+import {z} from 'zod'
+import pg from 'pg'
+import {dienst} from './dienst.mjs'
+import {anbieter} from './supabase.mjs'
+import {mobilKonfiguration} from './mobil.mjs'
+
+const einstellungen=z.object({
+  MITTE_PROBE_DOMAIN:z.string().regex(/^iphone-test(?:\.[a-z0-9][a-z0-9-]*)+\.[a-z]{2,}$/),
+  MITTE_PROBE_SOCKET:z.string().startsWith('/'),
+  MITTE_PROBE_PORT:z.coerce.number().int().min(1024).max(65535),
+  MITTE_PROBE_WEITERLEITUNG:z.string().min(32),
+  MITTE_PROBE_PUBLIC:z.string().min(20),
+  MITTE_PROBE_SECRET:z.string().min(32),
+  MITTE_PROBE_IOS:z.string()
+})
+
+export function pruefstand(umgebung) {
+  if (Object.keys(umgebung).some(k=>/^(MITTE_(?:BETRIEB|STAGING_|SUPABASE_|SES_|SICHERUNG_|TESTVERSAND|IOS$)|RENDER_|PGHOST|PGDATABASE)/.test(k))) {
+    throw new Error('Nur eine eigene Umgebung für den iPhone-Prüfstand verwenden.')
+  }
+  const env=einstellungen.parse(umgebung)
+  const ursprung='https://'+env.MITTE_PROBE_DOMAIN
+  const ios=mobilKonfiguration(JSON.parse(env.MITTE_PROBE_IOS),ursprung)
+  return {ursprung,ios,weiterleitung:env.MITTE_PROBE_WEITERLEITUNG,
+    datenbank:{host:env.MITTE_PROBE_SOCKET,port:env.MITTE_PROBE_PORT,user:'mitte_test',database:'mitte_test_iphone',max:5},
+    lokal:()=>anbieter('http://127.0.0.1:54321',env.MITTE_PROBE_PUBLIC,env.MITTE_PROBE_SECRET)}
+}
+
+export async function pruefdienst({ursprung,ios,weiterleitung},pool,anmeldung) {
+  // Zwei eigens provisionierte Konten und ein separates, bereits migriertes Schema voraussetzen.
+  const {rows}=await pool.query('SELECT mail,uid FROM mitte.konto ORDER BY mail')
+  if (rows.length!==2 || rows[0].mail!=='kim@example.org' || rows[1].mail!=='lea@example.org' || !rows.every(k=>k.uid)) {
+    throw new Error('Die Prüfdatenbank muss genau die beiden fiktiven Konten enthalten.')
+  }
+  await pool.query('SELECT g.zugriff,f.nachweis,v.wert,i.fassung FROM mitte.mobil_geraet g,mitte.mobil_freigabe f,mitte.mobil_verbraucht v,mitte.mobil_vorgang i LIMIT 0')
+  const speicher=await anmeldung.speicher({einrichten:false})
+  // Testbetrieb ohne Versand. Ohne Virenprüfung bleiben PDF, Markdown und Videos gesperrt.
+  return dienst({ursprung,ios,weiterleitung,pool,anbieter:anmeldung,speicher,testbetrieb:true})
+}
+
+if (import.meta.main) {
+  let pool
+  try {
+    const probe=pruefstand(process.env)
+    pool=new pg.Pool(probe.datenbank)
+    const server=await pruefdienst(probe,pool,probe.lokal())
+    server.listen(8731,'127.0.0.1')
+    await once(server,'listening')
+    console.log('Privater iPhone-Prüfdienst auf 127.0.0.1:8731 bereit.')
+    const beenden=()=>server.close(()=>pool.end())
+    process.once('SIGINT',beenden)
+    process.once('SIGTERM',beenden)
+  } catch {
+    // Zod-Fehler können Werte aus der Umgebung enthalten.
+    console.error('iPhone-Prüfstand nicht gestartet. Prüfe getrennte Umgebung, Datenbank, Testkonten und lokalen Speicher.')
+    await pool?.end()
+    process.exitCode=1
+  }
+}
