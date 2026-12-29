@@ -85,6 +85,7 @@ try {
     await taste.waitFor()
     assert.equal(await taste.innerText(),'Beitreten')
     await p.getByText('Mit dem Beitritt erlaubst du Aufnahmen.',{exact:true}).waitFor()
+    assert.equal(await p.locator('#aufnahmeinfo a').getAttribute('href'),'/datenschutz/#aufnahmen')
     await taste.click()
   }
   for (const p of [kim,max]) {

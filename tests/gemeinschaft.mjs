@@ -1202,12 +1202,15 @@ try {
     assert.equal(await eintrag.getByText('PR #'+nummer).getAttribute('href'),'https://github.com/christianreber/mitte-os/pull/'+nummer)
     assert.equal(await eintrag.locator('.mitwirkend').getAttribute('href'),'https://github.com/'+(nummer===10?'peerrich':'shayansal'))
   }
+  assert.equal(await versionen.locator('iframe').count(),0)
+  assert.equal(filme.length,0)
   const aktuell=versionen.nth(2)
   for (const [teil,nummer,id] of [[versionen.first(),'0.4','1PHm21A-qi4'],[vorschau,'0.3','Vm3iKtfdOWU'],[aktuell,'0.2','OHd31crdyTs'],[film,'0.1','zm8bHanrgQ0']]) {
     const titel=await teil.locator('h2').innerText()
     assert.ok(titel.startsWith('v'+nummer))
     assert.doesNotMatch(titel,/Vorschau/)
     assert.equal(await teil.getByText('Auf YouTube ansehen').getAttribute('href'),'https://www.youtube.com/watch?v='+id)
+    await teil.getByRole('button',{name:'YouTube-Video laden'}).click()
     const rahmen=teil.locator('iframe')
     assert.ok((await rahmen.getAttribute('title')).startsWith('MITTE OS v'+nummer))
     const ziel=new URL(await rahmen.getAttribute('src'))
@@ -1338,6 +1341,7 @@ try {
       await oeffnen(b,pfad)
       if (width===390 && pfad==='start') await foto(b,'mobil')
       if (width===390 && pfad==='neuigkeiten') {
+        await film.getByRole('button',{name:'YouTube-Video laden'}).press('Enter')
         await player.contentFrame().getByText('Testplayer').waitFor()
         await foto(b,'changelog-mobil')
         if (process.env.MITTE_VORSCHAU) {
