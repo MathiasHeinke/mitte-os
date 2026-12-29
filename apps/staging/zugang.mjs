@@ -1,3 +1,4 @@
+import { beiAnmeldung, fassung, teilnahmeFelder } from './teilnahme.mjs'
 import { wartezeiten } from './anfrageschutz.mjs'
 import { einladung } from '../api/einladung.mjs'
 import { codemail } from '../api/kontomails.mjs'
@@ -81,7 +82,7 @@ function zugangsdaten(pfad,mail,felder={},meldung='') {
   const anzeigename=neu?`<label for="anzeigename">Anzeigename</label>
     <input id="anzeigename" name="name" autocomplete="nickname" data-1p-ignore value="${text(felder.name||'')}" minlength="2" data-grenze="48" required>`:''
   return seite(neu?'Konto erstellen':'Neues Passwort wählen',fehler(meldung)+(neu?'':passwortHinweis)+
-    formular(pfad+'/abschliessen',anzeigename+(neu?profilFelder(felder,text):'')+mailfeld(mail,true)+kennwort(true),neu?'Konto erstellen':'Passwort ändern',neu)+anmeldung)
+    formular(pfad+'/abschliessen',anzeigename+(neu?profilFelder(felder,text):'')+mailfeld(mail,true)+kennwort(true)+(neu?teilnahmeFelder():''),neu?'Konto erstellen':'Passwort ändern',neu)+anmeldung)
 }
 
 function hilfe(meldung='') {
@@ -274,6 +275,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     const anzeige=neu?name.safeParse(felder.name):null
     const pw=passwort.safeParse(felder.passwort)
     const erneut=(status,meldung)=>({status,html:zugangsdaten(pfad,mail,felder,meldung)})
+    if (neu && felder.regeln!==fassung) return erneut(400,'Bitte lies und bestätige die aktuellen Teilnahmeregeln.')
     if (neu && !anzeige.success) return erneut(400,'Wähle einen Anzeigenamen mit 2 bis 48 Zeichen. Beginne mit einem Buchstaben oder einer Zahl.')
     if (neu && anzeige.data.toLowerCase().startsWith(ehemalig.toLowerCase())) return erneut(409,'Dieser Anzeigename ist reserviert. Wähle einen anderen.')
     if (!pw.success) return erneut(400,'Dein Passwort muss 12 bis 256 Zeichen lang sein.')
@@ -311,7 +313,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
           await db.query(`INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad)
             VALUES($1,'profil',$2,$3,$4)`,[foto.id,eintrag,foto.format,foto.pfad])
           const uid=await anbieter.registrieren(mail,pw.data)
-          await db.query('UPDATE mitte.konto SET uid=$2,name=$3,ort=$4,beigetreten=now() WHERE id=$1',[k.id,uid,anzeige.data,profil.ort])
+          await db.query('UPDATE mitte.konto SET uid=$2,name=$3,ort=$4,beigetreten=now(),teilnahme=$5 WHERE id=$1',[k.id,uid,anzeige.data,profil.ort,beiAnmeldung(felder)])
         } else {
           await anbieter.passwort(k.uid,pw.data)
           await sperren(db,k.id,true)

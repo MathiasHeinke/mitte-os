@@ -48,6 +48,7 @@ function releaseZeile(p,r,liste) {
           <span>${liste.length?fertig+' von '+liste.length+' erledigt':'Keine Aufgaben'}</span></span>`:
           `<span class="plantext">${liste.length===1?'1 offene Aufgabe':liste.length+' offene Aufgaben'}</span>`}
       </button>
+      ${r?meldestelle.flagge('projekte',p.id,p.person,-(p.releases.findIndex(x=>x.id===r.id)+1)):''}
       ${r && darfPlanen(p)?taste('release','stift',text(r.version)+' bearbeiten',r.id):''}
     </div>
     <div class="planaufgaben" id="plan-${r?.id||'ohne'}" ${offen?'':'hidden'}>

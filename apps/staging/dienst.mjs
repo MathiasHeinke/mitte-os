@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises'
+import { fassung, wortlaut, teilnahmeAendern } from './teilnahme.mjs'
+import { meldungBearbeiten, meldungenLesen, pruefdatei } from './meldungen.mjs'
 import { terminverwaltung } from './termine.mjs'
 import { aufnahmen } from './aufnahme.mjs'
 import { kalenderpost, kalenderweg, terminpost } from './terminpost.mjs'
@@ -45,7 +47,7 @@ async function lesen(req,grenze) {
   return Buffer.concat(stuecke).toString('utf8')
 }
 
-const unterseiten=new Set(['/bibliothek','/updates','/datenschutz','/impressum','/statistik'])
+const unterseiten=new Set(['/bibliothek','/updates','/datenschutz','/impressum','/teilnahme','/statistik'])
 const meldungen={
   400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
   403:'Der Zugriff wurde verweigert.',404:'Die Seite wurde nicht gefunden.',
@@ -253,6 +255,38 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (pfad==='/api/teilnahme') {
+          pruefe(headers['x-mitte-profil']===String(profil.id),401)
+          if (method==='GET') {
+            const {rows:[k]}=await pool.query('SELECT teilnahme FROM mitte.konto WHERE id=$1',[profil.id])
+            return json({fassung,wortlaut,stand:k.teilnahme?.meinungen?.at(-1)??null})
+          }
+          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          konto.begrenzen('teilnahme'+profil.id,10)
+          let f
+          try { f=JSON.parse(await lesen(req,1024)) } catch { pruefe(false) }
+          return json(await teilnahmeAendern(pool,profil,f))
+        }
+        const anhang=/^\/api\/meldungen\/([a-f0-9-]{36})\/(aufnahme|[a-f0-9]{16})$/.exec(pfad)
+        if (anhang && lesenAnfrage) {
+          const datei=await pruefdatei(pool,profil,anhang[1],anhang[2],live)
+          res.setHeader('Cache-Control','private, no-store')
+          if (datei.aufnahme) {
+            pruefe(aufzeichnung,404)
+            return await aufzeichnung.pruefen(datei.aufnahme,req,res)
+          }
+          return mediumSenden(req,res,datei.format,await speicher.lesen(datei.pfad))
+        }
+        if (pfad==='/api/meldungen') {
+          pruefe(headers['x-mitte-profil']===String(profil.id),401)
+          if (method==='GET') return json(await meldungenLesen(pool,profil,live))
+          pruefe(method==='PUT',405)
+          pruefe(headers['content-type']?.split(';')[0]==='application/json')
+          konto.begrenzen('meldungen'+profil.id,30)
+          let f
+          try { f=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
+          return json(await meldungBearbeiten(pool,profil,f,live))
+        }
         if (pfad==='/api/anwesenheit') {
           pruefe(headers['x-mitte-profil']===String(profil.id),401)
           pruefe(method==='GET' || method==='PUT',405)
@@ -503,7 +537,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
             const privat=url.searchParams.get('privat')
             const geaendert=privat!==null && profil.privat!==privat
             const nurPost=url.searchParams.get('posteingang')==='1'
-            const stand=await laden(pool,profil,geaendert?null:seit,versand,nurPost)
+            const stand=await laden(pool,profil,geaendert?null:seit,versand,nurPost,live)
             if (nurPost) return stand?json(stand):antwort(204)
             if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
             if (stand?.profil && speicher?.pruefen) stand.profil.virenpruefung=vorschau?'lokal':'aktiv'

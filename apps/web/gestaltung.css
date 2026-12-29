@@ -627,3 +627,20 @@ body.gast :is(header,#navigation) {display:none}
 #nachweis label {display:block;margin:12px 0}
 #nachweis p,#sicherheitsinfo:not(:empty) {margin-top:8px;font-size:13px}
 #nachweis pre {font-size:clamp(10px,2.8vw,14px);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+
+/* Die kleine Flagge behält eine gut erreichbare Fläche für Tastatur und Touch. */
+button.meldeflagge {color:var(--leise);vertical-align:middle;min-width:32px;min-height:32px;flex:none}
+button.meldeflagge:is(:hover,:focus-visible) {color:var(--orange)}
+.meldestart {display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;color:var(--orange);background:var(--feld)}
+.meldefenster {width:min(490px,calc(100vw - 28px));max-height:85dvh;padding:20px;border-radius:16px;border:1px solid var(--linie);background:var(--rechts);color:var(--schrift);overflow-wrap:anywhere}
+.meldefenster::backdrop {background:#17171655}
+.meldefenster h2 {margin:0}
+.meldefenster article {border-top:1px solid var(--linie);margin-top:14px;padding-top:14px}
+.meldefenster small {display:block;color:var(--leise)}
+.meldefenster blockquote {background:var(--karte);margin:10px 0;padding:12px;border-radius:9px;white-space:pre-wrap;max-height:34dvh;overflow:auto}
+.meldefenster textarea {display:block;width:100%;margin:6px 0 14px;resize:vertical}
+.meldefenster .meldewahl {display:flex;gap:10px;align-items:flex-start;margin:12px 0}
+.meldefenster input[type=checkbox] {width:17px;height:17px;flex:none}
+.meldefenster [role=alert] {color:var(--orange)}
+.meldefenster [role=alert]:empty {display:none}
+@media (pointer:coarse) {button.meldeflagge {min-height:44px;min-width:44px}}

@@ -41,7 +41,7 @@ MITTE OS kennt zwei Rollen:
 
 Vorstellungen lassen sich nicht abschließen. Eine festgehaltene Entscheidung lässt sich nur ändern, indem die Verwaltung sie wieder öffnet und neu festhält. Der bisherige Stand bleibt im Verlauf.
 
-Beim Löschen entfallen Text, Umfrage, Stimmen und Verweise auf Anhänge. Die Stelle im Verlauf bleibt mit einem Hinweis stehen, damit Links auf spätere Beiträge stimmen. Löscht die Verwaltung einen fremden Kommentar, hält das interne Protokoll Zeitpunkt, Konto und Stelle fest, aber keinen Inhalt. Startbeiträge, Aufgaben, Artikel und Nachrichten lassen sich nicht löschen.
+Beim Löschen entfallen Text, Umfrage, Stimmen und Verweise auf Anhänge. Die Stelle im Verlauf bleibt mit einem Hinweis stehen, damit Links auf spätere Beiträge stimmen. Löscht die Verwaltung einen fremden Kommentar, hält das interne Protokoll Zeitpunkt, Konto und Stelle fest, aber keinen Inhalt. Für Startbeiträge, Aufgaben, Artikel und Nachrichten gibt es keine solche Löschfunktion. Der [Entwurf zum Melden von Inhalten](inhaltsschutz.md) sieht eine eigene vorläufige Sperre und eine begründete Entscheidung der Verwaltung vor. Wer selbst gemeldet oder den Inhalt verfasst hat, kann den Fall nicht entscheiden.
 
 Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs). Für Bewerbungen und Passkeys gelten die oben verlinkten Regeln. Auf dem gemeinsamen Testdienst sind Bewerbungen gesperrt. Dort kann man sich mit bestehenden Passkeys anmelden. Die übrigen Rechte für gemeinsame Inhalte stehen in den [Regeln](../apps/staging/regeln.mjs).
 

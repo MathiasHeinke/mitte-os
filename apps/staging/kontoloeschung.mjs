@@ -141,8 +141,9 @@ export function kontoloeschung(pool,anbieter,speicher) {
       // Verlauf und Antwortwege der eigenen Bewerbung entfernt die Datenbank mit.
       await db.query('DELETE FROM mitte.bewerbung WHERE konto=$1 OR mail=$2',[id,k.mail])
       await db.query('UPDATE mitte.hinweis SET kontext=NULL WHERE konto=$1',[id])
+      await db.query("DELETE FROM mitte.meldung WHERE bereich='profil' AND autor=$1",[id])
       await db.query("UPDATE mitte.eintrag SET inhalt='{}',fassung=fassung+1 WHERE bereich='profil' AND autor=$1",[id])
-      await db.query(`UPDATE mitte.konto SET name=$2,mail=$3,ort='',persoenlich='{}',beitragskonto=NULL,beigetreten=NULL WHERE id=$1`,
+      await db.query(`UPDATE mitte.konto SET name=$2,mail=$3,ort='',persoenlich='{}',beitragskonto=NULL,beigetreten=NULL,teilnahme=NULL WHERE id=$1`,
         [id,ehemalig+' '+id,offen(id)])
       await beitraegeAnonymisieren(db,id)
       const termine=await termineVerlassen(db,id)

@@ -291,6 +291,8 @@ test('Geschlossene Registrierung, Einmalcode, zweiter Faktor, sichere Weiterleit
     assert.equal(antwort.status,400)
     assert.match(await antwort.text(),/name="foto"/)
   }
+  assert.equal((await b(abschliessen,{...daten,regeln:null})).status,400)
+  assert.equal((await b(abschliessen,{...daten,regeln:'veraltet'})).status,400)
   assert.equal((await b(abschliessen,daten)).headers.get('location'),'/zweiter-faktor')
   assert.equal((await b(abschliessen,daten)).status,401)
   assert.equal((await b('/api/stand')).status,401)

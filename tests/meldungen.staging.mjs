@@ -1,0 +1,191 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {pruefumgebung} from './pruefumgebung.mjs'
+import {sichern,wiederherstellen} from '../apps/staging/sicherung.mjs'
+import {teilnahmeAendern} from '../apps/staging/teilnahme.mjs'
+import {meldungBearbeiten,pruefdatei,meldungenLesen} from '../apps/staging/meldungen.mjs'
+import {laden,speichern,umfrageErgebnis,bildLesen} from '../apps/staging/daten.mjs'
+
+async function umgebung(t) {
+  const {pool,versand}=await pruefumgebung(t)
+  async function person(name,verwaltung=false) {
+    const mail=name.toLowerCase()+'@example.org',kennung=randomUUID()
+    const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung) VALUES ($1,$2,$3,$4) RETURNING id',[mail,name,randomUUID(),verwaltung])
+    await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[kennung,id])
+    return {id,name,mail,kennung,generation:0,verwaltung}
+  }
+  const kim=await person('Kim',true),lea=await person('Lea'),nora=await person('Nora'),tom=await person('Tom')
+  const setzen=(profil,bereich,wert,fassung=0)=>speichern(pool,profil,
+    {aenderungen:[{bereich,fassung,wert:structuredClone(wert)}],bilder:[]},{},versand)
+  const lesen=async profil=>(await laden(pool,profil,null,versand)).daten
+  const antrag=(bereich,eintrag,nr=0,fassung=1)=>({aktion:'melden',bereich,eintrag,nr,fassung,
+    grund:'Bitte diesen Text prüfen',bestaetigt:true})
+  const melden=(f,p=nora)=>meldungBearbeiten(pool,p,f)
+  const entscheiden=(id,aktion='freigegeben',p=kim)=>meldungBearbeiten(pool,p,{aktion,id,begruendung:'Manuell geprüft'})
+  return {pool,kim,lea,nora,tom,setzen,lesen,antrag,melden,entscheiden}
+}
+
+test('Kommentar mit Umfrage sofort sperren, fremde Antworten behalten und genau die gemeldete Stelle wiederherstellen',async t=>{
+  const {pool,kim,lea,nora,tom,setzen,lesen,antrag,melden,entscheiden}=await umgebung(t)
+  const id=randomUUID(),a={id,titel:'Treffen',nummer:1,inhalt:'',erstelltVon:'Lea',kommentare:[],
+    status:'offen',fertig:false,person:'',prioritaet:'normal',projekt:''}
+  await setzen(lea,'aufgaben',a)
+  const umfrage={titel:'Wann?',optionen:['Heute','Morgen'],mehrfach:false,ohneNamen:false,frist:null}
+  const bild='0123456789abcdef'
+  a.kommentare.push({person:'Lea',zeit:Date.now(),inhalt:'Unsichtbar ![Bild](bild:'+bild+')',umfrage})
+  await setzen(lea,'aufgaben',a,1)
+  await pool.query("INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad) VALUES($1,'aufgaben',$2,'image/png',$3)",[bild,id,randomUUID()])
+  await umfrageErgebnis(pool,nora,id,{vorher:[],auswahl:[0]},'aufgaben',1)
+  const ziel=antrag('aufgaben',id,1,2)
+  await assert.rejects(melden(ziel,lea),{status:403})
+  const parallel=await Promise.allSettled([melden(ziel),melden(ziel)])
+  assert.equal(parallel.filter(r=>r.status==='fulfilled').length,1)
+  const fall=parallel.find(r=>r.status==='fulfilled').value
+  assert.ok(fall.verdeckt)
+  for (const p of [lea,nora,tom,kim]) assert.doesNotMatch(JSON.stringify(await lesen(p)),/Unsichtbar|Wann|0123456789abcdef/)
+  await assert.rejects(bildLesen(pool,nora,bild,{}),{status:404})
+  await assert.rejects(umfrageErgebnis(pool,nora,id,undefined,'aufgaben',1),{status:404})
+  assert.deepEqual(await meldungenLesen(pool,tom),[])
+  assert.match((await meldungenLesen(pool,kim))[0].text,/Unsichtbar/)
+  assert.equal((await pruefdatei(pool,kim,fall.id,bild,false)).format,'image/png')
+  await assert.rejects(pruefdatei(pool,nora,fall.id,bild,false),{status:403})
+  assert.doesNotMatch(JSON.stringify(await meldungenLesen(pool,lea)),/Unsichtbar|Nora|Bitte diesen/)
+  await assert.rejects(entscheiden(fall.id,'entfernt',nora),{status:403})
+  const neu=(await lesen(tom)).aufgaben[0]
+  neu.kommentare.push({person:'Tom',zeit:Date.now(),inhalt:'Bleibt'})
+  await setzen(tom,'aufgaben',neu,3)
+  await entscheiden(fall.id)
+  await assert.rejects(entscheiden(fall.id),{status:409})
+  await assert.rejects(pruefdatei(pool,kim,fall.id,bild,false),{status:404})
+  const danach=(await lesen(lea)).aufgaben[0]
+  assert.equal(danach.kommentare[0].inhalt,a.kommentare[0].inhalt)
+  assert.equal(danach.kommentare[1].inhalt,'Bleibt')
+  assert.equal((await umfrageErgebnis(pool,nora,id,undefined,'aufgaben',1)).ergebnis[0].anzahl,1)
+  await assert.rejects(melden({...ziel,fassung:5}),{status:409})
+  const erneut=await melden({...ziel,fassung:5},tom)
+  assert.equal(erneut.verdeckt,false)
+  assert.match((await lesen(nora)).aufgaben[0].kommentare[0].inhalt,/Unsichtbar/)
+  await entscheiden(erneut.id,'entfernt')
+  assert.doesNotMatch(JSON.stringify((await lesen(nora)).aufgaben),/Unsichtbar|Wann/)
+  assert.equal((await pool.query('SELECT 1 FROM mitte.meldung WHERE original IS NOT NULL')).rowCount,0)
+})
+
+test('Nur Beteiligte können genau eine private Nachricht nach ausdrücklicher Bestätigung vorlegen',async t=>{
+  const {pool,kim,lea,nora,tom,setzen,lesen,antrag,melden,entscheiden}=await umgebung(t)
+  const id=randomUUID()
+  for (const [schluessel,inhalt] of [[id,'Gemeldeter Wortlaut'],[randomUUID(),'Vertraulicher Rest']]) {
+    await setzen(lea,'nachrichten',{id:schluessel,von:'Lea',an:'Nora',zeit:Date.now(),inhalt,gelesen:[]})
+  }
+  const f=antrag('nachrichten',id)
+  await assert.rejects(melden(f),{status:400})
+  f.privat=true
+  await assert.rejects(melden(f,tom),{status:404})
+  await assert.rejects(melden(f,kim),{status:404})
+  const fall=await melden(f)
+  assert.equal((await meldungenLesen(pool,kim))[0].text,'Gemeldeter Wortlaut')
+  assert.deepEqual((await lesen(kim)).nachrichten,[])
+  assert.doesNotMatch(JSON.stringify(await lesen(nora)),/Gemeldeter Wortlaut/)
+  await entscheiden(fall.id,'entfernt')
+  assert.match(JSON.stringify(await lesen(nora)),/Vertraulicher Rest/)
+  assert.doesNotMatch(JSON.stringify(await meldungenLesen(pool,kim)),/Gemeldeter Wortlaut/)
+  await assert.rejects(meldungenLesen(pool,{...kim,freigabe:randomUUID()}),{status:403})
+})
+
+test('Startbeitrag kann während der Prüfung nicht überschrieben werden. Veraltete Rechte gelten nicht',async t=>{
+  const {pool,kim,lea,nora,setzen,lesen,antrag,melden,entscheiden}=await umgebung(t)
+  const id=randomUUID(),f={id,titel:'Sichtbarer Titel',person:'Lea',grund:'Original',zeit:Date.now(),projekt:'',entwurf:'',verlauf:[],beitraege:[]}
+  await setzen(lea,'fragen',f)
+  const fall=await melden(antrag('fragen',id))
+  const aktuell=(await lesen(nora)).fragen[0]
+  assert.doesNotMatch(JSON.stringify(aktuell),/Sichtbarer Titel|Original/)
+  await assert.rejects(setzen(lea,'fragen',{...aktuell,titel:'Neuer Titel',bearbeitet:true},2))
+  await pool.query('UPDATE mitte.konto SET verwaltung=false WHERE id=$1',[kim.id])
+  await assert.rejects(entscheiden(fall.id),{status:401})
+  await assert.rejects(meldungenLesen(pool,kim),{status:401})
+})
+
+test('Wiederherstellung erhält die Sperre und das gemeldete Profilfoto für die Prüfung',async t=>{
+  const {pool,lea,antrag,melden}=await umgebung(t)
+  const ziel=await pruefumgebung(t)
+  const id=randomUUID(),foto='abcdef0123456789',pfad=randomUUID()
+  await pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('profil',$1,1,$2,$3)",
+    [id,lea.id,{foto,beitrag:'Beispiel'}])
+  await pool.query("INSERT INTO mitte.bild(id,bereich,eintrag,format,pfad) VALUES($1,'profil',$2,'image/jpeg',$3)",
+    [foto,id,pfad])
+  const fall=await melden(antrag('profil',id))
+  const archiv=new Map()
+  await sichern(pool,{lesen:async p=>{assert.equal(p,pfad);return Buffer.from('Beispielbild')}},
+    async (name,puffer)=>archiv.set(name.split('/').slice(3).join('/'),puffer))
+  await wiederherstellen(ziel.pool,name=>archiv.get(name),ziel.speicher)
+  const {rows:[r]}=await ziel.pool.query(`SELECT e.inhalt,m.original,b.pfad FROM mitte.meldung m
+    JOIN mitte.eintrag e ON m.eintrag=e.id JOIN mitte.bild b ON b.eintrag=e.id
+    WHERE m.id=$1 AND m.stand='offen' AND m.verdeckt`,[fall.id])
+  assert.equal(r.inhalt.foto,undefined)
+  assert.equal(r.original.inhalt.foto,foto)
+  assert.equal(r.pfad,pfad)
+})
+
+test('Bei einer Meldung in der Historie bleibt die aktuelle Artikelfassung unberührt',async t=>{
+  const {lea,nora,setzen,lesen,antrag,melden,entscheiden}=await umgebung(t)
+  const id=randomUUID(),version=titel=>({id:randomUUID(),titel,person:'Lea',zeit:Date.now(),inhalt:'Text '+titel})
+  const artikel={id,fassungen:[version('Alt')],kommentare:[]}
+  await setzen(lea,'dokumente',artikel)
+  artikel.fassungen.push(version('Neu'))
+  await setzen(lea,'dokumente',artikel,1)
+  const fall=await melden(antrag('dokumente',id,-1,2))
+  const danach=(await lesen(nora)).dokumente[0]
+  assert.equal(danach.fassungen[1].titel,'Neu')
+  assert.doesNotMatch(JSON.stringify(danach),/Alt/)
+  await entscheiden(fall.id)
+  assert.equal((await lesen(nora)).dokumente[0].fassungen[0].inhalt,'Text Alt')
+})
+
+test('Private Termine brauchen eine eigene Freigabe und werden nur in ihrem Dienst geprüft',async t=>{
+  const {pool,kim,lea,nora,tom,antrag,melden,entscheiden}=await umgebung(t)
+  const id=randomUUID(),termin={id,kreis:[lea.id,nora.id],titel:'Vertraulicher Termin',ort:{art:'link',wert:'https://example.org/'},
+    version:0,von:lea.id,antworten:{},zeiten:[Date.now()+3600000]}
+  await pool.query('INSERT INTO mitte.termin(id,inhalt) VALUES($1,$2)',[id,termin])
+  const f={...antrag('termine',id,0,0),privat:true}
+  await assert.rejects(melden(f,tom),{status:404})
+  await assert.rejects(meldungBearbeiten(pool,nora,f,true),{status:404})
+  const fall=await melden(f)
+  assert.deepEqual(await meldungenLesen(pool,kim,true),[])
+  const lesen=async()=>(await pool.query('SELECT inhalt FROM mitte.termin WHERE id=$1',[id])).rows[0].inhalt
+  assert.doesNotMatch(JSON.stringify(await lesen()),/Vertraulicher|example.org/)
+  await entscheiden(fall.id)
+  assert.deepEqual((await lesen()).ort,termin.ort)
+})
+
+test('Der Meldeweg prüft Grenzen, Rollen und Sitzungen',async t=>{
+  const {kim,lea,nora,setzen,antrag,melden,entscheiden}=await umgebung(t)
+  for (let n=0;n<7;n++) {
+    const id=randomUUID()
+    await setzen(lea,'fragen',{id,titel:'Frage '+n,grund:'Schutz',person:'Lea',zeit:Date.now(),projekt:'',entwurf:'',verlauf:[],beitraege:[]})
+    const f=antrag('fragen',id)
+    if (!n) {
+      const fall=await melden(f,kim)
+      await assert.rejects(entscheiden(fall.id),{status:403})
+      await assert.rejects(melden(f,{...nora,kennung:randomUUID()}),{status:401})
+      await assert.rejects(melden({...f,bestaetigt:false}))
+      await assert.rejects(melden({...f,aktion:'entfernt'}))
+    } else if (n===6) await assert.rejects(melden(f),{status:429})
+    else await melden(f)
+  }
+  await assert.rejects(melden(antrag('fragen',randomUUID())),{status:404})
+})
+
+test('Widerruf erscheint ausschließlich bei der Verwaltung und lässt sich nicht mit altem Stand quittieren',async t=>{
+  const {pool,kim,nora,tom}=await umgebung(t)
+  const f={fassung:'2026-12-29',aktiv:true,bisher:null}
+  const a=await teilnahmeAendern(pool,nora,f)
+  const w=await teilnahmeAendern(pool,nora,{...f,aktiv:false,bisher:a.zeit})
+  const stand=async p=>(await laden(pool,p,null,{erlaubt:()=>false})).profil
+  assert.equal((await stand(tom)).widerrufe,undefined)
+  assert.equal((await stand(kim)).widerrufe[0].id,nora.id)
+  const b={aktion:'widerruf-geprueft',konto:nora.id,zeit:w.zeit}
+  await assert.rejects(teilnahmeAendern(pool,tom,b),{status:403})
+  await teilnahmeAendern(pool,kim,b)
+  await assert.rejects(teilnahmeAendern(pool,kim,b),{status:409})
+  assert.deepEqual((await stand(kim)).widerrufe,[])
+})

@@ -2,6 +2,10 @@
 
 Beginne mit einem konkreten Anwendungsfall. Was ist heute schwierig, was soll nach der Änderung gelingen und woran erkennt jemand beim Testen den Unterschied? Verlinke die Aufgabe aus MITTE OS, wenn es eine gibt. Beschreibe das Ziel auch für Menschen ohne Zugang zum internen Arbeitsbereich.
 
+## Verantwortung für Code
+
+Reiche nur eigene oder passend lizenzierte Beiträge ein und nenne übernommene Quellen und Lizenzen. Verwende erfundene Testdaten. Entferne Schlüssel, personenbezogene Daten und private Protokolle vor dem Einreichen. Versteckte Zugänge und schädliche Funktionen sind unzulässig. Das gilt auch für Code aus KI-Apps. Eine zweite Person soll Änderungen vor der Veröffentlichung prüfen. Verdächtigen Code nicht ausführen und vertraulich über den [Meldeweg](dokumentation/inhaltsschutz.md) melden.
+
 ## Lokal prüfen
 
 Nutze einen kurzen Arbeitszweig mit einem beschreibenden Namen, etwa `diskussionen-lesestand`. Beschränke einen Pull Request auf eine nachvollziehbare Änderung. Für die Webversion brauchst du Node.js ab Version 24 und Git.

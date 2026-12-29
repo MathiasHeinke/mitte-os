@@ -149,6 +149,10 @@ Mit `lesen` für ein Projekt erhältst du dessen Releases samt Ziel, Status und 
 
 Mit Schreibrecht kannst du in `aufgabe_erstellen` und `aufgabe_bearbeiten` eine vorhandene Version auswählen. Beim Wechsel des Projekts entfällt die bisherige Zuordnung. Mit `status: "offen"` öffnest du eine abgelehnte Aufgabe wieder. Releases legen die Projektleitung und die Verwaltung in der Roadmap an.
 
+## Gemeldete Inhalte
+
+Im [Entwurf für den Inhaltsschutz](../../dokumentation/inhaltsschutz.md) bleiben Meldungen, Entscheidungen und Einwilligungen der Bedienoberfläche vorbehalten. Der lokale und der webbasierte MCP-Zugang erhalten keine neuen Rechte oder Werkzeuge. Beide lesen beim nächsten Abruf den bereinigten Stand. Bereits übertragene Kopien in anderen Diensten bleiben dort bestehen. Eine Einwilligung in die interne Diskussion umfasst keine Weitergabe an einen externen KI-Anbieter.
+
 ## Sicherheit
 
 - **Prüfe jede Änderung.** Sie ist sofort für andere sichtbar und kann E-Mails auslösen. Was einmal angelegt ist, lässt sich nicht löschen. Lass deinen Agenten deshalb vor jeder Änderung nachfragen und erteile keine dauerhafte Freigabe.

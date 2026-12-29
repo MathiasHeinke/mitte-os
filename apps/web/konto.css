@@ -133,3 +133,6 @@ header .aktionen form {margin:0}
 .mcp form:has([name=schreiben]:not(:checked)) .mcp-wahl:has([name=releases]) {display:none}
 .zugang .mcp input[type=checkbox] {width:18px;height:18px;flex-shrink:0;margin:2px 0;box-shadow:none;accent-color:#19191b;cursor:pointer}
 .zugang .mcp .hell {margin-top:10px}
+
+form .teilnahme-wahl {display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.45;margin:16px 0;font-weight:400}
+form .teilnahme-wahl input[type=checkbox] {width:17px;height:17px;flex:none;margin:2px 0;padding:0;appearance:auto}

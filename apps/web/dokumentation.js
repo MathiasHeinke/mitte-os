@@ -81,7 +81,7 @@ const dokumentation = (() => {
       : `<a href="/os/${mitEinstieg(ziel)}" class="sekundaer doku-knopf">Aktuelle Version</a>`
     const link = vorlage(id)
     return `<article class="doku-artikel">
-      ${kopf(text(fassung.titel),aktion)}
+      ${kopf(text(fassung.titel),meldestelle.gruppe(aktion,meldestelle.flagge('dokumente',id,fassung.person,-(fassungen.indexOf(fassung)+1))))}
       <div class="doku-angaben">
         ${profilverweis(fassung.person)}${punkt}${zeitpunkt(fassung.zeit)}
         ${fassung.id === 'vorlage' ? '<span class="markierung">Beispiel</span>' : ''}
