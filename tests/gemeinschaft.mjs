@@ -987,6 +987,8 @@ try {
   await oeffnen(a,'start')
   assert.equal(await a.locator('.eingang').count(),0)
   // Drei Antworten, davon zwei mit Erwähnung, gehören in eine einzige Zeile.
+  // Eine offen gebliebene Diskussion würde eingehende Antworten beim Abgleich als gelesen markieren.
+  await oeffnen(b,'start')
   await oeffnen(a,'frage/'+frage)
   for (const inhalt of ['Ich schicke dir den Ablauf.', '@Mira passt dir der Donnerstag?', 'Oder lieber Freitag, @Mira?']) {
     await a.fill('#beitrag textarea',inhalt)
