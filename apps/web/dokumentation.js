@@ -81,7 +81,7 @@ const dokumentation = (() => {
       : `<a href="/os/${mitEinstieg(ziel)}" class="sekundaer doku-knopf">Aktuelle Version</a>`
     const link = vorlage(id)
     return `<article class="doku-artikel">
-      ${kopf(text(fassung.titel),aktion)}
+      ${kopf(text(fassung.titel),meldestelle.gruppe(aktion,meldestelle.flagge('dokumente',id,fassung.person,-(fassungen.indexOf(fassung)+1))))}
       <div class="doku-angaben">
         ${profilverweis(fassung.person)}${punkt}${zeitpunkt(fassung.zeit)}
         ${fassung.id === 'vorlage' ? '<span class="markierung">Beispiel</span>' : ''}
@@ -95,7 +95,8 @@ const dokumentation = (() => {
         </div>
       </div>
       ${offen ? historie(artikel,fassung) : ''}
-      <div class="doku-inhalt">${beitraege.lesen(fassung.inhalt)}</div>
+      ${meldestelle.stelle('dokumente',id,-(fassungen.indexOf(fassung)+1))}
+      <div class="doku-inhalt">${meldestelle.gesperrt('dokumente',id,-(fassungen.indexOf(fassung)+1))?'':beitraege.lesen(fassung.inhalt)}</div>
       ${link ? `<a class="weiter" href="${link[5]}">${text(link[6])} ${icon('pfeil',16)}</a>` : ''}
       ${istAktuell ? diskussionsverlauf(kommentare) : ''}
     </article>`

@@ -165,11 +165,12 @@ function aufgabenseite() {
   const autor=a.erstelltVon
     ? `<div class="autor">${profilverweis(a.erstelltVon,`Erstellt von <strong>${text(a.erstelltVon)}</strong>`)}</div>`
     : ''
-  return kopf(text(a.titel),taste('aufgabe','stift','Aufgabe bearbeiten',a.id))+
+  return kopf(text(a.titel),meldestelle.gruppe(taste('aufgabe','stift','Aufgabe bearbeiten',a.id),meldestelle.flagge('aufgaben',a.id,a.erstelltVon)))+
     autor+
     `<div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
     ${a.hilfe?`<section class="hilfeangabe" ${a.fertig || a.status==='abgelehnt'?'hidden':''}><strong>Hier wird Unterstützung gesucht</strong><small>${kontaktdaten(a.hilfe)}</small></section>`:''}
-    ${a.inhalt?beitraege.lesen(a.inhalt):knopf('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
+    ${meldestelle.stelle('aufgaben',a.id)}
+    ${meldestelle.gesperrt('aufgaben',a.id)?'':a.inhalt?beitraege.lesen(a.inhalt):knopf('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
     ${umfragen.rahmen(a,'aufgaben/'+a.id)}
     ${ursprung?`<a class="weiter ursprung" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}
     ${diskussionsverlauf(a.kommentare)}`

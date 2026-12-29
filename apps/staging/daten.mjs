@@ -1,3 +1,4 @@
+import { isDeepStrictEqual as gleich } from 'node:util'
 import { auswerten } from '../api/umfragen.mjs'
 import { diskussionPlanen, hinweisPlanen } from './versandplan.mjs'
 import { bisherigeZeiten, zeitVergeben } from './zeitangaben.mjs'
@@ -142,7 +143,7 @@ async function posteingangLesen(db,profil,version) {
   return nachrichtenregeln.posteingang({...konto,persoenlich:persoenlich||{}},rows,konten.map(k=>k.name),version,hinweise)
 }
 
-export async function laden(pool,profil,seit,versand,nurPost=false) {
+export async function laden(pool,profil,seit,versand,nurPost=false,live=false) {
   // Die Sitzungsprüfung liest die Versionsnummer bereits mit.
   if (seit!==null && String(profil.version)===seit) return null
   return transaktion(pool,async db=>{
@@ -161,8 +162,34 @@ export async function laden(pool,profil,seit,versand,nurPost=false) {
       ORDER BY id DESC`,[profil.id,mitNachrichten(profil)])
     const hinweise=rows.map(({id,art,ziel,zeit})=>({id,art,ziel,zeit:zeit.getTime(),betreff:betreff[art]}))
     const {id,name,mail,verwaltung}=profil
-    const {rows:[konto]}=await db.query('SELECT mailvorschau,persoenlich FROM mitte.konto WHERE id=$1',[id])
-    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,eigeneProjekte,staging:true,persoenlich:konto.persoenlich||{},mailvorschau:konto.mailvorschau!==false,produktiverVersand:versand.produktiv?.()||false,versand:versand.erlaubt(mail),hinweise}}
+    const {rows:[konto]}=await db.query("SELECT mailvorschau,persoenlich,to_regclass('mitte.meldung') AS bereit FROM mitte.konto WHERE id=$1",[id])
+    const schutz={}
+    if (konto.bereit && !profil.freigabe) {
+      // Keine Meldetexte oder fremden privaten Ziele im Arbeitsbereich.
+      const {rows:faelle}=await db.query(`SELECT m.bereich,m.eintrag,m.nr,m.verdeckt,m.gemeldet,m.von=$1 AS eigen,
+          CASE WHEN $2 AND m.von IS DISTINCT FROM $1 AND m.autor IS DISTINCT FROM $1 THEN m.id END AS fall
+        FROM mitte.meldung m JOIN mitte.eintrag e ON e.id=m.eintrag AND e.bereich=m.bereich
+        WHERE m.stand='offen' AND (m.verdeckt OR $2) AND (e.empfang IS NULL OR e.autor=$1 OR e.empfang=$1 OR $1=ANY(e.weitere))`,[id,verwaltung])
+      const {rows:profile}=await db.query(`SELECT p.autor,p.id,p.fassung FROM mitte.eintrag p
+        JOIN mitte.konto k ON k.id=p.autor AND k.aktiv AND k.uid IS NOT NULL
+        WHERE p.bereich='profil' AND p.autor<>$1`,[id])
+      schutz.meldeprofile=Object.fromEntries(profile.map(p=>[p.autor,[p.id,p.fassung]]))
+      const stelle=m=>m.bereich+'/'+m.eintrag+'/'+m.nr
+      schutz.meldeinfos=Object.fromEntries(faelle.filter(m=>m.verdeckt).map(m=>[stelle(m),{zeit:m.gemeldet,eigen:m.eigen}]))
+      schutz.sperren=Object.keys(schutz.meldeinfos)
+      if (verwaltung) {
+        // Kein Name oder Original im normalen Datenabgleich. Private Gespräche haben kein Sprungziel.
+        schutz.pruefstellen=faelle.filter(m=>m.fall && (['fragen','aufgaben','feedback'].includes(m.bereich) && m.nr>=0 ||
+          m.bereich==='dokumente')).map(({fall,bereich,eintrag,nr})=>({id:fall,bereich,eintrag,nr}))
+        schutz.offeneMeldungen=(await db.query(`SELECT count(*)::int AS zahl FROM mitte.meldung m
+          WHERE stand='offen' AND (m.bereich NOT IN ('termine','aufnahmen') OR EXISTS (
+            SELECT 1 FROM mitte.termin t WHERE coalesce((t.inhalt->>'live')::boolean,false)=$1 AND
+              (t.id=m.eintrag OR EXISTS (SELECT 1 FROM mitte.aufnahme a WHERE a.termin=t.id AND a.id=m.eintrag))))`,[live])).rows[0].zahl
+        schutz.widerrufe=(await db.query(`SELECT id,name,teilnahme->>'offen' AS zeit FROM mitte.konto
+          WHERE teilnahme ? 'offen' ORDER BY id`)).rows
+      }
+    }
+    return {daten,fassungen,version,profil:{id,name,mail,verwaltung,...schutz,eigeneProjekte,staging:true,persoenlich:konto.persoenlich||{},mailvorschau:konto.mailvorschau!==false,produktiverVersand:versand.produktiv?.()||false,versand:versand.erlaubt(mail),hinweise}}
   })
 }
 
@@ -211,6 +238,8 @@ export async function bildLesen(pool,profil,id,speicher,privat=true) {
   // Nach dem Löschen eines Kommentars ist sein Anhang nur noch erreichbar, wenn ihn ein sichtbarer Eintrag verwendet.
   const {rows}=await pool.query(`SELECT b.format,b.pfad FROM mitte.bild b JOIN mitte.eintrag e
     ON e.bereich=b.bereich AND e.id=b.eintrag WHERE ${sichtbar} AND b.id=$2 AND ($3 OR e.bereich<>'nachrichten')
+      AND NOT EXISTS (SELECT 1 FROM mitte.meldung m WHERE m.bereich=b.bereich AND m.eintrag=b.eintrag
+        AND b.id=ANY(m.anhaenge) AND (m.stand='entfernt' OR (m.stand='offen' AND m.verdeckt)))
       AND CASE WHEN e.bereich='profil' OR position(b.id in e.inhalt::text)>0 THEN true ELSE EXISTS (
         SELECT 1 FROM mitte.eintrag q WHERE position(b.id in q.inhalt::text)>0 AND ($3 OR q.bereich<>'nachrichten')
           AND (q.empfang IS NULL OR q.autor=$1 OR q.empfang=$1 OR $1=ANY(q.weitere))) END
@@ -230,6 +259,15 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
   const alt=liste[i]
   bisherigeZeiten(wert,alt)
   const e=validieren(bereich,wert,alt,jetzt,profil)
+  if (alt) {
+    // Auch ein altes Fenster oder eine KI-App darf eine laufende Prüfung nicht überschreiben.
+    const {rows}=await db.query("SELECT nr FROM mitte.meldung WHERE bereich=$1 AND eintrag=$2 AND stand='offen' AND verdeckt",[bereich,e.id])
+    for (const {nr} of rows) {
+      if (nr>0) pruefe(gleich((alt.beitraege??alt.kommentare)[nr-1],(e.beitraege??e.kommentare)[nr-1]),409)
+      if (nr<0 && bereich==='projekte') pruefe(gleich(alt.releases[-nr-1],e.releases?.[-nr-1]),409)
+      if (nr===0) for (const feld of ['titel','inhalt','ziel','name','grund','umfrage','hilfe']) pruefe(gleich(alt[feld],e[feld]),409)
+    }
+  }
   if (bereich==='fragen' && alt && (alt.titel!==e.titel || alt.grund!==e.grund)) {
     // Bei einer Namensänderung bleibt ausschließlich das ursprüngliche Konto berechtigt.
     // Beide Dienste teilen die Datenbank. Die Frage einer Abstimmung bleibt auch in älteren Oberflächen unverändert.
@@ -398,6 +436,7 @@ export async function profilSpeichern(pool,profil,aenderung,speicher) {
         LEFT JOIN mitte.bild b ON b.bereich='profil' AND b.eintrag=p.id AND b.id=p.inhalt->>'foto'
         WHERE k.id=$1`,[profil.id])
       pruefe(profilPasst(alt,aenderung),409)
+      pruefe(!(await db.query("SELECT 1 FROM mitte.meldung WHERE bereich='profil' AND autor=$1 AND stand='offen' AND verdeckt",[profil.id])).rowCount,409)
       if (ort!==undefined) await db.query('UPDATE mitte.konto SET ort=$1 WHERE id=$2',[ort,profil.id])
       const kontakt=kontaktErgaenzen(alt.kontakt,aenderung.kontakt?.neu)
       if (foto || beitrag!==undefined || aenderung.kontakt) {

@@ -5,7 +5,7 @@ import { transaktion } from './daten.mjs'
 
 const pruefsumme=puffer=>createHash('sha256').update(puffer).digest('base64')
 // Ältere Sicherungen enthalten noch keine Bewerbungen oder Termine und bleiben einlesbar.
-const spaeter=['bewerbung','bewerbungsverlauf','termin']
+const spaeter=['bewerbung','bewerbungsverlauf','termin','meldung']
 const tabellen=['konto','eintrag','bild','hinweis',...spaeter]
 
 export function ziel(env) {
@@ -27,12 +27,16 @@ export function sichern(pool,speicher,schreiben) {
     const {rows:[{frei,tag}]}=await db.query(`SELECT pg_try_advisory_xact_lock(8746553) AS frei,
       to_char(now() AT TIME ZONE 'Europe/Berlin','YYYY-MM-DD') AS tag`)
     if (!frei || (await db.query('SELECT 1 FROM mitte.sicherung WHERE tag=$1',[tag])).rowCount) return false
+    // Abgeschlossene Fälle nach Ablauf der Aufbewahrung vor dem nächsten Tagesstand entfernen.
+    await db.query("DELETE FROM mitte.meldung WHERE entschieden<now()-interval '6 months'")
     const pfad='mitte/'+tag+'/'+randomUUID()+'/'
     const daten={format:1,tag,pruefsummen:{}}
     for (const t of tabellen) {
       // Ersetzte Profilfotos sind im Speicher bereits gelöscht.
       const abfrage=t==='bild'?`SELECT b.* FROM mitte.bild b JOIN mitte.eintrag e ON e.bereich=b.bereich AND e.id=b.eintrag
-        WHERE b.bereich<>'profil' OR b.id=e.inhalt->>'foto'`
+        WHERE b.bereich<>'profil' OR b.id=e.inhalt->>'foto' OR EXISTS (
+          SELECT 1 FROM mitte.meldung m WHERE m.bereich='profil' AND m.eintrag=e.id AND m.stand='offen'
+            AND m.original#>>'{inhalt,foto}'=b.id)`
         // Als Text, sonst verschiebt die Zeitzone das Eingangsdatum um einen Tag.
         :t==='bewerbung'?'SELECT *,eingang::text AS eingang FROM mitte.bewerbung':'SELECT * FROM mitte.'+t
       daten[t]=(await db.query(abfrage)).rows

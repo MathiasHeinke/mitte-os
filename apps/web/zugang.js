@@ -207,6 +207,9 @@ const {profil, teamnamen, mitgliedskonto, kontaktliste, kontoSeite, profilVerbin
         <div id="sitzungen"></div>
         <div id="geraeteinfo" role="status"></div>
       </section>
+      ${profil().sperren?`<section class="geraete"><h2>Datenschutz</h2>
+        <a href="/teilnahme/" class="textlink" target="_blank" rel="noopener">Teilnahmeregeln</a>
+        <div class="verteilt"><span>Politische Meinungen</span><button type="button" class="sekundaer" data-meinungen>Einwilligung verwalten</button></div></section>`:''}
       ${kontoloeschung()}
     </div>`
   }

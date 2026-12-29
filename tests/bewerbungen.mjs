@@ -28,6 +28,7 @@ async function anmelden(name) {
   await p.fill('[name=name]',name)
   await p.fill('[name=ort]','Berlin')
   await p.fill('[name=passwort]',pw)
+  await p.check('[name=regeln]')
   await p.setInputFiles('[name=foto]','apps/web/medien/favicon.png')
   await p.waitForSelector('.fotokreis img:visible')
   await weiter()

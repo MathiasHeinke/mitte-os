@@ -20,10 +20,11 @@ function feedbackSeite() {
     const t=daten.feedback.find(t=>t.id===id)
     if (!t) return kopf('Ticket nicht gefunden')+'<a href="/os/feedback">Zum Feedback</a>'
     const aktion=darfAbschliessen(t)?knopf('ticket-status',t.erledigt?'Wieder öffnen':'Abschließen'):''
-    return kopf(text(t.titel),aktion)+`
+    return kopf(text(t.titel),meldestelle.gruppe(aktion,meldestelle.flagge('feedback',t.id,t.person)))+`
       <div class="autor">${profilverweis(t.person)} ${punkt} ${abstand(t.zeit)}</div>
       <p class="leise">${ticketart(t)} ${punkt} ${t.erledigt?'Abgeschlossen':'Offen'} ${punkt} Für alle Mitglieder sichtbar</p>
-      ${beitraege.lesen(t.inhalt)}
+      ${meldestelle.stelle('feedback',t.id)}
+      ${meldestelle.gesperrt('feedback',t.id)?'':beitraege.lesen(t.inhalt)}
       ${diskussionsverlauf(t.kommentare)}`
   }
   const archiv=id==='erledigt'

@@ -193,7 +193,7 @@ function projektseite() {
   else if (aktuell==='entwuerfe' && projekt.id==='agenten') inhalt = kapitel.map((titel,g)=>abschnitt(titel)+
     `<div class="liste">${beispiele[g].map(([name,symbol],t)=>`<a href="/os/entwurf/${g}/${t}" class="reihe">${g===1?miniatur(t):icon(symbol,26)}<span class="beschreibung"><strong>${name}</strong>${g===2?`<small>${alternativen[t].join(' oder ')}</small>`:''}</span>${icon('rechts',18)}</a>`).join('')}</div>`).join('')
   else inhalt = aufgabenliste(aufgaben.filter(a=>filter(a) && a.status!=='abgelehnt'))+knopf('aufgabe',icon('plus',16)+' Neue Aufgabe')
-  return kopf(`<span class="projektname">${zeichen(projekt,27)}${text(projekt.titel)}</span>`,darfProjektAendern(projekt)?taste('projekt','stift','Projekt bearbeiten',projekt.id):'')+
+  return kopf(`<span class="projektname">${zeichen(projekt,27)}${text(projekt.titel)}</span>`,meldestelle.gruppe(darfProjektAendern(projekt)?taste('projekt','stift','Projekt bearbeiten',projekt.id):'',meldestelle.flagge('projekte',projekt.id,projekt.person)))+
     `${projekt.ziel.trim()?`<div class="projektbeschreibung">${beitraege.beschreibung(projekt.ziel)}</div>`:''}<div class="metadaten">
       <span>${standSymbol(projekt.phase)}${phasentitel[projekt.phase]}</span>
       ${team?`<a href="/os/teams/${team.id}">${teambild(team,16)} ${text(team.name)}</a>`:`<span>${icon('team',16)} Team noch offen</span>`}
@@ -223,7 +223,7 @@ function umsetzung(f) {
 }
 function entscheidungsseite() {
   const b=beschluss(frage)
-  return kopf(beitraege.mitLinks(b.ergebnis))+`<div class="autor">${profilverweis(b.person)} ${punkt} ${datum(b.zeit)}</div>
+  return kopf(beitraege.mitLinks(b.ergebnis),meldestelle.flagge('fragen',frage.id,b.person,-frage.verlauf.length))+`<div class="autor">${profilverweis(b.person)} ${punkt} ${datum(b.zeit)}</div>
     ${abschnitt('Begründung')}${beitraege.beschreibung(b.grund)}
     <a class="weiter ursprung" href="/os/${ausListe('frage/'+frage.id)}">${icon('diskussion',16)}${text(frage.titel)} ${icon('rechts',15)}</a>
     ${umsetzung(frage)}
@@ -234,7 +234,7 @@ function entscheidungsseite() {
 }
 function frageVerlauf(e) {
   const angabe=`${text(e.person)} ${punkt} ${datum(e.zeit)}`
-  if (e.ergebnis) return `<section class="beschluss"><h3>${icon('entscheidung')} Entscheidung</h3>
+  if (e.ergebnis) return `<section class="beschluss"><h3>${icon('entscheidung')} Entscheidung ${meldestelle.flagge('fragen',frage.id,e.person,-(frage.verlauf.indexOf(e)+1))}</h3>
     <p><strong>${beitraege.mitLinks(e.ergebnis)}</strong></p>${beitraege.beschreibung(e.grund)}<small>${angabe}</small></section>`
   return `<small>${e.abgeschlossen?'Abgeschlossen':'Wieder geöffnet'} von ${angabe}</small>`
 }
@@ -242,7 +242,7 @@ function darfFrageSchliessen(f) {
   return (!profil().staging && !f.umfrage && !f.beitraege.some(b=>b.umfrage)) || profil().verwaltung || f.person===profil().name
 }
 function startAenderbar(f) {
-  return f.person===profil().name && !f.umfrage && !f.beitraege.some(b=>b.umfrage)
+  return !meldestelle.gesperrt('fragen',f.id) && f.person===profil().name && !f.umfrage && !f.beitraege.some(b=>b.umfrage)
 }
 function gespraech() {
   const f=frage, b=beschluss(f)
@@ -253,13 +253,14 @@ function gespraech() {
   const aktion=(art,titel,motiv,stil='sekundaer')=>`<button type="button" class="${stil}" data-aktion="${art}" title="${titel}" aria-label="${titel}">
     ${icon(motiv,16)}<span>${titel}</span></button>`
   const bearbeiten=!fertig && startAenderbar(f)?taste('frage-bearbeiten','stift','Startbeitrag bearbeiten'):''
-  return `${kopf(text(f.titel),bearbeiten)}
+  return `${kopf(text(f.titel),meldestelle.gruppe(bearbeiten,meldestelle.flagge('fragen',f.id,f.person)))}
     <div class="autor fragenkopf">
       <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span>
         ${f.bearbeitet?`<span class="bearbeitet">${punkt} bearbeitet</span>`:''}</span>
       ${frageMerken(f)}
     </div>
-    ${f.grund?beitraege.lesen(f.grund):''}
+    ${meldestelle.stelle('fragen',f.id)}
+    ${f.grund && !meldestelle.gesperrt('fragen',f.id)?beitraege.lesen(f.grund):''}
     ${umfragen.rahmen(f)}
     <div class="fragenaktionen">
       <div class="ausgang">${stimmknoepfe(f,fertig)}</div>
@@ -340,14 +341,17 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     const davor=eintraege[i-1]
     const folge=!diskussion && davor && !davor.geloescht && !a.geloescht && a.person===davor.person && a.zeit-davor.zeit<300000
     const zeit=`<time datetime="${new Date(a.zeit).toISOString()}" title="${datum(a.zeit)} · ${new Date(a.zeit).toLocaleTimeString('de-DE')}">${abstand(a.zeit)}</time>`
-    const {stift,inhalt}=beitraege.korrektur(a,i,geschlossen)
+    const bereich=diskussion?'fragen':ticket?'feedback':seite==='wissen'?'dokumente':'aufgaben'
+    const gesperrt=meldestelle.gesperrt(bereich,id,i+1)
+    const {stift,inhalt}=gesperrt?{stift:'',inhalt:''}:beitraege.korrektur(a,i,geschlossen)
+    const flagge=a.geloescht?'':meldestelle.flagge(bereich,id,a.person,i+1)
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
-    const reaktionen=diskussion && !a.geloescht?`
+    const reaktionen=diskussion && !gesperrt && !a.geloescht?`
       ${stimmknoepfe(a,geschlossen,i)}
       ${geschlossen?'':knopf('antwort',icon('chat',15)+' Antworten',i,'antwort')}
     `:''
     // Stimmen und Antworten stehen unter dem Beitrag, der Stift bleibt in der Kopfzeile.
-    const aktionen=stift?`<div class="reaktionen">${stift}</div>`:''
+    const aktionen=stift||flagge?`<div class="reaktionen">${stift||''}${flagge}</div>`:''
     const angaben=folge || a.geloescht?'':profilverweis(a.person,`<strong>${text(a.person)}</strong>`)+zeit
     const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
     return `${linie}<article data-verlauf-zeit="${Number(a.zeit)}" data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${a.geloescht?'Gelöschter Kommentar':text(a.person)}">
@@ -356,6 +360,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
         ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
         ${inhalt}
+        ${meldestelle.stelle(bereich,id,i+1)}
         ${a.umfrage?umfragen.rahmen(a,(diskussion?'fragen/':'aufgaben/')+id+'/'+(i+1)):''}
         ${erwaehnungWeiter(i+1)}
         ${reaktionen?`<div class="reaktionen unten">${reaktionen}</div>`:''}
@@ -487,6 +492,7 @@ function zeichnen(abgleich=false) {
   const html=inhalt()
   const bleibt=abgleich && seite==='frage' && diskussionAbgleichen(html)
   if (!bleibt) $('#seite').innerHTML=html
+  meldestelle.nachher()
   auswahlGestalten()
   if (seite==='aufgabe') aufgabenFelderVerbinden()
   if (seite==='aufgaben' && id==='roadmap') roadmapVerbinden()
@@ -683,7 +689,7 @@ document.addEventListener('keydown',e=>{
   }
   if (document.querySelector('dialog[open]')) return
   if (seitensuche.taste(e)) return
-  if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.isComposing && e.target.closest('.austausch form')) {
+  if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.isComposing && e.target.closest('.austausch form:not([data-fall])')) {
     e.preventDefault()
     return e.target.closest('form').requestSubmit()
   }

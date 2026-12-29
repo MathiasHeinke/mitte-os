@@ -49,6 +49,10 @@ Kommentare, Diskussionen, Dokumentation, Aufgaben, Projektbeschreibungen, Begrü
 
 Für den gemeinsamen Betrieb prüft [Amazon GuardDuty](dokumentation/virenpruefung.md) neue PDFs, Videos und Markdown-Dateien beim Absenden. Erst bei einem unauffälligen Ergebnis für alle Anhänge speichert der Dienst den Beitrag. Bei abgelehnten Dateien bleiben neue Diskussionen, Projektbeschreibungen und Entscheidungen im Editor geöffnet. Entferne oder ersetze die betroffene Datei und speichere erneut. Die lokale PostgreSQL-Vorschau simuliert die Rückmeldung ohne externe Übertragung. Die einfache SQLite-Vorschau führt keinen Virenscan durch.
 
+### Entwurf für den Umgang mit Meldungen
+
+Im [Leitfaden für Mitglieder und Verwaltung](dokumentation/inhaltsschutz.md) steht, was der rote Hinweis im Verlauf bedeutet, wie die Verwaltung den gemeldeten Beitrag im Zusammenhang prüft und wie ein Einspruch oder ein Widerruf bearbeitet wird. Die Einführung benötigt eine gesonderte Freigabe.
+
 ## Anmeldung
 
 Für die Einrichtung der Authenticator-App kannst du den QR-Code scannen oder auf demselben Gerät einen Schlüssel eingeben.

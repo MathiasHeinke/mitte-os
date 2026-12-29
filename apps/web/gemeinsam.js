@@ -115,9 +115,10 @@ const gemeinsam = (() => {
     if (vorstellung) angaben.push(['Vorstellung',`<a class="textlink" href="/os/frage/${vorstellung.id}/vorstellungen">${text(vorstellung.titel)}</a>`])
     angaben.push(['Erstellt',`<a class="textlink" href="/os/fragen/erstellt/${konto.konto}">Diskussionen</a> · <a class="textlink" href="/os/aufgaben/erstellt/${konto.konto}">Aufgaben</a>`])
     const kontakt = kontaktliste(konto.kontakt)
+    const [profilId,profilFassung]=profil().meldeprofile?.[konto.konto]??[]
     const aktion = konto.konto === profil().id
       ? profilBearbeiten(icon('stift',16) + 'Mein Profil bearbeiten', 'zeile sekundaer')
-      : `<div class="zeile">${anrufe.taste(konto.konto,konto.name)}<a class="zeile sekundaer" href="/os/${direkt(konto.name)}">${icon('post',16)}Nachricht schreiben</a></div>`
+      : `<div class="zeile">${meldestelle.flagge('profil',profilId,konto.name,0,profilFassung)}${anrufe.taste(konto.konto,konto.name)}<a class="zeile sekundaer" href="/os/${direkt(konto.name)}">${icon('post',16)}Nachricht schreiben</a></div>`
     return kopf(`<span class="zeile mitgliedsname">${bild(konto.name)}<span>${text(konto.name)}</span></span>`, aktion) +
       liste(angaben) + (kontakt.length ? abschnitt('Kontakt und Links') + liste(kontakt) : '')
   }
@@ -337,7 +338,7 @@ const gemeinsam = (() => {
     const projekte = projektliste(team).map(p => `<a class="reihe" href="/os/projekt/${p.id}?aus=teams/${team.id}">
       ${zeichen(p)}<span class="beschreibung">${text(p.titel)}</span><span class="zeile leise">${standSymbol(p.phase)}${phasentitel[p.phase]}</span>${icon('rechts',16)}
     </a>`).join('')
-    return kopf(text(team.name), bearbeiten) +
+    return kopf(text(team.name), meldestelle.gruppe(bearbeiten,meldestelle.flagge('teams',team.id))) +
       abschnitt('Mitglieder') + personenliste(team.mitglieder, false) +
       abschnitt('Projekte') + `<div class="liste">${projekte || '<p class="leer">Noch keine Projekte zugeordnet.</p>'}</div>`
   }
@@ -388,8 +389,9 @@ const gemeinsam = (() => {
     const uhr = zeit.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
     return `<div class="nachricht" data-verlauf-zeit="${Number(m.zeit)}" data-nachricht="${text(m.id||'')}">
       <div>
-        ${profilverweis(m.von,m.von === profil().name ? 'Du' : text(m.von))} <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>
+        ${profilverweis(m.von,m.von === profil().name ? 'Du' : text(m.von))} <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>${m.anruf?'':meldestelle.flagge('nachrichten',m.id,m.von)}
         ${m.anruf ? `<p class="anrufvermerk">${icon('telefon',15)}${anruftext(m)}</p>${m.von===profil().name?'':rueckruf(m.von)}` :
+          meldestelle.gesperrt('nachrichten',m.id)?meldestelle.stelle('nachrichten',m.id):
           m.umfrage && m.inhalt===m.umfrage.titel?'':beitraege.lesen(m.inhalt)}
         ${umfragen.rahmen(m,'nachrichten/'+m.id)}
       </div>

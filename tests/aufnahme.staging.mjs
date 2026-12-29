@@ -390,3 +390,21 @@ test('Eingelassene Gäste können starten und löschen, erhalten aber keine Wied
   await direkt.bearbeiten(termin,lea,{aktion:'loeschen',aufnahme:aktiv.id},false)
   assert.equal(lk.dateien.size,0)
 })
+
+test('Eine gemeldete Aufnahme lässt sich auch mit ihrem ursprünglichen Link nicht mehr abspielen',async t=>{
+  const {kim,max,lea,pfad,stand,fertig}=await umgebung(t)
+  const id=await fertig(),datei=pfad+'/'+id+'.mp4'
+  const f={aktion:'melden',bereich:'aufnahmen',eintrag:id,nr:0,fassung:0,
+    grund:'Bitte die Aufnahme überprüfen',bestaetigt:true,privat:true}
+  assert.equal((await lea('/api/meldungen','PUT',f)).status,404)
+  assert.equal((await max('/api/meldungen','PUT',{...f,privat:false})).status,400)
+  const ergebnis=await max('/api/meldungen','PUT',f)
+  assert.equal(ergebnis.status,200)
+  const fall=await ergebnis.json()
+  assert.equal((await max('/api/meldungen/'+fall.id+'/aufnahme')).status,403)
+  assert.equal((await kim(datei)).status,404)
+  assert.equal((await max(datei+'?download=1')).status,404)
+  assert.equal((await stand(kim)).aufnahmen[0].status,'pruefung')
+  assert.equal((await max(pfad,'POST',{aktion:'loeschen',aufnahme:id})).status,200)
+  assert.equal((await (await max('/api/meldungen')).json())[0].stand,'entfernt')
+})

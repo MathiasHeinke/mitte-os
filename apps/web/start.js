@@ -109,6 +109,7 @@ function startseite() {
   const link=(titel,ziel)=>`<a href="/os/${ziel}" class="weiter">${titel}${icon('rechts',14)}</a>`
   return kopf(begruessung?'Willkommen, '+vorname:'Hallo, '+vorname)+begruessung+
     `<div class="startinhalt">
+      ${meldestelle.zugang(profil(),true)}
       ${abstimmungen.start()}
       ${termine.start()}
       ${eigene.length?`<section>${abschnitt('Meine Aufgaben',link('Alle ansehen','aufgaben/meine'))}
