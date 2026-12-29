@@ -242,6 +242,9 @@ export function lokalerDienst(datei,website=nachbarseite) {
     try {
       const url=new URL(anfrage.url,'http://'+host)
       const pfad=url.pathname
+      if (['GET','HEAD'].includes(anfrage.method) && /^\/os\/im-browser\/konferenz\/[a-f0-9-]{36}$/.test(pfad)) {
+        return weiter('/os/konferenz/'+pfad.split('/').at(-1))
+      }
       if (pfad.startsWith('/os/download/')) return download(pfad,anfrage.method,antwort)
       if (pfad==='/updates/stand.json') {
         return ['GET','HEAD'].includes(anfrage.method)?json(oeffentlicheUpdates()):senden(405)
@@ -431,7 +434,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (personen) {
           konferenzKopf(antwort,zugang)
           const {inhalt}=await dateiLesen('/os/konferenz.html',website)
-          return html(raumseite(inhalt,profil.id,konten.mitglieder().filter(p=>personen.includes(p.konto)),true))
+          return html(raumseite(inhalt,profil.id,konten.mitglieder().filter(p=>personen.includes(p.konto)),'anruf'))
         }
         const t=termine.raum(raum[1])
         if (!zugang && !t?.kreis.includes(profil.id)) return senden(404)

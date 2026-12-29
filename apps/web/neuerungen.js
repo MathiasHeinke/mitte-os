@@ -17,7 +17,8 @@ const versionsfilme=new Map([
 // Die Freigabe für die Website gilt unabhängig von der Versionsmeldung im OS.
 const aktuelleVersion='0.4'
 const versionsfolge=[
-  {nummer:'0.4',oeffentlich:true,auswahl:['diskussion','team','rechner']},
+  // Nachträge im Changelog verschieben weder Veröffentlichung noch Wochenbrief.
+  {nummer:'0.4',veroeffentlicht:'2026-12-27',oeffentlich:true,auswahl:['diskussion','team','rechner']},
   {nummer:'0.3',oeffentlich:true,auswahl:['rechner','schloss','code']},
   {nummer:'0.2',oeffentlich:true,auswahl:['start','team','lesezeichen']},
   {nummer:'0.1',oeffentlich:true,auswahl:['aufgaben','person','diskussion']}
@@ -29,6 +30,11 @@ const anleitungMcp='tree/main/apps/mcp#lokal-mit-codex-oder-claude-code-einricht
 function versionsbeitraege() {
   const ersteFassung02=['e99b409ec1841648fa650ca8c19eccc351c84578','christianreber']
   return [
+    {version:'0.4',tag:'2026-12-29',kurz:'Aufnahmen von Videoterminen, ein gemeinsamer Editor und Markdown-Dateien',eintraege:[
+      ['Bei einem Videotermin könnt ihr das Gespräch mit Bildschirmfreigabe aufnehmen. Alle aktuell Eingeladenen können die Aufnahme im Termin ansehen und als MP4 herunterladen.','c5d50d8425b83a54b638709d90c726d187542a19','christianreber',{pr:83}],
+      ['In Diskussionen, Nachrichten, Aufgaben und Artikeln schreibst du im selben Editor. Auch Markdown-Dateien (.md) bis 1 MB lassen sich direkt im Text einfügen.','e19a123dd5ac4da3f0beb0c016eda3a375a98793','christianreber',{pr:96}],
+      ['Unter „Sicherheit“ kannst du dein Konto löschen. Deine Beiträge bleiben unter „Ehemaliges Mitglied“ mit deiner Kontonummer erhalten.','56743f52599299860d5d0e354dba2f0fb383996c','christianreber',{pr:94}],
+    ]},
     {version:'0.4',tag:'2026-12-27',kurz:'Besser zusammenarbeiten mit Umfragen, privaten Terminen und MITTE Video',eintraege:[
       ['Stimmt in Diskussionen, Aufgaben und Chats ab. Zentrale Meinungsbilder findet ihr unter „Abstimmungen“.','3dc1e43916fa448254cae19642987f6af827e1d2','christianreber',{symbol:'diskussion'}],
       ['Findet einen gemeinsamen Termin oder ladet direkt zu einem privaten Treffen ein. Zusagen aus dem Kalender erscheinen am Termin.','cdd71190231267232a147062a2fc79ad84a84c80','christianreber',{symbol:'team'}],
@@ -98,7 +104,7 @@ function versionsbeitraege() {
 function oeffentlicheUpdates() {
   const namen={}
   const gruppen=versionsbeitraege()
-  const versionen=versionsfolge.filter(v=>v.oeffentlich===true).map(({nummer,vorschau=false,auswahl})=>{
+  const versionen=versionsfolge.filter(v=>v.oeffentlich===true).map(({nummer,veroeffentlicht,vorschau=false,auswahl})=>{
     const teile=gruppen.filter(g=>g.version===nummer)
     const eintraege=teile.flatMap(g=>g.eintraege).map(([text,commit,konto,{pr,zusatz,symbol}={}])=>{
       namen[konto]=mitwirkende[konto].name
@@ -109,7 +115,7 @@ function oeffentlicheUpdates() {
       return {text,konto,quellen,symbol}
     })
     return {nummer,aktuell:nummer===aktuelleVersion,vorschau,auswahl,eintraege,
-      tag:teile.map(t=>t.tag).filter(Boolean).sort().at(-1),film:versionsfilme.get(nummer)}
+      tag:veroeffentlicht??teile.map(t=>t.tag).filter(Boolean).sort().at(-1),film:versionsfilme.get(nummer)}
   })
   return {versionen,namen}
 }

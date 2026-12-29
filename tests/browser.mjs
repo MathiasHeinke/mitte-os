@@ -7,7 +7,7 @@ const schluss=[]
 const u=await pruefumgebung({after:fn=>schluss.push(fn)},4347)
 let browser
 const fehler=[]
-let konfliktErwartet=false,ablehnungErwartet=false
+let konfliktErwartet=false,ablehnungErwartet=false,dateifehlerErwartet=false
 const seiten=[]
 async function zeitangabePruefen(kopf) {
   const versatz=await kopf.evaluate(el=>{
@@ -55,6 +55,7 @@ try {
     p.on('response',r=>{
       if (r.status()===401 && r.url()===erwartet) erwartet=null
       else if (konfliktErwartet && r.status()===409 && r.request().method()==='PUT' && r.url()===ort+'/api/stand') konfliktErwartet=false
+      else if (dateifehlerErwartet && r.status()===422 && r.url()===ort+'/api/stand') dateifehlerErwartet=false
       else if (ablehnungErwartet && r.status()===400 && r.url()===ort+'/api/profil') ablehnungErwartet=false
       else if (r.status()>=400) {console.log(r.status(),r.url());fehler.push(r.url())}
     })
@@ -342,14 +343,19 @@ try {
   await symbolwahl.click()
   await a.getByRole('option',{name:'Entwicklung',exact:true}).click()
   await a.waitForSelector('.symbolwahl selectedcontent [data-projektsymbol=code]')
+  // Ältere Projekte besitzen keine Längenbegrenzung für das Ziel.
   const beschreibung=a.locator('#projekt-editor [name=ziel]')
+  await beschreibung.fill('Wort '.repeat(20000)+'Z')
+  assert.equal(await beschreibung.evaluate(f=>f.checkValidity()),true)
+  await beschreibung.fill('')
   const lang='\n'+'Mitmachen und gemeinsam Ideen entwickeln.\n\n'.repeat(80)+'Ende …  '
-  const hoehe=await beschreibung.evaluate(f=>f.clientHeight)
+  const mindesthoehe=await beschreibung.evaluate(f=>f.clientHeight)
   await beschreibung.focus()
   await a.keyboard.insertText(lang)
+  // Der große Editor wächst mit dem Text und scrollt danach. Die Leiste bleibt sichtbar.
   const passt=()=>a.waitForFunction(()=>{
     const f=document.querySelector('#projekt-editor [name=ziel]')
-    return f && f.clientHeight>300 && f.scrollHeight<=f.clientHeight+1
+    return f && f.clientHeight>300 && f.clientHeight<=innerHeight*.53 && f.scrollHeight>f.clientHeight
   })
   await passt()
   const projektSpeichern=async()=>{
@@ -359,7 +365,8 @@ try {
     await a.waitForSelector('.projektname')
   }
   await projektSpeichern()
-  assert.equal(await a.textContent('.projektbeschreibung'),lang)
+  const absaetze=a.locator('.projektbeschreibung p')
+  assert.equal(await absaetze.count(),81)
   const projektRubrik=a.getByRole('button',{name:'Projekte',exact:true})
   const teamRubrik=a.getByRole('button',{name:'Teams',exact:true})
   assert.equal(await projektRubrik.getAttribute('aria-expanded'),'false')
@@ -370,7 +377,8 @@ try {
   await a.keyboard.press('Enter')
   await a.waitForSelector('#liste-projekte [data-projektsymbol=code]')
   await a.reload()
-  assert.equal(await a.textContent('.projektbeschreibung'),lang)
+  await absaetze.first().waitFor()
+  assert.equal(await absaetze.count(),81)
   await a.waitForSelector('#liste-projekte [data-projektsymbol=code]')
   await a.getByRole('button',{name:'Projekt bearbeiten'}).click()
   assert.equal(await beschreibung.inputValue(),lang)
@@ -382,10 +390,35 @@ try {
   await symbolwahl.click()
   await a.getByRole('option',{name:'Forschung',exact:true}).click()
   await beschreibung.fill('Erste Schritte auf mitte.de/os/fragen.')
-  assert.equal(await beschreibung.evaluate(f=>f.clientHeight),hoehe)
+  assert.equal(await beschreibung.evaluate(f=>f.clientHeight),mindesthoehe)
+  // Dieselben Werkzeuge und Anhänge wie in Kommentaren.
+  await beschreibung.selectText()
+  await a.click('#projekt-editor [data-format=liste]')
+  await beschreibung.evaluate(f=>f.setSelectionRange(f.value.length,f.value.length))
+  await a.setInputFiles('#projekt-editor .schreibfeld input[type=file]',{name:'Plan.md',mimeType:'',buffer:Buffer.from('# Unser Plan')})
+  await a.locator('#projekt-editor .schreibmedium .dokumentblock').waitFor()
+  async function dateiAblehnen(form,feld) {
+    const vorher=await form.locator(feld).inputValue()
+    const pruefen=u.speicher.pruefen
+    try {
+      u.speicher.pruefen=async()=>'UNSUPPORTED'
+      dateifehlerErwartet=true
+      const antwort=a.waitForResponse(r=>speichert(r))
+      await form.locator('[type=submit]').click()
+      assert.equal((await antwort).status(),422)
+      assert.equal(dateifehlerErwartet,false)
+      await form.locator('.entwurfsfehler').filter({hasText:'Entferne oder ersetze'}).waitFor()
+      assert.equal(await form.locator(feld).inputValue(),vorher)
+      assert.ok(await a.evaluate(()=>!offen && !konflikt && objektEntwuerfe.has(entwurfSchluessel())))
+    } finally { u.speicher.pruefen=pruefen }
+  }
+  await dateiAblehnen(a.locator('#projekt-editor'),'[name=ziel]')
   await projektSpeichern()
   await a.waitForSelector('#liste-projekte [data-projektsymbol=forschung]')
-  assert.equal(await a.getAttribute('.projektbeschreibung a','href'),'https://mitte.de/os/fragen')
+  assert.equal(await a.getAttribute('.projektbeschreibung li a','href'),'https://mitte.de/os/fragen')
+  await a.click('.projektbeschreibung .dokumentblock')
+  await a.locator('dialog.dokumentvorschau h1').getByText('Unser Plan').waitFor()
+  await a.keyboard.press('Escape')
   assert.match(await a.locator('#seite .metadaten').innerText(),/In Arbeit/)
   await a.getByRole('button',{name:'Projekt bearbeiten'}).click()
   await teamwahl.selectOption('')
@@ -925,13 +958,20 @@ try {
   await a.getByText('Wie geht es weiter?',{exact:true}).first().click()
   await a.getByText('Entscheidung festhalten',{exact:true}).first().click()
   await a.fill('[name=ergebnis]','Mit dem Test beginnen')
-  await a.fill('[name=grund]','Fehler vor dem Start erkennen')
+  await a.fill('[name=grund]','Erste Begründung')
+  await a.setInputFiles('#entscheidung-editor input[type=file]',{name:'Plan.md',mimeType:'',buffer:Buffer.from('# Plan')})
+  await a.locator('#entscheidung-editor .dokumentblock').waitFor()
+  await dateiAblehnen(a.locator('#entscheidung-editor'),'[name=grund]')
+  assert.equal(await a.evaluate(()=>!!beschluss(frage)),false)
+  await a.click('#entscheidung-editor [data-format=markdown]')
+  await a.fill('[name=grund]','**Fehler** vor dem Start erkennen')
   const entscheidung=a.waitForResponse(r=>speichert(r))
   await a.click('#entscheidung-editor button[type=submit]')
   assert.equal((await entscheidung).status(),200)
   await a.locator('#navigation .zahl.fragen').waitFor({state:'hidden'})
   await weg(b,'entscheidungen')
-  await b.getByText('Mit dem Test beginnen',{exact:true}).first().waitFor()
+  await b.getByText('Mit dem Test beginnen',{exact:true}).first().click()
+  await b.locator('.lesefassung strong').getByText('Fehler',{exact:true}).waitFor()
   console.log('Direktnachricht, Profil und Entscheidung ok')
   await weg(a,'mitglieder')
   await a.getByRole('row',{name:/Kim \(du\)/}).getByRole('cell',{name:'Admin',exact:true}).waitFor()

@@ -82,6 +82,8 @@ body:is([data-seite=start],[data-seite=neuigkeiten]) #seite {
   .versionsliste li:has(.mitwirkend) {row-gap:3px}
   .versionsliste .mitwirkend {font-weight:500}
 }
+.versionsfilm {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:16px 0 20px;font-size:13px;color:var(--leise)}
+.versionsfilm a {text-decoration:underline;text-underline-offset:2px}
 .versionsliste iframe {display:block;width:100%;margin:16px 0 20px;border-radius:12px;border:0;aspect-ratio:16/9;min-height:200px;background:#111}
 .reihe.ungelesen strong {font-weight:600}
 .frageninfo {text-wrap:pretty}

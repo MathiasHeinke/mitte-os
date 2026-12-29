@@ -1,9 +1,11 @@
 import { konferenzZugang } from '../api/konferenz.mjs'
+import { aufnahmeZugang, aufnahmedienst } from './aufnahmespeicher.mjs'
 import pg from 'pg'
 import { rueckblickStarten } from './rueckblick.mjs'
 import { ziel, tageslauf } from './sicherung.mjs'
 import { sesVersand } from '../api/versand.mjs'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
+import { loeschlauf } from './kontoloeschung.mjs'
 import { dienst } from './dienst.mjs'
 import { anbieter } from './supabase.mjs'
 import { guardDuty } from './virenpruefung.mjs'
@@ -56,9 +58,9 @@ try {
   if (!passkeys.rowCount) throw Object.assign(new Error('Datenbank für Passkeys fehlt.'),{code:'SCHEMA_FEHLT'})
   const pruefen=guardDuty(env)
   const speicher=await supabase?.speicher({einrichten:!testbetrieb,
-    pdfStand:testbetrieb && pruefen?env.MITTE_STAGING_PDF_STAND:undefined})
+    speicherStand:testbetrieb && pruefen?env.MITTE_STAGING_MARKDOWN_STAND:undefined})
   if (speicher) speicher.pruefen=pruefen
-  if (!pruefen) console.warn('Virenprüfung fehlt. Neue PDFs und Videos sind gesperrt.')
+  if (!pruefen) console.warn('Virenprüfung fehlt. Neue PDFs, Videos und Markdown-Dateien sind gesperrt.')
   let beenden,versand
   const testversand=testbetrieb && env.MITTE_TESTVERSAND==='aktiv'
   if (!testbetrieb || testversand) {
@@ -91,16 +93,23 @@ try {
   const terminschluessel=testversand || liveTermine?env.MITTE_TERMINPOST_GEHEIMNIS:undefined
   if (liveTermine && (!video || !terminschluessel || !pruefen)) throw new Error('Zugänge für Video, Kalender und Virenprüfung prüfen.')
   if (terminschluessel && terminschluessel.length<32) throw new Error('Empfangsschlüssel für Kalenderantworten prüfen.')
-  const server=dienst({pool,liveTermine,video,terminschluessel,weiterleitung:env.MITTE_WEITERLEITUNG,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,testversand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
+  const mitschnitte=video?aufnahmeZugang(env):undefined
+  // Die Tabelle wird erst gebraucht, wenn die Zugänge hinterlegt sind.
+  if (mitschnitte) await pool.query('SELECT bildspur,bereinigt_am FROM mitte.aufnahme LIMIT 0')
+  const aufnahme=mitschnitte && {speicher:mitschnitte.speicher,dienst:aufnahmedienst(video,mitschnitte.ziel)}
+  const server=dienst({aufnahme,pool,liveTermine,video,terminschluessel,weiterleitung:env.MITTE_WEITERLEITUNG,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,testversand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
     // Der Browser sieht die eigene Domain, nicht die Adresse des Dienstes hinter Cloudflare.
     passkeys:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}})
   const stoppen=!testbetrieb && supabase?rueckblickStarten(pool,versand,server.postausgang):null
+  const loeschungen=!testbetrieb && supabase?loeschlauf(pool,supabase,speicher):null
   server.listen(Number(env.PORT||10000),'0.0.0.0',()=>console.log(supabase?'MITTE bereit':'MITTE geschlossen. Supabase-Schlüssel fehlt.'))
   process.once('SIGTERM',()=>{
     beenden?.()
+    loeschungen?.()
     server.close(async()=>{
       await stoppen?.()
       await server.postausgang.warten()
+      await server.aufnahmen?.warten()
       await pool.end()
     })
   })

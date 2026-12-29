@@ -19,7 +19,8 @@
       <div id="marke"><img src="/os/medien/zeichen.webp" alt="">Mitte <span>Video</span></div>
       <h1 id="raumtitel" hidden></h1>
       <button id="anruflink" aria-label="Anruflink kopieren" title="Anruflink kopieren" hidden></button>
-      <span id="aufnahme" role="alert" hidden>Aufnahme läuft</span>
+      <span id="aufnahme" role="status" aria-live="polite" title="Aufnahme läuft" hidden><span>Aufnahme läuft</span></span>
+      <button id="aufnahmestopp" hidden>Aufnahme stoppen</button>
       <button id="ansicht" hidden></button>
       <p id="status" role="status">Zugang wird geprüft …</p>
     </header>
@@ -28,6 +29,15 @@
       <p>Du stehst nicht auf der Gästeliste. Eingeladene im Anruf können dich für dieses Gespräch einlassen. Sie sehen dafür deinen Namen.</p>
       <button id="anfragen" class="primaer">Einlass anfragen</button>
       <p id="wartestatus" role="status"></p>
+      <section id="gastaufnahmen" class="aufnahmekarte" hidden></section>
+    </section>
+    <section id="aufnahmefrage" class="aufnahmekarte" role="region" aria-label="Aufnahme" aria-live="polite" hidden>
+      <h2>Möchtest du ein Recording starten?</h2>
+      <button id="aufnahmeausblenden" aria-label="Hinweis ausblenden" title="Ausblenden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
+      </button>
+      <p>Die Aufnahme bleibt bis zum Löschen im Termin. Alle Eingeladenen können sie ansehen und herunterladen.</p>
+      <div><button id="aufnahmespaeter">Jetzt nicht</button><button id="aufnahmestart" class="primaer">Aufnahme starten</button></div>
     </section>
     <section id="anfragenliste" aria-label="Einlassanfragen" aria-live="polite" hidden></section>
     <div id="einstieg" hidden>
@@ -52,7 +62,8 @@
         <h1 id="titel"></h1>
         <time id="zeit"></time>
         <ul id="personen" aria-label="Eingeladene"></ul>
-        <button class="primaer" id="beitreten" disabled>Beitreten</button>
+        <button class="primaer" id="beitreten" aria-describedby="aufnahmeinfo" disabled>Beitreten</button>
+        <p id="aufnahmeinfo" hidden><span role="status"></span> Alle im Raum können starten. Eingeladene können das Video bis zur Löschung ansehen und herunterladen. <a href="/datenschutz/#aufnahmen" target="_blank" rel="noopener noreferrer">Umfang und Widerruf</a></p>
         <p id="freigabe" role="status"></p>
         <p id="einlass" role="status"></p>
       </section>
@@ -106,6 +117,7 @@
       <button id="chat" aria-label="Chat" title="Chat" aria-controls="raumchat" aria-expanded="false">
         <span id="ungelesen" aria-live="polite" hidden></span>
       </button>
+      <button id="aufzeichnen" aria-label="Aufzeichnen" title="Aufzeichnen" hidden></button>
       <button id="einstellungen" aria-label="Geräteeinstellungen" title="Geräteeinstellungen" aria-controls="auswahl" aria-expanded="false"></button>
       <button id="verlassen" aria-label="Auflegen" title="Auflegen"></button>
     </div>

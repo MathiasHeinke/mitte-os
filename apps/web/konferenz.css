@@ -46,6 +46,36 @@ svg {display:block;width:20px;height:20px;flex:none;pointer-events:none}
 #anfragenliste .primaer:hover {background:#125d3d}
 #anfragenliste button:focus-visible {outline-color:var(--gruen)}
 @media (max-width:540px) {#anfragenliste p {width:100%;text-align:center}}
+.aufnahmekarte {display:grid;gap:8px;text-align:left}
+.aufnahmekarte h2 {margin:0;font-size:16px;font-weight:550;letter-spacing:-.012em}
+.aufnahmekarte p {color:var(--leise);font-size:13px;line-height:1.5}
+:is(#aufnahmefrage,.aufnahmekarte)>div {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:4px}
+:is(#aufnahmefrage,.aufnahmekarte)>div button {min-height:38px;padding:8px 14px;font-size:14px;background:transparent;color:var(--schrift);border:1px solid var(--linie)}
+:is(#aufnahmefrage,.aufnahmekarte)>div button:hover {background:var(--linie)}
+:is(#aufnahmefrage,.aufnahmekarte)>div .primaer {background:var(--gruen);border-color:var(--gruen);color:white}
+:is(#aufnahmefrage,.aufnahmekarte)>div .primaer:hover {background:#125d3d}
+#aufnahmefrage {position:fixed;z-index:9;top:max(64px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 160px);overflow:auto;padding:16px 18px;border-radius:16px;
+  background:var(--papier);color:var(--schrift);color-scheme:light;border:1px solid var(--linie);box-shadow:0 6px 36px #0004}
+#aufnahmefrage button:focus-visible {outline-color:var(--gruen)}
+#aufnahmefrage h2 {padding-right:26px}
+#aufnahmeausblenden {position:absolute;right:8px;top:8px;min-height:32px;width:32px;border-radius:50%;background:transparent;color:var(--leise)}
+#aufnahmeausblenden svg {width:17px;height:17px}
+#aufnahmeausblenden:hover {background:var(--linie)}
+#aufnahmefrage:has(~ #anfragenliste:not([hidden])) {display:none}
+#aufnahme {display:grid;place-items:center;flex:none;width:24px;height:24px}
+body:has(#aufnahme:not([hidden])) .kachel:is(:fullscreen,.fuellend)::before {
+  position:absolute;z-index:2;top:20px;left:20px;pointer-events:none
+}
+#aufnahme::before,body:has(#aufnahme:not([hidden])) .kachel:is(:fullscreen,.fuellend)::before {content:"";width:10px;height:10px;border-radius:50%;background:#ff564f;box-shadow:0 0 0 4px #ff564f35}
+#aufnahme.wartet::before,body:has(#aufnahme.wartet:not([hidden])) .kachel:is(:fullscreen,.fuellend)::before {background:#ffc25c;box-shadow:0 0 0 4px #ffc25c35}
+#aufnahme span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-width:680px) {
+  .gespraech header:has(#aufnahme:not([hidden])) {flex-wrap:wrap}
+  .gespraech header:has(#aufnahme:not([hidden])) #raumtitel {display:none}
+  #aufnahmefrage>div button {padding:8px 10px}
+}
+#aufnahmestopp {min-height:30px;padding:4px 10px;border-radius:9px;font-size:12px;flex:none}
 #status {order:1;color:var(--leise);font-size:13px}
 body:not(.gespraech) #status {flex-basis:100%}
 .primaer {background:var(--schrift);color:white;padding:10px 24px;font-size:15px;box-shadow:0 1px 3px #0001}
@@ -84,8 +114,9 @@ body:not(.gespraech) #status {flex-basis:100%}
 #geraete label:before {content:"";height:18px;border-left:1px solid var(--linie);position:absolute;left:0;top:12px}
 #geraete select {position:absolute;inset:0;width:100%;height:100%;opacity:0}
 #geraete label:focus-within {outline:2px solid var(--gruen);border-radius:8px}
-#hinweis,#einlass,#freigabe {margin-top:12px;color:var(--leise);font-size:13px}
-#freigabe {text-align:center}
+#hinweis,#einlass,#freigabe,#aufnahmeinfo {margin-top:12px;color:var(--leise);font-size:13px}
+#freigabe,#aufnahmeinfo {text-align:center}
+#aufnahmeinfo a {text-decoration:underline;text-underline-offset:2px;color:var(--gruen)}
 #hinweis {text-align:center;color:#aa4b13}
 #zeit {display:block;color:var(--leise);margin-top:10px;font-size:15px}
 #personen {list-style:none;padding:0;max-height:min(28vh,240px);overflow:auto;margin:26px 0 30px}
@@ -132,6 +163,7 @@ body:not(.gespraech) #status {flex-basis:100%}
 #raumtitel {font-size:18px;letter-spacing:-.012em;min-width:0}
 .gespraech #status {margin-left:auto;color:#cccfc6;max-width:45%}
 .gespraech #status:before {content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#96cbb1;margin-right:8px;vertical-align:2px}
+.gespraech #status:empty {display:none}
 .gespraech button {background:#41423e}
 .gespraech button:hover {background:#545650}
 .gespraech button:focus-visible {outline-color:#a1dbbf}
@@ -225,7 +257,6 @@ aside>p {font-size:13px;color:#c0c5bc}
 #auswahl select {width:100%;min-width:0;max-width:100%;font-size:14px;font-weight:400;border-radius:10px;min-height:40px;padding:0 10px;color:inherit;background:#40413c;border:1px solid #ffffff19;text-overflow:ellipsis}
 #auswahl select:disabled {opacity:.72}
 #kontrolle {width:100%;aspect-ratio:16/9;object-fit:cover;transform:scaleX(-1);border-radius:10px;flex:none}
-#aufnahme {color:#ffd4ce;background:#6c322d;padding:4px 8px;border-radius:8px;font-size:12px;flex:none}
 .netz {color:#ffd69c}
 #auswahl :is(#filter,#weich) {display:flex;align-items:center;font-weight:400;margin-top:-4px;cursor:pointer}
 #rauschen,#unscharf {accent-color:#a7dcbc;width:16px;height:16px;margin:0}

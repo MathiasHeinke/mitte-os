@@ -177,10 +177,13 @@ function neuigkeiten() {
     const film=versionsfilme.get(nummer)
     const titel='v'+nummer
     const youtube=film?`<a href="https://www.youtube.com/watch?v=${film.id}" rel="noopener noreferrer" target="_blank">Auf YouTube ansehen ${icon('pfeil',13)}</a>`:''
-    const player=film?`<iframe title="MITTE OS v${nummer} – ${text(film.titel)}"
+    const player=film?`<div class="versionsfilm">
+      <button class="sekundaer" data-aktion="versionsfilm">YouTube-Video laden</button>
+      <span>Dabei erhält Google deine IP-Adresse und Gerätedaten. <a href="/datenschutz/#abschnitt-2" target="_blank" rel="noopener noreferrer">Datenschutz</a></span>
+      <template><iframe title="MITTE OS v${nummer} – ${text(film.titel)}"
       src="https://www.youtube-nocookie.com/embed/${film.id}?playsinline=1&amp;rel=0&amp;hl=de"
       allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen
-      referrerpolicy="strict-origin-when-cross-origin"></iframe>`:''
+      referrerpolicy="strict-origin-when-cross-origin"></iframe></template></div>`:''
     return `<section><h2>${titel}${verweis}${youtube}</h2>${player}<ul role="list">${punkte(eintraege)}</ul></section>`
   }
   const gruppen=versionsbeitraege()

@@ -118,6 +118,8 @@ try {
   assert.equal(await anruf.locator('#anwesend').count(),0)
   assert.deepEqual(await anruf.locator('#personen li').allTextContents().then(l=>l.map(t=>t.replace(/^(KB|MB)/,''))),
     ['Kim Beispiel(du)','Max Beispiel'])
+  assert.equal(await anruf.locator('#anwesend').count(),0)
+  assert.equal(await anruf.locator('#beitreten').innerText(),'Beitreten')
   assert.equal(await anruf.locator('#personen img').count(),2)
   assert.ok(await anruf.locator('#vorschau img').evaluate(img=>img.complete && img.naturalWidth>0))
   assert.equal(await anruf.locator('#geraete [aria-pressed=false]').count(),2)

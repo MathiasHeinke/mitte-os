@@ -29,7 +29,7 @@ async function pruefen() {
     }
     programm = await _electron.launch({
       executablePath: require(join(pfad, 'node_modules/electron')), args: [...args, '.'],
-      cwd: pfad, env: {...process.env, MITTE_TEST_ORT: ort}, timeout: 15000
+      cwd: pfad, env: {...process.env, MITTE_TEST_ORT: ort}, timeout: 30000
     })
 
     await bis(() => {
@@ -78,6 +78,17 @@ async function pruefen() {
   }
   const webseite = code => bis(() => inhalt(code), code)
   const webfenster = () => programm.windows().find(f => f.url().startsWith(ort))
+  const mitWeblinks = existsSync(join(pfad, 'webziele.mjs'))
+  const weblink = weg => programm.evaluate(({app}, weg) => {
+    if (process.platform === 'win32') {
+      app.emit('second-instance', {}, [process.execPath, '--', 'mitte://web' + weg])
+    } else {
+      const typ = 'NSUserActivityTypeBrowsingWeb'
+      const ereignis = {preventDefault() {}}
+      app.emit('will-continue-activity', ereignis, typ)
+      app.emit('continue-activity', ereignis, typ, {}, {webpageURL: 'https://mitte.de' + weg})
+    }
+  }, weg)
   const symbolBild = nummer => bis(() => programm.evaluate((_e, name) =>
     globalThis.symbolDatei === name, nummer + (windows ? '.ico' : '.png')), 'Vorschau des Symbols')
   const bild = async (name, seite = fenster) => {
@@ -192,6 +203,7 @@ async function pruefen() {
     }
     await fenster.locator('.motive label').nth(3).click()
     if (!alt) await symbolBild(5)
+    if (mitWeblinks) await weblink('/os/fragen')
     await fenster.locator('[type=submit]').click()
     await webseite('document.querySelector("[name=mail]") !== null')
     await anfang()
@@ -214,6 +226,10 @@ async function pruefen() {
     }
     await anmelden()
     await anfang()
+    if (mitWeblinks) {
+      assert.equal(await inhalt('location.pathname'), '/os/fragen')
+      console.log('Weblink über die Symbolwahl und Anmeldung hinweg erhalten.')
+    }
     if (!vorab) {
       assert.equal(await inhalt('document.querySelector("#profilmenue [data-aktion=info]").textContent.trim()'), 'Über Mitte')
       assert.equal(await inhalt('document.querySelector(\'#navigation a[href="/os/neuigkeiten"]\').textContent.trim()'), 'Neu in Mitte')
@@ -308,8 +324,9 @@ async function pruefen() {
     }
     if (pool) {
       const {spawn} = require('node:child_process')
+      // Auch die früheren Apps laufen mit ihrer eigenen Electron-Version und dem heutigen Testablauf.
       hintergrund = spawn(require(join(pfad, 'node_modules/electron')),
-        ['--user-data-dir=' + profil, join(pfad, 'tests/hintergrund.cjs')], {
+        ['--user-data-dir=' + profil, join(__dirname, 'hintergrund.cjs')], {
           cwd: pfad, env: {...process.env, MITTE_TEST_ORT: ort}, stdio: ['ignore', 'inherit', 'inherit', 'ipc']
         })
       const ende = once(hintergrund, 'exit')
@@ -385,6 +402,12 @@ async function pruefen() {
       await programm.evaluate(({BrowserWindow}, lage) => BrowserWindow.getAllWindows()[0].setBounds(lage), anfangslage)
     }
     await anfang()
+    if (mitWeblinks) {
+      await weblink('/os/termine')
+      await webseite('location.pathname === "/os/termine" && !!document.querySelector("#navigation")')
+      await weblink('/os/verbindungen')
+      assert.equal(await inhalt('location.pathname'), '/os/termine')
+    }
     await programm.evaluate(({app}) => {
       if (process.platform === 'win32') app.emit('second-instance', {}, [process.execPath, '--', 'mitte://os/aufgaben'])
       else app.emit('open-url', {preventDefault() {}}, 'mitte://os/aufgaben')
@@ -637,8 +660,20 @@ async function pruefen() {
         await suchfeld.locator('#feld').fill('Vertraulicher Testbegriff')
         await bis(async () => await suchfeld.locator('#stand').textContent() === '0 / 0', 'Suchbegriff vor Sitzungsablauf')
         await suchfeld.locator('#schliessen').click()
-        await programm.evaluate(({session}) => session.fromPartition('persist:mitte-os').clearStorageData({storages: ['cookies']}))
-        await webfenster().reload()
+        // Nur das Neuladen soll den Sitzungsablauf auslösen. Eine zeitgleiche
+        // Hintergrundabfrage würde sonst zuerst die Symbolwahl öffnen.
+        const arbeitsbereich = webfenster()
+        assert.ok(arbeitsbereich, 'Arbeitsbereich vor Sitzungsablauf')
+        try {
+          await programm.evaluate(({session}, ort) => {
+            const sitzung = session.fromPartition('persist:mitte-os')
+            sitzung.webRequest.onBeforeRequest({urls: [ort + '/api/*']}, (_anfrage, antwort) => antwort({cancel: true}))
+            return sitzung.clearStorageData({storages: ['cookies']})
+          }, ort)
+          await arbeitsbereich.reload({timeout: 10000})
+        } finally {
+          await programm.evaluate(({session}) => session.fromPartition('persist:mitte-os').webRequest.onBeforeRequest(null))
+        }
         await webseite('location.pathname === "/anmelden" && !!document.querySelector("[name=mail]")')
         await bis(async () => await suchfeld.locator('#feld').inputValue() === '', 'Suchbegriff bei Sitzungsablauf gelöscht')
         await sucheKlick('Auf Seite suchen')

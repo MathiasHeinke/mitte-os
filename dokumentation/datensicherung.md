@@ -11,7 +11,7 @@
 | Inhalt | Umfang des Tagesstands |
 | --- | --- |
 | Konten und Arbeitsbereich | Kontozuordnungen, Profile samt freiwilligen Kontaktangaben, Projekte, Teams, Aufgaben, Diskussionen mit Umfragen und Stimmen, Entscheidungen, Nachrichten, Feedback und Dokumente mit ihren Fassungen. |
-| Dateien | Bilder, PDFs und Videos aus dem privaten Speicher einschließlich des jeweils aktuellen Profilbilds. Eine [Datenbanksicherung von Supabase](https://supabase.com/docs/guides/platform/backups) allein erfasst die Dateien nicht. |
+| Dateien | Bilder, PDFs, Markdown-Dateien und Videos aus dem privaten Speicher einschließlich des jeweils aktuellen Profilbilds. Eine [Datenbanksicherung von Supabase](https://supabase.com/docs/guides/platform/backups) allein erfasst die Dateien nicht. |
 | Termine | Die Tabelle `mitte.termin` enthält die privaten Termine beider Dienste mit Eingeladenen, Vorschlägen, Antworten, Zu- und Absagen und gegebenenfalls offenen Versandaufträgen. Das Feld `live` trennt die Termine von mitte.de (`true`) und Staging (`false` oder fehlend). |
 | Bewerbungen | Bewerbungen und ihr Verlauf. Gelöschte Bewerbungen bleiben in älteren Tagesständen, bis diese ablaufen. |
 | Benachrichtigungen | Der Import sperrt offene Aufträge in `mitte.hinweis`. Für Kalenderpost gilt eine [eigene Prüfung vor dem Wiederanlauf](#kalenderpost-vor-dem-wiederanlauf-prüfen). |
@@ -20,6 +20,7 @@
 
 - **Anmeldung und Freigaben.** Passwörter, zweite Faktoren, Passkeys, Einmalcodes, Sitzungen, Einladungslinks und MCP-Verbindungen fehlen im Export. Die Kontodaten enthalten die Zuordnung zum bisherigen Anmeldedienst. Geht auch dieser verloren, müssen Mitglieder nach Identitätsprüfung einen neuen Zugang und einen neuen zweiten Faktor erhalten. [Passkeys](passkeys.md) und Verbindungen zu KI-Apps neu einrichten.
 - **Vorübergehende Daten.** Online-Anzeige, Einlassanfragen, direkte Anrufe, Ton, Bild und Chat aus Videoanrufen, befristete Bewerbungsentwürfe aus KI-Apps, eingegangene Originalmails mit Kalenderantworten und [Prüfkopien von Uploads](virenpruefung.md) sind vom Export ausgenommen. Verpasste Anrufe stehen als private Nachricht in der Datenbank. Bereits verarbeitete Kalenderantworten bleiben im Termin erhalten.
+- **Aufnahmen von Terminen.** Videos und Angaben zur Aufnahme aus `mitte.aufnahme` sind bewusst ausgenommen. Fertige Videos bleiben bis zur Löschung im [privaten Aufnahmespeicher](staging.md#aufnahmen-von-terminen). Die tägliche Sicherung enthält keine Kopie. Nach einer Wiederherstellung fehlen daher die Zuordnungen zu den Terminen. Den Zugriff auf den Speicher gesperrt lassen, den Bestand der Dateien mit den noch verfügbaren Einträgen abgleichen und die Entfernung verwaister Dateien nach Freigabe prüfen. Bereits heruntergeladene Kopien liegen außerhalb von MITTE.
 - **Betrieb.** Betriebsprotokolle, E-Mail-Postfächer und die öffentliche Aufrufstatistik sind nicht enthalten. Konfiguration und Zugangsdaten gesondert im freigegebenen Passwortmanager verwalten. Der Quellcode liegt in den beiden Git-Repositories.
 
 ## Ablauf und Kontrolle
@@ -49,6 +50,10 @@ Die [Probe](../apps/staging/wiederherstellen.mjs) legt eine leere Datenbank mit 
 
 4. Anzahl der Konten, Einträge und Dateien mit dem gewählten Tagesstand vergleichen. Der Kurzbericht enthält keine eigenen Zahlen für Termine und Bewerbungen. Ein erfolgreicher Import reicht als Nachweis nicht aus. Fehlen in älteren Ständen die Listen für Termine, Bewerbungen oder den Bewerbungsverlauf, legt der Import sie leer an.
 5. Zwei Fassungen eines Artikels, eine Umfrage mit Stimmen, eine Bewerbung mit Verlauf und je ein vorhandenes Bild, PDF und Video prüfen. Termine beider Dienste getrennt mit dem Tagesstand abgleichen. Bei Abweichungen die Ursache klären und bei Bedarf einen älteren Stand in einer weiteren leeren Umgebung prüfen.
+
+### Gelöschte Konten erneut löschen
+
+Ein älterer Stand enthält auch Mitglieder, die ihr [Konto](rechte.md#eigenes-konto-löschen) danach gelöscht haben. Diese Konten vor dem Wiederanlauf erneut löschen. In der bisherigen Datenbank stehen ihre Nummern in `mitte.protokoll` unter der Aktion `konto-geloescht`. Das Protokoll gehört nicht zum Tagesstand. Ist auch die bisherige Datenbank verloren, zeigen neuere Tagesstände die Löschung in `mitte.konto` an einer `mail` mit dem Anfang `geloescht:` oder `loeschung-offen:`.
 
 ### Kalenderpost vor dem Wiederanlauf prüfen
 
