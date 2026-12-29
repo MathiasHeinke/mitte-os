@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { dienst } from '../apps/staging/dienst.mjs'
 
-export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1',postschluessel,video,testversand=false,lokaleVorschau=false,liveTermine=false,aufnahme) {
+export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1',postschluessel,video,testversand=false,lokaleVorschau=false,liveTermine=false,aufnahme,ios,weiterleitung) {
   const host=process.env.MITTE_TEST_SOCKET
   const windows=process.platform==='win32'
   const portTest=Number(process.env.MITTE_TEST_PORT||5432)
@@ -66,14 +66,14 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
   }
   const ursprung='http://'+rechner+':'+port
   // Wie im Betrieb unterscheidet sich die Adresse im Browser von der des Dienstes.
-  const passkeys=port?undefined:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}
+  const passkeys=port && !ios?undefined:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}
   const terminschluessel=testversand?randomUUID():undefined
   if (testversand) versand.produktiv=()=>true
   if (lokaleVorschau && testversand) {
     const {terminpostfach}=await import('./terminpostfach.mjs')
     versand.testpost=terminpostfach(post,terminschluessel,()=>ort)
   }
-  server=dienst({aufnahme,liveTermine,lokaleVorschau,terminschluessel,postschluessel,video,testversand,pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
+  server=dienst({ios,weiterleitung,aufnahme,liveTermine,lokaleVorschau,terminschluessel,postschluessel,video,testversand,pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>server.close(resolve)))

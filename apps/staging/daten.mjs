@@ -92,7 +92,7 @@ export function namenAufloesen(e,bezuege,namen) {
 
 const mitNachrichten=profil=>!profil.freigabe || profil.rechte.includes('mitte.nachrichten')
 
-async function datenLesen(db,profil) {
+async function datenLesen(db,profil,auswahl) {
   const {rows:personen}=await db.query(`SELECT k.id AS konto,k.name,k.ort,k.verwaltung,k.beitragskonto,
     CASE WHEN k.aktiv THEN 'aktiv' END AS status,
     p.inhalt->>'foto' AS foto,p.inhalt->>'beitrag' AS beitrag,NULLIF(p.inhalt->'kontakt','{}') AS kontakt FROM mitte.konto k
@@ -112,7 +112,9 @@ async function datenLesen(db,profil) {
     to_jsonb(e)#>'{umfrage,vorgabe}' AS vorgabe,to_jsonb(e)#>'{umfrage,antworten}' AS antworten,
     to_jsonb(e)->'geloescht' AS geloescht
     FROM mitte.eintrag e WHERE bereich<>'profil'
-    AND ($2 OR bereich<>'nachrichten') AND ${sichtbar} ORDER BY erstellt`,[profil.id,mitNachrichten(profil)])
+    AND ($2 OR bereich<>'nachrichten') AND ${sichtbar}
+    AND ($3::text[] IS NULL OR bereich=ANY($3)) AND ($4::uuid IS NULL OR id=$4)
+    ORDER BY erstellt`,[profil.id,mitNachrichten(profil),auswahl?.bereiche,auswahl?.id])
   for (const {bereich,inhalt,zusatz,gegenstimmen,fassung,eigen,bezuege,vorgabe,antworten,geloescht} of rows) {
     if (vorgabe) inhalt.umfrage=vorgabe
     for (const [nr,u] of Object.entries(antworten??{})) (inhalt.beitraege??inhalt.kommentare)[nr-1].umfrage=u
@@ -143,7 +145,7 @@ async function posteingangLesen(db,profil,version) {
   return nachrichtenregeln.posteingang({...konto,persoenlich:persoenlich||{}},rows,konten.map(k=>k.name),version,hinweise)
 }
 
-export async function laden(pool,profil,seit,versand,nurPost=false,live=false) {
+export async function laden(pool,profil,seit,versand,nurPost=false,live=false,auswahl) {
   // Die Sitzungsprüfung liest die Versionsnummer bereits mit.
   if (seit!==null && String(profil.version)===seit) return null
   return transaktion(pool,async db=>{
@@ -151,7 +153,7 @@ export async function laden(pool,profil,seit,versand,nurPost=false,live=false) {
     const {version}=(await db.query('SELECT version FROM mitte.stand')).rows[0]
     if (String(version)===seit) return null
     if (nurPost) return posteingangLesen(db,profil,version)
-    const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil)
+    const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil,auswahl)
     // Direktnachrichten erscheinen in den fünf letzten Meldungen im Konto.
     // Sie verdrängen keinen Eintrag aus dem Posteingang auf der Startseite.
     const {rows}=await db.query(`
@@ -339,6 +341,17 @@ async function schreibzugriff(db,profil) {
 // Zwischen dem Eingang einer Anfrage und dem Schreiben können Abmeldung,
 // Sperre oder ein Wechsel der Verwaltungsrechte liegen.
 export async function sitzungPruefen(db,profil) {
+  if (profil.mobil) {
+    const {zugriff,ursprung,testbetrieb}=profil.mobil
+    const gueltig=await db.query(`SELECT 1 FROM mitte.mobil_geraet g
+      JOIN mitte.sitzung s ON s.kennung=g.sitzung JOIN mitte.konto k ON k.id=s.konto
+      WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND k.verwaltung=$3
+        AND g.generation=k.generation AND g.ursprung=$4 AND g.zugriff=$5 AND s.testbetrieb=$6
+        AND g.gueltig>clock_timestamp() AND s.bis>clock_timestamp() FOR SHARE OF s,g`,
+      [profil.id,profil.generation,profil.verwaltung,ursprung,zugriff,testbetrieb])
+    pruefe(gueltig.rowCount,401)
+    return
+  }
   // Ältere App-Freigaben setzen zusätzlich eine gültige Browsersitzung voraus.
   if (profil.freigabe) {
     const konto=await db.query('SELECT 1 FROM mitte.konto WHERE id=$1 AND aktiv AND generation=$2 AND verwaltung=$3',
@@ -386,11 +399,12 @@ export function umfrageErgebnis(pool,profil,id,befehl,bereich='fragen',nr=0) {
   })
 }
 
-export function persoenlichSpeichern(pool,profil,wert) {
+export function persoenlichSpeichern(pool,profil,wert,vorAenderung) {
   const befehl=persoenlicherBefehl.parse(wert)
   return transaktion(pool,async db=>{
     const {rows:[konto]}=await db.query('SELECT persoenlich FROM mitte.konto WHERE id=$1 FOR UPDATE',[profil.id])
     await sitzungPruefen(db,profil)
+    await vorAenderung?.(db)
     let frage
     if (befehl.id) {
       pruefe(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(befehl.id))
@@ -477,7 +491,7 @@ export function anrufVermerken(pool,von,an,zeit) {
   })
 }
 
-export async function speichern(pool,profil,anfrage,speicher,versand) {
+export async function speichern(pool,profil,anfrage,speicher,versand,vorAenderung) {
   const {aenderungen,ort,bilder}=paket.parse(anfrage)
   const hochgeladen=[]
   const eingang=bilder.reduce((summe,b)=>summe+Buffer.byteLength(b.inhalt,'base64'),0)
@@ -499,6 +513,7 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
     }
     return await transaktion(pool,async db=>{
       await schreibzugriff(db,profil)
+      await vorAenderung?.(db)
       const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil)
       const jetzt=structuredClone(daten)
       const antwort={fassungen:{},nummern:{}}

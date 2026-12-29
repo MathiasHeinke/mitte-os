@@ -128,13 +128,13 @@ const {suchanfrage,suchrang,suchfolge,fundstelle}=(()=>{
     zusammengeschrieben(inhalt,roh||'',begriff)
 
   // Formatierung kann mitten in einem Begriff liegen. Nur mögliche Markdown-Texte aufbereiten.
-  function suchanfrage(wert,auszuege=new Map()) {
+  function suchanfrage(wert,auszuege=new Map(),kurz=t=>beitraege.kurz(t,' ')) {
     const begriffe=suchbegriffe(wert)
     const suche=begriffe.map(b=>b.folge).join(' ')
     const folge={folge:suche,teile:begriffe.flatMap(b=>b.teile),gebunden:begriffe[0]?.gebunden,kennung:begriffe.at(-1)?.kennung}
     function lesetext(text) {
       if (!text || !/[*_~`[\\&<]/.test(text)) return text||''
-      if (!auszuege.has(text)) auszuege.set(text,beitraege.kurz(text,' '))
+      if (!auszuege.has(text)) auszuege.set(text,kurz(text))
       return auszuege.get(text)
     }
     function bewerten(titel,texte,kuerzel) {
@@ -170,7 +170,7 @@ const {suchanfrage,suchrang,suchfolge,fundstelle}=(()=>{
   }
 
   // Zeigt die Textstelle, wenn Titel und Art allein den Treffer nicht erklären.
-  function fundstelle({titel,art,mitAuszug,lesbar,begriffe,folge,direkt}) {
+  function fundstelle({titel,art,mitAuszug,lesbar,begriffe,folge,direkt},nurText=false) {
     if (!mitAuszug) return ''
     const sichtbar=suchfolge(titel+' '+art)
     const gesucht=begriffe.filter(b=>direkt ? direkteStelle(sichtbar,b)<0 : !kommtVor(sichtbar,titel+' '+art,b))
@@ -243,9 +243,12 @@ const {suchanfrage,suchrang,suchfolge,fundstelle}=(()=>{
     const markiert=new Set(begriffe.flatMap(b=>[...treffer(b,true),...treffer(b,false)]))
     let anfang=position, vorlauf=0
     while (anfang>0 && (vorlauf+=teile[anfang-1].wort.length+1)<=24) anfang--
+    if (nurText) return (anfang?'… ':'')+teile.slice(anfang,position+24).map(t=>t.wort).join(' ')
     const davor=teile.slice(anfang,position).map(t=>text(t.wort)).join(' ')
     return (anfang?'… ':'')+(davor?`<span class="vorlauf">${davor} </span>`:'')+
       teile.slice(position,position+24).map(({wort},i)=>markiert.has(position+i)?`<mark>${text(wort)}</mark>`:text(wort)).join(' ')
   }
   return {suchanfrage,suchrang,suchfolge,fundstelle}
 })()
+
+if (typeof module!=='undefined') module.exports={suchanfrage,suchrang,suchfolge,fundstelle}

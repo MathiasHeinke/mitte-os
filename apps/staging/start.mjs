@@ -7,6 +7,7 @@ import { sesVersand } from '../api/versand.mjs'
 import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
 import { loeschlauf } from './kontoloeschung.mjs'
 import { dienst } from './dienst.mjs'
+import { mobilKonfiguration } from './mobil.mjs'
 import { anbieter } from './supabase.mjs'
 import { guardDuty } from './virenpruefung.mjs'
 import { adresse } from './zugang.mjs'
@@ -40,6 +41,12 @@ const pool=new pg.Pool({connectionString:url.href,max:5,connectionTimeoutMillis:
 pool.on('error',()=>console.error('Verbindung zur Datenbank unterbrochen'))
 
 try {
+  // Erst nach Freigabe und Datenbankmigration einschalten. Staging teilt echte Daten.
+  const ios=env.MITTE_IOS && !testbetrieb?mobilKonfiguration(JSON.parse(env.MITTE_IOS),'https://mitte.de'):undefined
+  if (ios) {
+    if (erforderlich('MITTE_WEITERLEITUNG').length<32) throw new Error('Zugang für die iPhone-Weiterleitung ist zu kurz.')
+    await pool.query('SELECT g.zugriff,f.nachweis,v.wert,i.fassung FROM mitte.mobil_geraet g,mitte.mobil_freigabe f,mitte.mobil_verbraucht v,mitte.mobil_vorgang i LIMIT 0')
+  }
   const startseite=await dateiLesen('/',stagingseite)
   if (!integrieren(startseite.inhalt.toString(),null,true).includes('href="/registrieren"')) {
     throw new Error('Das Kontomenü der Website fehlt.')
@@ -99,7 +106,7 @@ try {
   // Die Tabelle wird erst gebraucht, wenn die Zugänge hinterlegt sind.
   if (mitschnitte) await pool.query('SELECT bildspur,bereinigt_am FROM mitte.aufnahme LIMIT 0')
   const aufnahme=mitschnitte && {speicher:mitschnitte.speicher,dienst:aufnahmedienst(video,mitschnitte.ziel)}
-  const server=dienst({aufnahme,pool,liveTermine,video,terminschluessel,weiterleitung:env.MITTE_WEITERLEITUNG,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,testversand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
+  const server=dienst({ios,aufnahme,pool,liveTermine,video,terminschluessel,weiterleitung:env.MITTE_WEITERLEITUNG,postschluessel:testbetrieb?undefined:env.MITTE_POST_GEHEIMNIS,anbieter:supabase,speicher,versand,testbetrieb,testversand,anschrift:env.MITTE_ANSCHRIFT,ursprung,links:'https://mitte.de',
     // Der Browser sieht die eigene Domain, nicht die Adresse des Dienstes hinter Cloudflare.
     passkeys:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}})
   const stoppen=!testbetrieb && supabase?rueckblickStarten(pool,versand,server.postausgang):null

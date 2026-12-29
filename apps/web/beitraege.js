@@ -80,13 +80,7 @@ const beitraege = (() => {
   }
   // Die Suche blendet Bilder und Videos aus. Der Name eines Dokuments bleibt immer lesbar.
   function kurz(inhalt='',platzhalter) {
-    const abschnitte = markdown.parse(inhalt.replace(verweis,(_t,name,art)=>{
-      const {dokument,titel}=dateiarten.arten[art]
-      return dokument?name||titel:platzhalter??titel
-    }), {})
-    return abschnitte.map(a => a.children
-      ? a.children.map(t => t.type.endsWith('break') ? ' ' : t.content).join('')
-      : a.content).filter(Boolean).join(' ').trim()
+    return dateiarten.kurz(markdown,inhalt,platzhalter)
   }
 
   // Bilder aus Entwürfen bleiben bis zum Absenden im Arbeitsspeicher dieses Tabs.
