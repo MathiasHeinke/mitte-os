@@ -47,7 +47,7 @@ Die Mitteilungen nennen keine vertraulichen Textinhalte, sondern nur Anzahl oder
 
 Weboberfläche und Server ermitteln ungelesene Nachrichten und Posteingangs-Hinweise mit [denselben Regeln](../web/lesestand.js). Im sichtbaren Fenster verwendet die App den vorhandenen Abgleich der Weboberfläche. Im Hintergrund liefert `/api/stand?posteingang=1` nur die Kontokennung, Kennungen, Arten und Ziele ungelesener Einträge sowie Versionsstände. Die bisherige Anfrage ohne diesen Parameter funktioniert für installierte ältere Versionen weiter. Ein ausgeblendetes Fenster prüft nach drei Sekunden und danach alle zehn Sekunden den Lesestand, ohne die Sitzung zu verlängern. Beim Abmelden werden der Zähler und die für Mitteilungen gemerkten Kennungen gelöscht.
 
-Direktlinks wie `mitte://os/aufgaben` öffnen die passende Seite in der installierten App. Für v0.5 sind zusätzlich [Weblinks](../../dokumentation/freigabe.md#weblinks-für-die-desktop-apps) von `https://mitte.de` vorgesehen. Nach der Zuordnung öffnet ein Link aus Mail zum Beispiel die Diskussion mit der verlinkten Antwort. Bei abgelaufener Sitzung fragt die App davor nach der Anmeldung. Die Browserwahl des Systems bleibt erhalten.
+Direktlinks wie `mitte://os/aufgaben` öffnen die passende Seite in der installierten App. Ab Version 0.2.0.5 kann macOS auch [Weblinks von mitte.de](../../dokumentation/freigabe.md#weblinks-für-die-desktop-apps) an Mitte übergeben. Klicke zum Testen in Mail auf eine verlinkte Antwort oder im Kalender auf einen Termin. Die App merkt sich das Ziel, falls du dich zuerst anmelden musst. Das Quellprogramm und deine Browserwahl können den Link im Browser öffnen. Die Eingabe in der Adresszeile ist kein Test für die Übergabe.
 
 ## Mit Passkey anmelden
 

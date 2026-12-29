@@ -33,11 +33,13 @@ Der private Schlüssel `Mitte.Windows.Beta.1` liegt nicht exportierbar im Window
 
 Vor einem Wechsel des Rechners oder des Windows-Kontos eine Übergangsversion mit dem neuen öffentlichen Schlüssel bauen. Ihre Liste noch mit dem bisherigen Schlüssel autorisieren und für ältere Installationen erreichbar halten. Die neue Fassung braucht dafür eine eigene Kanaladresse. Ohne Zugriff auf den alten Schlüssel bleibt die einmalige Neuinstallation über das vorhandene Programm.
 
-## Weblinks für die Desktop-Version 0.2.0.5 vorbereiten
+## Weblinks ab Version 0.2.0.5
+
+Klicke in Mail auf eine verlinkte Antwort oder im Kalender auf einen Termin. Wenn das Quellprogramm die Adresse an Windows übergibt, kann Mitte den Inhalt direkt öffnen. Die App merkt sich das Ziel auch während der Anmeldung. Bleibt ein Link im Browser, prüfe unter **Einstellungen → Apps → Apps für Websites** die Zuordnung für `mitte.de`.
 
 Der signierte Installer enthält für [Apps für Websites](https://learn.microsoft.com/en-us/windows/apps/develop/launch/web-to-app-linking) ein kleines, separat signiertes Windows-Paket. Es registriert nur `mitte.de` und übergibt die Adresse über das vorhandene Mitte-Protokoll. Die bisherige Installation, ihr Profil und die Updates bleiben getrennt von diesem Paket. Die Testversion registriert keine Website.
 
-Für den Bau sind das Windows SDK mit MakeAppx und der C#-Compiler von .NET Framework 4 erforderlich. Im isolierten Testkonto nach einer signierten Installation den Wert von `(Get-AppxPackage -Name Mitte.Weblinks).PackageFamilyName` für die [Website-Zuordnung](../../dokumentation/freigabe.md#weblinks-für-die-desktop-apps) ablesen. In den Einstellungen unter **Apps → Apps für Websites** lässt sich die Zuordnung abschalten. Dann öffnet Windows die Webversion. Nach der Deinstallation prüfen, dass das eigene Linkpaket entfernt ist.
+Für den Bau sind das Windows SDK mit MakeAppx und der C#-Compiler von .NET Framework 4 erforderlich. Im isolierten Testkonto nach einer signierten Installation den Wert von `(Get-AppxPackage -Name Mitte.Weblinks).PackageFamilyName` für die [Website-Zuordnung](../../dokumentation/freigabe.md#weblinks-für-die-desktop-apps) ablesen. Nach der Deinstallation prüfen, dass das eigene Linkpaket entfernt ist.
 
 ## Lokale Testversion
 

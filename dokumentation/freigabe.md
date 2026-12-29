@@ -53,7 +53,7 @@ Die lokale Vorschau benötigt keine neue Datenbanktabelle. Vor der Freigabe den 
 
 ## Weblinks für die Desktop-Apps
 
-Für MIT-133 in v0.5 brauchen die [Mac-App](../apps/macos/README.md) und die [Windows-App](../apps/windows/README.md) neue signierte Pakete und die Zuordnung der Domain. Die lokale Prüfung in `apps/desktop` mit `npm test`, `npm run test:app` und `node tests/videotermine.cjs` simuliert die Betriebssystemereignisse. Sie verändert die öffentliche Zuordnung nicht.
+Ab Version 0.2.0.5 enthalten die signierten Pakete für [Mac](../apps/macos/README.md) und [Windows](../apps/windows/README.md) die Weblinks aus MIT-133. Prüfe bei jeder Freigabe die öffentliche Zuordnung für [Apple](https://mitte.de/.well-known/apple-app-site-association) und [Windows](https://mitte.de/.well-known/windows-app-web-link). Die lokale Prüfung in `apps/desktop` mit `npm test`, `npm run test:app` und `node tests/videotermine.cjs` simuliert die Betriebssystemereignisse. Sie verändert die öffentliche Zuordnung nicht.
 
 Prüfe dabei drei Fälle mit erfundenen Daten.
 
