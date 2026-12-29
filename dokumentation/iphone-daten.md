@@ -43,16 +43,16 @@ Bilder und Dateien gehen zusammen mit dem Beitrag an den Server. Die vorhandenen
 
 Die additive Migration [011](../apps/staging/migrationen/011_mobil.sql) legt Gerätefreigaben an. [012](../apps/staging/migrationen/012_mobil_vorgaenge.sql) ergänzt Empfangsbestätigungen mit Zeilenschutz. Bestehende Facheinträge bleiben unverändert. Änderungen der gemeinsamen Datenbank brauchen [eine gesonderte Freigabe mit Sicherung und Wiederherstellungsweg](freigabe.md). Der gemeinsame Staging-Dienst enthält echte Daten und dient hier keinem iPhone-Test.
 
-Bei einem Rückfall die App-Routen deaktivieren und den bisherigen Dienst mit dem erweiterten Schema betreiben. Die Tabellen erhalten. Die frühere Fachlogik kann die Einträge weiterhin lesen und ändern. Der bisherige Dienst stellt selbst keine iPhone-API bereit. Nach Wiederaktivierung Mindestversion und Gerätesitzungen erneut prüfen.
+Bei einem Rückfall die App-Routen deaktivieren und den bisherigen Dienst mit dem erweiterten Schema betreiben. Die Tabellen erhalten. Nur auf einen Stand mit [aktivem Meldeschutz](inhaltsschutz.md#vor-einer-freigabe) zurückgehen. Die frühere Fachlogik kann die Einträge weiterhin lesen und ändern. Der bisherige Dienst stellt selbst keine iPhone-API bereit. Nach Wiederaktivierung Mindestversion und Gerätesitzungen erneut prüfen.
 
 ### Lokal nachprüfen
 
-Die [isolierte PostgreSQL-Instanz aus CONTRIBUTING](../CONTRIBUTING.md#lokal-prüfen) verwenden. Der Test legt je Fall eine eigene Datenbank an. `umstellung.staging.mjs` prüft die Migration vom früheren Schema, Wiederholung und Prüfsummen. Der zusätzliche Rückfalltest lädt die ursprüngliche Datenlogik des geprüften Hauptzweigs. Eine am iPhone angelegte Testaufgabe wechselt im bisherigen Code zu „In Arbeit“. Danach schließt der neue API-Client die Aufgabe ab und der frühere Code liest Fassung 3.
+Die [isolierte PostgreSQL-Instanz aus CONTRIBUTING](../CONTRIBUTING.md#lokal-prüfen) verwenden. Der Test legt je Fall eine eigene Datenbank an. `umstellung.staging.mjs` prüft die Migration vom früheren Schema, Wiederholung und Prüfsummen. Der zusätzliche Rückfalltest lädt die Datenlogik des Ausgangsstands mit Meldeschutz. Eine am iPhone angelegte Testaufgabe wechselt im bisherigen Code zu „In Arbeit“. Danach schließt der neue API-Client die Aufgabe ab und der frühere Code liest Fassung 3.
 
 ```sh
 node --test tests/mobil-daten.staging.mjs tests/umstellung.staging.mjs tests/kontoloeschung.staging.mjs
 ALT=$(mktemp -d)
-git archive bf81e7fc31e1cc4491fd2c56f4c20b81bce79534 apps/api apps/staging apps/web apps/desktop/medien | tar -xf - -C "$ALT"
+git archive 1eccb2c11bf3e359f7c3d8cc32ca69b15eaac229 apps/api apps/staging apps/web apps/desktop/medien | tar -xf - -C "$ALT"
 ln -s "$PWD/node_modules" "$ALT/node_modules"
 node tests/iphone-rueckfall.mjs "$ALT"
 ```

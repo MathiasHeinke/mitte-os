@@ -321,6 +321,25 @@ test('Anhänge müssen die Dateiprüfung bestehen. Gelöschte Kommentare verschw
   assert.equal((await kim.api('tasks/'+id)).kommentare[0].geloescht,true)
 })
 
+test('Im Web gemeldete Kommentare bleiben auch auf dem iPhone in Aufgabe, Suche und Anhängen verborgen',async t=>{
+  const u=await umgebung(t),lea=await u.person('Lea'),kim=await u.person('Kim',true)
+  const md={id:'a123456789012345',format:'text/markdown',inhalt:Buffer.from('Beispiel').toString('base64')}
+  const {id}=await lea.api('tasks',{titel:'Treffen'})
+  const pfad='tasks/'+id,suche='search?q=Schutzprobe'
+  await lea.api(pfad+'/comments',{fassung:1,inhalt:'Schutzprobe ![Entwurf.md](md:'+md.id+')',bilder:[md]})
+  assert.equal((await kim.api(suche)).eintraege[0].id,id)
+  assert.equal((await kim.roh('media/'+md.id)).status,200)
+  const meldung=await kim.b('/api/meldungen',{aktion:'melden',bereich:'aufgaben',eintrag:id,nr:1,
+    fassung:2,grund:'Bitte diesen Text prüfen',bestaetigt:true},kim.id)
+  assert.equal(meldung.status,200)
+  assert.equal((await meldung.json()).verdeckt,true)
+  for (const konto of [lea,kim]) {
+    assert.doesNotMatch(JSON.stringify(await konto.api(pfad)),/Schutzprobe|Entwurf\.md|a123456789012345|Bitte diesen/)
+    assert.deepEqual((await konto.api(suche)).eintraege,[])
+    assert.equal((await konto.roh('media/'+md.id)).status,404)
+  }
+})
+
 test('Umfragen in Aufgaben, Kommentaren, Antworten und Nachrichten behalten ihre eigene Sichtbarkeit und Nummer',async t=>{
   const u=await umgebung(t),kim=await u.person('Kim'),lea=await u.person('Lea'),noa=await u.person('Noa')
   const umfrage={titel:'Welcher Tag?',optionen:['Montag','Freitag'],mehrfach:false,ohneNamen:true,frist:null}
