@@ -116,6 +116,7 @@ body:not(.gespraech) #status {flex-basis:100%}
 #geraete label:focus-within {outline:2px solid var(--gruen);border-radius:8px}
 #hinweis,#einlass,#freigabe,#aufnahmeinfo {margin-top:12px;color:var(--leise);font-size:13px}
 #freigabe,#aufnahmeinfo {text-align:center}
+#aufnahmeinfo a {text-decoration:underline;text-underline-offset:2px;color:var(--gruen)}
 #hinweis {text-align:center;color:#aa4b13}
 #zeit {display:block;color:var(--leise);margin-top:10px;font-size:15px}
 #personen {list-style:none;padding:0;max-height:min(28vh,240px);overflow:auto;margin:26px 0 30px}

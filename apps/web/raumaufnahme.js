@@ -32,7 +32,7 @@ function fuellen(feld,titel,absaetze,tasten) {
 export function raumaufnahme(raum,pfad,headers,{melden,beenden}) {
   const holen=id=>document.getElementById(id)
   const frage=holen('aufnahmefrage'),start=holen('aufzeichnen'),stopp=holen('aufnahmestopp')
-  const info=holen('aufnahmeinfo'),anzeige=holen('aufnahme')
+  const info=holen('aufnahmeinfo').querySelector('span'),anzeige=holen('aufnahme')
   const erlaubnis='Mit dem Beitritt erlaubst du Aufnahmen.'
   const jetzt=holen('aufnahmestart'),aktiviert=!!document.body.dataset.aufnahmen
   let stand,verbunden=false,ende=false,uhr,gezeigt=false,abfrage=0,sendet=false
@@ -144,6 +144,7 @@ export function raumaufnahme(raum,pfad,headers,{melden,beenden}) {
     laeuft:()=>!!stand?.aktiv,
     async vorbereiten() {
       if (!aktiviert) return
+      holen('aufnahmeinfo').hidden=false
       info.textContent=erlaubnis
       await aktualisieren()
     },

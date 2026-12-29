@@ -708,6 +708,13 @@ document.addEventListener('click',e=>{
   if(zugang(aktion,wert)||gemeinsam.aktion(aktion,wert)) return
   switch(aktion) {
     case 'profil': $('#profilmenue').hidden?profilOeffnen():profilSchliessen(); break
+    case 'versionsfilm': {
+      const film=ziel.closest('.versionsfilm')
+      const player=film.querySelector('template').content.querySelector('iframe')
+      film.replaceWith(player)
+      player.focus()
+      break
+    }
     case 'anrufen': void anrufe.starten(Number(wert)); break
     case 'einstieg-fertig': einstiegSchliessen(); break
     case 'post-sprung': {

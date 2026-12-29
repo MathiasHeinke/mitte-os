@@ -45,3 +45,10 @@ test('Die Freigabe ist ausdrücklich erforderlich und überträgt keine Profilda
   assert.deepEqual(JSON.parse(ausgabe).versionen.map(v=>v.nummer),['0.2'])
   assert.doesNotMatch(ausgabe,/Nur intern|profilname|peerrich|shayansal|\/os\//)
 })
+
+test('Die Web-Ergänzungen behalten den Veröffentlichungstag von v0.4 bei',()=>{
+  const [version]=oeffentlicheUpdates().versionen
+  assert.equal(version.tag,'2026-12-27')
+  for (const pr of [83,94,96]) assert.ok(version.eintraege.some(e=>e.quellen.includes('pull/'+pr)))
+  assert.ok(!version.eintraege.some(e=>e.quellen.includes('pull/89')))
+})
