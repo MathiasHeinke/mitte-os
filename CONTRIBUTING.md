@@ -4,6 +4,8 @@ Beginne mit einem konkreten Anwendungsfall. Was ist heute schwierig, was soll na
 
 ## Verantwortung für Code
 
+Lies den [Verhaltenskodex](CODE_OF_CONDUCT.md) und die [Sicherheitsrichtlinien](SECURITY.md). Vertrauliche Hinweise gehören in den dort beschriebenen Meldeweg.
+
 Reiche nur eigene oder passend lizenzierte Beiträge ein und nenne übernommene Quellen und Lizenzen. Verwende erfundene Testdaten. Entferne Schlüssel, personenbezogene Daten und private Protokolle vor dem Einreichen. Versteckte Zugänge und schädliche Funktionen sind unzulässig. Das gilt auch für Code aus KI-Apps. Eine zweite Person soll Änderungen vor der Veröffentlichung prüfen. Verdächtigen Code nicht ausführen und vertraulich über den [Meldeweg](dokumentation/inhaltsschutz.md) melden.
 
 ## Lokal prüfen

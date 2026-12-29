@@ -193,7 +193,8 @@ const meldestelle=(()=>{
     const faelle=await anfrage(d)
     if (!faelle) { feld.textContent=''; return }
     const rueckfragen=(profil().widerrufe||[]).map(w=>`<article><strong>Widerruf · ${text(w.name)}</strong>
-      <p>${text(new Date(w.zeit).toLocaleString('de-DE'))} · Bitte betroffene Inhalte und Empfänger prüfen, die Verarbeitung beenden und der Person antworten.</p>
+      <p>${text(new Date(w.zeit).toLocaleString('de-DE'))} · Bitte die betroffene Verarbeitung sofort stoppen.</p>
+      <label><input type="checkbox" data-geprueft> Inhalte, Stimmen und Empfänger geprüft, nötige Einschränkungen, Löschungen und Mitteilungen veranlasst und der Person geantwortet.</label>
       <button class="sekundaer" type="button" data-widerruf="${w.id}" data-zeit="${text(w.zeit)}">Prüfung abgeschlossen</button></article>`).join('')
     feld.innerHTML=rueckfragen+(faelle.map(m=>{
       const offen=m.stand==='offen'
@@ -221,7 +222,13 @@ const meldestelle=(()=>{
     }).join('')||'<p>Keine Meldungen vorhanden.</p>')+
       '<p>Fragen oder Einspruch? Schreib mit der Fallnummer an <a class="textlink" href="mailto:christian@mitte.de">christian@mitte.de</a>.</p>'
     for (const taste of feld.querySelectorAll('[data-widerruf]')) taste.onclick=async()=>{
-      const r=await anfrage(d,{aktion:'widerruf-geprueft',konto:Number(taste.dataset.widerruf),zeit:taste.dataset.zeit},'teilnahme')
+      const bestaetigung=taste.closest('article').querySelector('[data-geprueft]')
+      if (!bestaetigung.checked) {
+        d.querySelector('[role=alert]').textContent='Bitte schließe die Prüfung erst nach den genannten Schritten ab.'
+        bestaetigung.focus()
+        return
+      }
+      const r=await anfrage(d,{aktion:'widerruf-geprueft',konto:Number(taste.dataset.widerruf),zeit:taste.dataset.zeit,bestaetigt:true},'teilnahme')
       if (r) { d.close(); planen(0); hinweis('Prüfung abgeschlossen.') }
     }
     feld.onsubmit=e=>entscheiden(e,d)
@@ -232,7 +239,7 @@ const meldestelle=(()=>{
     d.showModal()
     const daten=await anfrage(d,undefined,'teilnahme')
     if (!daten) return
-    const aktiv=!!daten.stand?.aktiv
+    const aktiv=daten.stand?.aktiv===true && daten.stand.fassung===daten.fassung
     feld.innerHTML=`<p>${aktiv?'Eingewilligt am '+text(new Date(daten.stand.zeit).toLocaleDateString('de-DE')):'Keine aktive Einwilligung'}</p>
       <p>${text(daten.wortlaut)}</p>
       <p>Die Entscheidung ist freiwillig. Ohne Einwilligung kannst du weiter mitarbeiten. Teile dann bitte keine politischen Meinungen.
@@ -251,5 +258,39 @@ const meldestelle=(()=>{
     if (ziel) void pruefen(ziel)
     if (e.target.closest('[data-meldeliste]')) void liste()
   })
-  return {flagge,gruppe,gesperrt,zugang,stelle,nachher}
+  // Erst die Auswahl abfragen, dann den Beitrag oder die Stimme übertragen.
+  async function vorBeitrag(anfrageDaten) {
+    const konto=profil().id
+    const antwort=await fetch('/api/teilnahme',{cache:'no-store',headers:{'X-Mitte-Profil':String(konto)}})
+    if (antwort.status===401) { zurStartseite(); return false }
+    if (!antwort.ok) throw new Error('Auswahl nicht verfügbar')
+    const daten=await antwort.json()
+    if (profil().id!==konto) return false
+    if (daten.stand?.aktiv===true && daten.stand.fassung===daten.fassung) return true
+    const d=fenster('Enthält dein Beitrag eine politische Meinung?')
+    const feld=d.querySelector('.meldeinhalt')
+    feld.innerHTML=`<p>Das gilt auch für deine Stimme und Anhänge. Ohne eigene politische Meinung kannst du diesen Vorgang ohne Einwilligung abschließen.</p>
+      <button type="button" class="sekundaer" data-sachlich>Ohne politische Meinung senden</button>
+      <p>${text(daten.wortlaut)}</p>
+      <p>Freiwillig. Du kannst jederzeit unter „Sicherheit“ oder per E-Mail für die Zukunft widerrufen. <a class="textlink" href="/datenschutz/#meinungen" target="_blank" rel="noopener">Datenschutz</a></p>
+      <button type="button" class="sekundaer" data-einwilligen>Ausdrücklich einwilligen und senden</button>
+      <button type="button" class="textlink" data-abbrechen>Abbrechen</button>`
+    return new Promise(resolve=>{
+      let senden=false
+      d.addEventListener('close',()=>resolve(senden && profil().id===konto),{once:true})
+      feld.querySelector('[data-abbrechen]').onclick=()=>d.close()
+      feld.querySelector('[data-sachlich]').onclick=()=>{
+        anfrageDaten.ohneMeinung=true
+        senden=true
+        d.close()
+      }
+      feld.querySelector('[data-einwilligen]').onclick=async()=>{
+        if (profil().id!==konto) return d.close()
+        const r=await anfrage(d,{fassung:daten.fassung,aktiv:true,bisher:daten.stand?.zeit??null},'teilnahme')
+        if (r?.aktiv) { senden=true; d.close() }
+      }
+      d.showModal()
+    })
+  }
+  return {flagge,gruppe,gesperrt,zugang,stelle,nachher,vorBeitrag}
 })()
