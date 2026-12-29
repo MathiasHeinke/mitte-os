@@ -3,6 +3,7 @@
 import {once} from 'node:events'
 import {z} from 'zod'
 import pg from 'pg'
+import {konferenzZugang} from '../api/konferenz.mjs'
 import {dienst} from './dienst.mjs'
 import {anbieter} from './supabase.mjs'
 import {mobilKonfiguration} from './mobil.mjs'
@@ -14,22 +15,31 @@ const einstellungen=z.object({
   MITTE_PROBE_WEITERLEITUNG:z.string().min(32),
   MITTE_PROBE_PUBLIC:z.string().min(20),
   MITTE_PROBE_SECRET:z.string().min(32),
-  MITTE_PROBE_IOS:z.string()
+  MITTE_PROBE_IOS:z.string(),
+  MITTE_PROBE_VIDEO_URL:z.string().regex(/^wss:\/\/iphone-test-[a-z0-9-]+\.livekit\.cloud$/).optional(),
+  MITTE_PROBE_VIDEO_KEY:z.string().min(1).optional(),
+  MITTE_PROBE_VIDEO_SECRET:z.string().min(32).optional()
 })
 
 export function pruefstand(umgebung) {
-  if (Object.keys(umgebung).some(k=>/^(MITTE_(?:BETRIEB|STAGING_|SUPABASE_|SES_|SICHERUNG_|TESTVERSAND|IOS$)|RENDER_|PGHOST|PGDATABASE)/.test(k))) {
+  if (Object.keys(umgebung).some(k=>/^(MITTE_(?:BETRIEB|STAGING_|SUPABASE_|SES_|SICHERUNG_|TESTVERSAND|IOS$)|LIVEKIT_|RENDER_|PGHOST|PGDATABASE)/.test(k))) {
     throw new Error('Nur eine eigene Umgebung für den iPhone-Prüfstand verwenden.')
   }
   const env=einstellungen.parse(umgebung)
   const ursprung='https://'+env.MITTE_PROBE_DOMAIN
   const ios=mobilKonfiguration(JSON.parse(env.MITTE_PROBE_IOS),ursprung)
-  return {ursprung,ios,weiterleitung:env.MITTE_PROBE_WEITERLEITUNG,
+  let video
+  if (env.MITTE_PROBE_VIDEO_URL || env.MITTE_PROBE_VIDEO_KEY || env.MITTE_PROBE_VIDEO_SECRET) {
+    video=konferenzZugang({LIVEKIT_URL:env.MITTE_PROBE_VIDEO_URL,LIVEKIT_API_KEY:env.MITTE_PROBE_VIDEO_KEY,
+      LIVEKIT_API_SECRET:env.MITTE_PROBE_VIDEO_SECRET})
+    if (!video) throw new Error('Zugang zum eigenen LiveKit-Testprojekt prüfen.')
+  }
+  return {ursprung,ios,video,weiterleitung:env.MITTE_PROBE_WEITERLEITUNG,
     datenbank:{host:env.MITTE_PROBE_SOCKET,port:env.MITTE_PROBE_PORT,user:'mitte_test',database:'mitte_test_iphone',max:5},
     lokal:()=>anbieter('http://127.0.0.1:54321',env.MITTE_PROBE_PUBLIC,env.MITTE_PROBE_SECRET)}
 }
 
-export async function pruefdienst({ursprung,ios,weiterleitung},pool,anmeldung) {
+export async function pruefdienst({ursprung,ios,weiterleitung,video},pool,anmeldung) {
   // Zwei eigens provisionierte Konten und ein separates, bereits migriertes Schema voraussetzen.
   const {rows}=await pool.query('SELECT mail,uid FROM mitte.konto ORDER BY mail')
   if (rows.length!==2 || rows[0].mail!=='kim@example.org' || rows[1].mail!=='lea@example.org' || !rows.every(k=>k.uid)) {
@@ -38,7 +48,7 @@ export async function pruefdienst({ursprung,ios,weiterleitung},pool,anmeldung) {
   await pool.query('SELECT g.zugriff,f.nachweis,v.wert,i.fassung FROM mitte.mobil_geraet g,mitte.mobil_freigabe f,mitte.mobil_verbraucht v,mitte.mobil_vorgang i LIMIT 0')
   const speicher=await anmeldung.speicher({einrichten:false})
   // Testbetrieb ohne Versand. Ohne Virenprüfung bleiben PDF, Markdown und Videos gesperrt.
-  return dienst({ursprung,ios,weiterleitung,pool,anbieter:anmeldung,speicher,testbetrieb:true})
+  return dienst({ursprung,ios,weiterleitung,video,pool,anbieter:anmeldung,speicher,testbetrieb:true})
 }
 
 if (import.meta.main) {

@@ -11,7 +11,12 @@ const env={MITTE_PROBE_DOMAIN:'iphone-test.example.org',MITTE_PROBE_IOS:JSON.str
 test('Der private iPhone-Prüfstand akzeptiert nur eigene lokale Dienste und ein TestFlight-Ziel',()=>{
   const probe=pruefstand(env)
   assert.equal(probe.datenbank.database,'mitte_test_iphone')
-  for (const anders of [{MITTE_PROBE_DOMAIN:'mitte.de'},{MITTE_PROBE_DOMAIN:'staging.mitte.de'},
+  assert.equal(probe.video,undefined)
+  const video={MITTE_PROBE_VIDEO_URL:'wss://iphone-test-beispiel.livekit.cloud',MITTE_PROBE_VIDEO_KEY:randomUUID(),
+    MITTE_PROBE_VIDEO_SECRET:randomUUID()}
+  assert.equal(pruefstand({...env,...video}).video.url,video.MITTE_PROBE_VIDEO_URL)
+  for (const anders of [{...video,MITTE_PROBE_VIDEO_URL:'wss://anderes-projekt.livekit.cloud'},
+    {LIVEKIT_API_SECRET:randomUUID()},{MITTE_PROBE_VIDEO_KEY:'unvollstaendig'},{MITTE_PROBE_DOMAIN:'mitte.de'},{MITTE_PROBE_DOMAIN:'staging.mitte.de'},
     {MITTE_PROBE_DOMAIN:'iphone-test.example.org@mitte.de'},{MITTE_STAGING_DATENBANK:'fremd'},
     {MITTE_PROBE_SOCKET:'db.example.org'},{MITTE_SES_ID:'fremd'},{MITTE_PROBE_WEITERLEITUNG:''},
     {MITTE_PROBE_IOS:JSON.stringify({...ios,updateUrl:'https://apps.apple.com/app/id12345678'})}]) {
