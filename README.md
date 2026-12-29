@@ -51,7 +51,7 @@ Für den gemeinsamen Betrieb prüft [Amazon GuardDuty](dokumentation/virenpruefu
 
 ### Entwurf für den Umgang mit Meldungen
 
-Im [Leitfaden für Mitglieder und Verwaltung](dokumentation/inhaltsschutz.md) steht, was bei einer Meldung verschwindet, wer entscheiden darf und wie ein Einspruch oder ein Widerruf bearbeitet wird. Die Einführung benötigt eine gesonderte Freigabe.
+Im [Leitfaden für Mitglieder und Verwaltung](dokumentation/inhaltsschutz.md) steht, was der rote Hinweis im Verlauf bedeutet, wie die Verwaltung den gemeldeten Beitrag im Zusammenhang prüft und wie ein Einspruch oder ein Widerruf bearbeitet wird. Die Einführung benötigt eine gesonderte Freigabe.
 
 ## Anmeldung
 

@@ -279,7 +279,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
         }
         if (pfad==='/api/meldungen') {
           pruefe(headers['x-mitte-profil']===String(profil.id),401)
-          if (method==='GET') return json(await meldungenLesen(pool,profil,live))
+          if (method==='GET') return json(await meldungenLesen(pool,profil,live,url.searchParams.get('fall')))
           pruefe(method==='PUT',405)
           pruefe(headers['content-type']?.split(';')[0]==='application/json')
           konto.begrenzen('meldungen'+profil.id,30)

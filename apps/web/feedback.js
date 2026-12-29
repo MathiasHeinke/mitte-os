@@ -23,7 +23,8 @@ function feedbackSeite() {
     return kopf(text(t.titel),meldestelle.gruppe(aktion,meldestelle.flagge('feedback',t.id,t.person)))+`
       <div class="autor">${profilverweis(t.person)} ${punkt} ${abstand(t.zeit)}</div>
       <p class="leise">${ticketart(t)} ${punkt} ${t.erledigt?'Abgeschlossen':'Offen'} ${punkt} Für alle Mitglieder sichtbar</p>
-      ${beitraege.lesen(t.inhalt)}
+      ${meldestelle.stelle('feedback',t.id)}
+      ${meldestelle.gesperrt('feedback',t.id)?'':beitraege.lesen(t.inhalt)}
       ${diskussionsverlauf(t.kommentare)}`
   }
   const archiv=id==='erledigt'

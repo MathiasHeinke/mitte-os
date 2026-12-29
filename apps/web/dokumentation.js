@@ -95,7 +95,8 @@ const dokumentation = (() => {
         </div>
       </div>
       ${offen ? historie(artikel,fassung) : ''}
-      <div class="doku-inhalt">${beitraege.lesen(fassung.inhalt)}</div>
+      ${meldestelle.stelle('dokumente',id,-(fassungen.indexOf(fassung)+1))}
+      <div class="doku-inhalt">${meldestelle.gesperrt('dokumente',id,-(fassungen.indexOf(fassung)+1))?'':beitraege.lesen(fassung.inhalt)}</div>
       ${link ? `<a class="weiter" href="${link[5]}">${text(link[6])} ${icon('pfeil',16)}</a>` : ''}
       ${istAktuell ? diskussionsverlauf(kommentare) : ''}
     </article>`

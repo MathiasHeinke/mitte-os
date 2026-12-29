@@ -47,7 +47,20 @@ test('Kommentar mit Umfrage sofort sperren, fremde Antworten behalten und genau 
   await assert.rejects(bildLesen(pool,nora,bild,{}),{status:404})
   await assert.rejects(umfrageErgebnis(pool,nora,id,undefined,'aufgaben',1),{status:404})
   assert.deepEqual(await meldungenLesen(pool,tom),[])
-  assert.match((await meldungenLesen(pool,kim))[0].text,/Unsichtbar/)
+  const stand=async p=>(await laden(pool,p,null,{erlaubt:()=>false})).profil
+  const liste=await meldungenLesen(pool,kim)
+  assert.match(liste[0].text,/Unsichtbar/)
+  assert.equal(liste[0].meldeperson,null)
+  assert.equal((await meldungenLesen(pool,kim,false,fall.id))[0].meldeperson,'Nora')
+  assert.deepEqual((await stand(kim)).pruefstellen,[{id:fall.id,bereich:'aufgaben',eintrag:id,nr:1}])
+  for (const p of [lea,tom,nora]) {
+    const s=await stand(p)
+    assert.equal(s.pruefstellen,undefined)
+    const info=s.meldeinfos['aufgaben/'+id+'/1']
+    assert.equal(+new Date(info.zeit),+new Date(liste[0].gemeldet))
+    assert.equal(info.eigen,p===nora)
+    await assert.rejects(meldungenLesen(pool,p,false,fall.id),{status:403})
+  }
   assert.equal((await pruefdatei(pool,kim,fall.id,bild,false)).format,'image/png')
   await assert.rejects(pruefdatei(pool,nora,fall.id,bild,false),{status:403})
   assert.doesNotMatch(JSON.stringify(await meldungenLesen(pool,lea)),/Unsichtbar|Nora|Bitte diesen/)
@@ -84,12 +97,28 @@ test('Nur Beteiligte können genau eine private Nachricht nach ausdrücklicher B
   await assert.rejects(melden(f,kim),{status:404})
   const fall=await melden(f)
   assert.equal((await meldungenLesen(pool,kim))[0].text,'Gemeldeter Wortlaut')
+  assert.equal((await meldungenLesen(pool,kim,false,fall.id))[0].meldeperson,null)
+  assert.deepEqual((await laden(pool,kim,null,{erlaubt:()=>false})).profil.pruefstellen,[])
   assert.deepEqual((await lesen(kim)).nachrichten,[])
   assert.doesNotMatch(JSON.stringify(await lesen(nora)),/Gemeldeter Wortlaut/)
   await entscheiden(fall.id,'entfernt')
   assert.match(JSON.stringify(await lesen(nora)),/Vertraulicher Rest/)
   assert.doesNotMatch(JSON.stringify(await meldungenLesen(pool,kim)),/Gemeldeter Wortlaut/)
   await assert.rejects(meldungenLesen(pool,{...kim,freigabe:randomUUID()}),{status:403})
+})
+
+test('Ein betroffener Admin sieht weder den Namen noch den vertraulichen Meldegrund',async t=>{
+  const {pool,kim,setzen,antrag,melden}=await umgebung(t)
+  const id=randomUUID()
+  await setzen(kim,'fragen',{id,titel:'Titel',person:'Kim',grund:'Original',zeit:Date.now(),projekt:'',entwurf:'',verlauf:[],beitraege:[]})
+  const m=await melden(antrag('fragen',id))
+  assert.deepEqual(await meldungenLesen(pool,kim,false,m.id),[])
+  const [fall]=await meldungenLesen(pool,kim)
+  assert.equal(fall.betroffen,true)
+  assert.equal(fall.grund,null)
+  assert.equal(fall.meldeperson,null)
+  assert.equal(fall.text,undefined)
+  assert.deepEqual((await laden(pool,kim,null,{erlaubt:()=>false})).profil.pruefstellen,[])
 })
 
 test('Startbeitrag kann während der Prüfung nicht überschrieben werden. Veraltete Rechte gelten nicht',async t=>{

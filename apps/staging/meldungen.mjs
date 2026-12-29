@@ -185,22 +185,27 @@ export function meldungBearbeiten(pool,profil,eingabe,live=false) {
   })
 }
 
-export function meldungenLesen(pool,profil,live=false) {
+export function meldungenLesen(pool,profil,live=false,fall=null) {
   return transaktion(pool,async db=>{
     pruefe(!profil.freigabe,403)
     await sitzungPruefen(db,profil)
+    if (fall!==null) pruefe(profil.verwaltung && z.uuid().safeParse(fall).success,403)
+    // Den Namen erst beim Öffnen des einzelnen Falls und nur der unbeteiligten Verwaltung zeigen.
     const {rows}=await db.query(`SELECT id,bereich,eintrag,nr,stand,verdeckt,gemeldet,entschieden,begruendung,
       von=$1 AS eigen,autor=$1 AS betroffen,
-      CASE WHEN $2 AND stand='offen' THEN grund END AS grund,
-      CASE WHEN $2 AND stand='offen' THEN original END AS original
-      FROM mitte.meldung WHERE ($2 OR von=$1 OR autor=$1)
+      CASE WHEN pruefen THEN grund END AS grund,
+      CASE WHEN pruefen THEN original END AS original,
+      CASE WHEN pruefen AND $4::uuid IS NOT NULL AND bereich IN ('fragen','aufgaben','feedback','dokumente')
+        THEN (SELECT k.name FROM mitte.konto k WHERE k.id=m.von) END AS meldeperson
+      FROM (SELECT *,($2 AND stand='offen' AND von IS DISTINCT FROM $1 AND autor IS DISTINCT FROM $1) AS pruefen
+        FROM mitte.meldung) m WHERE ($2 OR von=$1 OR autor=$1) AND ($4::uuid IS NULL OR (id=$4 AND pruefen))
       AND (bereich<>'termine' OR EXISTS (SELECT 1 FROM mitte.termin t WHERE t.id=eintrag
         AND coalesce((t.inhalt->>'live')::boolean,false)=$3))
       AND (bereich<>'aufnahmen' OR EXISTS (SELECT 1 FROM mitte.aufnahme a JOIN mitte.termin t ON t.id=a.termin
         WHERE a.id=eintrag AND coalesce((t.inhalt->>'live')::boolean,false)=$3))
-      ORDER BY (stand='offen') DESC,gemeldet DESC`,[profil.id,profil.verwaltung,live])
+      ORDER BY (stand='offen') DESC,gemeldet DESC`,[profil.id,profil.verwaltung,live,fall])
     for (const m of rows) {
-      if (profil.verwaltung && m.stand==='offen') {
+      if (profil.verwaltung && m.stand==='offen' && !m.eigen && !m.betroffen) {
         if (!m.verdeckt) {
           const e=await lesen(db,m,null,live)
           if (!e.geloescht?.includes(m.nr)) {
@@ -238,7 +243,7 @@ export function pruefdatei(pool,profil,fall,id,live) {
     pruefe(!profil.freigabe && profil.verwaltung,403)
     await sitzungPruefen(db,profil)
     const {rows:[m]}=await db.query("SELECT * FROM mitte.meldung WHERE id=$1 AND stand='offen' FOR SHARE",[fall])
-    pruefe(m,404)
+    pruefe(m && profil.id!==m.von && profil.id!==m.autor,404)
     const e=await lesen(db,m,null,live)
     if (m.bereich==='aufnahmen') {
       pruefe(id==='aufnahme',404)

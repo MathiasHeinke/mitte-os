@@ -391,6 +391,7 @@ const gemeinsam = (() => {
       <div>
         ${profilverweis(m.von,m.von === profil().name ? 'Du' : text(m.von))} <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>${m.anruf?'':meldestelle.flagge('nachrichten',m.id,m.von)}
         ${m.anruf ? `<p class="anrufvermerk">${icon('telefon',15)}${anruftext(m)}</p>${m.von===profil().name?'':rueckruf(m.von)}` :
+          meldestelle.gesperrt('nachrichten',m.id)?meldestelle.stelle('nachrichten',m.id):
           m.umfrage && m.inhalt===m.umfrage.titel?'':beitraege.lesen(m.inhalt)}
         ${umfragen.rahmen(m,'nachrichten/'+m.id)}
       </div>

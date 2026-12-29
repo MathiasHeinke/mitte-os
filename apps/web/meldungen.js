@@ -1,10 +1,32 @@
-// Das Fenster lebt außerhalb des Arbeitsbereichs. Ein Datenabgleich darf die Begründung nicht verwerfen.
+// Die Meldung bleibt im Dialog. Eine Prüfung im Verlauf darf keine vertraulichen Daten im Beitrag speichern.
 const meldestelle=(()=>{
   const symbol='<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4c6-5 9 5 15 0v11c-6 5-9-5-15 0"/></svg>'
   const namen={fragen:'Diskussion',aufgaben:'Aufgabe',dokumente:'Artikel',feedback:'Feedback',
     nachrichten:'Private Nachricht',termine:'Termin',aufnahmen:'Aufnahme',profil:'Profil',teams:'Team',projekte:'Projekt'}
   function gesperrt(bereich,id,nr=0) {
     return profil().sperren?.includes([bereich,id,nr].join('/'))
+  }
+  function zeitpunkt(zeit,person) {
+    if (!zeit) return ''
+    const datum=new Date(zeit)
+    const tag=datum.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})
+    const uhr=datum.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
+    return `Gemeldet am ${tag} um ${uhr} Uhr${person?' von\u00a0'+text(person):''}`
+  }
+  function prueftaste(fall,titel,stil='textlink') {
+    return `<button type="button" class="${stil}" data-pruefen="${text(fall.id)}">${titel}</button>`
+  }
+  function hinweiszeile(zeit,person,erneut=false) {
+    return `<div class="meldestatus">${symbol}<div><strong>${erneut?'Erneut in Prüfung':'In Prüfung'}</strong>
+      <span>${zeitpunkt(zeit,person)}</span></div></div>`
+  }
+  function stelle(bereich,id,nr=0) {
+    const info=profil().meldeinfos?.[[bereich,id,nr].join('/')]
+    const fall=profil().pruefstellen?.find(m=>m.bereich===bereich && m.eintrag===id && m.nr===nr)
+    if (!fall && !gesperrt(bereich,id,nr)) return ''
+    return `<div class="meldehinweis"${fall?' data-pruefstelle="'+text(fall.id)+'"':''}>
+      ${info || !fall?hinweiszeile(info?.zeit,info?.eigen?'dir':''):''}
+      ${fall?prueftaste(fall,info?'Prüfen':'Erneut prüfen'):''}</div>`
   }
   function flagge(bereich,id,person,nr=0,stand) {
     if (!profil().sperren || !id || person===profil().name || gesperrt(bereich,id,nr)) return ''
@@ -19,6 +41,9 @@ const meldestelle=(()=>{
     const n=konto.offeneMeldungen||0
     if (!konto.sperren || (start && !n && !konto.widerrufe?.length)) return ''
     const titel=start?(konto.widerrufe?.length?'Widerrufe prüfen':n===1?'Eine Meldung prüfen':n+' Meldungen prüfen'):'Meldungen'
+    if (start && n===1 && !konto.widerrufe?.length && konto.pruefstellen?.length===1) {
+      return prueftaste(konto.pruefstellen[0],symbol+titel,'meldestart')
+    }
     return `<button type="button" data-meldeliste aria-haspopup="dialog" class="${start?'meldestart':'menuepunkt'}">${symbol}${titel}</button>`
   }
   function fenster(titel) {
@@ -57,8 +82,9 @@ const meldestelle=(()=>{
     const {melden:bereich,eintrag,nr,fassung}=taste.dataset
     const privat=['nachrichten','termine','aufnahmen'].includes(bereich)
     const d=fenster(taste.title)
+    const mitName=['fragen','aufgaben','feedback','dokumente'].includes(bereich)
     d.querySelector('.meldeinhalt').innerHTML=`<form>
-      <p>${bereich==='nachrichten'?'Die Verwaltung erhält genau diese Nachricht mit Anhängen, keinen weiteren Chatverlauf. ':bereich==='aufnahmen'?'Die Verwaltung kann diese private Aufnahme ansehen. ':bereich==='termine'?'Die Verwaltung sieht den Titel und Ort dieses privaten Termins. ':''}Die erste Meldung blendet den Inhalt für alle aus, bis die Verwaltung entscheidet. Bereits freigegebene Inhalte bleiben bei erneuter Prüfung sichtbar.</p>
+      <p>${bereich==='nachrichten'?'Die Verwaltung erhält genau diese Nachricht mit Anhängen, keinen weiteren Chatverlauf. ':bereich==='aufnahmen'?'Die Verwaltung kann diese private Aufnahme ansehen. ':bereich==='termine'?'Die Verwaltung sieht den Titel und Ort dieses privaten Termins. ':''}Die erste Meldung blendet den Inhalt für alle aus, bis die Verwaltung entscheidet. Bereits freigegebene Inhalte bleiben bei erneuter Prüfung sichtbar.${mitName?' Wer den Fall prüft, sieht deinen Namen. Andere Mitglieder sehen ihn in der Meldung nicht.':''}</p>
       <label>Was sollen wir prüfen?<textarea required minlength="5" maxlength="500" rows="3" placeholder="Beschreibe kurz die Stelle und den Grund."></textarea></label>
       <label class="meldewahl"><input type="checkbox" required>Ich melde nach bestem Wissen und Gewissen.${privat?' Dieser Inhalt darf zur Prüfung weitergegeben werden.':''}</label>
       <div class="zeile"><button class="primaer" type="submit">Meldung senden</button><button type="button" class="weiter">Abbrechen</button></div></form>`
@@ -77,6 +103,87 @@ const meldestelle=(()=>{
     }
     d.showModal()
   }
+  function entscheidungsfeld(m) {
+    return `<form data-fall="${text(m.id)}"><label>Begründung für beide Seiten<textarea rows="2" required minlength="5" maxlength="500" placeholder="Entscheidung erklären, keine Namen nennen"></textarea></label>
+          <div class="zeile"><button type="submit" class="primaer" value="freigegeben">Freigeben</button>
+          ${m.text?'<button type="submit" class="sekundaer" value="entfernt">Entfernen</button>':''}</div></form>`
+  }
+  function anhaenge(m) {
+    return (m.dateien||[]).map(b=>`<p><a class="textlink" target="_blank" rel="noopener noreferrer" href="/api/meldungen/${text(m.id)}/${text(b.id)}">Anhang prüfen · ${text(b.format)}</a></p>`).join('')
+  }
+  async function entscheiden(e,d) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!e.submitter) return
+    const r=await anfrage(d,{aktion:e.submitter.value,id:e.target.dataset.fall,begruendung:e.target.querySelector('textarea').value.trim()})
+    if (!r) return
+    if (d instanceof HTMLDialogElement) d.close()
+    else {
+      pruefungen.delete(d.dataset.fall)
+      d.textContent=r.stand==='freigegeben'?'Inhalt freigegeben.':'Inhalt entfernt.'
+    }
+    planen(0)
+    hinweis(r.stand==='freigegeben'?'Inhalt freigegeben.':'Inhalt entfernt.')
+  }
+  // Nur im aktuellen Fenster halten. Der Link enthält weder den Meldegrund noch die Fallnummer.
+  const pruefungen=new Map()
+  function platz(fall) {
+    return document.querySelector('[data-pruefstelle="'+CSS.escape(fall)+'"]')
+  }
+  function nachher() {
+    for (const [fall,feld] of pruefungen) {
+      const ort=platz(fall)
+      if (ort && profil().verwaltung) ort.replaceWith(feld)
+      else pruefungen.delete(fall)
+    }
+  }
+  async function pruefen(taste) {
+    const fall=taste.dataset.pruefen
+    const m=profil().pruefstellen?.find(f=>f.id===fall)
+    taste.closest('dialog')?.close()
+    if (!m) return hinweis('Diese Meldung ist nicht mehr offen.')
+    const vorhanden=pruefungen.get(fall)
+    if (vorhanden) {
+      vorhanden.focus()
+      return
+    }
+    if (!platz(fall)) {
+      const pfad={fragen:'frage',aufgaben:'aufgabe',feedback:'feedback',dokumente:'wissen'}[m.bereich]
+      const zusatz=m.nr>0?'?kommentar='+m.nr:m.nr<0?'/v'+(-m.nr):''
+      navigieren(pfad+'/'+m.eintrag+zusatz)
+    }
+    const ort=platz(fall)
+    if (!ort) return hinweis('Die Stelle hat sich geändert. Bitte öffne die Meldungen erneut.')
+    const feld=document.createElement('section')
+    feld.className='meldepruefung'
+    feld.dataset.fall=fall
+    feld.tabIndex=-1
+    feld.setAttribute('aria-label','Meldung prüfen')
+    feld.innerHTML='<p role="status">Meldung wird geladen …</p><p role="alert"></p>'
+    pruefungen.set(fall,feld)
+    ort.replaceWith(feld)
+    const faelle=await anfrage(feld,undefined,'meldungen?fall='+encodeURIComponent(fall))
+    if (!feld.isConnected) return
+    if (!faelle?.length) {
+      pruefungen.delete(fall)
+      ort.querySelector('[role=alert]')?.remove()
+      ort.append(feld.querySelector('[role=alert]'))
+      feld.replaceWith(ort)
+      if (faelle) { planen(0); hinweis('Diese Meldung ist nicht mehr offen.') }
+      return
+    }
+    const eintrag=faelle[0]
+    feld.innerHTML=`${hinweiszeile(eintrag.gemeldet,eintrag.meldeperson,!eintrag.verdeckt)}
+      ${eintrag.verdeckt && eintrag.text?`<blockquote>${text(eintrag.text)}</blockquote>`:''}
+      ${anhaenge(eintrag)}
+      <p class="meldegrund"><strong>Meldegrund</strong> · ${text(eintrag.grund)}</p>
+      ${entscheidungsfeld(eintrag)}<p role="alert"></p>`
+    feld.onsubmit=e=>entscheiden(e,feld)
+    feld.focus({preventScroll:true})
+    const kommentar=feld.closest('.beitragszeile')
+    if (kommentar) beitragZeigen(kommentar)
+    else feld.scrollIntoView({block:'nearest'})
+  }
   async function liste() {
     const d=fenster('Meldungen')
     const feld=d.querySelector('.meldeinhalt')
@@ -92,18 +199,23 @@ const meldestelle=(()=>{
       const status=offen?(m.verdeckt?'In Prüfung · ausgeblendet':'Erneut in Prüfung'):(m.stand==='entfernt'?'Entfernt':'Freigegeben')
       const ort=namen[m.bereich]+(m.nr>0?' · Kommentar '+m.nr:m.nr<0?' · '+({dokumente:'Version ',fragen:'Entscheidung ',projekte:'Release '}[m.bereich])+(-m.nr):'')
       const pruefen=profil().verwaltung && offen
+      if (pruefen && profil().pruefstellen?.some(f=>f.id===m.id)) {
+        const eintrag=daten[m.bereich]?.find(e=>e.id===m.eintrag)
+        const titel=m.bereich==='dokumente'?eintrag?.fassungen.at(-1)?.titel:eintrag?.titel
+        return `<article><strong>${text(titel && titel!=='In Prüfung'?titel:ort)}</strong>
+          <small>${text(ort)} · ${zeitpunkt(m.gemeldet)}</small>
+          ${prueftaste(m,m.nr>0?'Zum Kommentar':'Zum Beitrag')}</article>`
+      }
       return `<article><strong>${ort}</strong> · ${text(status)}
         <small>${text(new Date(m.gemeldet).toLocaleString('de-DE'))} · ${text(m.id)}</small>
         ${m.eigen?'<p>Von dir gemeldet</p>':m.betroffen?'<p>Dein Inhalt wurde gemeldet.</p>':''}
         ${m.grund?`<p><strong>Meldegrund</strong> · ${text(m.grund)}</p>`:''}
         ${m.text?`<blockquote>${text(m.text)}</blockquote>`:''}
         ${pruefen && m.bereich==='aufnahmen'?`<a class="textlink" target="_blank" rel="noopener noreferrer" href="/api/meldungen/${text(m.id)}/aufnahme">Gemeldete Aufnahme prüfen</a>`:''}
-        ${(m.dateien||[]).map(b=>`<p><a class="textlink" target="_blank" rel="noopener noreferrer" href="/api/meldungen/${text(m.id)}/${text(b.id)}">Anhang prüfen · ${text(b.format)}</a></p>`).join('')}
+        ${anhaenge(m)}
         ${m.begruendung?`<p>${text(m.begruendung)}</p>`:''}
         ${pruefen?(m.eigen||m.betroffen?'<p>Ein anderes Mitglied der Verwaltung muss entscheiden.</p>':
-          `<form data-fall="${text(m.id)}"><label>Begründung für beide Seiten<textarea rows="2" required minlength="5" maxlength="500" placeholder="Entscheidung erklären, keine Namen nennen"></textarea></label>
-          <div class="zeile"><button type="submit" class="primaer" value="freigegeben">Freigeben</button>
-          ${m.text?'<button type="submit" class="sekundaer" value="entfernt">Entfernen</button>':''}</div></form>`):''}
+          entscheidungsfeld(m)):''}
         </article>`
     }).join('')||'<p>Keine Meldungen vorhanden.</p>')+
       '<p>Fragen oder Einspruch? Schreib mit der Fallnummer an <a class="textlink" href="mailto:christian@mitte.de">christian@mitte.de</a>.</p>'
@@ -111,16 +223,7 @@ const meldestelle=(()=>{
       const r=await anfrage(d,{aktion:'widerruf-geprueft',konto:Number(taste.dataset.widerruf),zeit:taste.dataset.zeit},'teilnahme')
       if (r) { d.close(); planen(0); hinweis('Prüfung abgeschlossen.') }
     }
-    feld.onsubmit=async e=>{
-      e.preventDefault()
-      e.stopPropagation()
-      if (!e.submitter) return
-      const r=await anfrage(d,{aktion:e.submitter.value,id:e.target.dataset.fall,begruendung:e.target.querySelector('textarea').value.trim()})
-      if (!r) return
-      d.close()
-      planen(0)
-      hinweis(r.stand==='freigegeben'?'Inhalt freigegeben.':'Inhalt entfernt.')
-    }
+    feld.onsubmit=e=>entscheiden(e,d)
   }
   async function teilnahme() {
     const d=fenster('Politische Meinungen')
@@ -143,7 +246,9 @@ const meldestelle=(()=>{
     if (e.target.closest('[data-meinungen]')) void teilnahme()
     const taste=e.target.closest('[data-melden]')
     if (taste) melden(taste)
+    const ziel=e.target.closest('[data-pruefen]')
+    if (ziel) void pruefen(ziel)
     if (e.target.closest('[data-meldeliste]')) void liste()
   })
-  return {flagge,gruppe,gesperrt,zugang}
+  return {flagge,gruppe,gesperrt,zugang,stelle,nachher}
 })()

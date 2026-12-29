@@ -259,7 +259,8 @@ function gespraech() {
         ${f.bearbeitet?`<span class="bearbeitet">${punkt} bearbeitet</span>`:''}</span>
       ${frageMerken(f)}
     </div>
-    ${f.grund?beitraege.lesen(f.grund):''}
+    ${meldestelle.stelle('fragen',f.id)}
+    ${f.grund && !meldestelle.gesperrt('fragen',f.id)?beitraege.lesen(f.grund):''}
     ${umfragen.rahmen(f)}
     <div class="fragenaktionen">
       <div class="ausgang">${stimmknoepfe(f,fertig)}</div>
@@ -342,7 +343,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
     const zeit=`<time datetime="${new Date(a.zeit).toISOString()}" title="${datum(a.zeit)} · ${new Date(a.zeit).toLocaleTimeString('de-DE')}">${abstand(a.zeit)}</time>`
     const bereich=diskussion?'fragen':ticket?'feedback':seite==='wissen'?'dokumente':'aufgaben'
     const gesperrt=meldestelle.gesperrt(bereich,id,i+1)
-    const {stift,inhalt}=gesperrt?{stift:'',inhalt:'<p>In Prüfung</p>'}:beitraege.korrektur(a,i,geschlossen)
+    const {stift,inhalt}=gesperrt?{stift:'',inhalt:''}:beitraege.korrektur(a,i,geschlossen)
     const flagge=a.geloescht?'':meldestelle.flagge(bereich,id,a.person,i+1)
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
     const reaktionen=diskussion && !gesperrt && !a.geloescht?`
@@ -359,6 +360,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
         ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
         ${inhalt}
+        ${meldestelle.stelle(bereich,id,i+1)}
         ${a.umfrage?umfragen.rahmen(a,(diskussion?'fragen/':'aufgaben/')+id+'/'+(i+1)):''}
         ${erwaehnungWeiter(i+1)}
         ${reaktionen?`<div class="reaktionen unten">${reaktionen}</div>`:''}
@@ -490,6 +492,7 @@ function zeichnen(abgleich=false) {
   const html=inhalt()
   const bleibt=abgleich && seite==='frage' && diskussionAbgleichen(html)
   if (!bleibt) $('#seite').innerHTML=html
+  meldestelle.nachher()
   auswahlGestalten()
   if (seite==='aufgabe') aufgabenFelderVerbinden()
   if (seite==='aufgaben' && id==='roadmap') roadmapVerbinden()
@@ -686,7 +689,7 @@ document.addEventListener('keydown',e=>{
   }
   if (document.querySelector('dialog[open]')) return
   if (seitensuche.taste(e)) return
-  if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.isComposing && e.target.closest('.austausch form')) {
+  if ((e.ctrlKey || e.metaKey) && e.key==='Enter' && !e.isComposing && e.target.closest('.austausch form:not([data-fall])')) {
     e.preventDefault()
     return e.target.closest('form').requestSubmit()
   }

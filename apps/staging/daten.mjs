@@ -166,15 +166,21 @@ export async function laden(pool,profil,seit,versand,nurPost=false,live=false) {
     const schutz={}
     if (konto.bereit && !profil.freigabe) {
       // Keine Meldetexte oder fremden privaten Ziele im Arbeitsbereich.
-      const {rows:faelle}=await db.query(`SELECT m.bereich,m.eintrag,m.nr,m.verdeckt FROM mitte.meldung m
-        JOIN mitte.eintrag e ON e.id=m.eintrag AND e.bereich=m.bereich
-        WHERE m.stand='offen' AND m.verdeckt AND (e.empfang IS NULL OR e.autor=$1 OR e.empfang=$1 OR $1=ANY(e.weitere))`,[id])
+      const {rows:faelle}=await db.query(`SELECT m.bereich,m.eintrag,m.nr,m.verdeckt,m.gemeldet,m.von=$1 AS eigen,
+          CASE WHEN $2 AND m.von IS DISTINCT FROM $1 AND m.autor IS DISTINCT FROM $1 THEN m.id END AS fall
+        FROM mitte.meldung m JOIN mitte.eintrag e ON e.id=m.eintrag AND e.bereich=m.bereich
+        WHERE m.stand='offen' AND (m.verdeckt OR $2) AND (e.empfang IS NULL OR e.autor=$1 OR e.empfang=$1 OR $1=ANY(e.weitere))`,[id,verwaltung])
       const {rows:profile}=await db.query(`SELECT p.autor,p.id,p.fassung FROM mitte.eintrag p
         JOIN mitte.konto k ON k.id=p.autor AND k.aktiv AND k.uid IS NOT NULL
         WHERE p.bereich='profil' AND p.autor<>$1`,[id])
       schutz.meldeprofile=Object.fromEntries(profile.map(p=>[p.autor,[p.id,p.fassung]]))
-      schutz.sperren=faelle.map(m=>m.bereich+'/'+m.eintrag+'/'+m.nr)
+      const stelle=m=>m.bereich+'/'+m.eintrag+'/'+m.nr
+      schutz.meldeinfos=Object.fromEntries(faelle.filter(m=>m.verdeckt).map(m=>[stelle(m),{zeit:m.gemeldet,eigen:m.eigen}]))
+      schutz.sperren=Object.keys(schutz.meldeinfos)
       if (verwaltung) {
+        // Kein Name oder Original im normalen Datenabgleich. Private Gespräche haben kein Sprungziel.
+        schutz.pruefstellen=faelle.filter(m=>m.fall && (['fragen','aufgaben','feedback'].includes(m.bereich) && m.nr>=0 ||
+          m.bereich==='dokumente')).map(({fall,bereich,eintrag,nr})=>({id:fall,bereich,eintrag,nr}))
         schutz.offeneMeldungen=(await db.query(`SELECT count(*)::int AS zahl FROM mitte.meldung m
           WHERE stand='offen' AND (m.bereich NOT IN ('termine','aufnahmen') OR EXISTS (
             SELECT 1 FROM mitte.termin t WHERE coalesce((t.inhalt->>'live')::boolean,false)=$1 AND

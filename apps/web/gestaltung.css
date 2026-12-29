@@ -632,6 +632,33 @@ body.gast :is(header,#navigation) {display:none}
 button.meldeflagge {color:var(--leise);vertical-align:middle;min-width:32px;min-height:32px;flex:none}
 button.meldeflagge:is(:hover,:focus-visible) {color:var(--orange)}
 .meldestart {display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;color:var(--orange);background:var(--feld)}
+.meldehinweis,.meldepruefung {
+  margin:6px 0 10px;padding:10px 14px;max-width:76ch;overflow-wrap:anywhere;
+  border-radius:9px;background:#faeae4;color:#952f23
+}
+.meldehinweis,.meldestatus {display:flex;align-items:center;gap:8px 12px}
+.meldehinweis {width:fit-content;flex-wrap:wrap}
+.meldestatus {align-items:flex-start;gap:8px}
+.meldestatus svg {flex:none;margin-top:3px}
+.meldestatus strong,.meldegrund strong {font-weight:500}
+.meldestatus span {display:inline-block;font-size:12px;margin-left:9px}
+.meldehinweis .textlink {color:inherit}
+.meldepruefung {background:var(--eingabe);border:1px solid #e8bbb0;color:var(--schrift);padding:0 16px 16px}
+.meldepruefung:focus:not(:focus-visible) {outline:none}
+/* Das Antwortfeld darf die Entscheidung beim Prüfen nicht überlagern. */
+.austausch:has(.meldepruefung) > form {position:static}
+.meldepruefung .meldestatus {color:#952f23;background:#faeae4;margin:0 -16px 12px;padding:10px 16px;border-radius:8px 8px 0 0}
+.meldepruefung blockquote {margin:0 0 12px;white-space:pre-wrap;line-height:1.55}
+.meldepruefung .meldegrund {border-top:1px solid var(--linie);padding:10px 0 12px;white-space:pre-wrap}
+.meldepruefung label {margin:0}
+.meldepruefung textarea {display:block;width:100%;margin:6px 0 12px;resize:vertical}
+.meldepruefung .zeile {flex-wrap:wrap}
+.meldepruefung [role=alert],.meldehinweis [role=alert] {color:#952f23}
+.beitragszeile.mailziel:has(.meldepruefung) {background:none;outline:none}
+@media (max-width:620px) {
+  .meldestatus span {display:block;margin-left:0;text-wrap:balance}
+  .meldehinweis {width:100%}
+}
 .meldefenster {width:min(490px,calc(100vw - 28px));max-height:85dvh;padding:20px;border-radius:16px;border:1px solid var(--linie);background:var(--rechts);color:var(--schrift);overflow-wrap:anywhere}
 .meldefenster::backdrop {background:#17171655}
 .meldefenster h2 {margin:0}
