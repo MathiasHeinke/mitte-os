@@ -1,10 +1,8 @@
 import {sitzungPruefen,transaktion} from './daten.mjs'
 import {pruefe} from './regeln.mjs'
 import {z} from 'zod'
-
-// Bei geändertem Wortlaut eine neue Fassung verwenden und die vorige im Versionsverlauf erhalten.
-export const fassung='2026-12-29'
-export const wortlaut='Ich willige ausdrücklich ein, dass MITTE meine eigenen politischen Meinungen, die ich in Beiträgen und Abstimmungen angebe, für die interne Diskussion und Abstimmung speichert und im jeweiligen Teilnehmerkreis zeigt. Das umfasst keine Weitergabe an externe KI-Anbieter.'
+import {fassung,wortlaut,wirksam} from './einwilligung.mjs'
+export {fassung,wortlaut}
 export function teilnahmeFelder() {
   return `<label class="teilnahme-wahl"><input type="checkbox" name="regeln" value="${fassung}" required>
     <span>Ich akzeptiere die <a target="_blank" rel="noopener" href="/teilnahme/">Teilnahmeregeln</a>. Die <a href="/datenschutz/" target="_blank" rel="noopener">Datenschutzhinweise</a> habe ich gelesen.</span></label>
@@ -24,7 +22,7 @@ export function teilnahmeAendern(pool,profil,eingabe) {
     await sitzungPruefen(db,profil)
     if (eingabe?.aktion==='widerruf-geprueft') {
       pruefe(profil.verwaltung,403)
-      const w=z.strictObject({aktion:z.literal('widerruf-geprueft'),konto:z.int().positive(),zeit:z.iso.datetime()}).parse(eingabe)
+      const w=z.strictObject({aktion:z.literal('widerruf-geprueft'),konto:z.int().positive(),zeit:z.iso.datetime(),bestaetigt:z.literal(true)}).parse(eingabe)
       const r=await db.query(`UPDATE mitte.konto SET teilnahme=teilnahme-'offen' WHERE id=$1 AND teilnahme->>'offen'=$2`,[w.konto,w.zeit])
       pruefe(r.rowCount,409)
       await db.query('UPDATE mitte.stand SET version=version+1')
@@ -33,7 +31,7 @@ export function teilnahmeAendern(pool,profil,eingabe) {
     const f=z.strictObject({fassung:z.literal(fassung),aktiv:z.boolean(),bisher:z.string().nullable()}).parse(eingabe)
     const {rows:[k]}=await db.query('SELECT teilnahme FROM mitte.konto WHERE id=$1 FOR UPDATE',[profil.id])
     const bisher=k.teilnahme?.meinungen??[]
-    pruefe((bisher.at(-1)?.zeit??null)===f.bisher && !!bisher.at(-1)?.aktiv!==f.aktiv,409)
+    pruefe((bisher.at(-1)?.zeit??null)===f.bisher && wirksam(bisher.at(-1))!==f.aktiv,409)
     const neu=eintrag(f.aktiv)
     const teilnahme={...k.teilnahme,meinungen:[...bisher,neu]}
     // Eine spätere Einwilligung erledigt die Prüfung früherer Inhalte nicht.

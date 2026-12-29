@@ -87,6 +87,8 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
         method=['/api/termine','/api/einladung','/api/einladungslink'].includes(weg)?'POST':'PUT'
         headers['content-type']='application/json'
         headers['x-mitte-profil']=String(profil)
+        // Die üblichen Testbeiträge und Terminabfragen enthalten keine politische Meinung.
+        if (weg==='/api/stand' || weg.startsWith('/api/umfragen/')) felder={ohneMeinung:true,...felder}
         if (felder instanceof FormData) {
           delete headers['content-type']
           body=felder

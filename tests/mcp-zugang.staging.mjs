@@ -6,6 +6,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { Client, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client'
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 
 const ziel='https://ki.example.org/mitte'
 const nachweis='a'.repeat(43)
@@ -21,7 +22,7 @@ async function starten(t,testbetrieb=false) {
     const uid=randomUUID()
     u.konten.set(uid,uid)
     u.faktoren.add(uid)
-    await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)",[name.toLowerCase()+'@example.org',name,uid])
+    await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4)",[name.toLowerCase()+'@example.org',name,uid,beiAnmeldung({meinungen:fassung})])
   }
   async function anmelden(id) {
     const b=u.browser()
@@ -356,6 +357,18 @@ test('Nur mit neuer Freigabe und Projektleitung darf eine KI Releases planen',as
   assert.equal(r.offen,1)
   assert.equal(r.offene_aufgaben[0].titel,'Testen')
   assert.equal(r.ziel,aendern.ziel)
+})
+
+test('Eine App darf bei fehlender Wahl weder einwilligen noch eine Diskussion veröffentlichen',async t=>{
+  const u=await starten(t)
+  const app=await u.verbinden({schreiben:'ja'})
+  await u.pool.query('UPDATE mitte.konto SET teilnahme=NULL')
+  const r=await app.rufen('diskussion_starten',{titel:'Nicht senden'})
+  assert.ok(r.isError)
+  assert.match(r.content[0].text,/direkt in MITTE OS/)
+  assert.equal((await u.pool.query("SELECT 1 FROM mitte.eintrag WHERE bereich='fragen'")).rowCount,0)
+  assert.equal((await u.pool.query('SELECT 1 FROM mitte.konto WHERE teilnahme IS NOT NULL')).rowCount,0)
+  assert.ok(!(await app.rufen('aufgabe_erstellen',{titel:'Technik prüfen'})).isError)
 })
 
 test('Umfragen per Web-MCP nur mit Freigabe und ohne Stimmabgabe, auch in Chats',async t=>{

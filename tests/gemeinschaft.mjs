@@ -1,4 +1,5 @@
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -23,7 +24,7 @@ async function empfaenger(p,name) {
 async function anmelden(name) {
   const uid=randomUUID(),mail=name.toLowerCase()+'@example.org'
   u.konten.set(uid,passwort)
-  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,$2,$3)',[mail,name,uid])
+  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ($1,$2,$3,$4)',[mail,name,uid,beiAnmeldung({meinungen:fassung})])
   const kontext=await browser.newContext({viewport:{width:1280,height:880}})
   const p=await kontext.newPage()
   p.setDefaultTimeout(5000)

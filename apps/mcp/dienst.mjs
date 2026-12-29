@@ -49,7 +49,8 @@ export function mcpDienst({ursprung,ablage,nurLesen=true,quellen=bibliothek(),v=
           return ergebnis.content?ergebnis:{content:[{type:'text',text:JSON.stringify(ergebnis)}]}
         } catch (fehler) {
           if (erlaubt && fehler.status) {
-            const text={401:'Verbindung abgelaufen.',403:'Keine Berechtigung.',404:'Eintrag nicht gefunden.',409:'Der Stand hat sich geändert. Bitte erneut lesen.'}
+            const text={401:'Verbindung abgelaufen.',403:'Keine Berechtigung.',404:'Eintrag nicht gefunden.',409:'Der Stand hat sich geändert. Bitte erneut lesen.',
+              412:'Bitte prüfe deine Auswahl zu politischen Meinungen direkt in MITTE OS.'}
             fehler=new Hinweis(text[fehler.status]||'Bitte überprüfe deine Angaben.')
           }
           if (!(fehler instanceof Hinweis)) console.error(name,fehler.name)

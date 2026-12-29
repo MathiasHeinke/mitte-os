@@ -17,7 +17,7 @@ async function umgebung(t) {
     const mail=name.toLowerCase()+'@example.org',kennung=randomUUID()
     const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung) VALUES ($1,$2,$3,$4) RETURNING id',[mail,name,randomUUID(),verwaltung])
     await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[kennung,id])
-    return {id,name,mail,kennung,generation:0,verwaltung}
+    return {id,name,mail,kennung,generation:0,verwaltung,ohneMeinung:true}
   }
   const setzen=(profil,bereich,wert,fassung=0,bilder=[])=>
     speichern(pool,profil,{aenderungen:[{bereich,fassung,wert:structuredClone(wert)}],bilder},speicher,versand)
@@ -37,7 +37,13 @@ test('Mit dem Kommentar entfallen Text, Umfrage und Anhang. Die übrigen Komment
   const id='0123456789abcdef',zeit=Date.now()
   const inhalt=(await sharp({create:{width:4,height:4,channels:3,background:'red'}}).png().toBuffer()).toString('base64')
   a.kommentare=[{person:lea.name,zeit,inhalt:'Privates Foto ![Foto](bild:'+id+')',umfrage},{person:lea.name,zeit,inhalt:'Bleibt',umfrage}]
+  const schreiben=speicher.schreiben
+  let hochgeladen=false
+  speicher.schreiben=async b=>{hochgeladen=true;await schreiben(b)}
+  await assert.rejects(setzen({...lea,ohneMeinung:false},'aufgaben',a,1,[{id,format:'image/png',inhalt}]),{status:412})
+  assert.equal(hochgeladen,false)
   await setzen(lea,'aufgaben',a,1,[{id,format:'image/png',inhalt}])
+  assert.ok(hochgeladen)
   for (const nr of [1,2]) await umfrageErgebnis(pool,nora,a.id,{vorher:[],auswahl:[nr-1]},'aufgaben',nr)
   assert.equal((await bildLesen(pool,nora,id,speicher)).format,'image/png')
 
