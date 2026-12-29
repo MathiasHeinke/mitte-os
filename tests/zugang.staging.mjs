@@ -1,3 +1,4 @@
+import { meldeschutzBereit } from '../apps/staging/dienst.mjs'
 import { registrierung } from './profil.mjs'
 import { beispielPdf } from './pdf.mjs'
 import sharp from 'sharp'
@@ -254,7 +255,9 @@ test('Der Desktop-Hinweis erscheint pro Konto einmal, auch bei gleichzeitigem Ö
 test('Geschlossene Registrierung, Einmalcode, zweiter Faktor, sichere Weiterleitung und Abmeldung',async t=>{
   const {browser,pool,post}=await pruefumgebung(t)
   const b=browser()
-  assert.equal((await b('/gesundheit')).status,200)
+  const gesundheit=await b('/gesundheit')
+  assert.equal(gesundheit.status,200)
+  assert.equal(gesundheit.headers.get('X-Mitte-Meldeschutz'),'aktiv')
   assert.equal((await b('/os/fragen')).status,303)
   assert.equal((await b('/einladung',{mail:dritte})).status,200)
   assert.equal(post.length,0)
@@ -423,6 +426,19 @@ test('Sperre und Passwortwechsel beenden Sitzungen einschließlich laufender Anm
   assert.equal((await neu('/anmelden',{mail:dritte,passwort})).status,401)
 })
 
+test('Staging verlangt den Meldeschutz des Hauptdienstes ohne Weitergabe von Anmeldedaten',async ()=>{
+  let anfrage
+  const headers={'X-Mitte-Meldeschutz':'aktiv'}
+  assert.equal(await meldeschutzBereit(async (...args)=>{anfrage=args;return new Response(null,{headers})}),true)
+  const [ziel,{signal,...optionen}]=anfrage
+  assert.equal(ziel,'https://mitte.de/gesundheit')
+  assert.deepEqual(optionen,{method:'HEAD',redirect:'error',cache:'no-store'})
+  assert.ok(signal instanceof AbortSignal)
+  assert.equal(await meldeschutzBereit(async ()=>new Response(null)),false)
+  assert.equal(await meldeschutzBereit(async ()=>new Response(null,{headers,status:503})),false)
+  assert.equal(await meldeschutzBereit(async ()=>{throw new Error('Unterbrochen')}),false)
+})
+
 test('Staging teilt Inhalte, lässt offene Versandaufträge in Ruhe und versendet keine E-Mails',async t=>{
   const {pool,browser,konten,post,ausgang}=await pruefumgebung(t,0,false,true)
   for (const [adresse,name] of [[mail,'Kim'],[zweite,'Kai']]) {
@@ -469,6 +485,7 @@ test('Aktiver Testversand plant Sofortmails für den gemeinsamen Versand genau e
   }
   const a=browser()
   assert.equal((await a('/gesundheit/versand')).status,200)
+  assert.equal((await a('/gesundheit')).headers.get('X-Mitte-Meldeschutz'),null)
   await a('/anmelden',{mail,passwort})
   await a('/zweiter-faktor',{code:'123456'})
   const m={id:randomUUID(),von:'Kim',an:'Kai',inhalt:'Nur ein Test',zeit:Date.now(),gelesen:[]}

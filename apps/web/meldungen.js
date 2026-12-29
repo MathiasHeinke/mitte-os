@@ -69,6 +69,7 @@ const meldestelle=(()=>{
       if (!antwort.ok) {
         warnung.textContent=({403:'Du kannst diesen Fall nicht selbst prüfen oder melden.',
           409:bereich==='teilnahme'?'Die Auswahl hat sich geändert. Bitte öffne den Dialog erneut.':'Die Stelle hat sich geändert oder wurde schon gemeldet. Bitte prüfe den aktuellen Stand.',
+          503:bereich==='meldungen'?'Meldungen sind gerade nicht verfügbar. Bitte versuche es erneut oder schreib an christian@mitte.de.':undefined,
           429:'Zu viele Meldungen in kurzer Zeit. Bei dringenden Fällen schreib an christian@mitte.de.'})[antwort.status]||
           'Bitte prüfe deine Angaben und versuche es erneut.'
         return

@@ -59,6 +59,16 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
+// Beide Dienste teilen sich die Daten. Eine ältere Hauptseite kennt gesperrte Medien noch nicht.
+export async function meldeschutzBereit(abruf=fetch) {
+  try {
+    const r=await abruf('https://mitte.de/gesundheit',{
+      method:'HEAD',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(3000)
+    })
+    return r.status===200 && r.headers.get('X-Mitte-Meldeschutz')==='aktiv'
+  } catch { return false }
+}
+
 export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,lokaleVorschau=false,liveTermine=false,aufnahme,
   passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
   // Gemeinsame Hinweise verschickt nur der Hauptdienst. Termine haben einen eigenen Ausgang.
@@ -129,6 +139,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       }
       if (pfad==='/gesundheit' && lesenAnfrage) {
         await pool.query('SELECT version FROM mitte.stand')
+        if (!testbetrieb && anbieter) res.setHeader('X-Mitte-Meldeschutz','aktiv')
         return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
       }
       if (testbetrieb && pfad==='/gesundheit/versand' && lesenAnfrage) {
@@ -285,6 +296,9 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           konto.begrenzen('meldungen'+profil.id,30)
           let f
           try { f=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
+          if (testbetrieb && sicher && f?.aktion==='melden' && !await meldeschutzBereit()) {
+            return antwort(503,'Der Schutz auf mitte.de ist noch nicht bestätigt.')
+          }
           return json(await meldungBearbeiten(pool,profil,f,live))
         }
         if (pfad==='/api/anwesenheit') {
