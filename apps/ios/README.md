@@ -6,7 +6,7 @@ Prüfstand für Mitglieder ab iOS 18. SwiftUI verwendet pro Tab einen eigenen Na
 
 1. `Mitte.xcodeproj` mit Xcode 26 oder neuer auf dem Mac öffnen. Das gemeinsame Scheme heißt **Mitte**. Swift Package Manager löst das offiziell veröffentlichte LiveKit-SDK 2.21.0 mit seinen Abhängigkeiten auf. Dafür ist beim ersten Build ein Internetzugang nötig.
 2. Einen iPhone-Simulator wählen. Für **Run** und **Test** im Simulator werden weder ein Apple-Team noch Produktionsschlüssel benötigt. Beide Konfigurationen enthalten standardmäßig `MITTE_NETZ=NEIN`.
-3. **Testdaten ausprobieren** öffnen. Kim sieht ihre offenen Aufgaben, den nächsten Termin und neue Hinweise. Im Tab **Aufgaben** bei MIT-108 „Beispiele ergänzen“ von „Offen“ auf „In Arbeit“ wechseln. Bei MIT-105 zuerst eine Person auswählen. Status, Titel und Nummern bei großer Schrift prüfen.
+3. **Testdaten ausprobieren** öffnen. Kim sieht ihre offenen Aufgaben, den nächsten Termin und neue Hinweise. Im Tab **Aufgaben** bei MIT-108 „Beispiele ergänzen“ von „Offen“ auf „In Arbeit“ wechseln. Bei MIT-105 zuerst eine Person auswählen. Auf Start die Ausrichtung von MIT-16, MIT-108 und MIT-1008 auch bei großer Schrift prüfen.
 4. Über das Profilbild oder vom linken Rand aus das Menü öffnen. Unter **Update simulieren** erst die Empfehlung ausblenden, dann das Pflichtupdate wählen. Die Sperre muss alle Arbeitsansichten verdrängen. **Update simulieren** kehrt zum unterstützten Stand zurück. **Testdaten verlassen** verwirft alle Änderungen.
 5. Mit **Product → Test** die Unit- und UI-Tests starten. Der Startparameter `-Beispieldaten` überspringt in Debug nur die Auswahl. `-NurTestdaten` sperrt den Dienstzugang in UI-Tests.
 

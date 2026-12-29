@@ -110,6 +110,20 @@
       }
     },
     {
+      "id": "4ce6b936-68c5-48a8-8461-000000001008",
+      "nummer": 1008,
+      "titel": "Wegbeschreibung zum ersten Treffen für neue Mitglieder ergänzen",
+      "status": "offen",
+      "person": "Kim Meyer",
+      "prioritaet": "normal",
+      "projekt": "4ce6b936-68c5-48a8-8461-000000001011",
+      "release": "",
+      "erstelltVon": "Tom Lange",
+      "fassung": 1,
+      "inhalt": "Beschreibe auch den stufenlosen Zugang über den Innenhof.",
+      "kommentare": []
+    },
+    {
       "id": "4ce6b936-68c5-48a8-8461-000000000104",
       "nummer": 104,
       "titel": "Einladung prüfen",

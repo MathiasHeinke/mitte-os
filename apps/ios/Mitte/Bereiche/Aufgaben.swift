@@ -44,6 +44,7 @@ struct AufgabenZeile: View {
     let aufgabe: JSON
     var projekt = ""
     var kurz = false
+    @ScaledMetric(relativeTo: .caption) private var nummernBreite: CGFloat = 66
     @Environment(\.dynamicTypeSize) private var groesse
 
     var body: some View {
@@ -54,7 +55,7 @@ struct AufgabenZeile: View {
                     Text(aufgabe.aufgabennummer).font(.caption.monospacedDigit())
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .foregroundStyle(.secondary)
-                        .frame(width: 65, alignment: .leading)
+                        .frame(width: nummernBreite, alignment: .leading)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(aufgabe.titel).font(.body.weight(.medium))

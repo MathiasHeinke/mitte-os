@@ -66,6 +66,9 @@ test('Prüfbuild und Testdaten sind unabhängig vom Dienst',()=>{
   assert.equal(aufgabe.status,'offen')
   assert.equal(aufgabe.person,daten.members[0].name)
   assert(daten.tasks.some(t=>!t.person))
+  const meine=daten.tasks.filter(t=>t.person===aufgabe.person && ['offen','arbeit'].includes(t.status))
+  assert.deepEqual(meine.slice(0,3).map(t=>String(t.nummer).length),[2,3,4])
+  assert(meine[2].titel.length>50)
   for (const typ of ['tasks','messages','discussions','events','members','teams','projects','documents','decisions']) {
     assert(daten[typ].length>0)
     assert.equal(new Set(daten[typ].map(e=>e.id)).size,daten[typ].length)
