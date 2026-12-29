@@ -136,11 +136,23 @@ struct Ziel: Hashable {
               !url.path(percentEncoded: true).contains("%") else { return nil }
         let seiten: [String:Bereich] = ["/os/start": .start, "/os/fragen": .diskussionen,
             "/os/aufgaben": .aufgaben, "/os/aufgaben/roadmap": .roadmap, "/os/termine": .termine,
+            "/os/wissen": .dokumentation, "/os/posteingang": .hinweise, "/os/entscheidungen": .entscheidungen,
+            "/os/projekte": .projekte, "/os/teams": .teams,
             "/os/abstimmungen": .abstimmungen, "/os/mitglieder": .mitglieder, "/os/nachrichten": .nachrichten]
+        if url.path == "/os/nachrichten",
+           let parameter = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+           let wert = parameter.first(where: { $0.name == "nachricht" })?.value,
+           let id = UUID(uuidString: wert) {
+            return Ziel(.nachrichten, id.uuidString.lowercased())
+        }
         if let bereich = seiten[url.path] { return Ziel(bereich) }
         let teile = url.pathComponents
+        if teile.count == 5, Array(teile[1...3]) == ["os", "aufgaben", "roadmap"],
+           let id = UUID(uuidString: teile[4]) { return Ziel(.roadmap, id.uuidString.lowercased()) }
         guard teile.count == 4, teile[1] == "os", let id = UUID(uuidString: teile[3]) else { return nil }
-        let inhalte: [String:Bereich] = ["frage": .diskussionen, "aufgabe": .aufgaben, "termine": .termine]
+        let inhalte: [String:Bereich] = ["frage": .diskussionen, "aufgabe": .aufgaben, "termine": .termine,
+            "konferenz": .termine, "projekt": .projekte, "wissen": .dokumentation, "teams": .teams,
+            "entscheidung": .entscheidungen]
         return inhalte[teile[2]].map { Ziel($0, id.uuidString.lowercased()) }
     }
 }

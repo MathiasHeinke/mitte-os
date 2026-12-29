@@ -68,6 +68,9 @@ test('Nur der iPhone-Client übernimmt den mobilen Rücksprung', async () => {
   const [mac, ios] = daten.applinks.details
   assert.deepEqual(ios.appIDs,[id])
   assert.ok(ios.components.some(c => c['/'] === '/api/v1/auth/callback'))
+  for (const weg of ['konferenz', 'aufgabe', 'entscheidung', 'aufgaben/roadmap']) {
+    assert.ok(ios.components.some(c => c['/'] === '/os/' + weg + '/????????-????-????-????-????????????'))
+  }
   assert.ok(!mac.components.some(c => c['/'].startsWith('/api/')))
   assert.ok(!ios.components.some(c => /anmelden|mcp|konto|bewerbungen/.test(c['/'])))
   assert.deepEqual((await anfrage('unbekannt')).applinks.details, [mac])
