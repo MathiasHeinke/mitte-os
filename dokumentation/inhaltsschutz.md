@@ -1,6 +1,6 @@
 # Inhalte melden und prüfen
 
-**Entwurf für MIT-145, lokal geprüft.** Die kleine Flagge öffnet ein Formular. Erst mit „Meldung senden“ wird eine Stelle gesperrt. Niemand wird dadurch automatisch aus MITTE ausgeschlossen.
+Die kleine Flagge öffnet ein Formular. Erst mit „Meldung senden“ wird eine Stelle gesperrt. Niemand wird dadurch automatisch aus MITTE ausgeschlossen.
 
 ## Für Mitglieder
 
@@ -31,7 +31,15 @@ Pro Konto sind fünf Meldungen innerhalb einer Stunde möglich. Für dieselbe St
 
 Bei einer neuen Registrierung wird die Annahme der Teilnahmeregeln getrennt von der freiwilligen ausdrücklichen Einwilligung für eigene politische Meinungen gespeichert. Ein Konto ist ohne diese Einwilligung möglich. Bestandskonten erhalten keine nachträgliche Zustimmung. Bei neuem Wortlaut die Fassung in [teilnahme.mjs](../apps/staging/teilnahme.mjs) ändern und die bisherige Fassung nachvollziehbar erhalten.
 
-Mitglieder können ihre Entscheidung unter **Sicherheit** ändern. Ein Widerruf öffnet einen Prüfauftrag. Betroffene Verarbeitungen beenden, bestehende Beiträge und Empfänger prüfen, erforderliche Löschungen und Benachrichtigungen veranlassen und der Person antworten. Erst danach die Prüfung abschließen. Es gibt keine automatische Erkennung politischer Inhalte, keine automatische Löschung früherer Beiträge und keine technische Prüfung der Einwilligung vor jeder Veröffentlichung.
+Vor neuen oder geänderten Diskussionsbeiträgen, Entscheidungstexten, neuen Bewertungen, Umfragen und Stimmen prüft der Dienst die aktuelle Einwilligung. Das gilt auch für Umfragen in Aufgaben und Nachrichten. Wer keine eigene politische Meinung mitteilt, kann dies stattdessen für diesen einzelnen Vorgang im Browser angeben. Daraus entsteht keine dauerhafte Einwilligung. Lesen, Zurückziehen einer Stimme und Löschen eines Kommentars sind weiter möglich. Der Dienst bewertet keine Texte. Bei anderen Eingaben wie Profilen, gewöhnlichen Aufgaben, Artikeln und privaten Gesprächen findet diese Abfrage nicht statt. Dort bitte keine politischen Angaben teilen.
+
+Mitglieder können ihre Entscheidung unter **Sicherheit** ändern. Ein Widerruf öffnet einen Prüfauftrag. Eine spätere Einwilligung erledigt diesen Auftrag nicht.
+
+1. Bei Eingang per E-Mail die Identität mit möglichst wenigen Angaben klären. Eingang und Umfang vertraulich festhalten. Widerrufe aus dem Konto unmittelbar im Dashboard bearbeiten.
+2. Betroffene Verarbeitungen sofort stoppen. Auch Beiträge, Bewertungen, Umfragen, Zitate, Anhänge, Empfänger und ausstehende Benachrichtigungen prüfen. Die Rücknahme entfernt frühere Inhalte nicht automatisch. Zugriff erforderlichenfalls sofort einschränken.
+3. Rechtsgrundlage je Zweck prüfen lassen. Erforderliche Löschungen und Mitteilungen veranlassen. Keine sensiblen Inhalte in Aufgaben, Protokolle oder öffentliche Issues kopieren. Der Person die Maßnahmen und offene Punkte erklären. Erst dann die Prüfung bestätigen.
+
+Für Behördenmeldungen Anlass, Zuständigkeit, Zeitpunkt, Rechtsgrundlage und genau die erforderlichen Angaben geschützt dokumentieren. Eine Weitergabe erfolgt nie automatisch. Bei einer möglichen Datenschutzverletzung zusätzlich die Pflichten nach [Art. 33 und 34 DSGVO](https://eur-lex.europa.eu/eli/reg/2016/679/oj/deu) prüfen. Ist eine Meldung an die Aufsichtsbehörde erforderlich, unverzüglich und möglichst binnen 72 Stunden ab Bekanntwerden melden.
 
 ## Vor einer Freigabe
 

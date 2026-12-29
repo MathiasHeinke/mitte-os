@@ -7,6 +7,7 @@ import { abmelden, anmelden } from '../apps/mcp/anmeldung.mjs'
 import { ablage } from '../apps/mcp/sitzung.mjs'
 import { bildpfad as pfad, mcp, ordner } from './mcpverbindung.mjs'
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { fassung } from '../apps/staging/teilnahme.mjs'
 
 const passwort=randomUUID()
 
@@ -37,7 +38,7 @@ async function starten(t,weitere=[]) {
     const b=u.browser()
     await b('/einladung',{mail})
     await b('/einladung',{mail,code:u.post.at(-1).text.match(/\d{6}/)[0]})
-    await b('/einladung/abschliessen',{mail,name,passwort})
+    await b('/einladung/abschliessen',{mail,name,passwort,meinungen:fassung})
     const konfiguration=await ordner(t), sitzung=ablage(u.ort,{XDG_CONFIG_HOME:konfiguration}), meldungen=[]
     let antworten=[mail,passwort]
     await assert.rejects(anmelden(u.ort,sitzung,async()=>antworten.shift()),/zuerst im Browser/)

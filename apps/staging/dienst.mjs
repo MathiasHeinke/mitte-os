@@ -47,12 +47,19 @@ async function lesen(req,grenze) {
   return Buffer.concat(stuecke).toString('utf8')
 }
 
+// Die Erklärung gilt nur für diese Anfrage. Sie gehört weder in die Sitzung noch in den Beitrag.
+function mitMeinungswahl(profil,daten) {
+  if (daten?.ohneMeinung!==true) return profil
+  delete daten.ohneMeinung
+  return {...profil,ohneMeinung:true}
+}
 const unterseiten=new Set(['/bibliothek','/updates','/datenschutz','/impressum','/teilnahme','/statistik'])
 const meldungen={
   400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
   403:'Der Zugriff wurde verweigert.',404:'Die Seite wurde nicht gefunden.',
   405:'Diese Anfrage wird hier nicht unterstützt.',
   409:'Der Name oder die Adresse ist schon vergeben. Bitte prüfe deine Angaben.',
+  412:'Bitte prüfe deine Auswahl zu politischen Meinungen direkt in MITTE OS.',
   413:'Der Inhalt ist zu groß.',415:'Dieses Bildformat wird nicht unterstützt.',422:'Diese Adresse ist für den Versandtest nicht freigegeben.',
   423:'Bitte beende zuerst deine laufende Aufnahme und warte, bis sie verarbeitet ist.',
   428:'Bitte bestätige das Löschen der Aufnahmen, die nur du löschen kannst.',
@@ -474,7 +481,8 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
             pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
             try { befehl=JSON.parse(await lesen(req,2048)) } catch { pruefe(false) }
           }
-          return json(await umfrageErgebnis(pool,profil,umfrage.id,befehl,umfrage.bereich,umfrage.nr))
+          const wahl=mitMeinungswahl(profil,befehl)
+          return json(await umfrageErgebnis(pool,wahl,umfrage.id,befehl,umfrage.bereich,umfrage.nr))
         }
         if (pfad==='/api/persoenlich') {
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
@@ -571,7 +579,8 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           if (Array.isArray(paket?.bilder) && paket.bilder.some(b=>['pdf','video','md'].includes(medienart(b?.format)))) {
             konto.begrenzen('dateipruefung:'+profil.id,60)
           }
-          const stand=await speichern(pool,profil,paket,speicher,versand)
+          const wahl=mitMeinungswahl(profil,paket)
+          const stand=await speichern(pool,wahl,paket,speicher,versand)
           void senden?.()
           return json(stand)
         }

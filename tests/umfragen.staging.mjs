@@ -10,7 +10,7 @@ async function umgebung(t) {
     const mail=name+'@example.org',kennung=randomUUID()
     const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,$2,$3) RETURNING id',[mail,name,randomUUID()])
     await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[kennung,id])
-    return {id,name,mail,kennung,generation:0,verwaltung:false}
+    return {id,name,mail,kennung,generation:0,verwaltung:false,ohneMeinung:true}
   }
   return {pool,versand,anmelden,lea:await anmelden('Lea'),nora:await anmelden('Nora')}
 }

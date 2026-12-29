@@ -26,7 +26,7 @@ async function umgebung(t,testbetrieb=false) {
       return r.status===303?browser('/zweiter-faktor',{code}):r
     }
     await anmelden()
-    return {id,uid,name,mail,b,anmelden,profil:{id,name,mail,kennung,generation:0,verwaltung}}
+    return {id,uid,name,mail,b,anmelden,profil:{id,name,mail,kennung,generation:0,verwaltung,ohneMeinung:true}}
   }
   const setzen=(p,bereich,wert,fassung=0)=>speichern(u.pool,p.profil,{aenderungen:[{bereich,fassung,wert:structuredClone(wert)}],bilder:[]},u.speicher,u.versand)
   const stand=async p=>(await laden(u.pool,p.profil,null,u.versand)).daten

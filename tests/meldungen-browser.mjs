@@ -117,6 +117,20 @@ try {
   await tom.reload()
   await tom.locator('.beitragszeile').first().getByText('In Prüfung').waitFor()
   assert.doesNotMatch(await tom.locator('.beitragszeile').last().innerText(),/Zweiter Text|In Prüfung/)
+  const stimme='.ausgang [data-aktion=zustimmen]'
+  const gesendet=[]
+  tom.on('request',r=>{if(r.method()==='PUT' && r.url().endsWith('/api/stand')) gesendet.push(r.postDataJSON().ohneMeinung)})
+  await tom.click(stimme)
+  await tom.locator('[data-abbrechen]').waitFor()
+  assert.ok(await d.evaluate(el=>el.scrollWidth<=el.clientWidth))
+  await tom.keyboard.press('Escape')
+  await tom.getByRole('button',{name:'Auswahl prüfen'}).waitFor()
+  assert.deepEqual(gesendet,[])
+  await tom.click('#erneut')
+  await tom.locator('[data-sachlich]').click()
+  await tom.locator('#speicherhinweis').waitFor({state:'hidden'})
+  assert.deepEqual(gesendet,[true])
+  assert.equal((await u.pool.query("SELECT teilnahme FROM mitte.konto WHERE name='Tom'")).rows[0].teilnahme,null)
   await tom.goto(u.ort+'/os/konto/sicherheit')
   await tom.click('[data-meinungen]')
   await tom.getByRole('button',{name:'Ausdrücklich einwilligen'}).click()
@@ -127,6 +141,17 @@ try {
   await tom.locator('dialog.meldefenster').waitFor({state:'detached'})
   const protokoll=(await u.pool.query("SELECT teilnahme FROM mitte.konto WHERE name='Tom'")).rows[0].teilnahme
   assert.deepEqual(protokoll.meinungen.map(m=>m.aktiv),[true,false])
+  await tom.goto(u.ort+'/os/frage/'+weitere)
+  await tom.click('.ausgang [data-aktion=dagegen]')
+  await tom.locator('[data-einwilligen]').waitFor()
+  assert.equal(gesendet.length,1)
+  const fertig=tom.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/api/stand'))
+  await tom.locator('[data-einwilligen]').click()
+  assert.ok((await fertig).ok())
+  assert.deepEqual(gesendet,[true,undefined])
+  const neu=(await u.pool.query("SELECT teilnahme FROM mitte.konto WHERE name='Tom'")).rows[0].teilnahme
+  assert.deepEqual(neu.meinungen.map(m=>m.aktiv),[true,false,true])
+  assert.equal(neu.offen,protokoll.offen)
   assert.deepEqual(fehler,[])
   console.log('Melden, Ausfall, Prüfung und Freigabe mit drei Konten und zwei Fenstergrößen bestanden.')
 } finally {

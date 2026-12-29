@@ -118,12 +118,20 @@ async function laden(seit) {
 }
 
 async function schreiben(paket) {
+  const headers={'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)}
+  const mitAnhang=paket.bilder?.length && paket.aenderungen?.some(anhangMitWahl)
+  const mitBeitrag=paket.aenderungen?.some(({bereich,wert})=>{
+    const alt=grundstand.get(bereich+'/'+wert.id)
+    return meinungswahlNoetig(bereich,wert,alt && JSON.parse(alt),profil().name)
+  })
+  const anfrageDaten={...paket}
+  if ((mitAnhang || mitBeitrag) && !await meldestelle.vorBeitrag(anfrageDaten)) return {status:412}
   const pruefung=profil().virenpruefung && paket.bilder?.some(b=>!b.format.startsWith('image/'))
   const text=profil().virenpruefung==='lokal'?'Lokaler Test der Dateiprüfung …':'Dateien werden auf Schadsoftware geprüft …'
   const timer=pruefung?setTimeout(()=>hinweis(text),800):null
   try {
     return await fetch('/api/stand',{
-      method:'PUT',headers:{'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)},body:JSON.stringify(paket)
+      method:'PUT',headers,body:JSON.stringify(anfrageDaten)
     })
   } finally {
     clearTimeout(timer)
@@ -350,6 +358,7 @@ async function eintragUebertragen(bereich,wert,alt) {
     const antwort=await schreiben(paket)
     const hinweisDatei=dateifehler(antwort)
     if (hinweisDatei) return hinweisDatei
+    if (antwort.status===412) return 'Nicht gesendet. Dein Entwurf bleibt hier. Bitte prüfe beim Senden deine Auswahl zu politischen Meinungen.'
     if (antwort.status===429) return 'Zu viele Versuche. Bitte warte zehn Minuten und versuche es erneut.'
     if (antwort.status===413) return 'Die Anhänge sind nach der Verarbeitung zu groß. Entferne oder verkleinere ein Bild und versuche es erneut.'
     if (antwort.status===409) return 'Der Stand hat sich geändert. Prüfe den aktuellen Eintrag vor einem weiteren Versuch.'
@@ -394,6 +403,11 @@ async function speichern() {
       if (paket.aenderungen?.length===0) continue
       const antwort=await schreiben(paket)
       if (antwort.status===401) return zurStartseite()
+      if (antwort.status===412) {
+        offen=true
+        fehlerZeigen('Noch nicht gespeichert. Bitte prüfe deine Auswahl zu politischen Meinungen.',sichern,'Auswahl prüfen')
+        return
+      }
       if (antwort.status===409 && ((!versuche && await artikelAbgleichen(paket)) || await stimmenAbgleichen(paket,versuche))) {
         versuche++
         offen=true

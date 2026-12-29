@@ -4,6 +4,8 @@ Mit diesem MCP-Server kann dein KI-Agent in MITTE OS mitarbeiten: Aufgaben lesen
 
 ## Per Link verbinden
 
+Die lokale und die verbundene KI-App können keine Einwilligung erteilen, widerrufen oder eine Erklärung für einen einzelnen Beitrag abgeben. Bei fehlender gültiger Einwilligung können sie keine Diskussionen, Diskussionsantworten, neuen Bewertungen oder Umfragen einstellen. Nutze dafür die Oberfläche und entscheide selbst. Gewöhnliche Aufgaben bleiben bearbeitbar. Gib der App nur Zugriff auf Informationen, die du mit ihr teilen darfst. Die Einwilligung zur internen Diskussion deckt keine Weitergabe an KI-Anbieter ab.
+
 Die Adresse findest du unter **[MCP-Verbindungen](https://mitte.de/os/verbindungen)**.
 
 1. Füge in deiner KI-App einen eigenen MCP-Server hinzu. Verwende für MITTE OS die Adresse `https://mitte.de/mcp`. Wähle, falls gefragt, „Streamable HTTP“ für die Übertragung und „OAuth“ für die Freigabe im Browser. Die App muss sich selbst registrieren können. Es gibt keinen persönlichen Schlüssel zum Einfügen.

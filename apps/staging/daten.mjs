@@ -1,4 +1,6 @@
 import { isDeepStrictEqual as gleich } from 'node:util'
+import { meinungswahlNoetig, anhangMitWahl } from '../web/meinungen.js'
+import { meinungswahlPruefen } from './einwilligung.mjs'
 import { auswerten } from '../api/umfragen.mjs'
 import { diskussionPlanen, hinweisPlanen } from './versandplan.mjs'
 import { bisherigeZeiten, zeitVergeben } from './zeitangaben.mjs'
@@ -259,6 +261,7 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
   const alt=liste[i]
   bisherigeZeiten(wert,alt)
   const e=validieren(bereich,wert,alt,jetzt,profil)
+  if (meinungswahlNoetig(bereich,e,alt,profil.name)) await meinungswahlPruefen(db,profil)
   if (alt) {
     // Auch ein altes Fenster oder eine KI-App darf eine laufende Prüfung nicht überschreiben.
     const {rows}=await db.query("SELECT nr FROM mitte.meldung WHERE bereich=$1 AND eintrag=$2 AND stand='offen' AND verdeckt",[bereich,e.id])
@@ -381,6 +384,7 @@ export function umfrageErgebnis(pool,profil,id,befehl,bereich='fragen',nr=0) {
       for (const k of konten.rows) namen.set(k.id,k.name)
     }
     const ergebnis=auswerten(vorgabe,eintrag.verlauf??[],stimmen,profil.id,befehl,namen)
+    if (schreiben && befehl.auswahl.length) await meinungswahlPruefen(db,profil)
     if (schreiben) await db.query('UPDATE mitte.eintrag SET umfrage=$2 WHERE bereich=$3 AND id=$1',[id,daten,bereich])
     return ergebnis
   })
@@ -490,6 +494,8 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
     pruefe(groesse<=25*1024*1024,413)
     vorbereitet.push(b)
   }
+  const mitAnhang=bilder.length && aenderungen.some(anhangMitWahl)
+  if (mitAnhang) await meinungswahlPruefen(pool,profil)
   await freigeben(vorbereitet,speicher?.pruefen)
   try {
     // Beim Hochladen bleibt die Datenbank für andere Mitglieder frei.
@@ -499,6 +505,7 @@ export async function speichern(pool,profil,anfrage,speicher,versand) {
     }
     return await transaktion(pool,async db=>{
       await schreibzugriff(db,profil)
+      if (mitAnhang) await meinungswahlPruefen(db,profil)
       const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil)
       const jetzt=structuredClone(daten)
       const antwort={fassungen:{},nummern:{}}
