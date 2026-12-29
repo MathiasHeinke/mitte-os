@@ -33,7 +33,7 @@ Der private Schlüssel `Mitte.Windows.Beta.1` liegt nicht exportierbar im Window
 
 Vor einem Wechsel des Rechners oder des Windows-Kontos eine Übergangsversion mit dem neuen öffentlichen Schlüssel bauen. Ihre Liste noch mit dem bisherigen Schlüssel autorisieren und für ältere Installationen erreichbar halten. Die neue Fassung braucht dafür eine eigene Kanaladresse. Ohne Zugriff auf den alten Schlüssel bleibt die einmalige Neuinstallation über das vorhandene Programm.
 
-## Weblinks ab v0.5 vorbereiten
+## Weblinks für die Desktop-Version 0.2.0.5 vorbereiten
 
 Der signierte Installer enthält für [Apps für Websites](https://learn.microsoft.com/en-us/windows/apps/develop/launch/web-to-app-linking) ein kleines, separat signiertes Windows-Paket. Es registriert nur `mitte.de` und übergibt die Adresse über das vorhandene Mitte-Protokoll. Die bisherige Installation, ihr Profil und die Updates bleiben getrennt von diesem Paket. Die Testversion registriert keine Website.
 
@@ -121,7 +121,7 @@ Für andere Signaturwege in einer neuen PowerShell den exakten Zertifikatsnamen 
 
 ### Signierte Pakete erstellen
 
-Vor dem Bau in [package.json](package.json) die dreiteilige technische `version` und die öffentliche `mitteVersion` kontrollieren. Für jedes Update muss die technische Version steigen. In derselben PowerShell in `apps/desktop` mit `npm run paket:windows-signiert` beide Architekturen zusammen bauen. Dieser Befehl startet die Signierung. Er veröffentlicht nichts. Der Paketbau verlangt signierte Apps, Deinstallationsprogramme, beide NSIS-Installer und den Starter. Anschließend prüft er Paketinhalt, Updatekanal, Herausgeber, Signaturen und Zeitstempel von Apps, Installern und Starter. Das Ergebnis liegt unter `ausgabe/windows/Signiert/Freigabe-<Version>`.
+Vor dem Bau in [package.json](package.json) die dreiteilige technische `version` (0.2.5) und die öffentliche `mitteVersion` (0.2.0.5) kontrollieren. Für jedes Update muss die technische Version steigen. In derselben PowerShell in `apps/desktop` mit `npm run paket:windows-signiert` beide Architekturen zusammen bauen. Dieser Befehl startet die Signierung. Er veröffentlicht nichts. Der Paketbau verlangt signierte Apps, Deinstallationsprogramme, beide NSIS-Installer und den Starter. Anschließend prüft er Paketinhalt, Updatekanal, Herausgeber, Signaturen und Zeitstempel von Apps, Installern und Starter. Das Ergebnis liegt unter `ausgabe/windows/Signiert/Freigabe-<Version>`.
 
 Für die Abnahme zwei signierte Versionen in einer isolierten Prüfung verwenden. Auf x64 und ARM64 mit einem Testkonto Installation, Versionswechsel, Downloadabbruch, Wiederholung, Deinstallation und erneute Installation prüfen. Auch den Herausgeber der installierten `Uninstall Mitte.exe` prüfen. Bei minimierter App und nach Klick auf das X müssen Benachrichtigungen ohne Nachrichteninhalt eintreffen. Der Klick soll das richtige Gespräch öffnen. Die lokalen Update-Tests verwenden einen HTTP-Dienst auf 127.0.0.1 und simulieren die Zertifikatsprüfung. Sie führen keine heruntergeladene Datei aus.
 
