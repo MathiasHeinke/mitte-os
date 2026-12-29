@@ -169,6 +169,7 @@ struct Wiederholen: View {
 // Bei einem Rechteentzug dürfen auch zuvor sichtbare Inhalte nicht stehen bleiben.
 struct DienstAnsicht<Inhalt: View>: View {
     @EnvironmentObject private var modell: MitteModell
+    @Environment(\.scenePhase) private var phase
     let pfad: String
     var seiten: Bool
     var verfolgen: Bool
@@ -209,7 +210,17 @@ struct DienstAnsicht<Inhalt: View>: View {
                 ProgressView("Wird geladen …").frame(maxWidth: .infinity, minHeight: 150)
             }
         }
-        .task(id: pfad + ":" + String(verfolgen ? modell.aktualisierung : 0)) { await holen() }
+        .task(id: pfad + ":" + String(verfolgen ? modell.aktualisierung : 0)) {
+            await holen()
+            // Auch nach einer Meldung im Web geöffnete Details neu prüfen.
+            // Die bereits geladenen Listenseiten und Entwürfe bleiben erhalten.
+            guard !modell.istDemo, verfolgen, !seiten,
+                  ["tasks/", "discussions/", "events/"].contains(where: { pfad.hasPrefix($0) }) else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                if phase == .active && modell.phase == .bereit { await holen() }
+            }
+        }
     }
 
     @MainActor private func holen(weiter: Bool = false) async {

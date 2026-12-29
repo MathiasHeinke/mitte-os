@@ -114,6 +114,7 @@ struct BeitragText: View {
             }
         }
         .sheet(item: $datei) { Vorschau(anhang: $0) }
+        .onChange(of: text) { datei = nil }
     }
 
     private func formatiert(_ inhalt: String) -> Text {
