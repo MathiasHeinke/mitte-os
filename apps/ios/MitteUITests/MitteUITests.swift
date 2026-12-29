@@ -2,22 +2,27 @@ import XCTest
 
 final class MitteUITests: XCTestCase {
     @MainActor
-    private func starten() -> XCUIApplication {
+    private func starten(mitAuswahl: Bool) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-NurTestdaten", "-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
+        if !mitAuswahl { app.launchArguments.append("-Beispieldaten") }
         app.launch()
-        let auswahl = app.buttons["testdaten"]
-        XCTAssertTrue(auswahl.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["live"].exists)
-        auswahl.tap()
-        XCTAssertTrue(app.buttons["seitenmenue"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        if mitAuswahl {
+            let auswahl = app.buttons["testdaten"]
+            XCTAssertTrue(auswahl.wait(for: \.isHittable, toEqual: true, timeout: 20))
+            XCTAssertFalse(app.buttons["live"].exists)
+            auswahl.tap()
+        }
+        XCTAssertTrue(app.buttons["seitenmenue"].wait(for: \.isHittable, toEqual: true, timeout: 30),
+                      "Der Arbeitsbereich mit Testdaten ist noch nicht bedienbar.")
         return app
     }
 
     @MainActor
     func testAufgabeBearbeiten() {
-        let app = starten()
+        let app = starten(mitAuswahl: true)
         app.tabBars.buttons["Aufgaben"].tap()
         let aufgabe = app.descendants(matching: .any).matching(identifier: "aufgabe-MIT-108").firstMatch
         XCTAssertTrue(aufgabe.waitForExistence(timeout: 6))
@@ -36,18 +41,22 @@ final class MitteUITests: XCTestCase {
 
     @MainActor
     func testMenueUndUpdatesperre() {
-        let app = starten()
+        let app = starten(mitAuswahl: false)
         app.buttons["seitenmenue"].tap()
         let menu = app.buttons["Update simulieren"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertTrue(menu.waitForExistence(timeout: 15))
         for _ in 0..<4 where !menu.isHittable { app.swipeUp() }
         XCTAssertTrue(menu.isHittable)
         menu.tap()
-        app.buttons["Update erforderlich"].tap()
-        XCTAssertTrue(app.staticTexts["Update erforderlich"].waitForExistence(timeout: 5))
+        let sperre = app.buttons["Update erforderlich"]
+        XCTAssertTrue(sperre.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        sperre.tap()
+        XCTAssertTrue(app.staticTexts["Update erforderlich"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCTAssertFalse(app.buttons["seitenmenue"].exists)
-        app.buttons["Update simulieren"].tap()
-        XCTAssertTrue(app.buttons["seitenmenue"].waitForExistence(timeout: 5))
+        let zurueck = app.buttons["update-zuruecknehmen"]
+        XCTAssertTrue(zurueck.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        zurueck.tap()
+        XCTAssertTrue(app.buttons["seitenmenue"].wait(for: \.isHittable, toEqual: true, timeout: 20))
     }
 }

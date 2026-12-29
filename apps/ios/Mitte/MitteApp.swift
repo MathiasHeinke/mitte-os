@@ -93,6 +93,7 @@ private struct Einstieg: View {
                             Text("Aktualisiere MITTE, um deinen Arbeitsbereich wieder zu öffnen.")
                             if modell.istDemo {
                                 Button("Update simulieren") { modell.demoVersion(.aktuell) }.buttonStyle(.borderedProminent)
+                                    .accessibilityIdentifier("update-zuruecknehmen")
                             } else if let url = modell.version?.updateUrl {
                                 if let version = modell.version {
                                     Text("Neue Version \(version.latestVersion)").font(.subheadline)
