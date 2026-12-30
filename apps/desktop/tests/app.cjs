@@ -673,8 +673,17 @@ async function pruefen() {
           await programm.evaluate(({session}, ort) => {
             const sitzung = session.fromPartition('persist:mitte-os')
             sitzung.webRequest.onBeforeRequest({urls: [ort + '/api/*']}, (_anfrage, antwort) => antwort({cancel: true}))
-            return sitzung.clearStorageData({storages: ['cookies']})
           }, ort)
+          // Eine schon laufende Verlängerung kann den Cookie nach dem Löschen erneut setzen.
+          // Mit dem echten Testdienst die Sitzung serverseitig ablaufen lassen.
+          await webseite('!verlaengerungLaeuft && !schreibt && !offen')
+          if (datenbank) {
+            const abgelaufen = await pool.query(`UPDATE mitte.sitzung SET bis=now()-interval '1 second'
+              WHERE konto=(SELECT id FROM mitte.konto WHERE mail=$1) AND bis>now()`, [person.mail])
+            assert.ok(abgelaufen.rowCount > 0, 'Aktive Testsitzung vor dem Ablauf')
+          } else {
+            await programm.evaluate(({session}) => session.fromPartition('persist:mitte-os').clearStorageData({storages: ['cookies']}))
+          }
           await arbeitsbereich.reload({timeout: 10000})
         } finally {
           await programm.evaluate(({session}) => session.fromPartition('persist:mitte-os').webRequest.onBeforeRequest(null))
