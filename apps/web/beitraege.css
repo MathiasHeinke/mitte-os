@@ -237,7 +237,7 @@
 
 /* Die Korrektur bleibt direkt am Kommentar. Das Antwortfeld darunter bleibt unabhängig. */
 .beitragskopf .bearbeitet {margin-top:0;color:var(--leise);font-size:12px}
-.beitragskopf .symbol {width:24px;height:20px}
+.beitragskopf .reaktionen {align-items:center;gap:3px}
 .beitragskopf .symbol svg {width:14px;height:14px}
 .fortsetzung .wortlaut:not(:has(form)) {
   display:grid;
@@ -251,6 +251,3 @@
 [data-korrektur] .aktionen {margin-top:7px;gap:6px}
 [data-korrektur] textarea {field-sizing:content;min-height:60px}
 [data-korrektur] [role=alert] {margin:0 0 6px}
-@media (pointer:coarse) {
-  .beitragskopf .symbol {width:32px;height:30px}
-}
