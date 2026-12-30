@@ -11,6 +11,20 @@ test('Direktlinks bleiben unabhängig von der Projektzuordnung',()=>{
   assert.deepEqual(oeffnen('aufgabe/a1?aus=//fremd')[0],['Aufgaben','aufgaben'])
 })
 
+test('Von Start bleiben die Liste und der Eintrag im Seitenpfad erreichbar',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  const start=['Start','start'],aufgaben=['Aufgaben','aufgaben'],diskussionen=['Diskussionen','fragen']
+  oeffnen('start')
+  const link=ausfuehren("ausListe('aufgabe/a1')")
+  assert.deepEqual(oeffnen(link),[start,aufgaben,['MIT-01',link]])
+  assert.deepEqual(oeffnen('aufgabe/a1/bearbeiten?aus=start'),[start,aufgaben,['MIT-01',link],['Bearbeiten']])
+  const titel=ausfuehren("findeFrage('modelle').titel")
+  assert.deepEqual(oeffnen('frage/modelle?kommentar=2&aus=start'),[start,diskussionen,[titel]])
+  assert.deepEqual(oeffnen('frage/neu?aus=start'),[start,diskussionen,['Neue Frage']])
+  ausfuehren("findeFrage('modelle').umfrage={zentral:true}")
+  assert.deepEqual(oeffnen('frage/modelle?aus=start'),[start,['Abstimmungen','abstimmungen'],[titel]])
+})
+
 test('Die Roadmap zählt keine abgelehnten Aufgaben und behält die gewählte Projektansicht',()=>{
   const {oeffnen,ausfuehren}=arbeitsbereich()
   oeffnen('roadmap')

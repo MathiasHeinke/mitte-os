@@ -128,6 +128,11 @@ function navigationspfad() {
   const raum = seite==='nachrichten' && gemeinsam.gespraeche().find(g=>g.ziel===weg())
   const quelle=einstieg()
   const pfad=rueckweg(quelle)
+  // Start ist der Rückweg. Der passende Menüpunkt führt direkt zur Liste.
+  if (quelle==='start' && (seite==='aufgabe' || seite==='frage')) {
+    const liste=menueZiel()
+    pfad.push([bereiche[liste][0],liste])
+  }
   const von=(titel,ziel)=>pfad.length?pfad:[[titel,ziel]]
   if (seite==='projekt') {
     if (id==='neu') return pfad.length?[...pfad,['Neues Projekt']]:[]

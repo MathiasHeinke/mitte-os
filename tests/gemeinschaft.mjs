@@ -234,6 +234,27 @@ async function loeschenPruefen(a,b) {
   // Die Verwaltung kann auch fremde Beiträge löschen, selbst nach dem Abschluss.
   await u.pool.query('UPDATE mitte.konto SET verwaltung=true WHERE name=$1',[ich])
   try {
+    await oeffnen(a,ziel)
+    for (const width of [375,1280]) {
+      await a.setViewportSize({width,height:880})
+      await foto(a,'kommentarsymbole-'+width)
+      const mitte=el=>{
+        const {x,y,width,height}=el.getBoundingClientRect()
+        return [x+width/2,y+height/2]
+      }
+      const spalten=[]
+      for (const [i,aktion] of [[1,'Kommentar bearbeiten'],[2,'Kommentar melden']]) {
+        const links=zeile(a,i).getByRole('button',{name:aktion})
+        const [x,y]=await links.locator('svg').evaluate(mitte)
+        const [rechts,hoehe]=await papierkorb(a,i).locator('svg').evaluate(mitte)
+        assert.ok(Math.abs(y-hoehe)<1,aktion+' und Papierkorb auf gleicher Höhe')
+        assert.ok(x<rechts,aktion+' links vom Papierkorb')
+        spalten.push([x,rechts])
+        await links.press('Tab')
+        assert.ok(await papierkorb(a,i).evaluate(el=>el===document.activeElement))
+      }
+      assert.deepEqual(spalten[0],spalten[1],'Gleiche Spalten für eigene und fremde Kommentare')
+    }
     await speichern(b,()=>b.click('[data-aktion="frage-status"]'))
     await oeffnen(b,ziel)
     assert.equal(await b.getByRole('button',{name:'Kommentar löschen'}).count(),0)
@@ -1006,7 +1027,14 @@ try {
   assert.equal(new URL(b.url()).pathname,'/os/start')
   await privat(b,'.eingang a.reihe:has-text("Welche Projekte brauchen noch Hilfe?")')
   await b.getByRole('heading',{name:'Welche Projekte brauchen noch Hilfe?'}).waitFor()
-  await b.getByRole('navigation',{name:'Seitenpfad'}).getByRole('link',{name:'Start'}).click()
+  const seitenpfad=b.getByRole('navigation',{name:'Seitenpfad'})
+  const diskussionen=seitenpfad.getByRole('link',{name:'Diskussionen'})
+  assert.equal(await diskussionen.getAttribute('href'),'/os/fragen')
+  const fenster=b.viewportSize()
+  await b.setViewportSize({width:320,height:720})
+  assert.ok(await diskussionen.evaluate(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth))
+  await b.setViewportSize(fenster)
+  await seitenpfad.getByRole('link',{name:'Start'}).click()
   assert.equal(await b.locator('.eingang + section h2').innerText(),'Aktuelle Diskussionen')
   assert.equal(await b.locator('.eingang a.reihe').count(),1)
   assert.equal(await b.locator('.eingang details').count(),0)
