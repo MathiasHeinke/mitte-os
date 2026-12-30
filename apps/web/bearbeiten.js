@@ -190,13 +190,14 @@ function speichereProjekt(inhalt) {
 
 const eigenschaft = (name,titel,optionen) =>
   `<select name="${name}" aria-label="${titel}">${optionen}</select>`
-function aufgabenFelder(a) {
+function aufgabenFelder(a,gebunden=a.unterchat) {
   const auswahl = (name,liste) => Object.entries(liste).map(([k,t])=>option(k,t,a[name])).join('')
   const bisher=a.person && !mitgliedskonto(a.person)?option(a.person,a.person+' (inaktiv)',a.person):''
   return eigenschaft('status','Status',auswahl('status',aufgabenStatus))+
     eigenschaft('prioritaet','Priorität',auswahl('prioritaet',prioritaeten))+
     eigenschaft('person','Verantwortlich',option('','Nicht zugewiesen',a.person)+bisher+teamnamen().map(n=>option(n,n,a.person)).join(''))+
-    eigenschaft('projekt','Projekt',option('','Ohne Projekt',a.projekt)+projektOptionen(a.projekt))+
+    (gebunden?`<span>Projekt: ${projektname(a.projekt)}<input type="hidden" name="projekt" value="${text(a.projekt)}"></span>`:
+      eigenschaft('projekt','Projekt',option('','Ohne Projekt',a.projekt)+projektOptionen(a.projekt)))+
     releaseFeld(a.projekt,a.release)
 }
 function startpersonWaehlen(titel,entwurf,uebernehmen) {
@@ -296,6 +297,8 @@ function neueAufgabeProjekt() {
 function aufgabenEditor() {
   const alt=aufgaben.find(a=>a.id===id)
   const quelle=!alt && reiter?.startsWith('aus-')?findeFrage(reiter.slice(4)):null
+  const nr=alt?.unterchat || unterchat.nummer(quelle)
+  if (nr<0) return kopf('Unterchat nicht gefunden')
   const p=alt?null:findeProjekt(reiter)
   const filter=einstieg().split('/')
   const a=vorlage()||alt||{
@@ -303,14 +306,15 @@ function aufgabenEditor() {
     person:filter[0]==='aufgaben' && filter[1]==='meine'?profil().name:'',
     status:'offen',release:new URLSearchParams(location.search).get('release')
   }
-  const ziel=alt?mitEinstieg('aufgabe/'+id):einstieg() || (p?'projekt/'+p.id+'/arbeit':quelle?(beschluss(quelle)?'entscheidung/':'frage/')+quelle.id:'aufgaben')
+  const ziel=alt?mitEinstieg('aufgabe/'+id):nr?'frage/'+quelle.id+'?unterchat='+nr:einstieg() || (p?'projekt/'+p.id+'/arbeit':quelle?(beschluss(quelle)?'entscheidung/':'frage/')+quelle.id:'aufgaben')
   return `<form class="objekt-editor" data-editor id="aufgaben-editor" data-zurueck="${ziel}">
     ${titelFeld('Aufgabentitel',a.titel)}
-    <div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
+    <div class="metadaten eigenschaften">${aufgabenFelder(a,nr)}</div>
     ${editorText('inhalt','Was möchtest du erreichen?',a.inhalt)}
     ${alt?.umfrage?`<p class="leise">Die Umfrage „${text(alt.umfrage.titel)}“ bleibt unverändert.</p>`:''}
     ${hilfeFelder(a)}
-    ${quelle?`<a class="weiter ursprung" href="/os/${beschluss(quelle)?'entscheidung':'frage'}/${quelle.id}">${icon('diskussion',16)}${text(quelle.titel)}</a>`:''}
+    ${quelle && nr?`<a class="weiter ursprung" href="${unterchat.pfad(quelle,nr)}">Unterchat · ${text(quelle.titel)}</a>`:
+      quelle?`<a class="weiter ursprung" href="/os/${beschluss(quelle)?'entscheidung':'frage'}/${quelle.id}">${icon('diskussion',16)}${text(quelle.titel)}</a>`:''}
     ${editorAktionen(alt?'Speichern':'Aufgabe erstellen')}
   </form>`
 }
@@ -322,6 +326,9 @@ function speichereAufgabe({titel,inhalt,umfrage,projekt,release='',prioritaet,st
   if (!a) {
     const ursprung=reiter?.startsWith('aus-') && findeFrage(reiter.slice(4))
     a={id:neuId(),nummer:Math.max(0,...aufgaben.map(a=>a.nummer))+1,erstelltVon:profil().name,kommentare:[],frage:ursprung?.id}
+    const nr=unterchat.nummer(ursprung)
+    if (nr<0 || (nr && projekt!==ursprung.projekt)) return hinweis('Bitte prüfe den Unterchat und das Projekt.')
+    if (nr) a.unterchat=nr
     aufgaben.unshift(a)
   }
   if (umfrage) a.umfrage=umfrage
@@ -358,6 +365,7 @@ function fragenEditor() {
       ${vorstellung || zentral?'':umfragen.schalter(f)}
       ${bezug?`<label class="zeile" ${f.projekt!=='agenten'?'hidden':''}><input type="checkbox" name="bezug" ${f.bezug?'checked':''}> Mit Entwurf „${beispiele[g][t][0]}“ verbinden</label>`:''}
     </div>
+    ${vorstellung || zentral?'':unterchat.eingabe(thema,f.abschnitt)}
     ${vorstellung?`<section id="vorstellungsfragen">
       <h2>Schön, dass du dabei bist!</h2>
       <p>Wir wollen eine Demokratie gestalten, in der alle mitreden und mitentscheiden können. Erzähl uns, was dich zu MITTE führt. Such dir gern eine Frage aus, die dich besonders bewegt.</p>
@@ -381,6 +389,10 @@ function speichereFrage(eingabe) {
   if (eingabe.mitUmfrage && !f.vorstellung) {
     f.umfrage=umfragen.vorgabe(eingabe)
     if (!f.umfrage) return
+  }
+  if (!profil().staging && eingabe.abschnitt) {
+    if (!projekt || projekt!==quelle.thema) return hinweis('Der Abschnitt gehört zum ursprünglichen Projekt. Entferne den Abschnitt oder wähle das Projekt erneut.')
+    f.abschnitt=eingabe.abschnitt
   }
   if (quelle.ansicht && projekt==='werkstatt') f.ansicht=true
   fragen.unshift(f)

@@ -3,6 +3,7 @@ import { lokaleTermine, kalender, terminVorschau } from './termine.mjs'
 import { konferenzZugang, konferenzKopf, einlass } from './konferenz.mjs'
 import { auswerten, lokaleUmfragen, umfrageOrt } from './umfragen.mjs'
 import { appDownloads } from './app-download.mjs'
+import unterchat from '../web/unterchat.js'
 import nachrichtenregeln from '../web/lesestand.js'
 import { beteiligt, empfaenger, lokaleNachrichten } from './nachrichten.mjs'
 import { anpassen, persoenlicherBefehl } from './persoenlich.mjs'
@@ -165,6 +166,7 @@ export function lokalerDienst(datei,website=nachbarseite,erweiterung) {
     lokaleUmfragen(paket.daten,alt,profil)
     if (!zustimmungenGueltig(paket.daten.fragen,alt?.fragen,profil.name)) return 403
     if (!lokaleKommentareGueltig(alt,paket.daten,profil.name)) return 403
+    if (!unterchat.gueltig(alt,paket.daten,profil.name)) return 403
     const nachrichten=lokaleNachrichten(alt?.nachrichten||[],paket.daten.nachrichten,profil.name,paket.daten.konten)
     if (!nachrichten) return 403
     const inhalt=JSON.stringify(paket.daten)

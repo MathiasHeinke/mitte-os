@@ -141,6 +141,8 @@ function navigationspfad() {
     return [...basis,[b?b.ergebnis:frage.titel,mitEinstieg((b?'entscheidung/':'frage/')+frage.id)],[b?'Wieder öffnen':'Entscheidung festhalten']]
   }
   if (frage) {
+    if (projekt && unterchat.nummer(frage)>0) return [[projekt.titel,'projekt/'+projekt.id+'/fragen'],
+      [frage.abschnitt || 'Fragen','projekt/'+projekt.id+'/fragen'],['Unterchat']]
     const filter=themenpfad(reiter)
     const basis=pfad.length?pfad:rueckweg((istAbgeschlossen(frage)?'abgeschlossen':'fragen')+filter)
     return [...basis,[frage.titel]]
@@ -375,10 +377,10 @@ function listeAbgleichen(liste,eintraege,pfad,motiv) {
 }
 
 function markiereMenue(navigation,ziel) {
-  const bisher=navigation.querySelector('a[aria-current]')
+  const bisher=navigation.querySelector('a[aria-current]:not(#projektspalte a)')
   if (bisher?.getAttribute('href')==='/os/'+ziel) return
   bisher?.removeAttribute('aria-current')
-  const link=Array.from(navigation.querySelectorAll('a[href]')).find(a=>a.getAttribute('href')==='/os/'+ziel)
+  const link=Array.from(navigation.querySelectorAll('a[href]:not(#projektspalte a)')).find(a=>a.getAttribute('href')==='/os/'+ziel)
   link?.setAttribute('aria-current','page')
 }
 
@@ -413,6 +415,7 @@ function leiste() {
   listeAbgleichen($('#liste-projekte'),sortierteProjekte(),'projekt/',zeichen)
   listeAbgleichen($('#liste-teams'),daten.teams,'teams/',teambild)
   markiereMenue(navigation,menueZiel())
+  projektspalte.anzeigen()
   zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)
   zaehlerAktualisieren($('.zahl.fragen'),offene().filter(f=>!f.vorstellung).length)
   navigation.querySelector('a[href="/os/neuigkeiten"]').hidden=persoenlich().neuigkeiten===aktuelleVersion

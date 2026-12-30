@@ -11,7 +11,7 @@ const pfade={menue:'start',aufgabe:'aufgabe/a3',liste:'aufgaben',projekt:'projek
 const dateien=['beispiele','zugang','lesestand','gemeinsam','bewerbungen','markdown-it/markdown-it.umd.min',
   'beitraege','verweise','persoenlich','start','arbeit','releaseplanung','feedback','befehle','navigation',
   'umfragen','abstimmungen','termine','umfrageanhaenge','bearbeiten',
-  'dokumentation','bildzeichen','mitte'].map(n=>n+'.js')
+  'dokumentation','bildzeichen','unterchat','mitte'].map(n=>n+'.js')
 const fest=Object.fromEntries(dateien.map(n=>[n,web(n)]))
 const vorlauf=`
   const leer={addEventListener(){}}

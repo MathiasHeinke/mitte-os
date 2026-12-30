@@ -9,10 +9,11 @@ async function einrichten(ort) {
   const {cookie,ziel,zweitprofil,vorab}=JSON.parse(readFileSync(0,'utf8'))
   const [name,value]=cookie.split('=')
   if(name!=='mitte_os_'+new URL(ort).port || !/^[a-f0-9]{64}$/.test(value) ||
-    !/^(?:aufgaben|aufgabe\/[a-z0-9-]+)$/.test(ziel)) throw Error('Ungültiger lokaler Start.')
+    !/^(?:projekt\/plattform\/fragen|aufgaben|aufgabe\/[a-z0-9-]+)$/.test(ziel)) throw Error('Ungültiger lokaler Start.')
   await session.fromPartition('persist:mitte-os').cookies.set({url:ort,name,value,path:'/',httpOnly:true,sameSite:'strict'})
   gast=zweitprofil===true
   zusaetzlich=vorab===true?'?ki=1':''
+  if(ziel==='projekt/plattform/fragen') return ort+'/os/frage/profil?unterchat=1&aus=projekt/plattform/fragen'
   return ort+'/os/'+ziel+zusaetzlich
 }
 

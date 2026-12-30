@@ -7,6 +7,7 @@ import {once} from 'node:events'
 import {randomBytes} from 'node:crypto'
 import {lokalerDienst} from '../api/dienst.mjs'
 import {stagingseite} from '../api/website.mjs'
+import {projektprobe} from './projektprobe.mjs'
 import {mitTeam} from './parallel/dienst.mjs'
 import {pruefe} from './modelle.mjs'
 
@@ -49,10 +50,10 @@ export async function lokal(ordner,optionen={}) {
   const konten=new Set()
   let erweiterung
   const dienst=lokalerDienst(join(ordner,'mitte.sqlite'),stagingseite,
-    api=>erweiterung=mitTeam(api,{...optionen,ordner,konten}))
+    optionen.projektprobe?undefined:api=>erweiterung=mitTeam(api,{...optionen,ordner,konten}))
   const ende=()=>new Promise(ok=>dienst.close(()=>{sperre.close();ok()}))
   try {
-    await erweiterung.starten()
+    await erweiterung?.starten()
     dienst.listen(0,'127.0.0.1')
     await once(dienst,'listening')
     const ort='http://127.0.0.1:'+dienst.address().port
@@ -69,11 +70,12 @@ export async function lokal(ordner,optionen={}) {
     if(!stand.daten) {
       const daten={fassung:1,konten:stand.mitglieder,projekte:[{id:'plattform',titel:'MITTE OS',phase:4,
         ziel:'Mitglieder können Änderungen vorschlagen, zusammen erproben und nachvollziehbar prüfen.',person:'',team:''}],
-        aufgaben:[vorhaben],fragen:[],nachrichten:[],teams:[],dokumente:[],feedback:[]}
+        aufgaben:[structuredClone(vorhaben)],fragen:[],nachrichten:[],teams:[],dokumente:[],feedback:[]}
+      if (optionen.projektprobe) projektprobe(daten)
       const r=await fetch(url,{method:'PUT',headers,body:JSON.stringify({daten,version:stand.version,bilder:[]}),redirect:'error'})
       pruefe(r.ok,'Der lokale Arbeitsbereich konnte nicht eingerichtet werden ('+r.status+').')
     }
     const ziel=!stand.daten||stand.daten.aufgaben.some(a=>a.id===vorhaben.id)?'aufgabe/'+vorhaben.id:'aufgaben'
-    return {ort,profile,ende,ziel}
+    return {ort,profile,ende,ziel:optionen.projektprobe?'projekt/plattform/fragen':ziel}
   } catch(e) {await ende();throw e}
 }

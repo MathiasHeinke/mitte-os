@@ -163,7 +163,7 @@ function projektseite() {
   let inhalt
   if (aktuell==='fragen') {
     const anzahl=abgeschlossene().filter(filter).length
-    inhalt=fragenliste(offene().filter(filter),'Keine offenen Fragen',projekt.id)+`<div class="verteilt fragenoptionen">
+    inhalt=unterchat.gruppen(offene().filter(filter),projekt.id)+`<div class="verteilt fragenoptionen">
       ${knopf('frage','Frage zum Projekt stellen')}
       ${anzahl?`<a class="weiter" href="/os/abgeschlossen/${projekt.id}">Abgeschlossen (${anzahl}) ${icon('rechts',16)}</a>`:''}
     </div>`
@@ -227,6 +227,8 @@ function darfFrageSchliessen(f) {
   return (!profil().staging && !f.umfrage && !f.beitraege.some(b=>b.umfrage)) || profil().verwaltung || f.person===profil().name
 }
 function gespraech() {
+  const nr=unterchat.nummer(frage)
+  if (nr) return unterchat.ansicht(frage,nr)
   const f=frage, b=beschluss(f)
   const fertig=istAbgeschlossen(f)
   const alt=fertig?f.verlauf.slice(0,-1):f.verlauf
@@ -236,7 +238,7 @@ function gespraech() {
     ${icon(motiv,16)}<span>${titel}</span></button>`
   return `${kopf(text(f.titel))}
     <div class="autor fragenkopf">
-      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>`:'Allgemein'}</span></span>
+      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>${f.abschnitt?' · '+text(f.abschnitt):''}`:'Allgemein'}</span></span>
       ${frageMerken(f)}
     </div>
     ${f.grund?beitraege.lesen(f.grund):''}
@@ -260,7 +262,7 @@ function gespraech() {
 }
 
 // Entwürfe bleiben auch bei gleichlautenden Kennungen in verschiedenen Bereichen getrennt.
-const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id])
+const notizSchluessel = ()=>JSON.stringify([profil().name,seite,id,unterchat.nummer(frage)])
 // Ohne Nummer ist der Ausgangsbeitrag gemeint. Ältere Diskussionen haben dafür noch keine Listen.
 // In der Liste gilt die Bewertung immer der Frage, auch nach einer neuen Antwort.
 function stimmknoepfe(a,geschlossen,nummer='',inListe='') {
@@ -296,7 +298,7 @@ function erwaehnungWeiter(nummer) {
   return knopf('post-sprung',weiter?'Nächste Erwähnung '+icon('unten',14):'Erste Erwähnung '+icon('hoch',14),
     weiter??postSpruenge[0],'zum-antworttext')
 }
-function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
+function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false,zweig=null) {
   const ticket=seite==='feedback'
   const typ=diskussion?'beitrag':'kommentar'
   const {wert='',antwortAuf}=notizen.get(notizSchluessel())||{}
@@ -317,37 +319,40 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
   // Die Trennlinie bleibt für diesen Besuch stehen, auch wenn der Lesestand fortschreitet.
   if (diskussion && neuAb<0) neuAb=ersteUngelesene(frage)
   const zeilen=eintraege.map((a,i)=>{
+    if (zweig && !zweig.has(i+1)) return ''
     const davor=eintraege[i-1]
     const folge=!diskussion && davor && a.person===davor.person && a.zeit-davor.zeit<300000
     const zeit=`<time datetime="${new Date(a.zeit).toISOString()}" title="${datum(a.zeit)} · ${new Date(a.zeit).toLocaleTimeString('de-DE')}">${abstand(a.zeit)}</time>`
     const {stift,inhalt}=beitraege.korrektur(a,i,geschlossen)
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
     const reaktionen=diskussion?`
-      ${stimmknoepfe(a,geschlossen,i)}
+      ${zweig?'':stimmknoepfe(a,geschlossen,i)}
+      ${!zweig && !profil().staging && unterchat.wurzel(frage,i+1)?
+        `<a class="unterchat" href="${unterchat.pfad(frage,i+1)}">Unterchat ${icon('rechts',14)}</a>`:''}
       ${geschlossen?'':knopf('antwort',icon('chat',15)+' Antworten',i,'antwort')}
     `:''
     // Stimmen und Antworten stehen unter dem Beitrag, der Stift bleibt in der Kopfzeile.
-    const aktionen=stift?`<div class="reaktionen">${stift}</div>`:''
+    const aktionen=stift || zweig?`<div class="reaktionen">${zweig?reaktionen:''}${stift}</div>`:''
     const angaben=folge?'':profilverweis(a.person,`<strong>${text(a.person)}</strong>`)+zeit
-    const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
+    const linie=diskussion && !zweig && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
     return `${linie}<article data-verlauf-zeit="${Number(a.zeit)}" data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${text(a.person)}">
       <div class="wortlaut">
         ${angaben || markierung || aktionen?`<div class="beitragskopf">${angaben}${markierung}${aktionen}</div>`:''}
         ${zurueck && von.antwortAuf===i+1?`<button class="zum-antworttext" data-aktion="antwort-zurueck">${icon('unten',14)} Zurück zur Antwort von ${text(von.person)}</button>`:''}
-        ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i?zitat(a.antwortAuf,i+1):''}
+        ${diskussion && a.antwortAuf>0 && a.antwortAuf<=i && (!zweig || a.antwortAuf!==i)?zitat(a.antwortAuf,i+1):''}
         ${inhalt}
         ${a.umfrage?umfragen.rahmen(a,(diskussion?'fragen/':'aufgaben/')+id+'/'+(i+1)):''}
-        ${erwaehnungWeiter(i+1)}
-        ${reaktionen?`<div class="reaktionen unten">${reaktionen}</div>`:''}
+        ${zweig?'':erwaehnungWeiter(i+1)}
+        ${reaktionen && !zweig?`<div class="reaktionen unten">${reaktionen}</div>`:''}
       </div>
     </article>`
   }).join('')
-  const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':ticket?'Antwort':'Kommentar'}" placeholder="${diskussion?'Beitrag':ticket?'Antwort':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
+  const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':ticket?'Antwort':'Kommentar'}" placeholder="${zweig?'Im Unterchat':diskussion?'Beitrag':ticket?'Antwort':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
   const senden=`<button type="submit" class="primaer" aria-label="${diskussion?'Beitrag senden':ticket?'Antwort senden':'Kommentar senden'}" title="Senden (⌘ oder Strg + Eingabe)" ${wert.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
-  return `${erwaehnungWeiter(0)}<section class="austausch">
-    <h2>${diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${eintraege.length}</span>`:''}</h2>
+  return `${zweig?'':erwaehnungWeiter(0)}<section class="austausch${zweig?' zweigverlauf':''}">
+    <h2>${zweig?'Unterchat':diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${zweig?.size??eintraege.length}</span>`:''}${zweig?'<span class="sichtbarkeit">Für alle im Thread sichtbar</span>':''}</h2>
     ${zeilen}
-    ${ticket?'':termine.verlauf(seite,id)}
+    ${ticket || zweig?'':termine.verlauf(seite,id)}
     ${geschlossen?'':`<form id="${typ}">${diskussion?`<div class="antwortziel" aria-live="polite">${antwortVorschau(antwortAuf)}</div>`:''}${beitraege.feld(feld,senden)}</form>`}
   </section>`
 }
@@ -455,6 +460,7 @@ function zeichnen(abgleich=false) {
   document.body.classList.toggle('gast',!angemeldet())
   if (angemeldet()) leiste()
   else {
+    $('#projektspalte')?.remove()
     $('#navigation').replaceChildren()
     $('header').replaceChildren()
   }
@@ -515,6 +521,7 @@ function wechselSeite(zurueck=false) {
     Array.from(document.querySelectorAll('[data-nachricht]')).find(e=>e.dataset.nachricht===nachricht):
     document.querySelectorAll('.austausch .beitragszeile')[nummer-1]
   if (stelle) weiterlesen(stelle)
+  else if (seite==='frage' && unterchat.nummer(frage)) return zielGelesen()
   else if (treffer) beitragZeigen(treffer)
   else if (seite==='wissen' && reiter==='kommentare') {
     const feld=$('.doku-artikel #kommentar textarea')
@@ -627,7 +634,9 @@ hauptteil.addEventListener('submit',e=>{
   } else {
     if (!frage || istAbgeschlossen(frage)) return
     frage.zeit=zeit
-    const antwortAuf=notizen.get(notizSchluessel())?.antwortAuf
+    const nr=unterchat.nummer(frage)
+    const antwortAuf=notizen.get(notizSchluessel())?.antwortAuf || nr
+    if (nr && (nr<0 || !unterchat.zweig(frage.beitraege,nr).has(antwortAuf))) return hinweis('Öffne den Unterchat erneut.')
     const beitrag={person,inhalt,zeit,anzahl:0,zustimmung:[],...umfrage && {umfrage}}
     if (antwortAuf) beitrag.antwortAuf=antwortAuf
     frage.beitraege.push(beitrag)
