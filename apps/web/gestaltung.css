@@ -220,6 +220,8 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
 .pfad {gap:9px;min-width:0;flex:1}
 .pfad [aria-current],header button:hover,.pfad a:hover {color:var(--schrift)}
 .pfad a:first-of-type {flex:none;max-width:min(38vw,45%)}
+/* Bei langen Titeln bleibt der Bereich nach „Start“ lesbar. */
+.pfad a[href="/os/start"]~a:nth-of-type(2) {flex:none;max-width:55%}
 .pfad a {font-weight:425}
 .pfad>svg {opacity:.7}
 .oben {gap:4px;margin-left:auto;flex:none}
