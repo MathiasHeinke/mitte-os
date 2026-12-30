@@ -12,7 +12,7 @@ export function arbeitsbereich() {
     document:{...leer,querySelector:()=>leer}, starten() {}
   })
   const ausfuehren=code=>runInContext(code,kontext)
-  for (const name of ['beispiele','zugang','lesestand','gemeinsam','bewerbungen','markdown-it/markdown-it.umd.min','beitraege','verweise','persoenlich','neuerungen','start','arbeit','releaseplanung','feedback','befehle','navigation','umfragen','abstimmungen','termine','umfrageanhaenge','bearbeiten','dokumentation','bildzeichen','unterchat','mitte']) {
+  for (const name of ['beispiele','zugang','lesestand','gemeinsam','bewerbungen','markdown-it/markdown-it.umd.min','beitraege','verweise','persoenlich','neuerungen','start','arbeit','releaseplanung','feedback','befehle','navigation','umfragen','abstimmungen','termine','umfrageanhaenge','bearbeiten','dokumentation','bildzeichen','kanalplan','unterchat','mitte']) {
     const datei=new URL('../apps/web/'+name+'.js',import.meta.url)
     runInContext(readFileSync(datei,'utf8'),kontext,{filename:name+'.js'})
   }

@@ -147,11 +147,12 @@ function projektEingabe(form) {
 
 function projektEditor() {
   const alt=findeProjekt(id)
-  const p=vorlage() || alt || {phase:geplant,team:'',person:''}
+  const herkunft=alt?null:findeFrage(reiter)
+  const p=vorlage() || alt || {phase:geplant,team:'',person:'',
+    titel:herkunft && !beschluss(herkunft)?herkunft.titel.slice(0,60):''}
   const motiv=projektmotiv(p)
   const teams=daten.teams.filter(t=>profil().verwaltung || t.mitglieder.includes(profil().name) || alt?.team===t.id)
-  const herkunft=alt?null:findeFrage(reiter)
-  const ziel=alt?projektRueckweg(id):einstieg() || (herkunft?'entscheidung/'+herkunft.id:'projekte')
+  const ziel=alt?projektRueckweg(id):einstieg() || (herkunft?(beschluss(herkunft)?'entscheidung/':'frage/')+herkunft.id:'projekte')
   return `<form class="objekt-editor" data-editor id="projekt-editor" data-zurueck="${ziel}">
     <div class="projekttitel">
       <select class="symbolwahl" name="symbol" aria-label="Projektsymbol" title="Projektsymbol auswählen">
@@ -169,7 +170,7 @@ function projektEditor() {
     <p id="status-hinweis" role="status" hidden></p>
     <textarea name="ziel" aria-label="Projektbeschreibung" placeholder="Beschreibe dein Projekt und seine Ziele …" rows="8">
 ${text(p.ziel||'')}</textarea>
-    ${herkunft?`<a class="weiter" href="/os/entscheidung/${herkunft.id}">${icon('entscheidung',16)}${text(herkunft.titel)}</a>`:''}
+    ${herkunft?`<a class="weiter" href="/os/${beschluss(herkunft)?'entscheidung':'frage'}/${herkunft.id}">${icon('entscheidung',16)}${text(herkunft.titel)}</a>`:''}
     ${editorAktionen(alt?'Speichern':'Projekt erstellen')}
   </form>`
 }
@@ -179,13 +180,15 @@ function speichereProjekt(inhalt) {
   if (!unveraendert && Number(inhalt.phase)!==geplant && (!teamVon(inhalt) || !teamnamen().includes(inhalt.person))) {
     return hinweis('Wähle ein Team und eine verantwortliche Person oder behalte „Geplant“ bei.')
   }
-  const p=alt || {id:neuId(),frage:findeFrage(reiter)?.id}
+  const ursprung=findeFrage(reiter)
+  if (!alt && !profil().staging && ursprung && !beschluss(ursprung) && projekte.some(p=>p.frage===ursprung.id)) return hinweis('Aus dieser Diskussion ist bereits ein Projekt entstanden.')
+  const p=alt || {id:neuId(),frage:ursprung?.id}
   Object.assign(p,{titel:inhalt.titel,ziel:inhalt.ziel,symbol:inhalt.symbol,phase:Number(inhalt.phase),person:inhalt.person,team:inhalt.team})
   if (!alt) {
     projekte.unshift(p)
     profil().eigeneProjekte?.push(p.id)
   }
-  return projektRueckweg(p.id)
+  return !alt && ursprung && !beschluss(ursprung)?'projekt/'+p.id:projektRueckweg(p.id)
 }
 
 const eigenschaft = (name,titel,optionen) =>
@@ -357,11 +360,13 @@ function fragenEditor() {
   const zentral=thema!=='vorstellungen' && new URLSearchParams(location.search).has('abstimmung')
   const f=vorlage() || {projekt:thema,bezug:true,mitUmfrage:zentral,zentral}
   const vorstellung=thema==='vorstellungen'
+  const lokal=!profil().staging && !zentral && !bezug && !vorstellung
+  const gebunden=lokal && findeProjekt(thema)
   const [g,t]=bezug.split('/')
   return `<form class="objekt-editor" data-editor id="fragen-editor" data-zurueck="${zurueck}">
     ${titelFeld(vorstellung?'Titel deiner Vorstellung':zentral?'Worüber möchtest du abstimmen?':'Was möchtest du klären?',f.titel??(vorstellung?'Hallo, ich bin '+profil().name:''))}
     <div class="metadaten eigenschaften">
-      ${vorstellung?'<span>Vorstellungen · Für alle Mitglieder sichtbar</span>':eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
+      ${vorstellung?'<span>Vorstellungen · Für alle Mitglieder sichtbar</span>':lokal?`<span>${gebunden?projektname(thema):'Allgemeine Diskussion'}<input type="hidden" name="projekt" value="${gebunden?text(thema):''}"></span>`:eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
       ${vorstellung || zentral?'':umfragen.schalter(f)}
       ${bezug?`<label class="zeile" ${f.projekt!=='agenten'?'hidden':''}><input type="checkbox" name="bezug" ${f.bezug?'checked':''}> Mit Entwurf „${beispiele[g][t][0]}“ verbinden</label>`:''}
     </div>
@@ -377,7 +382,7 @@ function fragenEditor() {
     </section>`:''}
     ${vorstellung?editorText('grund','Deine Vorstellung …',f.grund,true,'vorstellungsfragen'):editorText('grund','Hintergrund der Frage (optional)',f.grund)}
     ${vorstellung?'':umfragen.editor(f,false,zentral)}
-    ${editorAktionen(vorstellung?'Vorstellung teilen':zentral?'Abstimmung starten':'Frage stellen')}
+    ${editorAktionen(vorstellung?'Vorstellung teilen':zentral?'Abstimmung starten':gebunden?'Thread anlegen':'Frage stellen')}
   </form>`
 }
 function speichereFrage(eingabe) {
@@ -396,6 +401,7 @@ function speichereFrage(eingabe) {
   }
   if (quelle.ansicht && projekt==='werkstatt') f.ansicht=true
   fragen.unshift(f)
+  if (f.projekt && !profil().staging && typeof projektspalte!=='undefined') projektspalte.aufklappen(f)
   return mitEinstieg('frage/'+f.id+(zumThema(quelle.thema)(f)?themenpfad(quelle.thema):''))
 }
 function entscheidungsEditor() {

@@ -89,21 +89,27 @@ const unterchat=(()=>{
     if (kennung(wert)) return wurzel(f,wert)?wert:-1
     return /^[1-9]\d*$/.test(wert) && wurzel(f,Number(wert))?Number(wert):-1
   }
+  function zuordnung(f,nr) {
+    const p=findeProjekt(f.projekt)
+    if (!p || profil().staging) return {}
+    const {a,t}=kanalplan.ort(kanalplan.lesen(p,fragen),f.id,nr)
+    return {abschnitt:a?.name,thread:t && findeFrage(t.id),t}
+  }
   function gruppen(liste,projektId) {
-    const gruppe=new Map()
-    for (const f of liste) {
-      const name=profil().staging?'':f.abschnitt||''
-      if (!gruppe.has(name)) gruppe.set(name,[])
-      gruppe.get(name).push(f)
-    }
-    if (!gruppe.size) return fragenliste([],'Keine offenen Fragen',projektId)
-    return [...gruppe].map(([name,fragen])=>
-      (name || gruppe.size>1?abschnitt(text(name||'Ohne Abschnitt')):'')+
-      fragenliste(fragen,'',projektId)).join('')
+    if (profil().staging) return fragenliste(liste,'Keine offenen Fragen',projektId)
+    const p=findeProjekt(projektId)
+    const offen=new Map(liste.map(f=>[f.id,f]))
+    return kanalplan.lesen(p,fragen).map(a=>{
+      const kinder=a.threads.map(t=>offen.get(t.id)).filter(Boolean)
+      return abschnitt(text(a.name))+fragenliste(kinder,'Noch keine Threads',projektId)
+    }).join('') || '<p class="leer">Hier gibt es noch keine Threads.</p>'
   }
   function eingabe(projektId,wert='') {
     if (profil().staging || !projektId || !findeProjekt(projektId)) return ''
-    const namen=new Set(fragen.filter(f=>f.projekt===projektId && f.abschnitt).map(f=>f.abschnitt))
+    const plan=kanalplan.lesen(findeProjekt(projektId),fragen)
+    const namen=plan.map(a=>a.name)
+    const ziel=new URLSearchParams(location.search).get('abschnitt')
+    if (!wert && ziel) wert=plan.find(a=>a.id===ziel)?.name||''
     return `<label>Abschnitt im Projekt (optional)
       <input name="abschnitt" list="abschnitte" autocomplete="off" maxlength="60" placeholder="Wählen oder neu benennen" value="${text(wert)}">
       <datalist id="abschnitte">${[...namen].map(n=>`<option value="${text(n)}"></option>`).join('')}</datalist>
@@ -139,7 +145,13 @@ const unterchat=(()=>{
     d.querySelector('form').onsubmit=e=>{
       e.preventDefault()
       const name=feld.value.trim().normalize('NFC')
-      const fehler=namenFehler(name,f.unterchats||[],nr)
+      const {t}=zuordnung(f,nr)
+      const doppelt=t?.chats.some(k=>{
+        if (k===kanalplan.key(f.id,nr)) return false
+        const [quelle,wert]=k.split(':')
+        return normal(titel(findeFrage(quelle),Number(wert)||wert))===normal(name)
+      })
+      const fehler=doppelt?'Diesen Namen gibt es in diesem Thread bereits.':namenFehler(name,f.unterchats||[],nr)
       if (fehler) {
         d.querySelector('[role=alert]').textContent=fehler
         return feld.focus()
@@ -223,9 +235,20 @@ const unterchat=(()=>{
     if (!chat) return geschlossen?'':knopf('chat-beginnen',icon('plus',14)+' Unterchat',nr,'antwort')
     return `<a class="unterchat" href="${pfad(f,key)}">${text(chat.name)} ${icon('rechts',14)}</a>`
   }
+  function verknuepfungen(f) {
+    const {t}=kanalplan.ort(kanalplan.lesen(findeProjekt(f.projekt),fragen),f.id)
+    if (!t?.chats.length) return ''
+    return '<div class="threadchats">'+t.chats.map(k=>{
+      const [quelle,wert]=k.split(':'),nr=Number(wert)||wert
+      const quelleFrage=findeFrage(quelle)
+      return `<a class="weiter" href="${pfad(quelleFrage,nr)}">${icon('chat',15)}${text(titel(quelleFrage,nr))}</a>`
+    }).join('')+'</div>'
+  }
   function ansicht(f,nr) {
     const chat=finden(f,nr)
-    const zurueck=`<a class="weiter" href="/os/frage/${f.id}?aus=projekt/${f.projekt}/fragen${nr>0?'&amp;kommentar='+nr:''}">Zum ganzen Thread ${icon('rechts',16)}</a>`
+    const {thread}=zuordnung(f,nr)
+    const verschoben=thread && thread.id!==f.id
+    const zurueck=`<a class="weiter" href="/os/frage/${f.id}?aus=projekt/${f.projekt}/fragen${nr>0?'&amp;kommentar='+nr:''}">${verschoben?'Zum Ursprung':'Zum ganzen Thread'} ${icon('rechts',16)}</a>`
     if (nr<0) return kopf('Unterchat nicht gefunden')+zurueck
     const liste=aufgaben.filter(a=>a.frage===f.id && a.unterchat===nr && a.status!=='abgelehnt')
     const ziel=ausListe('aufgabe/neu/aus-'+f.id)+'&amp;unterchat='+nr
@@ -233,12 +256,12 @@ const unterchat=(()=>{
       ${aufgabenSymbol(a.status)} <span class="nummer">${kuerzel(a)}</span><strong class="kurz">${text(a.titel)}</strong></a>`).join('')
     const stift=!istAbgeschlossen(f) && darfBenennen(f,chat,profil().name)?taste('chat-name','stift','Unterchat umbenennen'):''
     return kopf(text(titel(f,nr)),stift+(chat?mitgliederKnopf(f,chat):''))+
-      `<div class="zweigkopf">${zurueck}
+      `<div class="zweigkopf">${verschoben?`<a class="weiter" href="/os/frage/${thread.id}">${text(thread.titel)}</a>`:''}${zurueck}
         <a class="weiter" href="/os/${ziel}">${icon('plus',15)} Aufgabe erstellen</a></div>
       ${links}`+
       diskussionsverlauf(f.beitraege,true,istAbgeschlossen(f),zweig(f.beitraege,nr))
   }
-  return {wurzel,zweig,gueltig,nummer,gruppen,eingabe,pfad,ansicht,verweis,finden,titel,namenFehler,darfBenennen,mitgliederKnopf,dialog,mitglieder}
+  return {verknuepfungen,zuordnung,fenster,wurzel,zweig,gueltig,nummer,gruppen,eingabe,pfad,ansicht,verweis,finden,titel,namenFehler,darfBenennen,mitgliederKnopf,dialog,mitglieder}
 })()
 
 if (typeof module!=='undefined') module.exports=unterchat

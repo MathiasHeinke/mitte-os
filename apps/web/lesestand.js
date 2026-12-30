@@ -4,17 +4,30 @@ const nachrichtenregeln = (() => {
   const namenliste = new Intl.ListFormat('de')
 
   // Ein Gespräch gehört genau diesem Personenkreis, unabhängig von Absender und Reihenfolge.
-  function gespraeche(konto, nachrichten, namen, offen) {
+  function gespraeche(konto, nachrichten, namen, offen, teams=[]) {
     const ich = konto.name
     const raeume = new Map()
     for (const name of namen) {
       if (name !== ich) raeume.set(JSON.stringify([name]), {name, an:[name], ziel:direkt(name), verlauf:[], neu:[]})
+    }
+    // Teamräume niemals anhand derselben Personen mit privaten Chats mischen.
+    for (const t of teams) if (t.mitglieder.includes(ich)) {
+      const an=namen.filter(n=>n!==ich && t.mitglieder.includes(n))
+      raeume.set('team:'+t.id,{team:t.id,name:t.name,an,ziel:'nachrichten/team-'+t.id,verlauf:[],neu:[],eingang:0})
     }
     for (const m of nachrichten) {
       const gruppe = Array.isArray(m.an)
       const alle = gruppe ? [m.von,...m.an] : [m.von,m.an]
       if (!alle.includes(ich)) continue
       const an = alle.filter(n=>n!==ich).sort()
+      if (m.team) {
+        const g=raeume.get('team:'+m.team)
+        if (!g) continue
+        g.start??=m.id
+        g.verlauf.push(m)
+        if (m.von!==ich && ++g.eingang>(konto.persoenlich?.gruppen?.[g.start]||0)) g.neu.push(m)
+        continue
+      }
       const key = JSON.stringify(an)
       if (gruppe && !raeume.has(key)) {
         const name = an.length<=3 ? namenliste.format(an) : an.slice(0,2).join(', ')+' und '+(an.length-2)+' weitere'
@@ -49,8 +62,8 @@ const nachrichtenregeln = (() => {
   }
 
   // An die App gehen ausschließlich Kennungen, Sprungziele und Versionsstände.
-  function posteingang(profil, nachrichten, namen, version) {
-    const raeume = gespraeche(profil, nachrichten, namen)
+  function posteingang(profil, nachrichten, namen, version, teams) {
+    const raeume = gespraeche(profil, nachrichten, namen, undefined, teams)
     const {konto, post} = lesestand(profil, raeume)
     return {konto, post, version, privat:profil.persoenlich?.stand || 0}
   }

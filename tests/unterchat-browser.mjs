@@ -107,7 +107,7 @@ try {
   await bild(a,'Aufgabe')
   await a.getByText('Zum Unterchat').click()
   await a.goto(w.ort+'/os/'+w.ziel)
-  await a.getByText('Frage zum Projekt stellen').click()
+  await a.locator('main').getByText('Neuer Thread').click()
   await a.fill('#fragen-editor [name=titel]','Welcher Kontrast passt?')
   await a.fill('[name=abschnitt]','Darstellung')
   await speichern(a,()=>a.click('#fragen-editor [type=submit]'))

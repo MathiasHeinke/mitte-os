@@ -92,7 +92,10 @@ function rueckweg(quelle) {
     return [[name,'projekt/'+nummer],[projektbereiche[teil],quelle]]
   }
   if (bereich==='entwurf') return [['Entwürfe','projekt/agenten/entwuerfe'],[beispiele[nummer][teil][0],quelle]]
-  if (bereich==='frage') return [['Diskussionen','fragen'],[findeFrage(nummer).titel,quelle]]
+  if (bereich==='frage') {
+    const f=findeFrage(nummer),p=!profil().staging && findeProjekt(f.projekt)
+    return [p?[p.titel,'projekt/'+p.id+'/fragen']:['Diskussionen','fragen'],[f.titel,quelle]]
+  }
   if (bereich==='entscheidung') return [['Entscheidungen','entscheidungen'],[beschluss(findeFrage(nummer)).ergebnis,quelle]]
   if (bereich==='aufgaben') return [[nummer==='alle'?'Aufgaben':aufgabenfilter[nummer],quelle]]
   if (quelle==='fragen/vorstellungen') return [['Diskussionen','fragen'],['Vorstellungen',quelle]]
@@ -141,8 +144,17 @@ function navigationspfad() {
     return [...basis,[b?b.ergebnis:frage.titel,mitEinstieg((b?'entscheidung/':'frage/')+frage.id)],[b?'Wieder öffnen':'Entscheidung festhalten']]
   }
   if (frage) {
-    if (projekt && unterchat.nummer(frage) && unterchat.nummer(frage)!==-1) return [[projekt.titel,'projekt/'+projekt.id+'/fragen'],
-      [frage.abschnitt || 'Fragen','projekt/'+projekt.id+'/fragen'],[frage.titel,'frage/'+frage.id],['Unterchat']]
+    const nr=unterchat.nummer(frage)
+    if (projekt && nr && nr!==-1) {
+      const {abschnitt,thread=frage}=unterchat.zuordnung(frage,nr)
+      return [[projekt.titel,'projekt/'+projekt.id+'/fragen'],[abschnitt||'Threads','projekt/'+projekt.id+'/fragen'],
+        [thread.titel,'frage/'+thread.id],['Unterchat']]
+    }
+    if (projekt && !profil().staging && !pfad.length) return [[projekt.titel,'projekt/'+projekt.id+'/fragen'],[frage.titel]]
+    if (projekt && !profil().staging && quelle.startsWith('projekt/')) {
+      const abschnitt=unterchat.zuordnung(frage).abschnitt
+      return [[projekt.titel,'projekt/'+projekt.id],[abschnitt||'Threads','projekt/'+projekt.id+'/fragen'],[frage.titel]]
+    }
     const filter=themenpfad(reiter)
     const basis=pfad.length?pfad:rueckweg((istAbgeschlossen(frage)?'abgeschlossen':'fragen')+filter)
     return [...basis,[frage.titel]]
@@ -158,6 +170,7 @@ function navigationspfad() {
   if (team) return [...pfad,[team.name,mitEinstieg('teams/'+id)],...(reiter==='bearbeiten'?[['Bearbeiten']]:[])]
   if (seite==='nachrichten' && id==='neu') return [['Nachrichten','nachrichten'],['Neue Nachricht']]
   if (seite==='konto' && id==='pruefen') return [['Mitglieder','mitglieder'],['Verwaltung','konto/mitglieder'],['Anfrage prüfen']]
+  if (raum?.team) return [[raum.name,'teams/'+raum.team],['Teamchat']]
   if (raum) return [['Nachrichten','nachrichten'],[raum.name]]
   return []
 }
@@ -325,6 +338,7 @@ function menueZiel() {
   if (seite==='entwurf' || quelle==='entwurf') return 'projekt/agenten'
   if (quelle==='projekt') return 'projekt/'+nummer
   if (seite==='teams' && id) return 'teams/'+id
+  if (seite==='nachrichten' && id?.startsWith('team-') && !profil().staging) return 'teams/'+id.slice(5)
   if (seite==='entscheidungen' || seite==='entscheidung' || quelle==='entscheidung' || quelle==='abstimmungen' || frage?.umfrage?.zentral) return 'abstimmungen'
   if (quelle==='frage') return 'fragen'
   const bereich = {
@@ -417,7 +431,7 @@ function leiste() {
   markiereMenue(navigation,menueZiel())
   projektspalte.anzeigen()
   zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)
-  zaehlerAktualisieren($('.zahl.fragen'),offene().filter(f=>!f.vorstellung).length)
+  zaehlerAktualisieren($('.zahl.fragen'),offene().filter(f=>!f.vorstellung && (konto.staging || !f.projekt)).length)
   navigation.querySelector('a[href="/os/neuigkeiten"]').hidden=persoenlich().neuigkeiten===aktuelleVersion
   zaehlerAktualisieren($('.zahl.nachrichten'),gemeinsam.ungelesen())
   const pfad = navigationspfad()

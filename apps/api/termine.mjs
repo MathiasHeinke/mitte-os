@@ -107,7 +107,15 @@ export function lokaleTermine(db) {
     schreiben(id,befehl,profil,daten,mitglieder) {
       db.exec('BEGIN IMMEDIATE')
       try {
-        const t=id?terminAendern(holen(id,profil.id),befehl,profil.id):neuerTermin(befehl,profil,daten,mitglieder)
+        // Teambezug nur in der lokalen Probe. Sichtbar bleibt der Termin
+        // ausschließlich im ausdrücklich ausgewählten Einladungskreis.
+        const {team,...eingabe}=befehl
+        const t=id?terminAendern(holen(id,profil.id),befehl,profil.id):neuerTermin(eingabe,profil,daten,mitglieder)
+        if (!id && team!==undefined) {
+          const gruppe=daten.teams.find(g=>g.id===team)
+          pruefe(gruppe && t.kreis.every(k=>gruppe.mitglieder.includes(mitglieder.find(p=>p.konto===k)?.name)),403)
+          t.team=team
+        }
         if (!id && lesen.get(t.id)) {
           const alt=holen(t.id,profil.id)
           pruefe(alt.von===profil.id,409)

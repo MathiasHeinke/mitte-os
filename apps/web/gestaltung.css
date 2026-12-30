@@ -704,3 +704,22 @@ body.gast :is(header,#navigation) {display:none}
 .eingabezeile:has(.erwaehnen) {grid-template-columns:var(--taste) minmax(0,1fr) var(--taste) auto var(--taste)}
 .eingabezeile .erwaehnen {font-size:17px;color:var(--leise)}
 .agentenmarke {font-weight:550;color:var(--blau);background:var(--aktiv);border-radius:4px;padding:1px 4px}
+
+#projektspalte .abschnitt-neu,#projektspalte .erster-thread {justify-content:flex-start;gap:6px;min-height:32px;padding:4px 8px;font-size:12px;color:var(--leise);border-radius:7px}
+#projektspalte .erster-thread {margin-left:23px}
+#projektspalte .abschnitt-neu {width:100%;margin-bottom:6px}
+#projektspalte .archiv {border-top:1px solid var(--linie);border-radius:0;padding-top:10px}
+#projektspalte .astkopf>a.symbol {flex:none;width:24px;padding:0;justify-content:center}
+#projektspalte .astkopf>a.symbol svg {align-self:center}
+#projektspalte .astkopf .aufklappen {min-width:0}
+#projektspalte [data-marke=hinein] {background:var(--aktiv);border-radius:7px;outline:1px solid var(--blau)}
+#projektspalte [data-marke=davor] {box-shadow:inset 0 2px var(--blau)}
+#projektspalte [data-marke=danach] {box-shadow:inset 0 -2px var(--blau)}
+#projektspalte [draggable=true] {cursor:grab}
+#projektspalte [draggable=true]:active {cursor:grabbing}
+@media (hover:hover) {
+  #projektspalte .astkopf:not(:hover,:focus-within) [data-aktion=abschnitt-name] {opacity:0}
+}
+.teamaktionen,.threadchats {display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:14px 0}
+.teamaktionen a {display:inline-flex;align-items:center;gap:8px}
+.threadchats a {overflow-wrap:anywhere;max-width:100%;color:var(--blau)}

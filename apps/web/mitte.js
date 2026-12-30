@@ -118,18 +118,20 @@ function diskussionen() {
   const archiv=seite==='abgeschlossen', gespeichert=seite==='gespeichert'
   const vorstellungen=id==='vorstellungen'
   const thema=vorstellungen?'':id
-  const offen=offene().filter(zumThema(thema))
+  const lokal=!profil().staging
+  const bereich=zumThema(thema || (lokal?'allgemein':''))
+  const offen=offene().filter(bereich)
   const filter=themenpfad(thema)
-  return kopf('Diskussionen',knopf('frage',icon('plus',16)+(id==='vorstellungen'?' Vorstellen':' Neue Frage'),'','primaer'))+
+  return kopf(lokal && findeProjekt(thema)?projektname(thema)+' · Threads':'Diskussionen',knopf('frage',icon('plus',16)+(id==='vorstellungen'?' Vorstellen':' Neue Frage'),'','primaer'))+
     `<div class="reiter">
       <a href="/os/fragen${filter}" ${archiv||gespeichert||vorstellungen?'':'aria-current="page"'}>Offene Fragen${offen.length>0?` <span class="offen-zahl">${offen.length}</span>`:''}</a>
       <a href="/os/abgeschlossen${filter}" ${archiv?'aria-current="page"':''}>Abgeschlossen</a>
       <a href="/os/gespeichert${filter}" ${gespeichert?'aria-current="page"':''}>Gespeichert</a>
       <a href="/os/fragen/vorstellungen" ${vorstellungen?'aria-current="page"':''}>Vorstellungen</a>
-      ${vorstellungen?'':themenfilter('Diskussionen')}
+      ${vorstellungen || lokal?'':themenfilter('Diskussionen')}
     </div>`+(vorstellungen?fragenliste(offene().filter(zumThema(id)),'Hier kannst du dich als erste Person vorstellen.',id)
-      :gespeichert?fragenliste([...offene(),...abgeschlossene()].filter(gemerkt).filter(f=>!id || zumThema(id)(f)),'Keine gespeicherten Diskussionen',id)
-      :archiv?fragenliste(abgeschlossene().filter(zumThema(id)),'Noch keine abgeschlossenen Fragen',id)
+      :gespeichert?fragenliste([...offene(),...abgeschlossene()].filter(gemerkt).filter(bereich),'Keine gespeicherten Diskussionen',id)
+      :archiv?fragenliste(abgeschlossene().filter(bereich),'Noch keine abgeschlossenen Fragen',id)
       :fragenliste(offen,'Keine offenen Fragen',id))
 }
 function entscheidungsliste(liste) {
@@ -156,7 +158,8 @@ function projektseite() {
   const team=teamVon(projekt)
   const basis = 'projekt/'+projekt.id
   const filter = f=>f.projekt===projekt.id
-  const teile = {arbeit:'Aufgaben',fragen:'Fragen',entscheidungen:'Entscheidungen'}
+  const ursprung=findeFrage(projekt.frage)
+  const teile = {arbeit:'Aufgaben',fragen:profil().staging?'Fragen':'Threads',entscheidungen:'Entscheidungen'}
   if (projekt.id==='agenten') teile.entwuerfe='Entwürfe'
   if (projekt.id==='werkstatt') teile.ansicht='Entwurf'
   const aktuell=Object.hasOwn(teile,reiter)?reiter:'arbeit'
@@ -164,7 +167,7 @@ function projektseite() {
   if (aktuell==='fragen') {
     const anzahl=abgeschlossene().filter(filter).length
     inhalt=unterchat.gruppen(offene().filter(filter),projekt.id)+`<div class="verteilt fragenoptionen">
-      ${knopf('frage','Frage zum Projekt stellen')}
+      ${knopf('frage',profil().staging?'Frage zum Projekt stellen':'Neuer Thread')}
       ${anzahl?`<a class="weiter" href="/os/abgeschlossen/${projekt.id}">Abgeschlossen (${anzahl}) ${icon('rechts',16)}</a>`:''}
     </div>`
   }
@@ -184,7 +187,7 @@ function projektseite() {
       ${team?`<a href="/os/teams/${team.id}">${teambild(team,16)} ${text(team.name)}</a>`:`<span>${icon('team',16)} Team noch offen</span>`}
       ${projekt.person?profilverweis(projekt.person):`<span>${icon('person',16)} Verantwortung noch offen</span>`}
     </div>
-    ${projekt.frage?`<a class="weiter" href="/os/entscheidung/${projekt.frage}">Zur Begründung ${icon('rechts',16)}</a>`:''}
+    ${ursprung?`<a class="weiter" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">${beschluss(ursprung)?'Zur Begründung':'Zur ursprünglichen Diskussion'} ${icon('rechts',16)}</a>`:''}
     <div class="reiter">${Object.entries(teile).map(([teil,titel])=>`<a href="/os/${mitEinstieg(basis+'/'+teil)}" ${teil===aktuell?'aria-current="page"':''}>${titel}</a>`).join('')}</div>${inhalt}`
 }
 function entwurf() {
@@ -200,7 +203,11 @@ function entwurf() {
     (archiv.length?abschnitt('Abgeschlossen')+fragenliste(archiv):'')
 }
 function umsetzung(f) {
-  const auftrag = aufgaben.filter(a=>a.frage===f.id && a.status!=='abgelehnt')
+  const plan=seite==='frage' && !profil().staging && f.projekt && unterchat.zuordnung(f).t
+  const auftrag=aufgaben.filter(a=>{
+    if (a.status==='abgelehnt') return false
+    return plan && a.unterchat?plan.chats.includes(kanalplan.key(a.frage,a.unterchat)):a.frage===f.id
+  })
   const folge = projekte.filter(p=>p.frage===f.id)
   if (!auftrag.length && !folge.length) return ''
   return abschnitt('Umsetzung')+folge.map(p=>`<a class="weiter" href="/os/${ausListe('projekt/'+p.id)}">${text(p.titel)} ${icon('rechts',17)}</a>`).join('')+
@@ -232,15 +239,17 @@ function gespraech() {
   const f=frage, b=beschluss(f)
   const fertig=istAbgeschlossen(f)
   const alt=fertig?f.verlauf.slice(0,-1):f.verlauf
-  const naechste=fertig && offene().find(zumThema(reiter))
+  const naechste=fertig && offene().find(zumThema(profil().staging?reiter:f.projekt||'allgemein'))
   const status=fertig&&!b?frageVerlauf(f.verlauf.at(-1)):''
   const aktion=(art,titel,motiv,stil='sekundaer')=>`<button type="button" class="${stil}" data-aktion="${art}" title="${titel}" aria-label="${titel}">
     ${icon(motiv,16)}<span>${titel}</span></button>`
+  const abschnittname=f.projekt?unterchat.zuordnung(f).abschnitt:''
+  const uebernehmen=!profil().staging && !f.projekt && !f.vorstellung && !b && !projekte.some(p=>p.frage===f.id)
   const gruppe=unterchat.mitgliederKnopf(f)
   const werkzeuge=gruppe?`<div class="zeile">${gruppe}${knopf('chat-neu',icon('plus',15)+' Unterchat',f.id)}</div>`:''
   return `${kopf(text(f.titel),werkzeuge)}
     <div class="autor fragenkopf">
-      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>${f.abschnitt?' · '+text(f.abschnitt):''}`:'Allgemein'}</span></span>
+      <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>${abschnittname?' · '+text(abschnittname):''}`:'Allgemein'}</span></span>
       ${frageMerken(f)}
     </div>
     ${f.grund?beitraege.lesen(f.grund):''}
@@ -252,6 +261,7 @@ function gespraech() {
           (fertig?aktion('frage-status','Wieder öffnen','verlauf'):aktion('frage-status','Abschließen','haken','primaer')):''}
         ${profil().verwaltung?aktion('beschluss','Entscheidung festhalten','beschluss'):''}
         ${aktion('aufgabe','Aufgabe','plus')}
+        ${uebernehmen?knopf('projekt',icon('projekte',16)+' Projekt daraus erstellen','entscheidung'):''}
       </div>`}
     </div>
     ${b?`<a class="beschluss verweis" href="/os/${ausListe('entscheidung/'+f.id)}">
@@ -259,6 +269,7 @@ function gespraech() {
     ${alt.length?`<details><summary>Verlauf</summary>${alt.map(frageVerlauf).join('')}</details>`:''}
     ${naechste && !f.vorstellung?`<a class="weiter" href="/os/frage/${naechste.id}${themenpfad(reiter)}">Nächste offene Frage ${icon('pfeil',16)}</a>`:''}
     ${f.vorstellung?'':umsetzung(f)}
+    ${!profil().staging && f.projekt?unterchat.verknuepfungen(f):''}
 
     ${diskussionsverlauf(f.beitraege,true,fertig)}`
 }
