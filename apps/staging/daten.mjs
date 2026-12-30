@@ -1,6 +1,5 @@
 import { isDeepStrictEqual as gleich } from 'node:util'
-import { meinungswahlNoetig, anhangMitWahl } from '../web/meinungen.js'
-import { meinungswahlPruefen } from './einwilligung.mjs'
+import { zugangPruefen } from './einwilligung.mjs'
 import { auswerten } from '../api/umfragen.mjs'
 import { diskussionPlanen, hinweisPlanen } from './versandplan.mjs'
 import { bisherigeZeiten, zeitVergeben } from './zeitangaben.mjs'
@@ -263,7 +262,6 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
   const alt=liste[i]
   bisherigeZeiten(wert,alt)
   const e=validieren(bereich,wert,alt,jetzt,profil)
-  if (meinungswahlNoetig(bereich,e,alt,profil.name)) await meinungswahlPruefen(db,profil)
   if (alt) {
     // Auch ein altes Fenster oder eine KI-App darf eine laufende Prüfung nicht überschreiben.
     const {rows}=await db.query("SELECT nr FROM mitte.meldung WHERE bereich=$1 AND eintrag=$2 AND stand='offen' AND verdeckt",[bereich,e.id])
@@ -338,12 +336,13 @@ async function eintragen(db,profil,aenderung,jetzt,stand,antwort) {
 async function schreibzugriff(db,profil) {
   // Erst lesen, wenn vorherige Schreibvorgänge abgeschlossen sind.
   await db.query('SELECT version FROM mitte.stand FOR UPDATE')
-  await sitzungPruefen(db,profil)
+  await sitzungPruefen(db,profil,true)
 }
 
 // Zwischen dem Eingang einer Anfrage und dem Schreiben können Abmeldung,
-// Sperre oder ein Wechsel der Verwaltungsrechte liegen.
-export async function sitzungPruefen(db,profil) {
+// Sperre, Widerruf oder ein Wechsel der Verwaltungsrechte liegen. Die Geräte-
+// und Verbindungsverwaltung braucht keine Freigabe für den Arbeitsbereich.
+export async function sitzungPruefen(db,profil,arbeitsbereich=profil.eingewilligt) {
   if (profil.mobil) {
     const {zugriff,ursprung,testbetrieb}=profil.mobil
     const gueltig=await db.query(`SELECT 1 FROM mitte.mobil_geraet g
@@ -353,7 +352,7 @@ export async function sitzungPruefen(db,profil) {
         AND g.gueltig>clock_timestamp() AND s.bis>clock_timestamp() FOR SHARE OF s,g`,
       [profil.id,profil.generation,profil.verwaltung,ursprung,zugriff,testbetrieb])
     pruefe(gueltig.rowCount,401)
-    return
+    return zugangPruefen(db,profil)
   }
   // Ältere App-Freigaben setzen zusätzlich eine gültige Browsersitzung voraus.
   if (profil.freigabe) {
@@ -366,12 +365,14 @@ export async function sitzungPruefen(db,profil) {
       AND gueltig>clock_timestamp() AND bis>clock_timestamp() AND rechte @> $4::text[] FOR SHARE`,
       [profil.freigabe,profil.id,profil.generation,profil.rechte])
     pruefe(r.rowCount,403)
-    return
+    return zugangPruefen(db,profil)
   }
   const gueltig=await db.query(`SELECT 1 FROM mitte.konto k JOIN mitte.sitzung s ON k.id=s.konto
     WHERE k.id=$1 AND k.aktiv AND k.generation=$2 AND s.kennung=$3 AND s.bis>clock_timestamp()
       AND k.verwaltung=$4 FOR SHARE OF s`,[profil.id,profil.generation,profil.kennung,profil.verwaltung])
   pruefe(gueltig.rowCount,401)
+  // Auch bei langen Anfragen zählt der Stand unmittelbar vor dem Schreiben.
+  if (arbeitsbereich) await zugangPruefen(db,profil)
 }
 
 // Abstimmungen sperren nur die betroffene Diskussion und verändern weder Lesestand noch Beitragsfassung.
@@ -385,7 +386,7 @@ export function umfrageErgebnis(pool,profil,id,befehl,bereich='fragen',nr=0) {
     const schreiben=befehl!==undefined
     const {rows:[eintrag]}=await db.query(`SELECT umfrage,inhalt->'verlauf' AS verlauf FROM mitte.eintrag
       WHERE bereich=$3 AND id=$2 AND ${sichtbar} ${schreiben?'FOR UPDATE':''}`,[profil.id,id,bereich])
-    await sitzungPruefen(db,profil)
+    await sitzungPruefen(db,profil,true)
     const daten=eintrag?.umfrage
     const vorgabe=nr?daten?.antworten?.[nr]:daten?.vorgabe
     pruefe(vorgabe,404)
@@ -397,7 +398,6 @@ export function umfrageErgebnis(pool,profil,id,befehl,bereich='fragen',nr=0) {
       for (const k of konten.rows) namen.set(k.id,k.name)
     }
     const ergebnis=auswerten(vorgabe,eintrag.verlauf??[],stimmen,profil.id,befehl,namen)
-    if (schreiben && befehl.auswahl.length) await meinungswahlPruefen(db,profil)
     if (schreiben) await db.query('UPDATE mitte.eintrag SET umfrage=$2 WHERE bereich=$3 AND id=$1',[id,daten,bereich])
     return ergebnis
   })
@@ -407,7 +407,7 @@ export function persoenlichSpeichern(pool,profil,wert,vorAenderung) {
   const befehl=persoenlicherBefehl.parse(wert)
   return transaktion(pool,async db=>{
     const {rows:[konto]}=await db.query('SELECT persoenlich FROM mitte.konto WHERE id=$1 FOR UPDATE',[profil.id])
-    await sitzungPruefen(db,profil)
+    await sitzungPruefen(db,profil,true)
     await vorAenderung?.(db)
     let frage
     if (befehl.id) {
@@ -508,8 +508,7 @@ export async function speichern(pool,profil,anfrage,speicher,versand,vorAenderun
     pruefe(groesse<=25*1024*1024,413)
     vorbereitet.push(b)
   }
-  const mitAnhang=bilder.length && aenderungen.some(anhangMitWahl)
-  if (mitAnhang) await meinungswahlPruefen(pool,profil)
+  if (bilder.length) await zugangPruefen(pool,profil)
   await freigeben(vorbereitet,speicher?.pruefen)
   try {
     // Beim Hochladen bleibt die Datenbank für andere Mitglieder frei.
@@ -520,7 +519,6 @@ export async function speichern(pool,profil,anfrage,speicher,versand,vorAenderun
     return await transaktion(pool,async db=>{
       await schreibzugriff(db,profil)
       await vorAenderung?.(db)
-      if (mitAnhang) await meinungswahlPruefen(db,profil)
       const {daten,fassungen,eigeneProjekte}=await datenLesen(db,profil)
       const jetzt=structuredClone(daten)
       const antwort={fassungen:{},nummern:{}}

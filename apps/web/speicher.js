@@ -70,24 +70,32 @@ function oberflaecheMerken(antwort) {
 function desktopAktualisieren() {
   const hier=document.documentElement.dataset.oberflaeche
   if (!bestaetigt || !hier || hier===angeboten) return
-  if (!navigator.userAgent.includes('Electron/') && !$('#mac-verlauf')) return
-  // Erst in einer ruhenden Übersicht. Entwürfe können auch in anderen Ansichten liegen.
-  if (!['start','aufgaben','fragen','abgeschlossen','gespeichert','entscheidungen','projekte'].includes(seite) ||
+  if (!inDesktopApp()) return
+  // Nur beim Lesen, nie im Editor. Nachladende Inhalte können die Lesestelle verschieben.
+  if (seite==='frage' && (!$('#seite .austausch') || ![hauptteil,document.body].includes(document.activeElement) ||
+      $('#seite [data-umfrage],#seite [data-terminbeitrag],#seite [data-bild]'))) return
+  if (!['start','aufgaben','fragen','frage','abgeschlossen','gespeichert','entscheidungen','projekte'].includes(seite) ||
       Date.now()-letzteAktion<10000 || !window.getSelection().isCollapsed ||
       document.activeElement.matches('input,textarea,select,[contenteditable]') ||
-      document.querySelector('dialog[open],details[open],iframe,video,#profilmenue:not([hidden]),body.offen,[aria-haspopup][aria-expanded="true"]')) return
-  if (objektEntwuerfe.size || [...notizen.values()].some(e=>e.wert || e.antwortAuf!==undefined) ||
-      gemeinsam.hatEntwurf() || beitraege.hatEntwurf() || dokumentation.hatEntwurf() || bewerbungen.hatEntwurf()) return
+      document.querySelector('body[data-anruf],:popover-open,dialog[open],details[open],iframe,video,audio,#profilmenue:not([hidden]),body.offen,[aria-haspopup][aria-expanded="true"]')) return
+  if (hatLokalenEntwurf()) return
   try {
     // Auch bei veralteten Zwischenspeichern höchstens einmal je Ziel und Fenster laden.
     const merkmal='mitte-oberflaeche-'+angeboten
     const zuletzt=Number(sessionStorage.getItem('mitte-neuladen'))
     if (sessionStorage.getItem(merkmal) || Date.now()-zuletzt<120000) return
+    if (seite==='frage') history.replaceState({...history.state,nachAktualisierung:leseposition()},'')
     sessionStorage.setItem(merkmal,'1')
     sessionStorage.setItem('mitte-neuladen',String(Date.now()))
   } catch { return }
   location.reload()
   return true
+}
+
+function hatLokalenEntwurf() {
+  return objektEntwuerfe.size || [...notizen.values()].some(e=>e.wert || e.antwortAuf!==undefined) ||
+    gemeinsam.hatEntwurf() || beitraege.hatEntwurf() || dokumentation.hatEntwurf() || bewerbungen.hatEntwurf() ||
+    document.querySelector('[data-geaendert]')
 }
 
 async function laden(seit) {
@@ -97,6 +105,15 @@ async function laden(seit) {
   if (antwort.status===401) {
     zurStartseite()
     return null
+  }
+  if (antwort.status===412) {
+    const {nurKonto}=await antwort.json()
+    if (!nurKonto) throw new Error('Kontozugriff nicht verfügbar')
+    if (!profil().id) await meldestelle.einstieg(nurKonto)
+    else if (offen || schreibt || hatLokalenEntwurf()) {
+      fehlerZeigen('Arbeitsbereich gesperrt. Sichere deinen Entwurf vor dem Neuladen.',()=>location.reload(),'Neu laden')
+    } else location.reload()
+    return false
   }
   if (!antwort.ok) throw new Error('Daten nicht verfügbar')
   oberflaecheMerken(antwort)
@@ -119,19 +136,12 @@ async function laden(seit) {
 
 async function schreiben(paket) {
   const headers={'Content-Type':'application/json','X-Mitte-Profil':String(profil().id)}
-  const mitAnhang=paket.bilder?.length && paket.aenderungen?.some(anhangMitWahl)
-  const mitBeitrag=paket.aenderungen?.some(({bereich,wert})=>{
-    const alt=grundstand.get(bereich+'/'+wert.id)
-    return meinungswahlNoetig(bereich,wert,alt && JSON.parse(alt),profil().name)
-  })
-  const anfrageDaten={...paket}
-  if ((mitAnhang || mitBeitrag) && !await meldestelle.vorBeitrag(anfrageDaten)) return {status:412}
   const pruefung=profil().virenpruefung && paket.bilder?.some(b=>!b.format.startsWith('image/'))
   const text=profil().virenpruefung==='lokal'?'Lokaler Test der Dateiprüfung …':'Dateien werden auf Schadsoftware geprüft …'
   const timer=pruefung?setTimeout(()=>hinweis(text),800):null
   try {
     return await fetch('/api/stand',{
-      method:'PUT',headers,body:JSON.stringify(anfrageDaten)
+      method:'PUT',headers,body:JSON.stringify(paket)
     })
   } finally {
     clearTimeout(timer)
@@ -196,7 +206,7 @@ function fehlerZeigen(text,aktion,beschriftung) {
   $('#speicherhinweis').hidden=false
   $('#speicherhinweis span').textContent=text
   $('#erneut').textContent=beschriftung
-  $('#erneut').onclick=aktion
+  $('#erneut').onclick=()=>aktion()
   $('#sicherung').hidden=!offen
 }
 
@@ -255,9 +265,9 @@ function wartezeit() {
   return fehlerpause || (ruhe<30000?2000:ruhe<120000?10000:30000)
 }
 
-function sichern() {
+function sichern(stimmeZurueck) {
   offen=true
-  if (!schreibt && !konflikt) speichern()
+  if (!schreibt && !konflikt) speichern(stimmeZurueck)
 }
 
 // Kommentare können gleichzeitig mit anderen Kommentaren oder einer Artikelversion eintreffen.
@@ -358,7 +368,7 @@ async function eintragUebertragen(bereich,wert,alt) {
     const antwort=await schreiben(paket)
     const hinweisDatei=dateifehler(antwort)
     if (hinweisDatei) return hinweisDatei
-    if (antwort.status===412) return 'Nicht gesendet. Dein Entwurf bleibt hier. Bitte prüfe beim Senden deine Auswahl zu politischen Meinungen.'
+    if (antwort.status===412) return 'Nicht gesendet. Dein Entwurf bleibt hier. Bitte prüfe deine Einstellungen unter „Sicherheit“.'
     if (antwort.status===429) return 'Zu viele Versuche. Bitte warte zehn Minuten und versuche es erneut.'
     if (antwort.status===413) return 'Die Anhänge sind nach der Verarbeitung zu groß. Entferne oder verkleinere ein Bild und versuche es erneut.'
     if (antwort.status===409) return 'Der Stand hat sich geändert. Prüfe den aktuellen Eintrag vor einem weiteren Versuch.'
@@ -393,19 +403,35 @@ async function eintragUebertragen(bereich,wert,alt) {
 }
 
 // Schnell aufeinanderfolgende Änderungen werden nacheinander bestätigt.
-async function speichern() {
+async function speichern(stimmeZurueck) {
   let versuche=0
   schreibt=true
   try {
     while (offen) {
       offen=false
       const paket=await paketBauen()
-      if (paket.aenderungen?.length===0) continue
+      if (paket.aenderungen?.length===0) {
+        $('#speicherhinweis').hidden=true
+        continue
+      }
+      const zurueck=stimmeZurueck
+      stimmeZurueck=undefined
       const antwort=await schreiben(paket)
       if (antwort.status===401) return zurStartseite()
       if (antwort.status===412) {
+        if (!offen && zurueck) {
+          zurueck()
+          hinweis('Deine Einstellungen haben sich geändert. Bitte versuche es erneut.')
+          continue
+        }
         offen=true
-        fehlerZeigen('Noch nicht gespeichert. Bitte prüfe deine Auswahl zu politischen Meinungen.',sichern,'Auswahl prüfen')
+        // Ein Widerruf in einem zweiten Fenster darf den Entwurf weder löschen
+        // noch automatisch mit der neuen Einstellung senden.
+        konflikt=true
+        fehlerZeigen('Arbeitsbereich gesperrt. Sichere deine Änderungen vor dem Neuladen.',()=>{
+          offen=false
+          location.reload()
+        },'Neu laden')
         return
       }
       if (antwort.status===409 && ((!versuche && await artikelAbgleichen(paket)) || await stimmenAbgleichen(paket,versuche))) {
@@ -491,6 +517,8 @@ async function standAktualisieren() {
   const vorgang=abgleich
   try {
     const stand=await laden(vorher)
+    // Eine gesperrte Sitzung behält den Hinweis zum Sichern des Entwurfs.
+    if (stand===false) return
     fehlerpause=0
     if (!abgleichMoeglich() || vorher!==version || vorgang!==abgleich) return
     if (desktopAktualisieren()) return

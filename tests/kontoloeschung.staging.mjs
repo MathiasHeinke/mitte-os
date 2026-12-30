@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {kontoloeschung} from '../apps/staging/kontoloeschung.mjs'
 import {laden,speichern,umfrageErgebnis} from '../apps/staging/daten.mjs'
 import {sichern} from '../apps/staging/sicherung.mjs'
@@ -15,7 +16,7 @@ async function umgebung(t,testbetrieb=false) {
   const u=await pruefumgebung(t,0,false,testbetrieb,'127.0.0.1',undefined,video,!testbetrieb,false,!testbetrieb)
   async function person(name,verwaltung=false) {
     const uid=randomUUID(),mail=name.toLowerCase()+'@example.org'
-    const {rows:[{id}]}=await u.pool.query('INSERT INTO mitte.konto(uid,mail,name,verwaltung,ort) VALUES($1,$2,$3,$4,$5) RETURNING id',[uid,mail,name,verwaltung,'Bonn'])
+    const {rows:[{id}]}=await u.pool.query('INSERT INTO mitte.konto(uid,mail,name,verwaltung,ort,teilnahme) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[uid,mail,name,verwaltung,'Bonn',beiAnmeldung({meinungen:fassung})])
     u.konten.set(uid,passwort)
     u.faktoren.add(uid)
     const kennung=randomUUID()
@@ -26,7 +27,7 @@ async function umgebung(t,testbetrieb=false) {
       return r.status===303?browser('/zweiter-faktor',{code}):r
     }
     await anmelden()
-    return {id,uid,name,mail,b,anmelden,profil:{id,name,mail,kennung,generation:0,verwaltung,ohneMeinung:true}}
+    return {id,uid,name,mail,b,anmelden,profil:{id,name,mail,kennung,generation:0,verwaltung}}
   }
   const setzen=(p,bereich,wert,fassung=0)=>speichern(u.pool,p.profil,{aenderungen:[{bereich,fassung,wert:structuredClone(wert)}],bilder:[]},u.speicher,u.versand)
   const stand=async p=>(await laden(u.pool,p.profil,null,u.versand)).daten

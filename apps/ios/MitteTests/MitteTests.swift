@@ -193,6 +193,30 @@ final class MitteTests: XCTestCase {
     }
 
     @MainActor
+    func testEinwilligungBeiAnmeldungUndWiderruf() async {
+        let dienst = Pruefverbindung()
+        let modell = MitteModell(build: 120) { _ in dienst }
+        dienst.fehler = DienstFehler(status: 412, code: "CONSENT_REQUIRED")
+        await modell.anmelden()
+        XCTAssertEqual(modell.phase, .einwilligung)
+        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "auth/authorize", "me"])
+        XCTAssertTrue(dienst.angemeldet)
+        dienst.fehler = nil
+        await modell.pruefen(unterSichtschutz: true)
+        XCTAssertEqual(modell.phase, .bereit)
+        XCTAssertEqual(modell.ich["id"], 1)
+        dienst.fehler = DienstFehler(status: 412, code: "CONSENT_REQUIRED")
+        await modell.neuLaden()
+        XCTAssertEqual(modell.phase, .einwilligung)
+        XCTAssertEqual(modell.start, .null)
+        XCTAssertEqual(modell.ich, .null)
+        XCTAssertNil(modell.hinweis)
+        await modell.abmelden()
+        XCTAssertEqual(modell.phase, .auswahl)
+        XCTAssertFalse(dienst.angemeldet)
+    }
+
+    @MainActor
     func testSperreRuecknahmeUndKontowechsel() async throws {
         let dienst = Pruefverbindung()
         dienst.angemeldet = true

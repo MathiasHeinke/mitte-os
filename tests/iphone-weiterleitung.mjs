@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import testweg from '../apps/staging/weiterleitung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {pruefumgebung} from './pruefumgebung.mjs'
 import {freigabe,iosTest} from './iphone.mjs'
 
@@ -23,7 +24,7 @@ for (const [worker,host,praefix] of [
   const uid=randomUUID(),mail='kim@example.org',passwort=randomUUID()
   u.konten.set(uid,passwort)
   u.faktoren.add(uid)
-  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,$2,$3)',[mail,'Kim',uid])
+  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ($1,$2,$3,$4)',[mail,'Kim',uid,beiAnmeldung({meinungen:fassung})])
 
   const lokal=globalThis.fetch
   assert.equal((await lokal(u.ort+'/api/v1/app-config/ios')).status,403)

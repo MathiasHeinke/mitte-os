@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 import { sichern,wiederherstellen } from '../apps/staging/sicherung.mjs'
 
 const passwort=randomUUID()
@@ -154,7 +155,7 @@ test('Nur die Verwaltung kann Bewerbungen lesen und bearbeiten',async t=>{
 test('Im Testbetrieb sind Bewerbungen auch für die Verwaltung gesperrt',async t=>{
   const {pool,browser,anbieter}=await pruefumgebung(t,0,false,true)
   const uid=await anbieter.registrieren('kim@example.org',passwort)
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid,verwaltung) VALUES('kim@example.org','Kim',$1,true)",[uid])
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,verwaltung,teilnahme) VALUES('kim@example.org','Kim',$1,true,$2)",[uid,beiAnmeldung({meinungen:fassung})])
   const kim=browser()
   assert.equal((await kim('/anmelden',{mail:'kim@example.org',passwort})).headers.get('location'),'/zweiter-faktor')
   assert.equal((await kim('/zweiter-faktor',{code:'123456'})).headers.get('location'),'/os/')

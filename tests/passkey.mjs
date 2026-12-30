@@ -1,4 +1,5 @@
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -11,7 +12,7 @@ let passwort=randomUUID()
 const uid=randomUUID(),mail='kim@example.org'
 u.konten.set(uid,passwort)
 u.faktoren.add(uid)
-await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES($1,'Kim',$2)",[mail,uid])
+await u.pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,'Kim',$2,$3)",[mail,uid,beiAnmeldung({meinungen:fassung})])
 
 // Jedes Gerät hat eigene Cookies und einen eigenen virtuellen Authenticator.
 async function geraet(viewport={width:1280,height:880},hasTouch=false) {
@@ -154,7 +155,7 @@ try {
   const ohne=await geraet(),uidOhne=randomUUID()
   u.konten.set(uidOhne,passwort)
   u.faktoren.add(uidOhne)
-  await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES($1,'Max',$2)",['max@example.org',uidOhne])
+  await u.pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,'Max',$2,$3)",['max@example.org',uidOhne,beiAnmeldung({meinungen:fassung})])
   await ohne.p.addInitScript(()=>Object.defineProperty(window,'PublicKeyCredential',{value:undefined,configurable:true}))
   await ohne.p.goto(u.ort+'/anmelden')
   assert.equal(await ohne.p.locator('#passkey-anmelden').isVisible(),false)
@@ -351,7 +352,7 @@ try {
   const nora=randomUUID(),noraMail='nora@example.org'
   u.konten.set(nora,passwort)
   u.faktoren.add(nora)
-  await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES($1,'Nora',$2)",[noraMail,nora])
+  await u.pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,'Nora',$2,$3)",[noraMail,nora,beiAnmeldung({meinungen:fassung})])
   await abmelden(e)
   await mitPasswort(e,noraMail)
   await einrichten(e)

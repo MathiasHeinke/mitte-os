@@ -26,7 +26,7 @@ struct MitteApp: App {
                 if let url = aktivitaet.webpageURL { modell.oeffnen(url) }
             }
             .onChange(of: szene) { _, neu in
-                let lauf = rueckkehr.wechsel(neu, pruefungNoetig: [.bereit, .gesperrt, .stoerung].contains(modell.phase))
+                let lauf = rueckkehr.wechsel(neu, pruefungNoetig: [.bereit, .gesperrt, .einwilligung, .stoerung].contains(modell.phase))
                 if rueckkehr.verdeckt { schutz.zeigen() } else { schutz.ausblenden() }
                 if let lauf {
                     Task {
@@ -71,7 +71,7 @@ private struct Einstieg: View {
                     Wortmarke()
                     ProgressView(modell.phase == .anmeldung ? "Anmelden …" : "Version prüfen …")
                 }
-            case .auswahl, .gesperrt, .stoerung:
+            case .auswahl, .gesperrt, .einwilligung, .stoerung:
                 GeometryReader { geo in
                     let quer = geo.size.width >= 650 && !schrift.isAccessibilitySize
                     let anordnung = quer ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
@@ -146,9 +146,14 @@ private struct Einstieg: View {
                 Link("Jetzt aktualisieren", destination: version.updateUrl).buttonStyle(.borderedProminent)
             }
             erneut
-        case .stoerung:
-            titel("Verbindung prüfen")
-            Text("Deine Anmeldung oder die App-Version konnte nicht geprüft werden. Dein Arbeitsbereich bleibt geschützt.")
+        case .einwilligung, .stoerung:
+            if modell.phase == .einwilligung {
+                titel("Einwilligung erforderlich")
+                Text(DienstFehler(status: 412).localizedDescription)
+            } else {
+                titel("Verbindung prüfen")
+                Text("Deine Anmeldung oder die App-Version konnte nicht geprüft werden. Dein Arbeitsbereich bleibt geschützt.")
+            }
             erneut
             if Dienstziel.freigegeben, let url = URL(string: Dienstziel.ursprung + "/os/") {
                 Link("MITTE im Browser öffnen", destination: url)

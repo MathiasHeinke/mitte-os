@@ -2,6 +2,7 @@ import {createHash,randomBytes} from 'node:crypto'
 import {z} from 'zod'
 import {sitzungsdauer} from '../api/sitzung.mjs'
 import {sitzungPruefen,transaktion} from './daten.mjs'
+import {wirksam} from './einwilligung.mjs'
 import {pruefe} from './regeln.mjs'
 import {seite} from './zugang.mjs'
 
@@ -59,8 +60,8 @@ export function mobilZugang({pool,konto,ursprung,testbetrieb}) {
     pruefe(f,401)
     if (!zulaessig(f.build)) return
     return html(seite('Mit dem iPhone verbinden',`<p>Du bist als <strong>${text(profil.name)}</strong> angemeldet.</p>
-      <p>MITTE auf diesem iPhone erhält Zugriff auf deinen Arbeitsbereich bei ${text(ursprung)}.
-      Du kannst dort Inhalte und private Nachrichten lesen und schreiben.</p>
+      <p>Mit deiner Freigabe kann MITTE auf diesem iPhone Inhalte und private Nachrichten bei ${text(ursprung)} lesen und schreiben.</p>
+      ${profil.eingewilligt?'':'<p>Für den Arbeitsbereich fehlt noch deine Einwilligung zur Verarbeitung deiner politischen Meinungen. Du kannst dein iPhone schon verbinden und die Einwilligung später in MITTE OS im Browser erteilen.</p>'}
       <p>Bestätige nur eine Anmeldung, die du selbst in der MITTE-App begonnen hast.
       Unter „Sicherheit“ kannst du das iPhone später abmelden.</p>
       <form method="post" action="/api/v1/auth/authorize">
@@ -163,12 +164,14 @@ export function mobilZugang({pool,konto,ursprung,testbetrieb}) {
   async function anmelden(auth) {
     const wert=/^Bearer ([\w-]{43})$/i.exec(auth||'')?.[1]
     pruefe(wert,401)
-    const {rows:[profil]}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,
+    const {rows:[konto]}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,
+      k.teilnahme->'meinungen'->-1 AS entscheidung,
       COALESCE(k.persoenlich->>'stand','0') AS privat,(SELECT version FROM mitte.stand) AS version
       ${geraete} AND g.zugriff=$3 AND g.gueltig>clock_timestamp()`,[ursprung,testbetrieb,hash(wert)])
-    pruefe(profil,401)
-    // Nicht serialisierbar, damit die Prüfsumme nie Teil eines API-Ergebnisses wird.
-    Object.defineProperty(profil,'mobil',{value:{ursprung,testbetrieb,zugriff:hash(wert)}})
+    pruefe(konto,401)
+    const {entscheidung,...profil}=konto
+    // Prüfsumme und Zugangsprüfung gehören nicht in die API-Antwort.
+    Object.defineProperty(profil,'mobil',{value:{ursprung,testbetrieb,zugriff:hash(wert),eingewilligt:wirksam(entscheidung)}})
     return profil
   }
 

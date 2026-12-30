@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as warten } from 'node:timers/promises'
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 import { postausgang } from '../apps/staging/postausgang.mjs'
 
 const passwort=randomUUID()
@@ -296,6 +297,8 @@ test('Geschlossene Registrierung, Einmalcode, zweiter Faktor, sichere Weiterleit
   }
   assert.equal((await b(abschliessen,{...daten,regeln:null})).status,400)
   assert.equal((await b(abschliessen,{...daten,regeln:'veraltet'})).status,400)
+  assert.equal((await b(abschliessen,{...daten,meinungen:null})).status,400)
+  assert.equal((await b(abschliessen,{...daten,meinungen:'veraltet'})).status,400)
   assert.equal((await b(abschliessen,daten)).headers.get('location'),'/zweiter-faktor')
   assert.equal((await b(abschliessen,daten)).status,401)
   assert.equal((await b('/api/stand')).status,401)
@@ -444,7 +447,7 @@ test('Staging teilt Inhalte, lässt offene Versandaufträge in Ruhe und versende
   for (const [adresse,name] of [[mail,'Kim'],[zweite,'Kai']]) {
     const uid=randomUUID()
     konten.set(uid,passwort)
-    await pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',[adresse,name,uid])
+    await pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4)',[adresse,name,uid,beiAnmeldung({meinungen:fassung})])
   }
   await pool.query("INSERT INTO mitte.hinweis(konto,art,ziel,status) VALUES(2,'direkt','nachrichten','offen')")
   const a=browser()
@@ -481,7 +484,7 @@ test('Aktiver Testversand plant Sofortmails für den gemeinsamen Versand genau e
   for (const [adresse,name] of [[mail,'Kim'],[zweite,'Kai']]) {
     const uid=randomUUID()
     konten.set(uid,passwort)
-    await pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',[adresse,name,uid])
+    await pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4)',[adresse,name,uid,beiAnmeldung({meinungen:fassung})])
   }
   const a=browser()
   assert.equal((await a('/gesundheit/versand')).status,200)
@@ -622,7 +625,7 @@ test('Gruppennachrichten, Bilder und E-Mails sind auf die gewählte Runde beschr
   const {a,b,c,post,pool,browser,konten,ausgang}=await starten(t)
   const d=browser(),uid=randomUUID(),adresse='noa@example.org'
   konten.set(uid,passwort)
-  const {rows:[{id:konto}]}=await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,'Noa',$2) RETURNING id",[adresse,uid])
+  const {rows:[{id:konto}]}=await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ($1,'Noa',$2,$3) RETURNING id",[adresse,uid,beiAnmeldung({meinungen:fassung})])
   await d('/anmelden',{mail:adresse,passwort})
   await d('/zweiter-faktor',{code:'123456'})
   assert.equal((await d('/api/mailvorschau',{aktiv:false},konto)).status,200)
@@ -796,7 +799,7 @@ test('Persönliche Änderungen bleiben je Konto getrennt und überstehen paralle
 
 test('Eine Projektdiskussion erreicht nur Team und Leitung sowie persönlich Erwähnte',async t=>{
   const {a,pool,post,ausgang}=await starten(t)
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('mira@example.org','Mira',gen_random_uuid()),('nora@example.org','Nora',gen_random_uuid())")
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ('mira@example.org','Mira',gen_random_uuid(),$1),('nora@example.org','Nora',gen_random_uuid(),$1)",[beiAnmeldung({meinungen:fassung})])
   const team={id:randomUUID(),name:'Technik',mitglieder:['Kai','Lea']}
   const projekt={id:randomUUID(),titel:'Projekt',phase:0,team:team.id,person:'Kai',ziel:''}
   assert.equal((await schreiben(a,1,'teams',team)).status,200)
@@ -811,8 +814,8 @@ test('Eine Projektdiskussion erreicht nur Team und Leitung sowie persönlich Erw
 
 test('Neue Diskussionen erreichen auch große Gruppen einmal, mit eigener Abwahl und ohne Versand bei Vorstellungen',async t=>{
   const {a,b,c,post,ausgang,pool}=await starten(t)
-  await pool.query(`INSERT INTO mitte.konto(mail,name,uid)
-    SELECT 'beispiel-'||i||'@example.org','Beispiel '||i,gen_random_uuid() FROM generate_series(1,201) i`)
+  await pool.query(`INSERT INTO mitte.konto(mail,name,uid,teilnahme)
+    SELECT 'beispiel-'||i||'@example.org','Beispiel '||i,gen_random_uuid(),$1 FROM generate_series(1,201) i`,[beiAnmeldung({meinungen:fassung})])
   const f={id:randomUUID(),titel:'Eine Idee',person:'Kim',zeit:Date.now(),grund:'Hallo @Kai',projekt:'',entwurf:'',verlauf:[],beitraege:[]}
   const speichern=async werte=>{
     assert.equal((await schreiben(a,1,'fragen',{...f,id:randomUUID(),...werte})).status,200)

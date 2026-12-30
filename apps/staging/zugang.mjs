@@ -1,4 +1,5 @@
 import { beiAnmeldung, fassung, teilnahmeFelder } from './teilnahme.mjs'
+import { wirksam } from './einwilligung.mjs'
 import { wartezeiten } from './anfrageschutz.mjs'
 import { einladung } from '../api/einladung.mjs'
 import { codemail } from '../api/kontomails.mjs'
@@ -148,11 +149,14 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
   async function sitzung(wert) {
     if (!wert) return null
     const {rows}=await pool.query(`SELECT k.id,k.name,k.mail,k.verwaltung,k.generation,s.kennung,
+      k.teilnahme->'meinungen'->-1 AS entscheidung,
       COALESCE(k.persoenlich->>'stand','0') AS privat,
       (SELECT version FROM mitte.stand) AS version FROM mitte.sitzung s
       JOIN mitte.konto k ON k.id=s.konto WHERE s.kennung=$1 AND s.bis>now() AND k.aktiv
       AND (s.testbetrieb IS NULL OR s.testbetrieb=$2)`,[hash(wert),testbetrieb])
-    return rows[0]
+    if (!rows[0]) return
+    const {entscheidung,...profil}=rows[0]
+    return {...profil,eingewilligt:wirksam(entscheidung)}
   }
   async function verlaengern(wert,profil,browser) {
     if (!/^[a-f0-9]{64}$/.test(wert) || !/^[1-9]\d{0,9}$/.test(profil)) return false
@@ -276,6 +280,7 @@ export function zugang(pool,anbieter,versand,ursprung,speicher,testbetrieb=false
     const pw=passwort.safeParse(felder.passwort)
     const erneut=(status,meldung)=>({status,html:zugangsdaten(pfad,mail,felder,meldung)})
     if (neu && felder.regeln!==fassung) return erneut(400,'Bitte lies und bestätige die aktuellen Teilnahmeregeln.')
+    if (neu && felder.meinungen!==fassung) return erneut(400,'Für den Arbeitsbereich ist deine ausdrückliche Einwilligung erforderlich.')
     if (neu && !anzeige.success) return erneut(400,'Wähle einen Anzeigenamen mit 2 bis 48 Zeichen. Beginne mit einem Buchstaben oder einer Zahl.')
     if (neu && anzeige.data.toLowerCase().startsWith(ehemalig.toLowerCase())) return erneut(409,'Dieser Anzeigename ist reserviert. Wähle einen anderen.')
     if (!pw.success) return erneut(400,'Dein Passwort muss 12 bis 256 Zeichen lang sein.')

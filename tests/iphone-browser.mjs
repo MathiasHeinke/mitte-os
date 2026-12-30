@@ -1,6 +1,7 @@
 // Systemanmeldung im Browser und App-Protokoll über HTTP. Nur lokaler Dienst und Wegwerfdatenbank.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {beiAnmeldung,fassung as teilnahmefassung} from '../apps/staging/teilnahme.mjs'
 import {randomUUID} from 'node:crypto'
 import {createServer} from 'node:net'
 import {once} from 'node:events'
@@ -9,7 +10,7 @@ import {pruefumgebung} from './pruefumgebung.mjs'
 import {anfrage,client_id,iosTest,pruefwert,start,ziel} from './iphone.mjs'
 
 test('iPhone freigeben, Aufgabe im Web bearbeiten, Konflikt erkennen und Mindestversion zurücknehmen',async t=>{
-  const browser=await chromium.launch({channel:'chrome',headless:true})
+  const browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true})
   t.after(()=>browser.close())
   const netz=createServer().listen(0,'127.0.0.1')
   await once(netz,'listening')
@@ -20,7 +21,7 @@ test('iPhone freigeben, Aufgabe im Web bearbeiten, Konflikt erkennen und Mindest
   const uid=randomUUID(),mail='kim@example.org',passwort=randomUUID()
   u.konten.set(uid,passwort)
   u.faktoren.add(uid)
-  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,$2,$3)',[mail,'Kim',uid])
+  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4)',[mail,'Kim',uid,beiAnmeldung({meinungen:teilnahmefassung})])
 
   const p=await browser.newPage({viewport:{width:390,height:844}})
   p.setDefaultTimeout(10000)

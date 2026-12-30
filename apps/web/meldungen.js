@@ -67,10 +67,11 @@ const meldestelle=(()=>{
       const antwort=await fetch('/api/'+bereich,{method:daten?'PUT':'GET',cache:'no-store',
         headers:{'X-Mitte-Profil':String(konto),'Content-Type':'application/json'},body:JSON.stringify(daten)})
       if (!antwort.ok) {
+        if (d.id==='teilnahme-einstieg' && antwort.status===409) return location.reload()
         warnung.textContent=({403:'Du kannst diesen Fall nicht selbst prüfen oder melden.',
           409:bereich==='teilnahme'?'Die Auswahl hat sich geändert. Bitte öffne den Dialog erneut.':'Die Stelle hat sich geändert oder wurde schon gemeldet. Bitte prüfe den aktuellen Stand.',
           503:bereich==='meldungen'?'Meldungen sind gerade nicht verfügbar. Bitte versuche es erneut oder schreib an christian@mitte.de.':undefined,
-          429:'Zu viele Meldungen in kurzer Zeit. Bei dringenden Fällen schreib an christian@mitte.de.'})[antwort.status]||
+          429:bereich==='teilnahme'?'Zu viele Versuche. Bitte warte einen Moment.':'Zu viele Meldungen in kurzer Zeit. Bei dringenden Fällen schreib an christian@mitte.de.'})[antwort.status]||
           'Bitte prüfe deine Angaben und versuche es erneut.'
         return
       }
@@ -239,15 +240,19 @@ const meldestelle=(()=>{
     d.showModal()
     const daten=await anfrage(d,undefined,'teilnahme')
     if (!daten) return
-    const aktiv=daten.stand?.aktiv===true && daten.stand.fassung===daten.fassung
-    feld.innerHTML=`<p>${aktiv?'Eingewilligt am '+text(new Date(daten.stand.zeit).toLocaleDateString('de-DE')):'Keine aktive Einwilligung'}</p>
-      <p>${text(daten.wortlaut)}</p>
-      <p>Die Entscheidung ist freiwillig. Ohne Einwilligung kannst du weiter mitarbeiten. Teile dann bitte keine politischen Meinungen.
-        Ein Widerruf wirkt für die Zukunft. Der Widerruf geht zur Prüfung an die Verwaltung. Bereits geteilte Inhalte werden nicht automatisch gelöscht. <a class="textlink" href="/datenschutz/#abschnitt-5" target="_blank" rel="noopener">Mehr erfahren</a></p>
-      <button class="primaer" type="button">${aktiv?'Einwilligung widerrufen':'Ausdrücklich einwilligen'}</button>`
-    feld.querySelector('button').onclick=async()=>{
-      const r=await anfrage(d,{fassung:daten.fassung,aktiv:!aktiv,bisher:daten.stand?.zeit??null},'teilnahme')
-      if (r) { d.close(); hinweis(r.aktiv?'Einwilligung gespeichert.':'Einwilligung widerrufen.') }
+    const aktiv=daten.stand?.aktiv===true
+    const frueher=aktiv && daten.stand.fassung!==daten.fassung
+    const status=frueher?'Du hast einer früheren Fassung zugestimmt. Für den Arbeitsbereich fehlt deine aktuelle Einwilligung.':
+      aktiv?'Eingewilligt am '+text(new Date(daten.stand.zeit).toLocaleDateString('de-DE')):'Keine aktive Einwilligung'
+    feld.innerHTML=`<p>${status}</p>
+      <p>${frueher?'Aktuelle Fassung · ':''}${text(daten.wortlaut)}</p>
+      <p>Die aktuelle Einwilligung ist Voraussetzung für den Arbeitsbereich. Nach einem Widerruf kannst du weiterhin dein Konto verwalten und dich abmelden.
+        Ein Widerruf wirkt für die Zukunft. Der Widerruf geht zur Prüfung an die Verwaltung. Bereits geteilte Inhalte werden nicht automatisch gelöscht. <a class="textlink" href="/datenschutz/#meinungen" target="_blank" rel="noopener">Mehr erfahren</a></p>
+      <button class="primaer" type="button" data-zustimmung="${!aktiv || frueher}">${aktiv && !frueher?'Einwilligung widerrufen':'Ausdrücklich einwilligen'}</button>
+      ${frueher?'<button class="textlink" type="button" data-zustimmung="false">Frühere Einwilligung widerrufen</button>':''}`
+    for (const taste of feld.querySelectorAll('[data-zustimmung]')) taste.onclick=async()=>{
+      const r=await anfrage(d,{fassung:daten.fassung,aktiv:taste.dataset.zustimmung==='true',bisher:daten.stand?.zeit??null},'teilnahme')
+      if (r) location.reload()
     }
   }
   document.addEventListener('click',e=>{
@@ -258,39 +263,51 @@ const meldestelle=(()=>{
     if (ziel) void pruefen(ziel)
     if (e.target.closest('[data-meldeliste]')) void liste()
   })
-  // Erst die Auswahl abfragen, dann den Beitrag oder die Stimme übertragen.
-  async function vorBeitrag(anfrageDaten) {
-    const konto=profil().id
-    const antwort=await fetch('/api/teilnahme',{cache:'no-store',headers:{'X-Mitte-Profil':String(konto)}})
-    if (antwort.status===401) { zurStartseite(); return false }
-    if (!antwort.ok) throw new Error('Auswahl nicht verfügbar')
-    const daten=await antwort.json()
-    if (profil().id!==konto) return false
-    if (daten.stand?.aktiv===true && daten.stand.fassung===daten.fassung) return true
-    const d=fenster('Enthält dein Beitrag eine politische Meinung?')
-    const feld=d.querySelector('.meldeinhalt')
-    feld.innerHTML=`<p>Das gilt auch für deine Stimme und Anhänge. Ohne eigene politische Meinung kannst du diesen Vorgang ohne Einwilligung abschließen.</p>
-      <button type="button" class="sekundaer" data-sachlich>Ohne politische Meinung senden</button>
-      <p>${text(daten.wortlaut)}</p>
-      <p>Freiwillig. Du kannst jederzeit unter „Sicherheit“ oder per E-Mail für die Zukunft widerrufen. <a class="textlink" href="/datenschutz/#meinungen" target="_blank" rel="noopener">Datenschutz</a></p>
-      <button type="button" class="sekundaer" data-einwilligen>Ausdrücklich einwilligen und senden</button>
-      <button type="button" class="textlink" data-abbrechen>Abbrechen</button>`
-    return new Promise(resolve=>{
-      let senden=false
-      d.addEventListener('close',()=>resolve(senden && profil().id===konto),{once:true})
-      feld.querySelector('[data-abbrechen]').onclick=()=>d.close()
-      feld.querySelector('[data-sachlich]').onclick=()=>{
-        anfrageDaten.ohneMeinung=true
-        senden=true
-        d.close()
+  // Die Kontoseite hat keinen Zugriff auf den Datenstand des Arbeitsbereichs.
+  async function einstieg(konto) {
+    const name='Mein Konto'
+    kontenLaden({konten:[{konto:konto.id,name,status:'aktiv'}]},{...konto,name,staging:true,sperren:[]})
+    const seite=$('#seite')
+    document.body.classList.add('nur-konto')
+    seite.removeAttribute('aria-busy')
+    function verwalten() {
+      seite.innerHTML='<button class="textlink" id="zum-einstieg">← Zum Arbeitsbereich</button>'+kontoSeite('sicherheit')
+      $('#zum-einstieg').onclick=anzeigen
+      profilVerbinden()
+    }
+    async function anzeigen() {
+      seite.innerHTML=`<form id="teilnahme-einstieg" autocomplete="off" aria-labelledby="teilnahmetitel">
+        <h1 id="teilnahmetitel">Politische Meinungen</h1>
+        <p>Für den Arbeitsbereich von MITTE OS brauchen wir deine ausdrückliche Einwilligung.</p>
+        <p id="wortlaut"></p>
+        <p>Du kannst jederzeit unter „Sicherheit“ oder per E-Mail widerrufen. Ohne Einwilligung kannst du dein Konto verwalten und dich abmelden.</p>
+        <p><a class="textlink" href="/datenschutz/#meinungen" target="_blank" rel="noopener">Datenschutz</a> ·
+          <a class="textlink" href="/teilnahme/" target="_blank" rel="noopener">Teilnahmeregeln</a></p>
+        <p role="alert"></p>
+        <button class="primaer" type="submit" disabled>Einwilligen und fortfahren</button>
+        <div class="verteilt"><button type="button" class="textlink" id="konto-verwalten">Konto verwalten</button>
+          <button type="button" class="textlink" id="konto-abmelden">Abmelden</button></div>
+      </form>`
+      const form=$('#teilnahme-einstieg')
+      $('#konto-verwalten').onclick=verwalten
+      $('#konto-abmelden').onclick=abmelden
+      const daten=await anfrage(form,undefined,'teilnahme')
+      if (!form.isConnected) return
+      const weiter=form.querySelector('[type=submit]')
+      if (daten) $('#wortlaut').textContent=daten.wortlaut
+      else weiter.textContent='Erneut versuchen'
+      weiter.disabled=false
+      form.onsubmit=async e=>{
+        e.preventDefault()
+        e.stopPropagation()
+        if (form.inert) return
+        if (!daten) return anzeigen()
+        const r=await anfrage(form,{fassung:daten.fassung,bisher:daten.stand?.zeit??null,aktiv:true},'teilnahme')
+        if (r) location.reload()
       }
-      feld.querySelector('[data-einwilligen]').onclick=async()=>{
-        if (profil().id!==konto) return d.close()
-        const r=await anfrage(d,{fassung:daten.fassung,aktiv:true,bisher:daten.stand?.zeit??null},'teilnahme')
-        if (r?.aktiv) { senden=true; d.close() }
-      }
-      d.showModal()
-    })
+    }
+    if (location.pathname==='/os/konto/sicherheit') return verwalten()
+    await anzeigen()
   }
-  return {flagge,gruppe,gesperrt,zugang,stelle,nachher,vorBeitrag}
+  return {flagge,gruppe,gesperrt,zugang,stelle,nachher,einstieg}
 })()

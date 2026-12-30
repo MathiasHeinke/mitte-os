@@ -662,6 +662,15 @@ button.meldeflagge:is(:hover,:focus-visible) {color:var(--orange)}
   .meldestatus span {display:block;margin-left:0;text-wrap:balance}
   .meldehinweis {width:100%}
 }
+body.nur-konto {grid-template-columns:1fr;grid-template-rows:1fr}
+body.nur-konto :is(#navigation,header) {display:none}
+body.nur-konto main {grid-area:1/1}
+#teilnahme-einstieg {max-width:31rem;margin:clamp(12px,12vh,140px) auto 0;line-height:1.55}
+#teilnahme-einstieg p:not(:empty) {margin:14px 0;white-space:normal}
+#teilnahme-einstieg .verteilt {margin-top:20px;gap:12px;flex-wrap:wrap}
+#zum-einstieg {margin-bottom:20px}
+#teilnahme-einstieg [role=alert] {color:var(--mitteilung)}
+#teilnahme-einstieg .primaer {width:100%;margin-top:8px;min-height:42px}
 .meldefenster {width:min(490px,calc(100vw - 28px));max-height:85dvh;padding:20px;border-radius:16px;border:1px solid var(--linie);background:var(--rechts);color:var(--schrift);overflow-wrap:anywhere}
 .meldefenster::backdrop {background:#17171655}
 .meldefenster h2 {margin:0}

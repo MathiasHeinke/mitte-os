@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 import { laden } from '../apps/staging/daten.mjs'
 
 test('Beim Umstieg bleiben alte Hinweise lesbar. Neue Antworten und Direktnachrichten behalten ihren eigenen Lesestatus',async t=>{
   const {pool,versand}=await pruefumgebung(t)
   const schema=await readFile(new URL('../apps/staging/schema.sql',import.meta.url),'utf8')
   const id=randomUUID()
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid,persoenlich) VALUES ('kim@example.org','Kim',$1,NULL),('mia@example.org','Mia',$2,NULL)",[randomUUID(),randomUUID()])
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,persoenlich,teilnahme) VALUES ('kim@example.org','Kim',$1,NULL,$3),('mia@example.org','Mia',$2,NULL,$3)",[randomUUID(),randomUUID(),beiAnmeldung({meinungen:fassung})])
   await pool.query("INSERT INTO mitte.eintrag(bereich,id,autor,inhalt,fassung) VALUES ('fragen',$1,1,$2,1)",[id,{id,beitraege:[{person:'Kim'}]}])
   await pool.query("INSERT INTO mitte.hinweis(konto,art,ziel) VALUES (2,'antwort',$1),(1,'direkt','nachrichten')",['frage/'+id+'?kommentar=1'])
   await pool.query(schema)

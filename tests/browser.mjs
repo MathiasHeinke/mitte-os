@@ -7,7 +7,7 @@ const schluss=[]
 const u=await pruefumgebung({after:fn=>schluss.push(fn)},4347)
 let browser
 const fehler=[]
-let konfliktErwartet=false,ablehnungErwartet=false,dateifehlerErwartet=false
+let zugangErwartet,konfliktErwartet=false,ablehnungErwartet=false,dateifehlerErwartet=false
 const seiten=[]
 async function zeitangabePruefen(kopf) {
   const versatz=await kopf.evaluate(el=>{
@@ -39,7 +39,7 @@ async function kopfPruefen(a) {
   await a.setViewportSize(vorher)
 }
 try {
-  browser=await chromium.launch({channel:'chrome',headless:true})
+  browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true})
   const pw=randomUUID()
   const {pool,ort,post}=u
   for (const [name,nr] of [['Kim',1],['Kai',2]]) {
@@ -54,6 +54,7 @@ try {
     let erwartet
     p.on('response',r=>{
       if (r.status()===401 && r.url()===erwartet) erwartet=null
+      else if (r.status()===412 && r.request().method()==='GET' && r.url()===zugangErwartet) zugangErwartet=null
       else if (konfliktErwartet && r.status()===409 && r.request().method()==='PUT' && r.url()===ort+'/api/stand') konfliktErwartet=false
       else if (dateifehlerErwartet && r.status()===422 && r.url()===ort+'/api/stand') dateifehlerErwartet=false
       else if (ablehnungErwartet && r.status()===400 && r.url()===ort+'/api/profil') ablehnungErwartet=false
@@ -1041,6 +1042,8 @@ try {
   await gast.fill('[name=name]','Lena')
   await gast.fill('[name=ort]','Bremen')
   await gast.check('[name=regeln]')
+  assert.equal(await gast.locator('[name=meinungen]').evaluate(e=>e.validity.valueMissing),true)
+  await gast.check('[name=meinungen]')
   await gast.setInputFiles('[name=foto]','apps/web/medien/favicon.png')
   await gast.fill('[name=passwort]',randomUUID())
   await gast.click('form button.weiter')
@@ -1469,12 +1472,15 @@ try {
   const uid=randomUUID()
   test.konten.set(uid,pw)
   await test.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',['kim@example.org','Kim',uid])
+  zugangErwartet=test.ort+'/api/stand?abgleich=1'
   await a.goto(test.ort+'/anmelden')
   await a.fill('[name=mail]','kim@example.org')
   await a.fill('[name=passwort]',pw)
   await a.click('form button.weiter[type=submit]')
   await a.fill('input[name=code]','123456')
   await a.click('form button.weiter[type=submit]')
+  await a.locator('#teilnahme-einstieg button[type=submit]').click()
+  assert.equal(zugangErwartet,null)
   await a.locator('header .testbetrieb').waitFor()
   assert.equal(await a.locator('[data-aktion="konto-verwaltung"]').count(),0)
   await a.goto(test.ort+'/os/mitglieder/einladen')

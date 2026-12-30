@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
 import {mobilZugang} from '../apps/staging/mobil-zugang.mjs'
+import {mobilRouter} from '../apps/staging/mobil.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {sitzungPruefen} from '../apps/staging/daten.mjs'
 import {iphone,iosTest,freigabe,pruefwert,start,anfrage,client_id,ziel,nachweis} from './iphone.mjs'
 
@@ -16,7 +18,7 @@ async function starten(t,ios=iosTest()) {
     const uid=randomUUID(),mail=name.toLowerCase()+'@example.org'
     u.konten.set(uid,uid)
     u.faktoren.add(uid)
-    await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,$2,$3)',[mail,name,uid])
+    await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ($1,$2,$3,$4)',[mail,name,uid,beiAnmeldung({meinungen:fassung})])
     konten.push({mail,passwort:uid})
   }
   const token=(body,build=1)=>anfrage(u.ort,'/api/v1/auth/token',body,'POST',{'X-Mitte-Build':String(build)})
@@ -122,6 +124,20 @@ test('Rotierende Gerätezugänge sind vom Browser und von MCP getrennt. Wiederve
   assert.equal((await a.b('/api/stand')).status,200)
 })
 
+test('Ein Widerruf während einer mobilen Beitrittsanfrage verhindert die Freigabe des Videoraums',async t=>{
+  const u=await starten(t),a=await iphone(u,u.kim)
+  const {rows:[{teilnahme}]}=await u.pool.query('SELECT teilnahme FROM mitte.konto WHERE id=1')
+  const route=mobilRouter({pool:u.pool,ursprung:'https://mitte.de',testbetrieb:false,ios:u.ios,online:{melden(){}},
+    termine:{holen:()=>assert.fail('Termindaten nach Widerruf gelesen')}})
+  const headers={'x-mitte-build':'1','content-type':'application/json',authorization:'Bearer '+a.access_token}
+  const pfad='/api/v1/events/'+randomUUID()+'/join'
+  await assert.rejects(route({req:{headersDistinct:{}},res:{setHeader(){}},headers,pfad,method:'POST',lesen:async()=>{
+    const r=await a.b('/api/teilnahme',{fassung,aktiv:false,bisher:teilnahme.meinungen.at(-1).zeit},1)
+    assert.equal(r.status,200)
+    return '{}'
+  }}),{status:412})
+})
+
 test('Gerätewiderruf in App und Web gilt sofort, auch für schon begonnene Schreibanfragen',async t=>{
   const u=await starten(t)
   const a=await iphone(u,u.kim),b=await iphone(u,u.kim),c=await iphone(u,u.noah)
@@ -134,6 +150,9 @@ test('Gerätewiderruf in App und Web gilt sofort, auch für schon begonnene Schr
   const profil=await mobilZugang({pool:u.pool,ursprung:'https://mitte.de',testbetrieb:false}).anmelden('Bearer '+b.access_token)
   assert.ok(!JSON.stringify(profil).includes(nachweis(b.access_token)))
   await sitzungPruefen(u.pool,profil)
+  const {rows:[{teilnahme}]}=await u.pool.query('SELECT teilnahme FROM mitte.konto WHERE id=$1',[profil.id])
+  assert.equal((await a.b('/api/teilnahme',{fassung,aktiv:false,bisher:teilnahme.meinungen.at(-1).zeit},profil.id)).status,200)
+  await assert.rejects(sitzungPruefen(u.pool,profil),{status:412})
   assert.equal((await a.aufruf(widerruf,{})).status,204)
   await assert.rejects(sitzungPruefen(u.pool,profil),{status:401})
   assert.equal((await b.aufruf(geraete)).status,401)

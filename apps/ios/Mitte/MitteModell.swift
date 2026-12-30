@@ -3,7 +3,7 @@ import AuthenticationServices
 
 @MainActor
 final class MitteModell: ObservableObject {
-    enum Phase: Equatable { case auswahl, pruefung, anmeldung, bereit, gesperrt, stoerung }
+    enum Phase: Equatable { case auswahl, pruefung, anmeldung, bereit, gesperrt, einwilligung, stoerung }
     @Published private(set) var phase: Phase = .auswahl
     @Published private(set) var version: Versionen?
     @Published private(set) var start: JSON = .null
@@ -175,6 +175,10 @@ final class MitteModell: ObservableObject {
                        (try? neu.pruefen(build)) != nil { version = neu }
                     throw CancellationError()
                 }
+                if fehler.status == 412 {
+                    schuetzen(.einwilligung)
+                    throw CancellationError()
+                }
                 if fehler.status == 401 {
                     await abmelden()
                     if phase == .auswahl, hinweis == nil { melden(fehler) }
@@ -264,7 +268,7 @@ final class MitteModell: ObservableObject {
     func oeffnen(_ url: URL) {
         guard dienst.freigegeben, let ziel = Ziel.web(url) else { return }
         wartendesZiel = ziel
-        if phase == .bereit || phase == .gesperrt {
+        if phase == .bereit || phase == .gesperrt || phase == .einwilligung {
             let alt = stand
             Task { if alt == stand { await pruefen() } }
         }

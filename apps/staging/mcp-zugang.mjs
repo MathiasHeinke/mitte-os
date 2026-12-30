@@ -2,6 +2,7 @@ import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypt
 import { transaktion, sitzungPruefen } from './daten.mjs'
 import { anpassen } from '../api/persoenlich.mjs'
 import { pruefe } from './regeln.mjs'
+import { zugangPruefen } from './einwilligung.mjs'
 import { freigabe, verwalten } from './mcp-freigabe.mjs'
 import { seite } from './zugang.mjs'
 
@@ -214,7 +215,15 @@ export function mcpZugang({pool,ursprung,konto,testbetrieb}) {
         return json({},405)
       }
       konto.begrenzen('mcp:'+v.id,600)
-      return mcp(v,ursprung)
+      // Erst authentifizieren. Während des Einlesens kann das Mitglied widerrufen.
+      const inhalt=await lesen(req,1024*1024)
+      try {
+        await zugangPruefen(pool,v)
+      } catch (e) {
+        if (e.status!==412) throw e
+        return json({error:'consent_required',error_description:'Bitte entscheide über die Einwilligung direkt in MITTE OS.'},412)
+      }
+      return mcp(v,ursprung,inhalt)
     }
     if (pfad==='/oauth/authorize' && get) {
       konto.begrenzen('mcp-beginn',600)

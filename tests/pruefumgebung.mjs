@@ -1,4 +1,5 @@
 import { registrierung } from './profil.mjs'
+import { fassung } from '../apps/staging/teilnahme.mjs'
 import {migrationen} from '../apps/staging/migrationen.mjs'
 import pg from 'pg'
 import { randomUUID } from 'node:crypto'
@@ -87,8 +88,6 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
         method=['/api/termine','/api/einladung','/api/einladungslink'].includes(weg)?'POST':'PUT'
         headers['content-type']='application/json'
         headers['x-mitte-profil']=String(profil)
-        // Die üblichen Testbeiträge und Terminabfragen enthalten keine politische Meinung.
-        if (weg==='/api/stand' || weg.startsWith('/api/umfragen/')) felder={ohneMeinung:true,...felder}
         if (felder instanceof FormData) {
           delete headers['content-type']
           body=felder
@@ -98,7 +97,8 @@ export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false
         } else body=JSON.stringify(felder)
       } else if (felder) {
         method='POST'
-        body=weg==='/einladung/abschliessen'?registrierung({regeln:'2026-12-29',...felder}):new URLSearchParams(felder)
+        // Mit null lässt sich im Test ein leeres Kästchen simulieren.
+        body=weg==='/einladung/abschliessen'?registrierung({regeln:fassung,meinungen:fassung,...felder}):new URLSearchParams(felder)
       }
       const r=await fetch(ort+weg,{method,headers,body,redirect:'manual'})
       for (const keks of r.headers.getSetCookie()) {

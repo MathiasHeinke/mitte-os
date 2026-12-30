@@ -823,9 +823,9 @@ function start() {
   if (aktiv) {
     setTimeout(() => {
       updates.pruefen()
-      // Die Prüfung selbst begrenzt die Abfrage auf einmal in vier Stunden.
+      // Der Dienst begrenzt die reguläre Suche auf einmal in 120 Minuten.
       setInterval(updates.pruefen, 15 * 60 * 1000)
     }, 6000)
-    powerMonitor.on('resume', () => updates.pruefen())
+    powerMonitor.on('resume', updates.aufwachen)
   }
 }

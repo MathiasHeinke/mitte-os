@@ -3,19 +3,20 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
 import {sichern,wiederherstellen} from '../apps/staging/sicherung.mjs'
-import {teilnahmeAendern} from '../apps/staging/teilnahme.mjs'
+import {teilnahmeAendern,beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
+import {zugangPruefen} from '../apps/staging/einwilligung.mjs'
 import {meldungBearbeiten,pruefdatei,meldungenLesen} from '../apps/staging/meldungen.mjs'
 import {laden,speichern,umfrageErgebnis,bildLesen} from '../apps/staging/daten.mjs'
 
-async function umgebung(t) {
+async function umgebung(t,teilnahmeNora) {
   const {pool,versand}=await pruefumgebung(t)
-  async function person(name,verwaltung=false) {
+  async function person(name,verwaltung=false,teilnahme=beiAnmeldung({meinungen:fassung})) {
     const mail=name.toLowerCase()+'@example.org',kennung=randomUUID()
-    const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung) VALUES ($1,$2,$3,$4) RETURNING id',[mail,name,randomUUID(),verwaltung])
+    const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung,teilnahme) VALUES ($1,$2,$3,$4,$5) RETURNING id',[mail,name,randomUUID(),verwaltung,teilnahme])
     await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[kennung,id])
-    return {id,name,mail,kennung,generation:0,verwaltung,ohneMeinung:true}
+    return {id,name,mail,kennung,generation:0,verwaltung}
   }
-  const kim=await person('Kim',true),lea=await person('Lea'),nora=await person('Nora'),tom=await person('Tom')
+  const kim=await person('Kim',true),lea=await person('Lea'),nora=await person('Nora',false,teilnahmeNora),tom=await person('Tom')
   const setzen=(profil,bereich,wert,fassung=0)=>speichern(pool,profil,
     {aenderungen:[{bereich,fassung,wert:structuredClone(wert)}],bilder:[]},{},versand)
   const lesen=async profil=>(await laden(pool,profil,null,versand)).daten
@@ -205,8 +206,8 @@ test('Der Meldeweg prüft Grenzen, Rollen und Sitzungen',async t=>{
 })
 
 test('Widerruf erscheint ausschließlich bei der Verwaltung und lässt sich nicht mit altem Stand quittieren',async t=>{
-  const {pool,kim,nora,tom}=await umgebung(t)
-  const f={fassung:'2026-12-29',aktiv:true,bisher:null}
+  const {pool,kim,nora,tom}=await umgebung(t,null)
+  const f={fassung,aktiv:true,bisher:null}
   const a=await teilnahmeAendern(pool,nora,f)
   const w=await teilnahmeAendern(pool,nora,{...f,aktiv:false,bisher:a.zeit})
   const stand=async p=>(await laden(pool,p,null,{erlaubt:()=>false})).profil
@@ -220,30 +221,76 @@ test('Widerruf erscheint ausschließlich bei der Verwaltung und lässt sich nich
   assert.deepEqual((await stand(kim)).widerrufe,[])
 })
 
-test('Altbestand, freiwillige Wahl, Widerruf in einem anderen Fenster und Rücknahme einer Stimme',async t=>{
-  const {pool,nora,setzen,lesen}=await umgebung(t)
-  const konto={...nora,ohneMeinung:false}
-  const id=randomUUID()
-  const frage={id,person:konto.name,titel:'Ort',grund:'Wo?',zeit:Date.now(),projekt:'',entwurf:'',verlauf:[],beitraege:[],
-    umfrage:{optionen:['Hamburg','Berlin'],mehrfach:false,ohneNamen:true,frist:null}}
-  const abstimmen=(auswahl,vorher=[])=>umfrageErgebnis(pool,konto,id,{auswahl,vorher})
-  await assert.rejects(setzen(konto,'fragen',frage),{status:412})
-  assert.equal((await lesen(konto)).fragen.length,0)
+test('Alte Einwilligung und bisherige Hinweise öffnen den Arbeitsbereich nicht',async t=>{
+  const alt={aktiv:true,fassung:'veraltet',zeit:new Date().toISOString()}
+  const teilnahme={meinungen:[alt],hinweis:{zeit:alt.zeit}}
+  const {pool,nora,setzen}=await umgebung(t,teilnahme)
+  const stand=async()=>(await pool.query('SELECT teilnahme FROM mitte.konto WHERE id=$1',[nora.id])).rows[0].teilnahme
+  const wahl={fassung,aktiv:true,bisher:alt.zeit}
+  const frage={id:randomUUID(),person:nora.name,titel:'Ort',grund:'Wo?',zeit:Date.now(),projekt:'',entwurf:'',verlauf:[],beitraege:[]}
+  const altesProfil={...nora,ohneMeinung:true,sachlichSeit:alt.zeit}
+  await assert.rejects(setzen(altesProfil,'fragen',frage),{status:412})
+  // Eine bereits begonnene Webanfrage darf auch ohne politische Eingabe nicht durchkommen.
+  const aufgabe={id:randomUUID(),titel:'Test',nummer:1,inhalt:'',erstelltVon:'Nora',kommentare:[],
+    status:'offen',fertig:false,person:'',prioritaet:'normal',projekt:''}
+  await assert.rejects(setzen({...nora,eingewilligt:true},'aufgaben',aufgabe),{status:412})
+  await assert.rejects(teilnahmeAendern(pool,{...nora,freigabe:randomUUID()},wahl),{status:403})
+  await assert.rejects(teilnahmeAendern(pool,nora,{...wahl,fassung:alt.fassung}),{name:'ZodError'})
+  await assert.rejects(teilnahmeAendern(pool,nora,{...wahl,bisher:null}),{status:409})
+  assert.deepEqual(await stand(),teilnahme)
+  const ja=await teilnahmeAendern(pool,nora,wahl)
+  assert.deepEqual((await stand()).meinungen,[alt,ja])
+  await assert.rejects(teilnahmeAendern(pool,nora,wahl),{status:409})
   await setzen(nora,'fragen',frage)
+})
+
+test('Ein Bestandskonto braucht ein eigenes Ja. Widerruf sperrt auch die andere Sitzung sofort',async t=>{
+  const {pool,browser,konten,faktoren}=await pruefumgebung(t)
+  const mail='nora@example.org',uid=randomUUID(),passwort=randomUUID()
+  const {rows:[konto]}=await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ($1,'Nora',$2,NULL) RETURNING id",[mail,uid])
+  konten.set(uid,passwort)
+  faktoren.add(uid)
+  const anmelden=async()=>{
+    const b=browser()
+    assert.equal((await b('/anmelden',{mail,passwort})).headers.get('location'),'/zweiter-faktor')
+    assert.equal((await b('/zweiter-faktor',{code:'123456'})).headers.get('location'),'/os/')
+    return b
+  }
+  const a=await anmelden(),b=await anmelden()
   const stand=async()=>(await pool.query('SELECT teilnahme FROM mitte.konto WHERE id=$1',[konto.id])).rows[0].teilnahme
+  const gesperrt=async()=>{
+    const r=await a('/api/stand')
+    assert.equal(r.status,412)
+    assert.deepEqual(await r.json(),{nurKonto:{id:konto.id,mail,verwaltung:false,testbetrieb:false}})
+    assert.equal((await a('/api/termine')).status,412)
+    assert.equal((await a('/api/sitzungen')).status,200)
+  }
+  const id=randomUUID(),frage={id,person:'Nora',titel:'Ort',grund:'Wo?',zeit:Date.now(),projekt:'',entwurf:'',verlauf:[],beitraege:[],
+    umfrage:{optionen:['Hamburg','Berlin'],mehrfach:false,ohneNamen:true,frist:null}}
+  const speichern=()=>a('/api/stand',{ohneMeinung:true,aenderungen:[{bereich:'fragen',fassung:0,wert:frage}],bilder:[]},konto.id)
+  const abstimmen=(auswahl,vorher=[])=>a('/api/umfragen/'+id,{auswahl,vorher},konto.id)
+  const entscheiden=(aktiv,bisher)=>b('/api/teilnahme',{fassung,aktiv,bisher},konto.id)
+  await gesperrt()
+  assert.equal((await speichern()).status,412)
   assert.equal(await stand(),null)
-  await assert.rejects(abstimmen([1]),{status:412})
-  const fassung='2026-12-29'
-  const ja=await teilnahmeAendern(pool,konto,{fassung,aktiv:true,bisher:null})
-  await abstimmen([1])
-  const andereSitzung=randomUUID()
-  await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[andereSitzung,konto.id])
-  await teilnahmeAendern(pool,{...konto,kennung:andereSitzung},{fassung,aktiv:false,bisher:ja.zeit})
-  await assert.rejects(abstimmen([0],[1]),{status:412})
-  assert.deepEqual((await umfrageErgebnis(pool,konto,id)).eigene,[1])
-  assert.deepEqual((await abstimmen([],[1])).eigene,[])
-  const alt=(await lesen(konto)).fragen[0]
-  await assert.rejects(setzen(konto,'fragen',{...alt,zustimmung:[konto.name]},1),{status:412})
-  await assert.rejects(setzen(konto,'fragen',{...alt,beitraege:[{person:konto.name,inhalt:'Antwort',zeit:Date.now(),anzahl:0,zustimmung:[]}]},1),{status:412})
-  assert.ok((await stand()).offen)
+  const ja=await entscheiden(true,null)
+  assert.equal(ja.status,200)
+  const zustimmung=await ja.json()
+  assert.equal((await speichern()).status,200)
+  assert.equal((await abstimmen([1])).status,200)
+  const nein=await entscheiden(false,zustimmung.zeit)
+  assert.equal(nein.status,200)
+  const widerruf=await nein.json()
+  await gesperrt()
+  await assert.rejects(zugangPruefen(pool,{...konto,eingewilligt:true}),{status:412})
+  assert.equal((await a('/api/umfragen/'+id)).status,412)
+  assert.equal((await abstimmen([0],[1])).status,412)
+  assert.equal((await abstimmen([],[1])).status,412)
+  const erneut=await entscheiden(true,widerruf.zeit)
+  assert.equal(erneut.status,200)
+  assert.deepEqual((await (await a('/api/umfragen/'+id)).json()).eigene,[1])
+  assert.deepEqual((await (await abstimmen([],[1])).json()).eigene,[])
+  const aktuell=await stand()
+  assert.deepEqual(aktuell.meinungen,[zustimmung,widerruf,await erneut.json()])
+  assert.equal(aktuell.offen,widerruf.zeit)
 })

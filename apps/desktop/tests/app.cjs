@@ -110,6 +110,11 @@ async function pruefen() {
       assert.ok(Math.abs(rahmen[achse] + rahmen[mass] / 2 - mitte) <= platz[mass] * .005, 'Zentrierung auf ' + achse)
     }
   }
+  async function mitglied(name) {
+    const {beiAnmeldung, fassung} = await import('../../staging/teilnahme.mjs')
+    await pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4)',
+      [name.toLowerCase() + '@example.org', name, crypto.randomUUID(), beiAnmeldung({meinungen: fassung})])
+  }
   async function eingang(gruppe = false) {
     const id = crypto.randomUUID()
     const an = gruppe ? ['Mila', 'Lara'] : 'Mila'
@@ -155,7 +160,7 @@ async function pruefen() {
       const browser = u.browser()
       await browser('/einladung', {mail})
       await browser('/einladung', {mail, code: u.post.at(-1).text.match(/\d{6}/)[0]})
-      await browser('/einladung/abschliessen', person)
+      assert.equal((await browser('/einladung/abschliessen', person)).headers.get('location'), '/zweiter-faktor')
       assert.equal((await browser('/zweiter-faktor', {code: '123456'})).headers.get('location'), '/os/')
     } else {
       const {lokalerDienst} = await import('../../api/dienst.mjs')
@@ -332,7 +337,7 @@ async function pruefen() {
       const ende = once(hintergrund, 'exit')
       const signal = await Promise.race([once(hintergrund, 'message'), ende])
       assert.equal(signal[0], 'verdeckt')
-      await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('leo@example.org','Leo',$1)", [crypto.randomUUID()])
+      await mitglied('Leo')
       await eingang()
       assert.equal((await ende)[0], 0)
       hintergrund = null
@@ -549,7 +554,7 @@ async function pruefen() {
       await webseite('!schreibt && !offen')
       assert.deepEqual(await meldungen(), ['Eine neue Nachricht'])
       console.log('Mitteilung bei gleicher Anzahl, Klick zum Gespräch und aktives Lesen geprüft.')
-      await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('lara@example.org','Lara',$1)", [crypto.randomUUID()])
+      await mitglied('Lara')
       const gruppe = await eingang(true)
       await bis(async () => (await meldungen()).length === 2, 'Gruppenmitteilung')
       await programm.evaluate(() => { globalThis.hinweise[1].emit('click') })
@@ -668,8 +673,17 @@ async function pruefen() {
           await programm.evaluate(({session}, ort) => {
             const sitzung = session.fromPartition('persist:mitte-os')
             sitzung.webRequest.onBeforeRequest({urls: [ort + '/api/*']}, (_anfrage, antwort) => antwort({cancel: true}))
-            return sitzung.clearStorageData({storages: ['cookies']})
           }, ort)
+          // Eine schon laufende Verlängerung kann den Cookie nach dem Löschen erneut setzen.
+          // Mit dem echten Testdienst die Sitzung serverseitig ablaufen lassen.
+          await webseite('!verlaengerungLaeuft && !schreibt && !offen')
+          if (datenbank) {
+            const abgelaufen = await pool.query(`UPDATE mitte.sitzung SET bis=now()-interval '1 second'
+              WHERE konto=(SELECT id FROM mitte.konto WHERE mail=$1) AND bis>now()`, [person.mail])
+            assert.ok(abgelaufen.rowCount > 0, 'Aktive Testsitzung vor dem Ablauf')
+          } else {
+            await programm.evaluate(({session}) => session.fromPartition('persist:mitte-os').clearStorageData({storages: ['cookies']}))
+          }
           await arbeitsbereich.reload({timeout: 10000})
         } finally {
           await programm.evaluate(({session}) => session.fromPartition('persist:mitte-os').webRequest.onBeforeRequest(null))

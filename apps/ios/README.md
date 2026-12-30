@@ -2,7 +2,9 @@
 
 Die native SwiftUI-App für Mitglieder ab iOS 18 verwendet das helle Morgenlicht, fünf wählbare App-Symbole und ab iOS 26 die Systemleiste mit Liquid Glass. Auf breiten Bildschirmen stehen Liste und Details nebeneinander.
 
-**Release 1.0.0, Projektbuild 2** verwendet ausschließlich `https://mitte.de` mit `MITTE_NETZ=JA`. Die App enthält keine Testdaten und akzeptiert keinen anderen Server. **Bei MITTE anmelden** startet nach der Versionsprüfung die Systemanmeldung. Nach der Gerätefreigabe öffnet die App den Arbeitsbereich. Gespeicherte Sitzungen prüft sie beim Start erneut. Bei fehlender Verbindung bleiben die Inhalte während der Anmeldeprüfung gesperrt. **Abmelden** entfernt auch lokale Entwürfe.
+**Release 1.0.0, Projektbuild 2** verwendet ausschließlich `https://mitte.de` mit `MITTE_NETZ=JA`. Die App enthält keine Testdaten und akzeptiert keinen anderen Server. **Bei MITTE anmelden** startet nach der Versionsprüfung die Systemanmeldung. Nach der Gerätefreigabe prüft die App den Zugang zum Arbeitsbereich. Gespeicherte Sitzungen prüft sie beim Start erneut. Bei fehlender Verbindung bleiben die Inhalte während der Anmeldeprüfung gesperrt. **Abmelden** entfernt auch lokale Entwürfe.
+
+**Einwilligung im Web (Entwurf MIT-154).** Die Gerätefreigabe bleibt unabhängig von der [persönlichen Einwilligung](../../dokumentation/iphone-daten.md). Fehlt die aktuelle Einwilligung oder wurde sie widerrufen, sperrt die App den Arbeitsbereich bei der nächsten Antwort mit `412 CONSENT_REQUIRED`. Bereits geladene Inhalte werden ausgeblendet. In MITTE OS im Browser kannst du die Einwilligung erteilen oder unter **Sicherheit** widerrufen. Auf dem iPhone bleiben **Erneut prüfen** und **Abmelden** verfügbar. Bei der Rückkehr aus dem Hintergrund prüft die App den Zugang erneut.
 
 ## Lokal prüfen
 

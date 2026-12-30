@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {geloeschteZiele,postausgang} from '../apps/staging/postausgang.mjs'
 import {bildLesen,laden,speichern,umfrageErgebnis} from '../apps/staging/daten.mjs'
 import loeschungen from '../apps/web/geloescht.js'
@@ -15,9 +16,9 @@ async function umgebung(t) {
   const versand={erlaubt:()=>true,async senden(mail,titel,text){post.push({mail,titel,text})}}
   async function anmelden(name,verwaltung=false) {
     const mail=name.toLowerCase()+'@example.org',kennung=randomUUID()
-    const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung) VALUES ($1,$2,$3,$4) RETURNING id',[mail,name,randomUUID(),verwaltung])
+    const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung,teilnahme) VALUES ($1,$2,$3,$4,$5) RETURNING id',[mail,name,randomUUID(),verwaltung,beiAnmeldung({meinungen:fassung})])
     await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[kennung,id])
-    return {id,name,mail,kennung,generation:0,verwaltung,ohneMeinung:true}
+    return {id,name,mail,kennung,generation:0,verwaltung}
   }
   const setzen=(profil,bereich,wert,fassung=0,bilder=[])=>
     speichern(pool,profil,{aenderungen:[{bereich,fassung,wert:structuredClone(wert)}],bilder},speicher,versand)
@@ -40,8 +41,10 @@ test('Mit dem Kommentar entfallen Text, Umfrage und Anhang. Die übrigen Komment
   const schreiben=speicher.schreiben
   let hochgeladen=false
   speicher.schreiben=async b=>{hochgeladen=true;await schreiben(b)}
-  await assert.rejects(setzen({...lea,ohneMeinung:false},'aufgaben',a,1,[{id,format:'image/png',inhalt}]),{status:412})
+  await pool.query('UPDATE mitte.konto SET teilnahme=NULL WHERE id=$1',[lea.id])
+  await assert.rejects(setzen(lea,'aufgaben',a,1,[{id,format:'image/png',inhalt}]),{status:412})
   assert.equal(hochgeladen,false)
+  await pool.query('UPDATE mitte.konto SET teilnahme=$2 WHERE id=$1',[lea.id,beiAnmeldung({meinungen:fassung})])
   await setzen(lea,'aufgaben',a,1,[{id,format:'image/png',inhalt}])
   assert.ok(hochgeladen)
   for (const nr of [1,2]) await umfrageErgebnis(pool,nora,a.id,{vorher:[],auswahl:[nr-1]},'aufgaben',nr)
