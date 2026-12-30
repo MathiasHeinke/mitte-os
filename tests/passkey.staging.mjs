@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 import { passkeygeraet } from './passkeygeraet.mjs'
 import { passkeyVerwaltung } from '../apps/staging/passkeys.mjs'
 
@@ -14,8 +15,8 @@ async function starten(t) {
     const uid=randomUUID(),mail=name.toLowerCase()+'@example.org'
     u.konten.set(uid,passwort)
     u.faktoren.add(uid)
-    const {rows}=await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung) VALUES($1,$2,$3,$4) RETURNING id',
-      [mail,name,uid,verwaltung])
+    const {rows}=await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung,teilnahme) VALUES($1,$2,$3,$4,$5) RETURNING id',
+      [mail,name,uid,verwaltung,beiAnmeldung({meinungen:fassung})])
     return {id:rows[0].id,mail,uid}
   }
   async function mitPasswort(k,pw=passwort) {
@@ -294,7 +295,7 @@ test('Die Testversion meldet mit Passkeys an, verwaltet sie aber nicht',async t=
   const uid=randomUUID()
   u.konten.set(uid,passwort)
   u.faktoren.add(uid)
-  const {rows:[k]}=await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES('kim@example.org','Kim',$1) RETURNING id",[uid])
+  const {rows:[k]}=await u.pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES('kim@example.org','Kim',$1,$2) RETURNING id",[uid,beiAnmeldung({meinungen:fassung})])
   const b=u.browser()
   await b('/anmelden',{mail:'kim@example.org',passwort})
   await b('/zweiter-faktor',{code})

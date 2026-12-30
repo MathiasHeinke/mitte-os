@@ -1,4 +1,5 @@
 // Ausschließlich erfundene Daten in einer eigenen lokalen Prüfdatenbank. Alle Mails bleiben im Speicher.
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
 import {lokalePruefung} from './pruefkopien.mjs'
@@ -24,8 +25,8 @@ for (const name of ['Kim','Max','Lea','Jonas']) {
   const uid=randomUUID()
   u.konten.set(uid,passwort)
   u.faktoren.add(uid)
-  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung,ort) VALUES($1,$2,$3,$4,$5)',
-    [name.toLowerCase()+'@example.org',name+' Beispiel',uid,name==='Kim',{Kim:'Berlin',Max:'Bremen',Lea:'Hamburg',Jonas:'Köln'}[name]])
+  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung,ort,teilnahme) VALUES($1,$2,$3,$4,$5,$6)',
+    [name.toLowerCase()+'@example.org',name+' Beispiel',uid,name==='Kim',{Kim:'Berlin',Max:'Bremen',Lea:'Hamburg',Jonas:'Köln'}[name],name==='Jonas'?null:beiAnmeldung({meinungen:fassung})])
 }
 
 const jetzt=Date.now()-60000
@@ -56,7 +57,7 @@ for (const bereich of ['teams','projekte','aufgaben','fragen']) {
   const r=await b('/api/stand',{bilder:[],aenderungen},1)
   assert.equal(r.status,200,bereich+' '+r.status+' '+await r.text())
 }
-for (const [konto,auswahl] of [[2,[0,1]],[3,[0,2]],[4,[0]]]) {
+for (const [konto,auswahl] of [[2,[0,1]],[3,[0,2]]]) {
   assert.equal((await personen[konto]('/api/umfragen/'+frageId,{vorher:[],auswahl},konto)).status,200)
 }
 const anlegen=async(pfad,konto,befehl)=>{

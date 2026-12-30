@@ -263,11 +263,6 @@ const umfragen=(()=>{
       try {
         const headers={'X-Mitte-Profil':String(stand.konto)}
         const befehl=schreiben?{auswahl,vorher:stand.daten.eigene}:undefined
-        if (auswahl?.length && profil().staging) {
-          const senden=await meldestelle.vorBeitrag(befehl)
-          if (!aktiv()) return
-          if (!senden) { stand.laeuft=false; zeichnen('Deine Auswahl wurde nicht gesendet.'); return }
-        }
         const optionen={headers,signal:AbortSignal.timeout(15000)}
         if (schreiben) {
           headers['Content-Type']='application/json'
@@ -278,7 +273,7 @@ const umfragen=(()=>{
         if (antwort.status===401) return zurStartseite()
         if (antwort.status===412) {
           stand.laeuft=false
-          if (aktiv()) zeichnen('Deine Einwilligung hat sich geändert. Bitte prüfe deine Auswahl erneut.')
+          if (aktiv()) zeichnen('Dein Arbeitsbereich ist gesperrt. Bitte lade die Seite neu.')
           return
         }
         if (antwort.status===409 && schreiben) {

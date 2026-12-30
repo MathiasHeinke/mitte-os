@@ -101,6 +101,7 @@ export function mobilRouter({ios,...umgebung}) {
       return antwort(204)
     }
     pruefe(!pfad.startsWith('/api/v1/auth/'),404)
+    pruefe(profil.mobil.eingewilligt,412)
     return mobilDaten({...umgebung,req,res,url,pfad,method,headers,lesen,lesenAnfrage:method==='GET',json,antwort,profil})
   }
 }

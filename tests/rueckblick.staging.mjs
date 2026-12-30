@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 import { speichern } from '../apps/staging/daten.mjs'
 import { rueckblickPlanen } from '../apps/staging/rueckblick.mjs'
 import { postausgang } from '../apps/staging/postausgang.mjs'
@@ -14,9 +15,9 @@ const alt='2025-12-01T10:00:00Z'
 async function umgebung(t) {
   const {pool,post,versand,ausgang,ursprung}=await pruefumgebung(t,0,true)
   const konto=async(name,wahl,beitritt,aktiv=true)=>{
-    const {rows:[k]}=await pool.query(`INSERT INTO mitte.konto(mail,name,uid,aktiv,persoenlich,beigetreten)
-      VALUES($1,$2,gen_random_uuid(),$3,$4,$5) RETURNING id`,
-      [name+'@example.org',name,aktiv,wahl?{mail:wahl}:null,beitritt])
+    const {rows:[k]}=await pool.query(`INSERT INTO mitte.konto(mail,name,uid,aktiv,persoenlich,beigetreten,teilnahme)
+      VALUES($1,$2,gen_random_uuid(),$3,$4,$5,$6) RETURNING id`,
+      [name+'@example.org',name,aktiv,wahl?{mail:wahl}:null,beitritt,beiAnmeldung({meinungen:fassung})])
     return k.id
   }
   const eintrag=(bereich,titel,datum,rest={},empfang=null)=>pool.query(`INSERT INTO mitte.eintrag

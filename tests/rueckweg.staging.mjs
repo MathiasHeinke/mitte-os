@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 
 const passwort=randomUUID(),code='123456',nachweis={passwort,code}
 const pfad='/api/sicherheit'
@@ -9,7 +10,7 @@ async function start(t) {
   const u=await pruefumgebung(t)
   async function person(name,verwaltung) {
     const uid=randomUUID(),mail=name+'@example.org'
-    const {rows:[{id}]}=await u.pool.query('INSERT INTO mitte.konto(uid,mail,name,verwaltung) VALUES($1,$2,$3,$4) RETURNING id',[uid,mail,name,verwaltung])
+    const {rows:[{id}]}=await u.pool.query('INSERT INTO mitte.konto(uid,mail,name,verwaltung,teilnahme) VALUES($1,$2,$3,$4,$5) RETURNING id',[uid,mail,name,verwaltung,beiAnmeldung({meinungen:fassung})])
     u.konten.set(uid,passwort)
     u.faktoren.add(uid)
     async function login() {

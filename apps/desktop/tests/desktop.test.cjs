@@ -80,6 +80,74 @@ test('Externe Weblinks führen nur zu Inhalten und behalten den Sprung zum Komme
   }
 })
 
+for (const windows of [false, true]) {
+  const system = windows ? 'Windows' : 'macOS'
+  test(system + ' sucht nach 120 Minuten erneut nach Updates', t => {
+    let jetzt = Date.now(), abfragen = 0
+    t.mock.method(Date, 'now', () => jetzt)
+    const dienst = new EventEmitter()
+    dienst.setFeedURL = () => {}
+    dienst.checkForUpdates = () => { abfragen++ }
+    const updates = aktualisierung(dienst, () => {}, true, windows)
+    updates.pruefen()
+    assert.equal(abfragen, 1)
+    dienst.emit('update-not-available')
+
+    jetzt += 120 * 60 * 1000 - 1
+    updates.pruefen()
+    assert.equal(abfragen, 1)
+    jetzt++
+    updates.pruefen()
+    assert.equal(abfragen, 2)
+    dienst.emit('update-not-available')
+
+    updates.pruefen(true)
+    assert.equal(abfragen, 3)
+    dienst.emit('update-not-available')
+  })
+
+  test(system + ' prüft beim Aufwachen sofort und still, auch vor Ablauf der 120 Minuten', t => {
+    let jetzt = Date.now(), abfragen = 0, zustand
+    t.mock.method(Date, 'now', () => jetzt)
+    const dienst = new EventEmitter()
+    dienst.setFeedURL = () => {}
+    dienst.checkForUpdates = () => { abfragen++ }
+    const updates = aktualisierung(dienst, wert => { zustand = wert }, true, windows)
+    updates.pruefen()
+    dienst.emit('update-not-available')
+    jetzt += 5 * 60 * 1000
+    updates.aufwachen()
+    assert.equal(abfragen, 2)
+    assert.equal(zustand.text, '')
+    dienst.emit('error', new Error('Offline'))
+    assert.equal(zustand.text, '')
+    jetzt += 1000
+    updates.aufwachen()
+    updates.pruefen()
+    assert.equal(abfragen, 2)
+    // Nach längerem Ruhezustand können Zeitgeber und Aufwachen zusammenfallen.
+    jetzt += 5 * 60 * 60 * 1000
+    updates.pruefen()
+    dienst.emit('update-not-available')
+    updates.aufwachen()
+    assert.equal(abfragen, 3)
+    jetzt += 30 * 1000
+    updates.aufwachen()
+    assert.equal(abfragen, 4)
+    jetzt += 30 * 1000
+    updates.aufwachen()
+    assert.equal(abfragen, 4)
+    for (const ereignis of ['update-available', 'update-downloaded']) {
+      jetzt += 60 * 1000
+      dienst.emit(ereignis, {version: '0.2.6'}, '', '0.2.6')
+      updates.aufwachen()
+      assert.equal(abfragen, 4)
+    }
+    assert.equal(updates.bereit, true)
+    assert.equal(zustand.version, '0.2.6')
+  })
+}
+
 test('Erst nach dem vollständigen Download ist ein einziger Neustart möglich', () => {
   const dienst = new EventEmitter()
   let pruefungen = 0, neustarts = 0, zustand

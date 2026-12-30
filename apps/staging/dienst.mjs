@@ -48,12 +48,12 @@ async function lesen(req,grenze) {
   return Buffer.concat(stuecke).toString('utf8')
 }
 
-// Die Erklärung gilt nur für diese Anfrage. Sie gehört weder in die Sitzung noch in den Beitrag.
-function mitMeinungswahl(profil,daten) {
-  if (daten?.ohneMeinung!==true) return profil
-  delete daten.ohneMeinung
-  return {...profil,ohneMeinung:true}
+// Ältere Clients können noch ein Feld für eine einzelne Aktion schicken.
+// Es hat keinen Einfluss auf die persönliche Zugangsentscheidung.
+function alteAuswahlEntfernen(daten) {
+  if (daten?.ohneMeinung===true) delete daten.ohneMeinung
 }
+const eigeneWege=new Set(['/api/teilnahme','/api/sitzungen','/api/sicherheit','/api/passkeys'])
 const unterseiten=new Set(['/bibliothek','/updates','/datenschutz','/impressum','/teilnahme','/statistik'])
 const meldungen={
   400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
@@ -189,8 +189,8 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       if (maschine || pfad.startsWith('/oauth/') || pfad.startsWith('/os/verbinden/') || pfad==='/os/verbindungen') {
         pruefe(anbieter,403)
         const profil=maschine?null:await konto.sitzung(keks)
-        return await mcpRoute({req,res,url,profil,lesen,weiter,html,mcp:async(profil,ursprung)=>
-          mcpAnfrage(req,res,await lesen(req,1024*1024),{profil,ursprung,pool,versand,senden,speicher,bewerbung:!testbetrieb && bewerbung})})
+        return await mcpRoute({req,res,url,profil,lesen,weiter,html,mcp:(profil,ursprung,inhalt)=>
+          mcpAnfrage(req,res,inhalt,{profil,ursprung,pool,versand,senden,speicher,bewerbung:!testbetrieb && bewerbung})})
       }
       if (lesenAnfrage && pfad==='/robots.txt') return antwort(200,'User-agent: *\nDisallow: /\n')
       if (lesenAnfrage && pfad==='/os/livekit.js') {
@@ -280,6 +280,14 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       if (pfad.startsWith('/api/')) {
         pruefe(profil,401)
         if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (!profil.eingewilligt && !eigeneWege.has(pfad) && !abmeldepfad.test(pfad) && !passkeypfad.test(pfad)) {
+          // Keine Beiträge, Postfachdaten oder Mitgliederliste vor dem persönlichen Ja.
+          if (pfad==='/api/stand' && lesenAnfrage) {
+            res.setHeader('X-Mitte-Oberflaeche',oberflaechenVersion)
+            return antwort(412,JSON.stringify({nurKonto:{id:profil.id,verwaltung:profil.verwaltung,testbetrieb}}),'application/json; charset=utf-8')
+          }
+          pruefe(false,412)
+        }
         if (pfad==='/api/teilnahme') {
           pruefe(headers['x-mitte-profil']===String(profil.id),401)
           if (method==='GET') {
@@ -290,7 +298,9 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           konto.begrenzen('teilnahme'+profil.id,10)
           let f
           try { f=JSON.parse(await lesen(req,1024)) } catch { pruefe(false) }
-          return json(await teilnahmeAendern(pool,profil,f))
+          const entscheidung=await teilnahmeAendern(pool,profil,f)
+          if (entscheidung.aktiv===false) online.entfernen(profil.id)
+          return json(entscheidung)
         }
         const anhang=/^\/api\/meldungen\/([a-f0-9-]{36})\/(aufnahme|[a-f0-9]{16})$/.exec(pfad)
         if (anhang && lesenAnfrage) {
@@ -330,10 +340,11 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
         }
         if (pfad==='/api/sicherheit') {
           pruefe(!testbetrieb,403)
-          if (lesenAnfrage) return json(await konto.hilfsdienst.stand(profil))
+          if (lesenAnfrage) return json(await konto.hilfsdienst.stand(profil.eingewilligt?profil:{...profil,verwaltung:false}))
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let f
           try { f=JSON.parse(await lesen(req,32768)) } catch { pruefe(false) }
+          if (!profil.eingewilligt) pruefe(['loeschen','wechsel','codes'].includes(f?.aktion),412)
           if (f?.aktion==='loeschen') {
             pruefe(!profil.verwaltung && f.geprueft===true,403)
             konto.begrenzen('sicherheit'+profil.id,12)
@@ -424,7 +435,9 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           const stand=await direkt.eingehend(profil.id,url.searchParams.get('kennt'),abbruch.signal)
           if (abbruch.signal.aborted) return
           // Während des Wartens kann die Sitzung beendet oder das Konto gesperrt worden sein.
-          pruefe((await konto.sitzung(keks))?.id===profil.id,401)
+          const aktuell=await konto.sitzung(keks)
+          pruefe(aktuell?.id===profil.id,401)
+          pruefe(aktuell.eingewilligt,412)
           return json(stand)
         }
         const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|wartebereich|vorschau|kalender\.ics))?)?$/.exec(pfad)
@@ -488,8 +501,8 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
             pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
             try { befehl=JSON.parse(await lesen(req,2048)) } catch { pruefe(false) }
           }
-          const wahl=mitMeinungswahl(profil,befehl)
-          return json(await umfrageErgebnis(pool,wahl,umfrage.id,befehl,umfrage.bereich,umfrage.nr))
+          alteAuswahlEntfernen(befehl)
+          return json(await umfrageErgebnis(pool,profil,umfrage.id,befehl,umfrage.bereich,umfrage.nr))
         }
         if (pfad==='/api/persoenlich') {
           pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
@@ -586,8 +599,8 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           if (Array.isArray(paket?.bilder) && paket.bilder.some(b=>['pdf','video','md'].includes(medienart(b?.format)))) {
             konto.begrenzen('dateipruefung:'+profil.id,60)
           }
-          const wahl=mitMeinungswahl(profil,paket)
-          const stand=await speichern(pool,wahl,paket,speicher,versand)
+          alteAuswahlEntfernen(paket)
+          const stand=await speichern(pool,profil,paket,speicher,versand)
           void senden?.()
           return json(stand)
         }
@@ -602,6 +615,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
         if (pfad==='/os') return weiter('/os/')
         if (!profil) return weiter('/anmelden?weiter='+encodeURIComponent(pfad+url.search))
         const raum=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(pfad)
+        if (raum && !profil.eingewilligt) return html(oberflaeche)
         if (raum) {
           pruefe(konferenz,404)
           const datei=await dateiLesen('/os/konferenz.html',stagingseite)
@@ -619,6 +633,10 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
         }
         videoseite(res)
         return html(oberflaeche)
+      }
+      if (pfad==='/verwaltung' && profil && !profil.eingewilligt) {
+        if (lesenAnfrage) return weiter('/os/')
+        pruefe(false,412)
       }
       pruefe(lesenAnfrage || method==='POST')
       const mitBild=pfad==='/einladung/abschliessen' && headers['content-type']?.startsWith('multipart/form-data')

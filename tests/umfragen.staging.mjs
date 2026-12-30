@@ -2,15 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {laden,speichern,umfrageErgebnis} from '../apps/staging/daten.mjs'
 
 async function umgebung(t) {
   const {pool,versand}=await pruefumgebung(t)
   async function anmelden(name) {
     const mail=name+'@example.org',kennung=randomUUID()
-    const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,$2,$3) RETURNING id',[mail,name,randomUUID()])
+    const {rows:[{id}]}=await pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ($1,$2,$3,$4) RETURNING id',[mail,name,randomUUID(),beiAnmeldung({meinungen:fassung})])
     await pool.query("INSERT INTO mitte.sitzung(kennung,konto,bis) VALUES($1,$2,now()+interval '1 hour')",[kennung,id])
-    return {id,name,mail,kennung,generation:0,verwaltung:false,ohneMeinung:true}
+    return {id,name,mail,kennung,generation:0,verwaltung:false}
   }
   return {pool,versand,anmelden,lea:await anmelden('Lea'),nora:await anmelden('Nora')}
 }

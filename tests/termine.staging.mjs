@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {S3Client} from '@aws-sdk/client-s3'
 import {empfang,handler} from '../apps/staging/posteingang.mjs'
 import {testantwort} from './terminpostfach.mjs'
@@ -18,7 +19,7 @@ async function umgebung(t,testbetrieb=true,zugang=video,testversand=false,lokale
   async function anmelden(name) {
     const mail=name.toLowerCase()+'@example.org',uid=randomUUID(),passwort=randomUUID()
     u.konten.set(uid,passwort)
-    const {rows:[{id}]}=await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3) RETURNING id',[mail,name,uid])
+    const {rows:[{id}]}=await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4) RETURNING id',[mail,name,uid,beiAnmeldung({meinungen:fassung})])
     const browser=u.browser()
     await browser('/anmelden',{mail,passwort})
     const r=await browser('/zweiter-faktor',{code:'123456'})
@@ -236,7 +237,7 @@ test('Geänderte Zeiten gehen nur an Gäste mit offenen Antworten. Neue Gäste b
 
 test('Wer während des Versands alles beantwortet, bekommt keine Mail zu geänderten Zeiten',async t=>{
   const {kim,lea,versand,post,ausgang,pool}=await umgebung(t,true,video,true)
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES('jonas@example.org','Jonas',$1)",[randomUUID()])
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES('jonas@example.org','Jonas',$1,$2)",[randomUUID(),beiAnmeldung({meinungen:fassung})])
   const id=randomUUID(),pfad='/api/termine/'+id
   assert.equal((await kim('/api/termine','POST',{...plan,vorgang:id,gaeste:[2,3],perMail:true})).status,200)
   await ausgang.warten()
@@ -270,7 +271,7 @@ test('Feste Termine erreichen auch die Organisation, die Terminfindung nur Gäst
   const ziel='/api/termine'
   assert.equal((await (await kim('/api/stand')).json()).profil.terminversand,true)
   await pool.query("INSERT INTO mitte.hinweis(konto,art,ziel,status) VALUES(2,'direkt','nachrichten','offen')")
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('jonas@example.org','Jonas',$1)",[randomUUID()])
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ('jonas@example.org','Jonas',$1,$2)",[randomUUID(),beiAnmeldung({meinungen:fassung})])
   const neu={...plan,gaeste:[2,3],vorgang:randomUUID(),perMail:true}
   const pfad=ziel+'/'+neu.vorgang
   const erste=await kim(ziel,'POST',neu)
@@ -317,7 +318,7 @@ test('Feste Termine erreichen auch die Organisation, die Terminfindung nur Gäst
 
 test('Gastwechsel im festen Termin ändert die Sichtbarkeit, schickt gezielte Kalenderpost und lässt andere Zusagen bestehen',async t=>{
   const {kim,max,lea,pool,post,ausgang}=await umgebung(t,true,video,true)
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('jonas@example.org','Jonas',$1)",[randomUUID()])
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ('jonas@example.org','Jonas',$1,$2)",[randomUUID(),beiAnmeldung({meinungen:fassung})])
   const fest={...plan,fest:true,vorgang:randomUUID(),zeiten:[zeit+3600000],perMail:true,gaeste:[2,3]}
   const weg='/api/termine/'+fest.vorgang
   assert.equal((await kim('/api/termine','POST',fest)).status,200)
@@ -358,7 +359,7 @@ test('Gastwechsel im festen Termin ändert die Sichtbarkeit, schickt gezielte Ka
 
 test('Antworten aus Kalender und Browser aktualisieren gebündelt nur die Organisation',async t=>{
   const {kim,max,lea,post,ausgang,terminschluessel,pool}=await umgebung(t,true,video,true)
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('jonas@example.org','Jonas',$1)",[randomUUID()])
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ('jonas@example.org','Jonas',$1,$2)",[randomUUID(),beiAnmeldung({meinungen:fassung})])
   const fest={...plan,gaeste:[2,3],fest:true,vorgang:randomUUID(),perMail:true}
   const weg='/api/termine/'+fest.vorgang
   const ausliefern=async()=>{
@@ -406,7 +407,7 @@ test('Antworten aus Kalender und Browser aktualisieren gebündelt nur die Organi
 
 test('Nachträglich eingeladene Gäste können über ihre eigene Kalenderfassung antworten',async t=>{
   const {kim,lea,post,ausgang,terminschluessel,pool}=await umgebung(t,true,video,true)
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('jonas@example.org','Jonas',$1)",[randomUUID()])
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ('jonas@example.org','Jonas',$1,$2)",[randomUUID(),beiAnmeldung({meinungen:fassung})])
   const fest={...plan,fest:true,vorgang:randomUUID(),perMail:true}
   const weg='/api/termine/'+fest.vorgang
   assert.equal((await kim('/api/termine','POST',fest)).status,200)
@@ -456,7 +457,7 @@ test('Der Kalenderempfänger trennt Bewerbungspost und übergibt nur passende An
 
 test('Kalenderantworten gelten nur für das eingeladene Konto und die aktuelle Terminfassung',async t=>{
   const {kim,max,lea,post,pool,ausgang,ort,ursprung,terminschluessel}=await umgebung(t,true,video,true)
-  await pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('jonas@example.org','Jonas',$1)",[randomUUID()])
+  await pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ('jonas@example.org','Jonas',$1,$2)",[randomUUID(),beiAnmeldung({meinungen:fassung})])
   const termin={...plan,fest:true,vorgang:randomUUID(),gaeste:[2,3],perMail:true}
   const weg='/api/termine/'+termin.vorgang
   const stand=async()=>await (await kim(weg)).json()

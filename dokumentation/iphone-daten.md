@@ -12,9 +12,9 @@ Alle folgenden Pfade beginnen mit `/api/v1/`. Jede Fachanfrage braucht eine gül
 - `events` und `events/{id}/calendar` sind auf den Einladungskreis begrenzt. Der Kalenderexport enthält keine Teilnehmeradressen. `calls` und `calls/{id}` zeigen nur eigene Anrufe. Liste und Einzelansicht liefern keine Raumzugänge.
 - Listen liefern `eintraege` und bei Bedarf einen `cursor`. Diesen beim nächsten Abruf mit denselben Filtern übergeben. Standard sind 30 Einträge, maximal 100. Bei einem ungültigen Cursor die Liste neu laden. Bei zeitlich sortierten Listen können neue Beiträge die Reihenfolge ändern.
 
-## Schreibaktionen und Wiederholungen
+**Entwurf MIT-154.** Ohne [aktuelle Einwilligung](inhaltsschutz.md#teilnahme-und-widerruf) antwortet der Dienst beim Lesen und Schreiben im Arbeitsbereich mit `412 CONSENT_REQUIRED`. Die Geräteverwaltung bleibt erreichbar. Die Entscheidung erfolgt in MITTE OS im Web. Eine Gerätefreigabe oder die frühere Bestätigung für einen einzelnen Beitrag genügt dafür nicht.
 
-Fehlt bei einem Beitrag oder einer Abstimmung die erforderliche Einwilligung in die Verarbeitung politischer Meinungen, lehnt der Dienst die Aktion mit `412 CONSENT_REQUIRED` ab. Die Einwilligung ist freiwillig und von der Gerätefreigabe getrennt. Die App verweist zur Verwaltung auf **Sicherheit** im Web. Wer keine eigene politische Meinung angibt, kann den Vorgang im Web mit **Ohne politische Meinung senden** abschließen. Diese Auswahl pro Vorgang gibt es bisher nur im Web.
+## Schreibaktionen und Wiederholungen
 
 Für Aufgaben, Diskussionen und Nachrichten je beabsichtigter Änderung einen UUID-Wert als `Idempotency-Key` erzeugen. Bei einem Verbindungsabbruch denselben Befehl mit demselben Schlüssel wiederholen. Die Antwort enthält `id` und `fassung`. Der Server speichert die Bestätigung in derselben Transaktion wie die Änderung. Auch zwei gleichzeitige Anfragen erzeugen nur einen Beitrag. Der Schlüssel gilt pro Konto. Eine andere Anfrage unter demselben Schlüssel ergibt `409`. Die Bestätigung enthält eine Prüfsumme, keine Kopie des Texts oder der Dateien. Nach sieben Tagen darf der Server sie beim nächsten Schreibvorgang bereinigen. Danach vor dem erneuten Senden den tatsächlichen Stand prüfen.
 

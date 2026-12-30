@@ -2,12 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {laden} from '../apps/staging/daten.mjs'
 
 test('Arbeitsbereich mit 500 Konten und 1.000 Diskussionen', {timeout:60000}, async t=>{
   const {pool,versand}=await pruefumgebung(t)
-  await pool.query(`INSERT INTO mitte.konto(mail,name,uid)
-    SELECT 'probe'||n||'@example.org','Beispiel '||n,gen_random_uuid() FROM generate_series(1,500) n`)
+  await pool.query(`INSERT INTO mitte.konto(mail,name,uid,teilnahme)
+    SELECT 'probe'||n||'@example.org','Beispiel '||n,gen_random_uuid(),$1 FROM generate_series(1,500) n`,[beiAnmeldung({meinungen:fassung})])
   await pool.query(`INSERT INTO mitte.eintrag(bereich,id,autor,inhalt,fassung)
     SELECT 'fragen',id,k,jsonb_build_object('id',id,'titel','Frage '||n,'person','Beispiel '||k,
       'grund',repeat('Ein Vorschlag. ',25),'zeit',n,'projekt','','entwurf','','verlauf','[]'::jsonb,

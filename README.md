@@ -57,7 +57,11 @@ Für den gemeinsamen Betrieb prüft [Amazon GuardDuty](dokumentation/virenpruefu
 
 Im [Leitfaden für Mitglieder und Verwaltung](dokumentation/inhaltsschutz.md) steht, wie die Verwaltung eine Meldung, einen Einspruch oder einen Widerruf bearbeitet. Beachte den [Verhaltenskodex](CODE_OF_CONDUCT.md) und die [Sicherheitsrichtlinien](SECURITY.md).
 
-Du kannst auch ohne Einwilligung mitarbeiten. Bei Diskussionen und Abstimmungen kannst du dann für den einzelnen Vorgang angeben, dass du keine eigene politische Meinung teilst. Unter **Sicherheit → Politische Meinungen** kannst du deine Einwilligung erteilen oder widerrufen.
+**Entwurf für MIT-154 vom 30. Dezember 2026.** Für den Arbeitsbereich von MITTE OS ist deine ausdrückliche Einwilligung vorgesehen. Damit erlaubst du MITTE, deine eigenen politischen Meinungen in Beiträgen und Abstimmungen für die interne Diskussion und Abstimmung zu speichern und dem jeweiligen Teilnehmerkreis zu zeigen. Eine Weitergabe an externe KI-Anbieter ist davon ausgenommen.
+
+Bei der Registrierung bestätigst du die Teilnahmeregeln und die Einwilligung getrennt. Beides ist erforderlich. Hast du schon ein Konto, fragt MITTE OS dich vor dem Zugang zum Arbeitsbereich, falls die aktuelle Einwilligung fehlt. Solange sie gilt, erscheint beim Schreiben und Abstimmen keine weitere Abfrage.
+
+Du kannst jederzeit unter **Sicherheit → Politische Meinungen** oder per [E-Mail](mailto:christian@mitte.de) für die Zukunft widerrufen. Ohne Einwilligung bleibt der Arbeitsbereich gesperrt. Mit einem bestehenden Konto kannst du weiterhin deine Kontosicherheit verwalten, dein Konto löschen und dich abmelden. Die Verwaltung [prüft frühere Inhalte](dokumentation/inhaltsschutz.md#teilnahme-und-widerruf). Sie werden bei einem Widerruf nicht automatisch gelöscht.
 
 ## Anmeldung
 

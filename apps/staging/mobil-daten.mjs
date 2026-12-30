@@ -2,14 +2,17 @@ import {z} from 'zod'
 import {einlass} from '../api/konferenz.mjs'
 import {mediumSenden} from '../api/medien.mjs'
 import {kalender} from '../api/termine.mjs'
-import {bildLesen,persoenlichSpeichern,umfrageErgebnis} from './daten.mjs'
+import {bildLesen,persoenlichSpeichern,sitzungPruefen,umfrageErgebnis} from './daten.mjs'
 import {lesenStand,seite,termin} from './mobil-lesen.mjs'
 import {aendern} from './mobil-schreiben.mjs'
 import {pruefe} from './regeln.mjs'
 
-async function eingabe({req,headers,lesen},grenze=16384) {
+async function eingabe({req,headers,lesen,pool,profil},grenze=16384) {
   pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
-  const wert=JSON.parse(await lesen(req,grenze))
+  const inhalt=await lesen(req,grenze)
+  // Auch Anrufbeitritte und wiederholte Befehle ohne Schreibtransaktion absichern.
+  await sitzungPruefen(pool,profil)
+  const wert=JSON.parse(inhalt)
   pruefe(wert && typeof wert==='object' && !Array.isArray(wert))
   return wert
 }

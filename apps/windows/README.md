@@ -16,7 +16,7 @@ Im Browser führt „Mitte App laden“ im Kontomenü zur aktuellen Fassung. Ab 
 
 Ab 0.2.0.4 tragen die Windows-App, beide Installer und der Starter eine Windows-Codesignatur. Du kannst sie in den Dateieigenschaften unter „Digitale Signaturen“ prüfen. Lass den Windows-Schutz eingeschaltet.
 
-Wer die erste Beta oder eine lokale Testversion nutzt, beendet Mitte mit Strg + Q und installiert die neue Fassung einmal über die vorhandene App. Ab Beta 2 sucht Mitte kurz nach dem Start und anschließend etwa alle vier Stunden nach Updates. Im Menü kannst du jederzeit „Nach Updates suchen …“ wählen. Mitte lädt das passende Paket im Hintergrund. Erst „Neu starten“ installiert es. Ungespeicherte Eingaben können den Neustart aufhalten.
+Wer die erste Beta oder eine lokale Testversion nutzt, beendet Mitte mit Strg + Q und installiert die neue Fassung einmal über die vorhandene App. Seit Beta 2 sind automatische Updates verfügbar. Die aktuelle Version sucht kurz nach dem Start und anschließend etwa alle 120 Minuten nach Updates. Beim Aufwachen prüft sie sofort im Hintergrund. Mehrere automatische Prüfungen innerhalb von 30 Sekunden fasst sie zusammen. Laufende Downloads und bereitstehende Updates bleiben unberührt. Im Menü kannst du jederzeit „Nach Updates suchen …“ wählen. Mitte lädt das passende Paket im Hintergrund. Erst „Neu starten“ installiert es. Ungespeicherte Eingaben können den Neustart aufhalten.
 
 ### Beta-Updates veröffentlichen
 

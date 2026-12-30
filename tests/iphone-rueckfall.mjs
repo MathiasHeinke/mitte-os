@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {pruefumgebung} from './pruefumgebung.mjs'
 import {iphone,iosTest} from './iphone.mjs'
 
@@ -15,7 +16,7 @@ test('Der bisherige Webdienst kann nach den iPhone-Migrationen lesen und schreib
   const alt=await import(ort.href)
   const u=await pruefumgebung(t,0,false,false,'127.0.0.1',undefined,undefined,false,false,false,undefined,iosTest())
   const uid=randomUUID(),mail='kim@example.org',name='Kim',passwort=randomUUID()
-  const {rows:[{id}]}=await u.pool.query('INSERT INTO mitte.konto(uid,mail,name) VALUES($1,$2,$3) RETURNING id',[uid,mail,name])
+  const {rows:[{id}]}=await u.pool.query('INSERT INTO mitte.konto(uid,mail,name,teilnahme) VALUES($1,$2,$3,$4) RETURNING id',[uid,mail,name,beiAnmeldung({meinungen:fassung})])
   u.konten.set(uid,passwort)
   u.faktoren.add(uid)
   const {aufruf}=await iphone(u,{mail,passwort})

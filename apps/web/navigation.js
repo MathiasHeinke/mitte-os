@@ -18,12 +18,18 @@ function adresseBereinigen() {
   if (weg()==='aufgaben/frei') history.replaceState(null,'','/os/aufgaben')
 }
 // Beim Zurück- und Vorwärtsgehen zählt die Lesestelle dieses Besuchs.
-// Sie bleibt nur im Tab und gelangt weder in geteilte Links noch in den Speicher.
+// Sie bleibt im Tab und gelangt weder in geteilte Links noch auf den Server.
 const lesestellen=new Map()
 let lesepfad
 function lesestelleWechseln(zurueck) {
   const alt=lesepfad
   lesepfad=location.pathname+location.search+(history.state?.antwort?'#von-'+history.state.antwort:'')
+  // Beim Desktop-Update hat die letzte Lesestelle Vorrang vor einem älteren Kommentarlink.
+  if (!alt && history.state?.nachAktualisierung) {
+    const {nachAktualisierung,...rest}=history.state
+    history.replaceState(rest,'')
+    return nachAktualisierung
+  }
   const stelle=leseposition()
   if (alt && stelle) {
     lesestellen.delete(alt)

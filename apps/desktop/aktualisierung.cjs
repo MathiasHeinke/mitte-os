@@ -22,7 +22,7 @@ function verzeichnis(version, architektur, sha256, size, name = version) {
 
 // Erst das native Ereignis nach Download und Signaturprüfung erlaubt einen Neustart.
 function aktualisierung(dienst, anzeigen, aktiv, windows = false) {
-  let phase = 'ruht', manuell = false, zuletzt = 0, version = ''
+  let phase = 'ruht', manuell = false, zuletzt, version = ''
   const melden = (zustand, text = '', installationsfehler = false) => {
     phase = zustand
     anzeigen({bereit: phase === 'bereit', version, text, installationsfehler})
@@ -40,7 +40,7 @@ function aktualisierung(dienst, anzeigen, aktiv, windows = false) {
     melden('bereit')
   })
 
-  function pruefen(vonHand = false) {
+  function pruefen(vonHand = false, abstand = 120 * 60 * 1000) {
     if (!aktiv) {
       const hinweis = windows ? 'Diese Windows-Testversion erhält noch keine automatischen Updates.'
         : 'Updates sind nur in der installierten App verfügbar.'
@@ -54,8 +54,9 @@ function aktualisierung(dienst, anzeigen, aktiv, windows = false) {
       }
       return
     }
-    if (!vonHand && Date.now() - zuletzt < 4 * 60 * 60 * 1000) return
-    zuletzt = Date.now()
+    const jetzt = Date.now()
+    if (!vonHand && zuletzt !== undefined && jetzt >= zuletzt && jetzt - zuletzt < abstand) return
+    zuletzt = jetzt
     manuell = vonHand
     melden('suche', manuell ? 'Suche nach Updates …' : '')
     try {
@@ -67,6 +68,8 @@ function aktualisierung(dienst, anzeigen, aktiv, windows = false) {
 
   return {
     pruefen,
+    // Beim Aufwachen können mehrere Signale und der Zeitgeber zusammenfallen.
+    aufwachen: () => pruefen(false, 30 * 1000),
     get bereit() { return phase === 'bereit' },
     installieren() {
       if (phase !== 'bereit') return

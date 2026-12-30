@@ -6,6 +6,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { Client, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client'
 import { pruefumgebung } from './pruefumgebung.mjs'
+import { sitzungPruefen } from '../apps/staging/daten.mjs'
+import { mcpZugang } from '../apps/staging/mcp-zugang.mjs'
 import { beiAnmeldung, fassung } from '../apps/staging/teilnahme.mjs'
 
 const ziel='https://ki.example.org/mitte'
@@ -296,6 +298,8 @@ test('Frühere Freigaben bleiben auch nach Erneuerung an die Sitzung und ihre ur
   await anwenden(dateien.find(n=>n.startsWith('008')))
   await eintragen('n')
   await eintragen('x')
+  // Auch Verbindungen aus der Übergangszeit müssen im heutigen Schema verwaltbar bleiben.
+  for (const name of dateien.filter(n=>n>='009')) await anwenden(name)
   const erneuern=n=>u.post('/oauth/token',{client_id:'app',grant_type:'refresh_token',refresh_token:schluessel(n)})
   for (const n of ['v','n','x']) assert.ok(await u.gueltig(schluessel(n)))
   const neu=[]
@@ -359,16 +363,71 @@ test('Nur mit neuer Freigabe und Projektleitung darf eine KI Releases planen',as
   assert.equal(r.ziel,aendern.ziel)
 })
 
-test('Eine App darf bei fehlender Wahl weder einwilligen noch eine Diskussion veröffentlichen',async t=>{
+test('Web-MCP braucht die aktuelle Einwilligung und behält bei erneuter Zustimmung nur die freigegebenen Rechte',async t=>{
   const u=await starten(t)
   const app=await u.verbinden({schreiben:'ja'})
-  await u.pool.query('UPDATE mitte.konto SET teilnahme=NULL')
-  const r=await app.rufen('diskussion_starten',{titel:'Nicht senden'})
-  assert.ok(r.isError)
-  assert.match(r.content[0].text,/direkt in MITTE OS/)
-  assert.equal((await u.pool.query("SELECT 1 FROM mitte.eintrag WHERE bereich='fragen'")).rowCount,0)
-  assert.equal((await u.pool.query('SELECT 1 FROM mitte.konto WHERE teilnahme IS NOT NULL')).rowCount,0)
+  const vorher=(await app.c.listTools()).tools.map(w=>w.name)
+  const headers={Authorization:'Bearer '+app.access_token,Accept:'application/json, text/event-stream'}
+  async function gesperrt(name,werte={}) {
+    const r=await u.post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:werte}},'json',headers)
+    assert.equal(r.status,412)
+    assert.equal((await r.json()).error,'consent_required')
+  }
+  async function entscheiden(aktiv,bisher) {
+    const r=await u.b('/api/teilnahme',{fassung,aktiv,bisher},1)
+    assert.equal(r.status,200)
+    return (await r.json()).zeit
+  }
+  await u.pool.query('UPDATE mitte.konto SET teilnahme=NULL WHERE id=1')
+  await gesperrt('suchen',{suche:'Test'})
+  await gesperrt('diskussion_starten',{titel:'Nicht senden'})
+  await gesperrt('aufgabe_erstellen',{titel:'Nicht speichern'})
+  assert.equal((await u.pool.query("SELECT 1 FROM mitte.eintrag WHERE bereich IN ('fragen','aufgaben')")).rowCount,0)
+  const versuch=await fetch(u.ort+'/api/teilnahme',{method:'PUT',body:JSON.stringify({fassung,aktiv:true,bisher:null}),
+    headers:{...headers,Origin:u.ursprung,'Content-Type':'application/json','X-Mitte-Profil':'1'}})
+  assert.equal(versuch.status,401)
+  assert.equal((await u.pool.query('SELECT 1 FROM mitte.konto WHERE id=1 AND teilnahme IS NOT NULL')).rowCount,0)
+  const alt=beiAnmeldung({meinungen:fassung})
+  alt.meinungen[0].fassung='2020-01-01'
+  await u.pool.query('UPDATE mitte.konto SET teilnahme=$1 WHERE id=1',[alt])
+  await gesperrt('suchen',{suche:'Test'})
+  const zeit=await entscheiden(true,alt.meinungen[0].zeit)
+  assert.ok(!(await app.rufen('suchen',{suche:'Test'})).isError)
+  // Eine bereits authentifizierte Anfrage kann erst nach dem Widerruf zum Schreiben kommen.
+  const {rows:[profil]}=await u.pool.query(`SELECT k.id,k.generation,k.verwaltung,v.id AS freigabe,v.rechte
+    FROM mitte.mcp_verbindung v JOIN mitte.konto k ON k.id=v.konto WHERE k.id=1`)
+  await sitzungPruefen(u.pool,profil)
+  const widerruf=await entscheiden(false,zeit)
+  await assert.rejects(sitzungPruefen(u.pool,profil),{status:412})
+  await gesperrt('suchen',{suche:'Test'})
+  const erneut=await entscheiden(true,widerruf)
+  await sitzungPruefen(u.pool,profil)
+  assert.deepEqual((await app.c.listTools()).tools.map(w=>w.name),vorher)
   assert.ok(!(await app.rufen('aufgabe_erstellen',{titel:'Technik prüfen'})).isError)
+  await entscheiden(false,erneut)
+  const liste=await (await u.b('/os/verbindungen')).text()
+  await u.b('/oauth/trennen',{id:liste.match(/name="id" value="([^"]+)"/)[1]})
+  assert.ok(!await u.gueltig(app.access_token))
+})
+
+test('Web-MCP liest nur authentifizierte Anfragen ein und beachtet einen Widerruf während des Empfangs',async t=>{
+  const u=await starten(t)
+  const app=await u.verbinden()
+  const route=mcpZugang({pool:u.pool,ursprung:u.ort,testbetrieb:false,konto:{begrenzen(){}}})
+  const url=new URL('/mcp',u.ort)
+  let status
+  const res={setHeader(){},writeHead(wert){status=wert},end(){}}
+  const req={method:'POST',headers:{}}
+  await route({req,res,url,lesen:()=>assert.fail('Unangemeldete Anfrage eingelesen')})
+  assert.equal(status,401)
+  req.headers.authorization='Bearer '+app.access_token
+  const {rows:[{teilnahme}]}=await u.pool.query('SELECT teilnahme FROM mitte.konto WHERE id=1')
+  await route({req,res,url,mcp:()=>assert.fail('Werkzeug nach Widerruf gestartet'),lesen:async()=>{
+    const r=await u.b('/api/teilnahme',{fassung,aktiv:false,bisher:teilnahme.meinungen.at(-1).zeit},1)
+    assert.equal(r.status,200)
+    return '{}'
+  }})
+  assert.equal(status,412)
 })
 
 test('Umfragen per Web-MCP nur mit Freigabe und ohne Stimmabgabe, auch in Chats',async t=>{
@@ -376,7 +435,7 @@ test('Umfragen per Web-MCP nur mit Freigabe und ohne Stimmabgabe, auch in Chats'
   const uid=randomUUID()
   u.konten.set(uid,uid)
   u.faktoren.add(uid)
-  await u.pool.query("INSERT INTO mitte.konto(mail,name,uid) VALUES ('pia@example.org','Pia',$1)",[uid])
+  await u.pool.query("INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ('pia@example.org','Pia',$1,$2)",[uid,beiAnmeldung({meinungen:fassung})])
   const alt=await u.verbinden({schreiben:'ja',nachrichten:'ja'})
   const mit=await u.verbinden({schreiben:'ja',nachrichten:'ja',umfragen:'ja'})
   const lesen=await u.verbinden({umfragen:'ja'})

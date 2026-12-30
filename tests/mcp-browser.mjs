@@ -2,11 +2,12 @@ import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { randomUUID, createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import { pruefumgebung } from './pruefumgebung.mjs'
 
 const ende=[],fehler=[]
 const u=await pruefumgebung({after:fn=>ende.unshift(fn)},4354)
-const browser=await chromium.launch({channel:'chrome',headless:true})
+const browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true})
 const empfang=createServer((req,res)=>res.end('Anmeldung abgeschlossen'))
 await new Promise(ok=>empfang.listen(0,'127.0.0.1',ok))
 const ziel='http://127.0.0.1:'+empfang.address().port+'/antwort'
@@ -19,7 +20,7 @@ try {
   const uid=randomUUID(),mail='kim@example.org',passwort=randomUUID()
   u.konten.set(uid,passwort)
   u.faktoren.add(uid)
-  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',[mail,'Kim Beispiel',uid])
+  await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4)',[mail,'Kim Beispiel',uid,beiAnmeldung({meinungen:fassung})])
   const registrierung=await fetch(u.ort+'/oauth/register',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({redirect_uris:[ziel]})})
   const {client_id}=await registrierung.json()

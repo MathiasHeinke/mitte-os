@@ -1,5 +1,6 @@
 // Prüft Zustimmung, Anzeige, Wiedergabe und Löschen in Chrome. LiveKit und S3 sind durch erfundene Dienste ersetzt.
 import assert from 'node:assert/strict'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {randomUUID} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {createServer} from 'node:net'
@@ -34,9 +35,9 @@ try {
     const uid=randomUUID()
     u.konten.set(uid,passwort)
     u.faktoren.add(uid)
-    await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)',[name.toLowerCase()+'@example.org',name+' Beispiel',uid])
+    await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4)',[name.toLowerCase()+'@example.org',name+' Beispiel',uid,beiAnmeldung({meinungen:fassung})])
   }
-  browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']})
+  browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']})
   const fehler=[]
   async function anmelden(wer,breite=1200) {
     const kontext=await browser.newContext({viewport:{width:breite,height:800},deviceScaleFactor:bilder?2:1})

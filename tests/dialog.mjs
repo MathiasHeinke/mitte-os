@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {chromium} from 'playwright-core'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {empfang} from '../apps/staging/posteingang.mjs'
 
 const ende=[],schluessel=randomUUID()
@@ -17,7 +18,7 @@ async function seite(breite) {
 }
 try {
   const uid=randomUUID(),pw=randomUUID()
-  const {rows:[admin]}=await pool.query("INSERT INTO mitte.konto(uid,mail,name,verwaltung) VALUES($1,'kim@example.org','Kim',true) RETURNING id",[uid])
+  const {rows:[admin]}=await pool.query("INSERT INTO mitte.konto(uid,mail,name,verwaltung,teilnahme) VALUES($1,'kim@example.org','Kim',true,$2) RETURNING id",[uid,beiAnmeldung({meinungen:fassung})])
   u.konten.set(uid,pw)
   u.faktoren.add(uid)
   const p=await seite(375),a=await seite(1100)

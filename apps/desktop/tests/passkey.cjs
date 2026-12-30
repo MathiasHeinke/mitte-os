@@ -57,6 +57,7 @@ async function macAnmeldung(programm, ort) {
 async function pruefen() {
   const windows = process.platform === 'win32'
   const {pruefumgebung} = await import('../../../tests/pruefumgebung.mjs')
+  const {beiAnmeldung, fassung} = await import('../../staging/teilnahme.mjs')
   const schluss = []
   const profil = await mkdtemp(join(tmpdir(), 'mitte-passkey-'))
   let programm
@@ -65,7 +66,8 @@ async function pruefen() {
     const uid = crypto.randomUUID(), passwort = crypto.randomUUID()
     u.konten.set(uid, passwort)
     u.faktoren.add(uid)
-    await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES($1,$2,$3)', ['kim@example.org', 'Kim', uid])
+    await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES($1,$2,$3,$4)',
+      ['kim@example.org', 'Kim', uid, beiAnmeldung({meinungen: fassung})])
     const starten = () => _electron.launch({
       executablePath: require(join(pfad, 'node_modules/electron')), args: ['--user-data-dir=' + profil, '.'],
       cwd: pfad, env: {...process.env, MITTE_TEST_ORT: u.ort}, timeout: 15000

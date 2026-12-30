@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {pruefumgebung} from './pruefumgebung.mjs'
+import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
 import {migrationen} from '../apps/staging/migrationen.mjs'
 import {wartung} from '../apps/staging/wartung.mjs'
 import {hinweisPlanen} from '../apps/staging/versandplan.mjs'
@@ -16,7 +17,7 @@ const ohneMcpKonto=`DROP TRIGGER mcp_konto_zuordnen ON mitte.mcp_verbindung; DRO
 async function umgebung(t) {
   const u=await pruefumgebung(t)
   for (const name of ['Lea','Jona','Nora']) {
-    await u.pool.query('INSERT INTO mitte.konto(mail,name,uid) VALUES ($1,$2,$3)',[name+'@example.org',name,randomUUID()])
+    await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,teilnahme) VALUES ($1,$2,$3,$4)',[name+'@example.org',name,randomUUID(),beiAnmeldung({meinungen:fassung})])
   }
   return u
 }

@@ -793,14 +793,28 @@ document.addEventListener('click',e=>{
       const inListe=ziel.dataset.frage
       const a=inListe?findeFrage(inListe):wert?frage.beitraege[wert]:frage, ich=profil().name
       const [feld,gegenteil]=aktion==='zustimmen'?['zustimmung','ablehnung']:['ablehnung','zustimmung']
-      const bisher=a[feld]||[]
-      a[feld]=bisher.includes(ich)?bisher.filter(n=>n!==ich):[...bisher,ich]
+      const bisher=a[feld]||[], zurueck=bisher.includes(ich)
+      const gruppe=ziel.closest('.stimmen'), rahmen=gruppe.parentElement
+      if (offen || schreibt || konflikt) return hinweis('Bitte warte, bis deine Änderungen gespeichert sind.')
+      function anzeigen() {
+        if (!rahmen.isConnected) return
+        rahmen.querySelector('.stimmen').outerHTML=stimmknoepfe(a,false,wert,inListe)
+        rahmen.querySelector(`[data-aktion="${aktion}"]`).focus({preventScroll:true})
+      }
+      // Ein Widerruf in einem anderen Fenster kann auch während des Sendens eintreffen.
+      const vorher=[a[feld],a[gegenteil]]
+      const stimmeZurueck=()=>{
+        for (const [i,key] of [feld,gegenteil].entries()) {
+          if (vorher[i]) a[key]=vorher[i]
+          else delete a[key]
+        }
+        anzeigen()
+      }
+      a[feld]=zurueck?bisher.filter(n=>n!==ich):[...bisher,ich]
       // Ein Wechsel der Richtung nimmt die bisherige Stimme zurück.
       if (a[gegenteil]?.includes(ich)) a[gegenteil]=a[gegenteil].filter(n=>n!==ich)
-      sichern()
-      const gruppe=ziel.closest('.stimmen'), rahmen=gruppe.parentElement
-      gruppe.outerHTML=stimmknoepfe(a,false,wert,inListe)
-      rahmen.querySelector(`[data-aktion="${aktion}"]`).focus({preventScroll:true})
+      sichern(stimmeZurueck)
+      anzeigen()
       break
     }
     case 'antwort-zurueck': history.back(); break
