@@ -18,6 +18,10 @@ Seit dem 27. Dezember 2026 könnt ihr in einer Diskussion eine Umfrage starten, 
 
 [Öffentliche Updates](https://mitte.de/updates/) · [Changelog für Mitglieder](https://mitte.de/os/neuigkeiten) · [Video zu v0.4](https://youtu.be/1PHm21A-qi4)
 
+## iPhone-App in Entwicklung
+
+Die [native iPhone-App](apps/ios/) verwendet im Release die [Anmeldung über mitte.de](dokumentation/iphone-zugang.md). Für den internen Test muss die [Schnittstelle für Mitglieder](dokumentation/iphone-daten.md) auf dem Dienst freigeschaltet sein. Die App enthält keine Beispieldaten. Die automatisierten iPhone-Tests laufen ohne Verbindung zum Dienst.
+
 ## Im Arbeitsbereich mitmachen
 
 Auf [Start](https://mitte.de/os/start) findest du deine Aufgaben und aktuelle Diskussionen. **Deine ersten Schritte** führt dich zur Vorstellungsrunde, zu offenen Fragen und zur ersten Aufgabe. Du kannst den Hinweis ausblenden. Im [Handbuch für Mitglieder](https://mitte.de/os/wissen) findest du Anleitungen für die Zusammenarbeit.

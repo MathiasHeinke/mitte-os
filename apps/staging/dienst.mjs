@@ -11,6 +11,7 @@ import { besucher, protokoll } from './anfrageschutz.mjs'
 import { appDownloads } from '../api/app-download.mjs'
 import { mcpZugang, maschinenwege } from './mcp-zugang.mjs'
 import { mcpAnfrage } from './mcp.mjs'
+import { istAppPfad, mobilRouter } from './mobil.mjs'
 import { morgenueberblick } from './rueckblick.mjs'
 import { einladung } from '../api/einladung.mjs'
 import { oeffentlicheUpdates } from '../web/neuerungen.js'
@@ -77,7 +78,7 @@ export async function meldeschutzBereit(abruf=fetch) {
 }
 
 export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,lokaleVorschau=false,liveTermine=false,aufnahme,
-  passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
+  ios,passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
   // Gemeinsame Hinweise verschickt nur der Hauptdienst. Termine haben einen eigenen Ausgang.
   const vorschau=lokaleVorschau && !testbetrieb && /^http:\/\/127\.0\.0\.1:\d+$/.test(ursprung)
   const lokalpost=vorschau && testversand && typeof versand?.testpost==='function'
@@ -105,6 +106,8 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
   const post=bewerbungspost(pool,versand,links,postschluessel,konto.begrenzen)
   const bewerbung=bewerbungen(pool,konto.einladen,post)
   const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
+  const mobil=mobilRouter({ios,live,konto,pool,versand,senden,speicher,ursprung:passkeys.ursprung,
+    testbetrieb,termine,terminSenden,konferenz,aufzeichnung,direkt,empfang,online})
   const sicher=ursprung.startsWith('https://')
   const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
   const cookie=(name,token,dauer)=>`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`
@@ -132,7 +135,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       // Nur die lesende Betriebsprüfung des Hosts bleibt ohne Weiterleitung erreichbar.
       const ip=pfad==='/gesundheit' && lesenAnfrage?undefined:besucher(req,weiterleitung)
       const maschine=maschinenwege.has(pfad)
-      if (maschine) pruefe(headers.origin===undefined || headers.origin===ursprung,403)
+      if (maschine || istAppPfad(pfad)) pruefe(headers.origin===undefined || headers.origin===ursprung,403)
       else pruefe(lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung),403)
       if (pfad==='/gesundheit/letzte-sicherung' && lesenAnfrage) {
         pruefe(!testbetrieb,404)
@@ -179,6 +182,10 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       }
       const wert=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(praefix+name+'='))?.split('=')[1]||''
       const keks=wert('sitzung'),vorstufe=wert('anmeldung')
+      if (pfad.startsWith('/api/v1/') || pfad.startsWith('/os/iphone/')) {
+        pruefe(mobil && anbieter,404)
+        return await mobil({req,res,url,pfad,method,headers,lesen,keks,ip,weiter,html,json,antwort})
+      }
       if (maschine || pfad.startsWith('/oauth/') || pfad.startsWith('/os/verbinden/') || pfad==='/os/verbindungen') {
         pruefe(anbieter,403)
         const profil=maschine?null:await konto.sitzung(keks)
@@ -631,16 +638,26 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
       if (ergebnis.html) return html(ergebnis.html,ergebnis.status)
       return weiter(ergebnis.ziel)
     } catch (e) {
+      const app=istAppPfad(req.url.split('?')[0])
       if (e instanceof Prueffehler) {
         res.setHeader('X-Mitte-Dateipruefung',e.grund)
+        if (app) {
+          const abgelehnt=['fund','format'].includes(e.grund)
+          return antwort(abgelehnt?422:503,JSON.stringify({code:abgelehnt?'INVALID_INPUT':'UNAVAILABLE'}),'application/json; charset=utf-8')
+        }
         if (e.grund==='fund') return antwort(422,'Eine Datei wurde als möglicherweise schädlich erkannt.')
         if (e.grund==='format') return antwort(422,'Eine Datei kann nicht vollständig geprüft werden.')
         return antwort(503,'Die Virenprüfung ist derzeit nicht verfügbar.')
       }
-      const status=e instanceof ZodError?400:e.code==='ENOENT'?404:e.code==='23505'?409:meldungen[e.status]?e.status:503
+      const status=e instanceof ZodError || (app && e instanceof SyntaxError)?400:e.code==='ENOENT'?404:e.code==='23505'?409:meldungen[e.status]?e.status:503
       const referenz=status===503?protokoll(req,e,testbetrieb):null
       if (referenz) res.setHeader('X-Mitte-Referenz',referenz)
       const meldung=meldungen[status]||'Der Dienst ist vorübergehend nicht erreichbar. Referenz '+referenz
+      if (app) {
+        const code=({400:'INVALID_REQUEST',401:'UNAUTHORIZED',403:'FORBIDDEN',404:'NOT_FOUND',405:'METHOD_NOT_ALLOWED',
+          409:'CONFLICT',412:'CONSENT_REQUIRED',413:'TOO_LARGE',415:'UNSUPPORTED_MEDIA_TYPE',422:'INVALID_INPUT',429:'RATE_LIMITED'})[status]||'UNAVAILABLE'
+        return antwort(status,JSON.stringify({code}),'application/json; charset=utf-8')
+      }
       if (req.url.startsWith('/api/')) return antwort(status,meldung)
       return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
     }

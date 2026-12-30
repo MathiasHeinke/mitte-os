@@ -74,6 +74,14 @@ export function terminverwaltung(pool,live=false) {
         // Wiederholtes Abschicken nach einem Netzfehler überschreibt keine Antworten.
         const alt=await terminLesen(db,profil.id,neu.id,live)
         pruefe(alt.von===profil.id,409)
+        // Die App verwendet die Vorgangskennung auch bei unsicherer Zustellung.
+        // Nur den gleichen Plan quittieren. Antworten ändern den Plan nicht.
+        if (profil.mobil) {
+          pruefe(!alt.abgesagt && alt.titel===neu.titel && alt.dauer===neu.dauer && alt.zeit===neu.zeit &&
+            alt.ort.art===neu.ort.art && alt.ort.wert===neu.ort.wert &&
+            alt.zeiten.length===neu.zeiten.length && alt.zeiten.every((z,i)=>z===neu.zeiten[i]) &&
+            alt.kreis.length===neu.kreis.length && alt.kreis.every(k=>neu.kreis.includes(k)),409)
+        }
         return ohnePost(alt)
       })
     }

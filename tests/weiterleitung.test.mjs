@@ -119,3 +119,44 @@ test('Die Weiterleitung auf Staging überschreibt fremde Angaben und hält MCP g
   assert.equal(r.status,200)
   assert.equal(r.headers.has('X-Mitte-Herkunft'),false)
 })
+
+test('Die iPhone-App erhält nur ihre eigenen Zugänge und sendet niemals Cookies',async t=>{
+  const ursprung=testseite
+  const cookie='__Host-mitte-test-sitzung='+'d'.repeat(64)
+  const kopf={Cookie:cookie,Authorization:'Bearer Beispiel','X-Mitte-Build':'120',
+    'Idempotency-Key':'93dd7900-f971-4df3-8540-6a36cd3578b2','X-Mitte-Profil':'8','Mcp-Method':'tools/list'}
+  const pfad='/api/v1/tasks/921c3aea-a346-4593-b222-b9acdc52b739/status'
+  const weiter=t.mock.method(globalThis,'fetch',async(url,{headers})=>{
+    if (url.endsWith('auth/authorize')) {
+      assert.equal(headers.get('Cookie'),cookie)
+      assert.equal(headers.get('Authorization'),null)
+      assert.equal(headers.get('X-Mitte-Build'),null)
+      return new Response(null,{status:303,headers:{Location:'/api/v1/auth/callback?code=beispiel'}})
+    }
+    for (const name of ['Authorization','X-Mitte-Build','Idempotency-Key']) assert.equal(headers.get(name),kopf[name])
+    for (const name of ['Cookie','X-Mitte-Profil','Mcp-Method']) assert.equal(headers.get(name),null)
+    return Response.json({code:'APP_UPDATE_REQUIRED'},{status:403,headers:{'Set-Cookie':'unzulässig=1'}})
+  })
+  const anfrage=(weg,method,headers=kopf)=>aufruf(testseite+weg,{method,headers})
+  const antwort=await anfrage(pfad,'PUT')
+  assert.equal(antwort.status,403)
+  assert.equal((await antwort.json()).code,'APP_UPDATE_REQUIRED')
+  assert.equal(antwort.headers.get('Set-Cookie'),null)
+  assert.match(antwort.headers.get('Cache-Control'),/no-store/)
+  await anfrage('/api/v1/me','GET')
+  await anfrage('/api/v1/home/read','PUT')
+  await anfrage('/api/v1/auth/token','POST')
+  const browser=await anfrage('/api/v1/auth/authorize','POST',{...kopf,Origin:ursprung})
+  assert.equal(browser.headers.get('Location'),'/api/v1/auth/callback?code=beispiel')
+  assert.equal((await anfrage(pfad,'PUT',{...kopf,Origin:'https://example.org'})).status,403)
+  assert.equal((await anfrage('/api/v1/auth/authorize','POST')).status,403)
+  assert.equal((await anfrage('/api/v1/stand','GET')).status,404)
+  assert.equal((await anfrage('/api/v1/me','PUT')).status,404)
+  for (const name of ['Authorization','X-Mitte-Build','Content-Type','Idempotency-Key']) {
+    const doppelt=new Headers(kopf)
+    doppelt.set(name,kopf[name]||'application/json')
+    doppelt.append(name,doppelt.get(name))
+    assert.equal((await anfrage(pfad,'PUT',doppelt)).status,400)
+  }
+  assert.equal(weiter.mock.callCount(),5)
+})

@@ -8,6 +8,10 @@ node_modules/
 *.key
 *.pfx
 *.p12
+*.p8
+*.mobileprovision
+*.xcarchive/
+*.ipa
 *.dump
 *.backup
 *.sql.gz

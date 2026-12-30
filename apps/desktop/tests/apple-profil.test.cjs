@@ -57,3 +57,21 @@ test('Weblinks sind auf dieselben Inhaltsseiten begrenzt, Passkeys bleiben erhal
   assert.equal(anfrage(adresse.replace('mitte.de', 'staging.mitte.de')).status, 404)
   assert.equal(anfrage('https://mitte.de/os/').status, 404)
 })
+
+test('Nur der iPhone-Client übernimmt den mobilen Rücksprung', async () => {
+  const {default: dienst} = await import('../../macos/zuordnung.mjs')
+  const adresse = 'https://mitte.de/.well-known/apple-app-site-association'
+  const anfrage = id => dienst.fetch(new Request(adresse), {MITTE_MAC_KENNUNG:kennung, MITTE_IOS_KENNUNG:id}).json()
+  const id = kennung + '.iphone'
+  const daten = await anfrage(id)
+  assert.deepEqual(daten.webcredentials.apps, [kennung, id])
+  const [mac, ios] = daten.applinks.details
+  assert.deepEqual(ios.appIDs,[id])
+  assert.ok(ios.components.some(c => c['/'] === '/api/v1/auth/callback'))
+  for (const weg of ['konferenz', 'aufgabe', 'entscheidung', 'aufgaben/roadmap']) {
+    assert.ok(ios.components.some(c => c['/'] === '/os/' + weg + '/????????-????-????-????-????????????'))
+  }
+  assert.ok(!mac.components.some(c => c['/'].startsWith('/api/')))
+  assert.ok(!ios.components.some(c => /anmelden|mcp|konto|bewerbungen/.test(c['/'])))
+  assert.deepEqual((await anfrage('unbekannt')).applinks.details, [mac])
+})

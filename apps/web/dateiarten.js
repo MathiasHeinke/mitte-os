@@ -21,6 +21,17 @@ const dateiarten=(()=>{
   }
   const einheitlich=(datei,art)=>art==='md'?new Blob([datei],{type:arten.md.formate[0]}):datei
 
+  // Für Web und iPhone dieselben Dokumentnamen und Klartextauszüge bilden.
+  function kurz(markdown,inhalt,platzhalter) {
+    const abschnitte=markdown.parse(inhalt.replace(verweis,(_t,name,art)=>{
+      const {dokument,titel}=arten[art]
+      return dokument?name||titel:platzhalter??titel
+    }),{})
+    return abschnitte.map(a=>a.children
+      ? a.children.map(t=>t.type.endsWith('break')?' ':t.content).join('')
+      : a.content).filter(Boolean).join(' ').trim()
+  }
+
   async function pruefen(datei) {
     const art=vonFormat(datei.type)
     if (art==='pdf') {
@@ -43,8 +54,10 @@ const dateiarten=(()=>{
     }
   }
   return {
-    arten,namen,verweis,hoechstens,vonFormat,bestimmen,einheitlich,pruefen,
+    arten,namen,verweis,hoechstens,vonFormat,bestimmen,einheitlich,pruefen,kurz,
     auswahl:[...Object.values(arten).flatMap(a=>a.formate),'.md','.markdown'].join(','),
     hilfe:'Bitte wähle ein Bild, ein PDF, eine .md-Datei oder ein Video im Format MP4, MOV oder WebM.'
   }
 })()
+
+if (typeof module!=='undefined') module.exports=dateiarten
