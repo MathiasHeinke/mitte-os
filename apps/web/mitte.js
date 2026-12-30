@@ -350,8 +350,8 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false) {
       ${stimmknoepfe(a,geschlossen,i)}
       ${geschlossen?'':knopf('antwort',icon('chat',15)+' Antworten',i,'antwort')}
     `:''
-    // Stimmen und Antworten stehen unter dem Beitrag, der Stift bleibt in der Kopfzeile.
-    const aktionen=stift||flagge?`<div class="reaktionen">${stift||''}${flagge}</div>`:''
+    // Der Papierkorb steht bei eigenen und fremden Kommentaren immer rechts.
+    const aktionen=stift||flagge?`<div class="reaktionen">${flagge}${stift}</div>`:''
     const angaben=folge || a.geloescht?'':profilverweis(a.person,`<strong>${text(a.person)}</strong>`)+zeit
     const linie=diskussion && i===neuAb?'<div class="leselinie">Ab hier neu</div>':''
     return `${linie}<article data-verlauf-zeit="${Number(a.zeit)}" data-leseziel="beitrag-${i}" class="beitragszeile${folge?' fortsetzung':''}" aria-label="${a.geloescht?'Gelöschter Kommentar':text(a.person)}">

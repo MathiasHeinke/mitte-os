@@ -629,7 +629,8 @@ body.gast :is(header,#navigation) {display:none}
 #nachweis pre {font-size:clamp(10px,2.8vw,14px);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
 
 /* Die kleine Flagge behält eine gut erreichbare Fläche für Tastatur und Touch. */
-button.meldeflagge {color:var(--leise);vertical-align:middle;min-width:32px;min-height:32px;flex:none}
+button.meldeflagge {color:var(--leise);vertical-align:middle;flex:none}
+button.meldeflagge,.beitragskopf .symbol {min-width:32px;min-height:32px}
 button.meldeflagge:is(:hover,:focus-visible) {color:var(--orange)}
 .meldestart {display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;color:var(--orange);background:var(--feld)}
 .meldehinweis,.meldepruefung {
@@ -670,4 +671,6 @@ button.meldeflagge:is(:hover,:focus-visible) {color:var(--orange)}
 .meldefenster input[type=checkbox] {width:17px;height:17px;flex:none}
 .meldefenster [role=alert] {color:var(--orange)}
 .meldefenster [role=alert]:empty {display:none}
-@media (pointer:coarse) {button.meldeflagge {min-height:44px;min-width:44px}}
+@media (pointer:coarse) {
+  button.meldeflagge,.beitragskopf .symbol {min-height:44px;min-width:44px}
+}
