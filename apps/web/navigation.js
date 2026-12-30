@@ -141,8 +141,8 @@ function navigationspfad() {
     return [...basis,[b?b.ergebnis:frage.titel,mitEinstieg((b?'entscheidung/':'frage/')+frage.id)],[b?'Wieder öffnen':'Entscheidung festhalten']]
   }
   if (frage) {
-    if (projekt && unterchat.nummer(frage)>0) return [[projekt.titel,'projekt/'+projekt.id+'/fragen'],
-      [frage.abschnitt || 'Fragen','projekt/'+projekt.id+'/fragen'],['Unterchat']]
+    if (projekt && unterchat.nummer(frage) && unterchat.nummer(frage)!==-1) return [[projekt.titel,'projekt/'+projekt.id+'/fragen'],
+      [frage.abschnitt || 'Fragen','projekt/'+projekt.id+'/fragen'],[frage.titel,'frage/'+frage.id],['Unterchat']]
     const filter=themenpfad(reiter)
     const basis=pfad.length?pfad:rueckweg((istAbgeschlossen(frage)?'abgeschlossen':'fragen')+filter)
     return [...basis,[frage.titel]]

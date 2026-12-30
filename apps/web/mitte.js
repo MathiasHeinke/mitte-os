@@ -236,7 +236,9 @@ function gespraech() {
   const status=fertig&&!b?frageVerlauf(f.verlauf.at(-1)):''
   const aktion=(art,titel,motiv,stil='sekundaer')=>`<button type="button" class="${stil}" data-aktion="${art}" title="${titel}" aria-label="${titel}">
     ${icon(motiv,16)}<span>${titel}</span></button>`
-  return `${kopf(text(f.titel))}
+  const gruppe=unterchat.mitgliederKnopf(f)
+  const werkzeuge=gruppe?`<div class="zeile">${gruppe}${knopf('chat-neu',icon('plus',15)+' Unterchat',f.id)}</div>`:''
+  return `${kopf(text(f.titel),werkzeuge)}
     <div class="autor fragenkopf">
       <span class="urheber">${profilverweis(f.person)}<span>${punkt} ${f.vorstellung?'<a href="/os/fragen/vorstellungen">Vorstellungen</a>':f.projekt?`<a href="/os/projekt/${f.projekt}/fragen">${projektname(f.projekt)}</a>${f.abschnitt?' · '+text(f.abschnitt):''}`:'Allgemein'}</span></span>
       ${frageMerken(f)}
@@ -327,8 +329,7 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false,zweig=n
     const markierung=a.bearbeitet?'<small class="bearbeitet">bearbeitet</small>':''
     const reaktionen=diskussion?`
       ${zweig?'':stimmknoepfe(a,geschlossen,i)}
-      ${!zweig && !profil().staging && unterchat.wurzel(frage,i+1)?
-        `<a class="unterchat" href="${unterchat.pfad(frage,i+1)}">Unterchat ${icon('rechts',14)}</a>`:''}
+      ${zweig?'':unterchat.verweis(frage,a,i+1,geschlossen)}
       ${geschlossen?'':knopf('antwort',icon('chat',15)+' Antworten',i,'antwort')}
     `:''
     // Stimmen und Antworten stehen unter dem Beitrag, der Stift bleibt in der Kopfzeile.
@@ -347,11 +348,11 @@ function diskussionsverlauf(eintraege,diskussion=false,geschlossen=false,zweig=n
       </div>
     </article>`
   }).join('')
-  const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':ticket?'Antwort':'Kommentar'}" placeholder="${zweig?'Im Unterchat':diskussion?'Beitrag':ticket?'Antwort':'Kommentar'} schreiben …" rows="1" required>${text(wert)}</textarea>`
+  const feld=`<textarea name="inhalt" aria-label="${diskussion?'Dein Beitrag':ticket?'Antwort':'Kommentar'}" placeholder="${zweig?'Nachricht …':(diskussion?'Beitrag':ticket?'Antwort':'Kommentar')+' schreiben …'}" rows="1" required>${text(wert)}</textarea>`
   const senden=`<button type="submit" class="primaer" aria-label="${diskussion?'Beitrag senden':ticket?'Antwort senden':'Kommentar senden'}" title="Senden (⌘ oder Strg + Eingabe)" ${wert.trim()?'':'disabled'}>${icon('hoch',17)}</button>`
   return `${zweig?'':erwaehnungWeiter(0)}<section class="austausch${zweig?' zweigverlauf':''}">
     <h2>${zweig?'Unterchat':diskussion?'Diskussion':ticket?'Antworten':'Kommentare'}${eintraege.length?`<span>${zweig?.size??eintraege.length}</span>`:''}${zweig?'<span class="sichtbarkeit">Für alle im Thread sichtbar</span>':''}</h2>
-    ${zeilen}
+    ${zeilen || (zweig?'<p class="leer">Noch keine Beiträge in diesem Unterchat.</p>':'')}
     ${ticket || zweig?'':termine.verlauf(seite,id)}
     ${geschlossen?'':`<form id="${typ}">${diskussion?`<div class="antwortziel" aria-live="polite">${antwortVorschau(antwortAuf)}</div>`:''}${beitraege.feld(feld,senden)}</form>`}
   </section>`
@@ -635,10 +636,11 @@ hauptteil.addEventListener('submit',e=>{
     if (!frage || istAbgeschlossen(frage)) return
     frage.zeit=zeit
     const nr=unterchat.nummer(frage)
-    const antwortAuf=notizen.get(notizSchluessel())?.antwortAuf || nr
-    if (nr && (nr<0 || !unterchat.zweig(frage.beitraege,nr).has(antwortAuf))) return hinweis('Öffne den Unterchat erneut.')
+    const antwortAuf=notizen.get(notizSchluessel())?.antwortAuf || (typeof nr==='number'?nr:0)
+    if (nr && (nr===-1 || antwortAuf && !unterchat.zweig(frage.beitraege,nr).has(antwortAuf))) return hinweis('Öffne den Unterchat erneut.')
     const beitrag={person,inhalt,zeit,anzahl:0,zustimmung:[],...umfrage && {umfrage}}
     if (antwortAuf) beitrag.antwortAuf=antwortAuf
+    else if (nr) beitrag.unterchat=nr
     frage.beitraege.push(beitrag)
   }
   if (seite==='feedback') beitraege.ticketLeeren()
@@ -685,6 +687,14 @@ document.addEventListener('click',e=>{
   if(dokumentation.aktion(aktion,wert)) return
   if(zugang(aktion,wert)||gemeinsam.aktion(aktion,wert)) return
   switch(aktion) {
+    case 'chat-beginnen': unterchat.dialog(frage,Number(wert)); break
+    case 'chat-neu': unterchat.dialog(findeFrage(wert)); break
+    case 'chat-name': {
+      const [kennung,chat]=wert.split(':')
+      unterchat.dialog(kennung?findeFrage(kennung):frage,kennung?(Number(chat)||chat):unterchat.nummer(frage))
+      break
+    }
+    case 'chat-mitglieder': unterchat.mitglieder(frage); break
     case 'profil': $('#profilmenue').hidden?profilOeffnen():profilSchliessen(); break
     case 'einstieg-fertig': einstiegSchliessen(); break
     case 'post-sprung': {

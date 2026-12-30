@@ -7,7 +7,7 @@ import {once} from 'node:events'
 import {randomBytes} from 'node:crypto'
 import {lokalerDienst} from '../api/dienst.mjs'
 import {stagingseite} from '../api/website.mjs'
-import {projektprobe} from './projektprobe.mjs'
+import {projektprobe,beispielnamen} from './projektprobe.mjs'
 import {mitTeam} from './parallel/dienst.mjs'
 import {pruefe} from './modelle.mjs'
 
@@ -67,11 +67,11 @@ export async function lokal(ordner,optionen={}) {
     const headers={cookie,Origin:ort,'Content-Type':'application/json','X-Mitte-Profil':String(id)}
     const url=ort+'/api/stand'
     const stand=await (await fetch(url,{headers,redirect:'error'})).json()
-    if(!stand.daten) {
-      const daten={fassung:1,konten:stand.mitglieder,projekte:[{id:'plattform',titel:'MITTE OS',phase:4,
+    if(!stand.daten || optionen.projektprobe && beispielnamen(stand.daten,leute[0])) {
+      const daten=stand.daten || {fassung:1,konten:stand.mitglieder,projekte:[{id:'plattform',titel:'MITTE OS',phase:4,
         ziel:'Mitglieder können Änderungen vorschlagen, zusammen erproben und nachvollziehbar prüfen.',person:'',team:''}],
         aufgaben:[structuredClone(vorhaben)],fragen:[],nachrichten:[],teams:[],dokumente:[],feedback:[]}
-      if (optionen.projektprobe) projektprobe(daten)
+      if (optionen.projektprobe && !stand.daten) projektprobe(daten)
       const r=await fetch(url,{method:'PUT',headers,body:JSON.stringify({daten,version:stand.version,bilder:[]}),redirect:'error'})
       pruefe(r.ok,'Der lokale Arbeitsbereich konnte nicht eingerichtet werden ('+r.status+').')
     }

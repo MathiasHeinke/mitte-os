@@ -313,7 +313,7 @@ function aufgabenEditor() {
     ${editorText('inhalt','Was möchtest du erreichen?',a.inhalt)}
     ${alt?.umfrage?`<p class="leise">Die Umfrage „${text(alt.umfrage.titel)}“ bleibt unverändert.</p>`:''}
     ${hilfeFelder(a)}
-    ${quelle && nr?`<a class="weiter ursprung" href="${unterchat.pfad(quelle,nr)}">Unterchat · ${text(quelle.titel)}</a>`:
+    ${quelle && nr?`<a class="weiter ursprung" href="${unterchat.pfad(quelle,nr)}">Unterchat · ${text(unterchat.titel(quelle,nr))}</a>`:
       quelle?`<a class="weiter ursprung" href="/os/${beschluss(quelle)?'entscheidung':'frage'}/${quelle.id}">${icon('diskussion',16)}${text(quelle.titel)}</a>`:''}
     ${editorAktionen(alt?'Speichern':'Aufgabe erstellen')}
   </form>`

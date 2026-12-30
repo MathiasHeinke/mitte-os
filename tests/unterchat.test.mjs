@@ -59,3 +59,63 @@ test('Projektansicht und Rückweg bleiben lokal, ungültige Ziele erlauben keine
   assert.equal(ausfuehren('unterchat.nummer(frage)'),0)
   assert.doesNotMatch(ausfuehren('gespraech()'),/Unterchat/)
 })
+
+test('Leere Unterchats haben eine eigene Identität; Umbenennen verändert keine Beiträge',()=>{
+  const alt=beispiel(),neu=structuredClone(alt)
+  const id='u-59a30af7-285b-4b9f-aee7-49b0c05e1f12'
+  const f=neu.fragen[0]
+  f.unterchats.push({id,name:'Kontowechsel',person:'Alex'})
+  assert.equal(unterchat.gueltig(alt,neu,'Alex'),true)
+  assert.equal(unterchat.gueltig(alt,neu,'Kim'),false)
+  assert.deepEqual([...unterchat.zweig(f.beitraege,id)],[])
+  assert.deepEqual(f.beitraege,alt.fragen[0].beitraege)
+  const danach=structuredClone(neu)
+  danach.fragen[0].unterchats[2].name='Anmeldung'
+  assert.equal(unterchat.gueltig(neu,danach,'Alex'),true)
+  assert.equal(unterchat.gueltig(neu,danach,'Dritte Person'),false)
+  assert.equal(unterchat.gueltig(neu,danach,'Kim'),true)
+  const beitraege=[{unterchat:id},{},{antwortAuf:1},{antwortAuf:2},{antwortAuf:3},{unterchat:id}]
+  assert.deepEqual([...unterchat.zweig(beitraege,id)],[1,3,5,6])
+  assert.deepEqual([...unterchat.zweig(beitraege,2)],[2,4])
+})
+
+test('Unzulässige Änderungen an Namen, Zuordnung und Beteiligten werden abgewiesen',()=>{
+  const alt=beispiel()
+  alt.konten=[{name:'Kim',konto:1,status:'aktiv'},{name:'Alex',konto:2,status:'aktiv'},{name:'Inaktiv',konto:3,status:'inaktiv'}]
+  const pruefen=aendern=>{
+    const neu=structuredClone(alt)
+    aendern(neu.fragen[0])
+    return unterchat.gueltig(alt,neu,'Kim')
+  }
+  for(const name of ['',null,'X'.repeat(61),'abMeldung','A\nB',' Test']) {
+    assert.equal(pruefen(f=>f.unterchats[0].name=name),false)
+  }
+  assert.equal(pruefen(f=>f.unterchats.pop()),false)
+  assert.equal(pruefen(f=>f.unterchats[0].person='Alex'),false)
+  assert.equal(pruefen(f=>f.unterchats[0].id=2),false)
+  assert.equal(pruefen(f=>f.beitraege.push({unterchat:'unbekannt'})),false)
+  for(const liste of [[2,2],[3],[0],['2'],null]) {
+    assert.equal(pruefen(f=>f.unterchats[0].beteiligte=liste),false)
+  }
+  assert.equal(pruefen(f=>f.unterchats[0].beteiligte=[2]),true)
+  assert.equal(pruefen(f=>f.beteiligte=[2]),true)
+  alt.fragen[0].verlauf.push({abgeschlossen:true})
+  assert.equal(pruefen(f=>f.unterchats[0].name='Anders'),false)
+  assert.equal(pruefen(f=>f.beteiligte=[2]),false)
+})
+
+test('Aufgaben, Feedback und Dokumentation bleiben Kommentare; Agenten sind keine Mitglieder oder Links',()=>{
+  const {oeffnen,ausfuehren}=arbeitsbereich()
+  for (const ziel of ['aufgabe/a1','feedback','wissen/aufgaben']) {
+    oeffnen(ziel)
+    const html=ausfuehren("diskussionsverlauf([{person:'Kim Beispiel',zeit:1,inhalt:'Text'}])")
+    assert.match(html,/id="kommentar"/)
+    assert.doesNotMatch(html,/chat-neu|chat-mitglieder|chat-name|zweigverlauf/)
+    assert.equal(ausfuehren("verweise.treffer('').some(e=>e.gruppe==='KI-Agenten')"),false)
+  }
+  oeffnen('frage/modelle')
+  assert.equal(ausfuehren("verweise.treffer('',true).filter(e=>e.gruppe==='KI-Agenten').length"),3)
+  const marke=ausfuehren("beitraege.lesen('[@EVE](/os/agent/eve)')")
+  assert.match(marke,/class="agentenmarke"/)
+  assert.doesNotMatch(marke,/href=|<a /)
+})

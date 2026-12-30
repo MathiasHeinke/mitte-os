@@ -24,4 +24,13 @@ export function projektprobe(daten) {
   frage('wechsel','Kontomenü','Wie wechseln wir das Konto?','Brauchen wir dafür einen eigenen Menüpunkt?')
   frage('einstieg','Startseite','Wo sehe ich meine offenen Aufgaben?','Ich möchte morgens sofort sehen, was noch ansteht.')
   Object.assign(aufgabe,{frage:'profil',unterchat:1})
+  beispielnamen(daten,person)
+}
+
+export function beispielnamen(daten,person) {
+  // Bereits erprobte Zweige behalten ihre Nummern, Beiträge und Aufgaben.
+  const f=daten.fragen.find(f=>f.id==='profil' && f.projekt==='plattform')
+  if (!f || f.unterchats || f.person!==person || f.verlauf.length || f.beitraege.length<2) return false
+  f.unterchats=[{id:1,name:'Profilbild und Name',person},{id:2,name:'Abmeldung',person}]
+  return true
 }

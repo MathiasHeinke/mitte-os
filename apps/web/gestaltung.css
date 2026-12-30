@@ -671,3 +671,36 @@ body.gast :is(header,#navigation) {display:none}
 @media (hover:hover) and (min-width:761px) {
   .zweigverlauf .beitragszeile:not(:hover,:focus-within) .reaktionen {opacity:0}
 }
+
+#projektspalte .chateintrag {display:flex;align-items:center}
+#projektspalte .chateintrag a {flex:1}
+#projektspalte button.symbol {width:23px;height:26px;color:var(--leise)}
+#projektspalte button.symbol svg {width:14px;height:14px}
+@media (hover:hover) {
+  #projektspalte .chateintrag:not(:hover,:focus-within) button.symbol {opacity:0}
+}
+#seite:has(.austausch)>.kopf:has(.chatleute) {flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:6px}
+#seite:has(.austausch)>.kopf:has(.chatleute)>h1 {flex:1;min-width:min(180px,100%)}
+.chatleute {gap:4px;padding:4px 7px;border-radius:20px;border:1px solid var(--linie);color:var(--leise)}
+.chatleute:hover,.erwaehnen:hover {background:var(--hover);color:var(--blau)}
+.chatleute .person {width:21px;height:21px;border:1px solid var(--rechts)}
+.chatleute .person+.person {margin-left:-9px}
+.umfragedialog.chatmenue {width:min(398px,94vw);overflow-wrap:anywhere}
+.chatmenue.leutemenue {width:min(362px,94vw);padding:18px;border-radius:14px;box-shadow:0 12px 40px #251d111c}
+.chatmenue.leutemenue::backdrop {background:#16141114}
+.chatmenue.leutemenue h2 {font-size:16px;margin-bottom:4px}
+.chatmenue.leutemenue .leise {margin:0 0 12px}
+.chatmenue.leutemenue small {font-size:12px;line-height:17px}
+.chatmenue.leutemenue .chatwahl {margin-bottom:12px}
+.chatmenue.leutemenue [role=status]:empty {display:none}
+.chatmenue .aktionen {margin-top:16px}
+.chatmenue [type=search] {width:100%;margin-bottom:8px}
+.chatwahl {max-height:36dvh;overflow:auto}
+.chatmenue .chatwahl label {display:flex;align-items:center;gap:10px;padding:7px 4px;cursor:pointer;border-radius:8px}
+.chatwahl label:hover {background:var(--hover)}
+.chatwahl label span {flex:1}
+.chatwahl input {accent-color:var(--blau);width:16px;height:16px}
+.chatmenue [role=status] {color:var(--blau)}
+.eingabezeile:has(.erwaehnen) {grid-template-columns:var(--taste) minmax(0,1fr) var(--taste) auto var(--taste)}
+.eingabezeile .erwaehnen {font-size:17px;color:var(--leise)}
+.agentenmarke {font-weight:550;color:var(--blau);background:var(--aktiv);border-radius:4px;padding:1px 4px}
