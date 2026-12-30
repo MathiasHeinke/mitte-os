@@ -12,6 +12,8 @@ async function anmelden(name,verwaltung=false) {
   const uid=randomUUID(),mail=name.toLowerCase()+'@example.org'
   u.konten.set(uid,passwort)
   await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung) VALUES ($1,$2,$3,$4)',[mail,name,uid,verwaltung])
+  if (name==='Lea') await u.pool.query('UPDATE mitte.konto SET teilnahme=$1 WHERE uid=$2',
+    [{meinungen:[{aktiv:true,fassung:'2026-12-29',zeit:'2026-12-29T13:00:00Z'}]},uid])
   const kontext=await browser.newContext({viewport:{width:1280,height:880}})
   const p=await kontext.newPage()
   p.setDefaultTimeout(5000)
@@ -31,6 +33,16 @@ async function anmelden(name,verwaltung=false) {
   await formular.waitFor()
   const weiter=formular.getByRole('button',{name:'Einwilligen und fortfahren'})
   await weiter.waitFor()
+  if (name==='Lea') {
+    await p.click('#konto-verwalten')
+    await p.click('[data-meinungen]')
+    const dialog=p.locator('dialog.meldefenster')
+    await dialog.getByText(/früheren Fassung/).waitFor()
+    await dialog.getByText('Frühere Einwilligung widerrufen').waitFor()
+    await dialog.getByText('Ausdrücklich einwilligen').waitFor()
+    await p.keyboard.press('Escape')
+    await p.click('#zum-einstieg')
+  }
   if (name==='Tom') {
     await p.setViewportSize({width:375,height:720})
     assert.ok(await formular.evaluate(el=>el.scrollWidth<=el.clientWidth))
@@ -39,6 +51,9 @@ async function anmelden(name,verwaltung=false) {
     assert.deepEqual(Object.keys(await antwort.json()),['nurKonto'])
     await p.click('#konto-verwalten')
     await p.locator('#kontoloeschung').waitFor()
+    await p.click('[data-weg=loeschen]')
+    assert.equal(await p.inputValue('#loeschnachweis [name=username]'),mail)
+    await p.click('#loeschnachweis [type=button]')
     await p.click('#zum-einstieg')
     await p.waitForFunction(()=>document.querySelector('#wortlaut')?.textContent)
     await p.route('**/api/teilnahme',r=>r.abort(),{times:1})
@@ -153,6 +168,11 @@ try {
   assert.equal(await wahl.count(),0)
   assert.equal(await tom.inputValue('#beitrag textarea'),'Mein unveröffentlichter Entwurf')
   assert.equal(await tom.getAttribute(stimme,'aria-pressed'),'true')
+  // Ein unterbrochener Zugriff während des Tippens darf die Warnung nicht sofort ausblenden.
+  await tom.route('**/api/stand?*',r=>r.fulfill({status:412,json:{nurKonto:{id:3}}}),{times:1})
+  await tom.evaluate(()=>aktualisieren())
+  await tom.locator('#speicherhinweis').getByText(/Sichere deinen Entwurf/).waitFor()
+  assert.equal(await tom.inputValue('#beitrag textarea'),'Mein unveröffentlichter Entwurf')
   assert.equal(gesendet.length,1)
   assert.equal(gesendet[0].ohneMeinung,undefined)
   const t=async()=>(await u.pool.query("SELECT teilnahme FROM mitte.konto WHERE name='Tom'")).rows[0].teilnahme

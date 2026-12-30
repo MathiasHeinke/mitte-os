@@ -284,7 +284,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           // Keine Beiträge, Postfachdaten oder Mitgliederliste vor dem persönlichen Ja.
           if (pfad==='/api/stand' && lesenAnfrage) {
             res.setHeader('X-Mitte-Oberflaeche',oberflaechenVersion)
-            return antwort(412,JSON.stringify({nurKonto:{id:profil.id,verwaltung:profil.verwaltung,testbetrieb}}),'application/json; charset=utf-8')
+            return antwort(412,JSON.stringify({nurKonto:{id:profil.id,mail:profil.mail,verwaltung:profil.verwaltung,testbetrieb}}),'application/json; charset=utf-8')
           }
           pruefe(false,412)
         }

@@ -241,13 +241,17 @@ const meldestelle=(()=>{
     const daten=await anfrage(d,undefined,'teilnahme')
     if (!daten) return
     const aktiv=daten.stand?.aktiv===true
-    feld.innerHTML=`<p>${aktiv?'Eingewilligt am '+text(new Date(daten.stand.zeit).toLocaleDateString('de-DE')):'Keine aktive Einwilligung'}</p>
-      <p>${text(daten.wortlaut)}</p>
+    const frueher=aktiv && daten.stand.fassung!==daten.fassung
+    const status=frueher?'Du hast einer früheren Fassung zugestimmt. Für den Arbeitsbereich fehlt deine aktuelle Einwilligung.':
+      aktiv?'Eingewilligt am '+text(new Date(daten.stand.zeit).toLocaleDateString('de-DE')):'Keine aktive Einwilligung'
+    feld.innerHTML=`<p>${status}</p>
+      <p>${frueher?'Aktuelle Fassung · ':''}${text(daten.wortlaut)}</p>
       <p>Die aktuelle Einwilligung ist Voraussetzung für den Arbeitsbereich. Nach einem Widerruf kannst du weiterhin dein Konto verwalten und dich abmelden.
         Ein Widerruf wirkt für die Zukunft. Der Widerruf geht zur Prüfung an die Verwaltung. Bereits geteilte Inhalte werden nicht automatisch gelöscht. <a class="textlink" href="/datenschutz/#meinungen" target="_blank" rel="noopener">Mehr erfahren</a></p>
-      <button class="primaer" type="button">${aktiv?'Einwilligung widerrufen':'Ausdrücklich einwilligen'}</button>`
-    feld.querySelector('button').onclick=async()=>{
-      const r=await anfrage(d,{fassung:daten.fassung,aktiv:!aktiv,bisher:daten.stand?.zeit??null},'teilnahme')
+      <button class="primaer" type="button" data-zustimmung="${!aktiv || frueher}">${aktiv && !frueher?'Einwilligung widerrufen':'Ausdrücklich einwilligen'}</button>
+      ${frueher?'<button class="textlink" type="button" data-zustimmung="false">Frühere Einwilligung widerrufen</button>':''}`
+    for (const taste of feld.querySelectorAll('[data-zustimmung]')) taste.onclick=async()=>{
+      const r=await anfrage(d,{fassung:daten.fassung,aktiv:taste.dataset.zustimmung==='true',bisher:daten.stand?.zeit??null},'teilnahme')
       if (r) location.reload()
     }
   }

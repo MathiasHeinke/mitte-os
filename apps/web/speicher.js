@@ -113,7 +113,7 @@ async function laden(seit) {
     else if (offen || schreibt || hatLokalenEntwurf()) {
       fehlerZeigen('Arbeitsbereich gesperrt. Sichere deinen Entwurf vor dem Neuladen.',()=>location.reload(),'Neu laden')
     } else location.reload()
-    return null
+    return false
   }
   if (!antwort.ok) throw new Error('Daten nicht verfügbar')
   oberflaecheMerken(antwort)
@@ -517,6 +517,8 @@ async function standAktualisieren() {
   const vorgang=abgleich
   try {
     const stand=await laden(vorher)
+    // Eine gesperrte Sitzung behält den Hinweis zum Sichern des Entwurfs.
+    if (stand===false) return
     fehlerpause=0
     if (!abgleichMoeglich() || vorher!==version || vorgang!==abgleich) return
     if (desktopAktualisieren()) return

@@ -230,6 +230,10 @@ test('Alte Einwilligung und bisherige Hinweise öffnen den Arbeitsbereich nicht'
   const frage={id:randomUUID(),person:nora.name,titel:'Ort',grund:'Wo?',zeit:Date.now(),projekt:'',entwurf:'',verlauf:[],beitraege:[]}
   const altesProfil={...nora,ohneMeinung:true,sachlichSeit:alt.zeit}
   await assert.rejects(setzen(altesProfil,'fragen',frage),{status:412})
+  // Eine bereits begonnene Webanfrage darf auch ohne politische Eingabe nicht durchkommen.
+  const aufgabe={id:randomUUID(),titel:'Test',nummer:1,inhalt:'',erstelltVon:'Nora',kommentare:[],
+    status:'offen',fertig:false,person:'',prioritaet:'normal',projekt:''}
+  await assert.rejects(setzen({...nora,eingewilligt:true},'aufgaben',aufgabe),{status:412})
   await assert.rejects(teilnahmeAendern(pool,{...nora,freigabe:randomUUID()},wahl),{status:403})
   await assert.rejects(teilnahmeAendern(pool,nora,{...wahl,fassung:alt.fassung}),{name:'ZodError'})
   await assert.rejects(teilnahmeAendern(pool,nora,{...wahl,bisher:null}),{status:409})
@@ -257,7 +261,7 @@ test('Ein Bestandskonto braucht ein eigenes Ja. Widerruf sperrt auch die andere 
   const gesperrt=async()=>{
     const r=await a('/api/stand')
     assert.equal(r.status,412)
-    assert.deepEqual(await r.json(),{nurKonto:{id:konto.id,verwaltung:false,testbetrieb:false}})
+    assert.deepEqual(await r.json(),{nurKonto:{id:konto.id,mail,verwaltung:false,testbetrieb:false}})
     assert.equal((await a('/api/termine')).status,412)
     assert.equal((await a('/api/sitzungen')).status,200)
   }
