@@ -15,12 +15,11 @@ import { TaskComposer } from '@/components/task-composer'
 import type { Assignment, CommentActions } from '@/components/task-composer'
 import { T } from '@/components/text'
 import { Participation, ProjectChoice } from '@/components/workshop-entry'
-import { useDraft } from '@/data/drafts'
 import { useInput, useWorkshopAction } from '@/data/workshop'
 import { useWorkspace } from '@/data/workspace'
 import { isDone, statusNames, taskLabel } from '@/domain/tasks'
 import type { Task } from '@/domain/types'
-import { canPush, canSelect, isCurrent, parseAssignment, reviewState, testLabel } from '@/domain/workshop'
+import { canPush, canSelect, isCurrent, reviewState, testLabel } from '@/domain/workshop'
 import type { Proposal, TestCase, Work } from '@/domain/workshop'
 import { colors, spacing } from '@/theme/tokens'
 
@@ -33,6 +32,7 @@ function Review({ task, work, item, edit, select }: {
   const { submit, busy, error } = useWorkshopAction()
   const [tested, setTested] = useState<TestCase>()
   const [panel, setPanel] = useState<'history' | 'feedback' | 'push' | 'more' | 'share'>()
+  const title = useInput('share/' + item.id)
   const feedback = useInput('feedback/' + item.id)
   const reason = useInput('approval/' + item.id)
   const active = !work.push && !isDone(task)
@@ -79,10 +79,14 @@ function Review({ task, work, item, edit, select }: {
     </View>}
     <ProposalPreview item={item} parent={parent} task={task} onTest={setTested} />
     {active && current && !item.shared && (panel === 'share' ? <>
+      {item.version === 1 && <Field label="Name des Vorschlags" {...title} placeholder={item.title} maxLength={60} />}
       <T variant="small" muted>Für {profile.projektprobe?.workshop?.members[task.projekt]?.map(name).join(', ')} und künftige Projektmitglieder. Auftrag und Zugangsart bleiben privat.</T>
       <View style={styles.line}>
         <Button label="Fassung teilen" busy={busy} onPress={async () => {
-          if (await submit({ ...target, kind: 'share' })) setPanel(undefined)
+          if (await submit({ ...target, kind: 'share', title: title.value.trim() || undefined })) {
+            title.onChangeText('')
+            setPanel(undefined)
+          }
         }} />
         <Button label="Abbrechen" variant="plain" onPress={() => setPanel(undefined)} />
       </View>
@@ -141,12 +145,10 @@ export function WorkshopTask({ task, details, comments, ...actions }: CommentAct
   const project = data.projekte.find(p => p.id === task.projekt)
   const current = selected ?? work?.push?.proposal
   const item = work?.proposals.find(p => p.id === current) ?? work?.proposals.at(-1)
-  const comment = useDraft('task/' + task.id)
-  const assigning = edit || parseAssignment(comment.text)
   const active = !work?.push && !isDone(task)
   return (
     <Page title={task.titel} footer={<ComposerDock>
-      <TaskComposer {...actions} work={work} task={task} edit={edit} close={next => {
+      <TaskComposer {...actions} work={work} task={task} edit={edit} open={setEdit} close={next => {
         if (next) setSelected(next)
         setEdit(undefined)
       }} />
@@ -164,9 +166,6 @@ export function WorkshopTask({ task, details, comments, ...actions }: CommentAct
       {active && !project && <ProjectChoice task={task} />}
       {active && project && !work && <Participation project={project} />}
       {work && item && <Review key={item.id} task={task} work={work} item={item} edit={setEdit} select={setSelected} />}
-      {active && work && !item && !assigning && <View style={styles.line}>
-        <Button label="@mitte beauftragen" variant="secondary" onPress={() => setEdit({ variant: true })} />
-      </View>}
       {!!task.kommentare.length && comments}
     </Page>
   )

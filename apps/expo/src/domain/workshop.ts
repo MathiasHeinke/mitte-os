@@ -4,6 +4,7 @@ export const agents = ['Codex', 'Claude Code', 'Pi', 'Gemini'] as const
 export const connections = ['subscription', 'key', 'local'] as const
 export type Agent = typeof agents[number]
 export type Connection = typeof connections[number]
+export const connectionLabel: Record<Connection, string> = { subscription: 'Eigenes Abo', key: 'API-Schlüssel', local: 'Lokal · MCP' }
 export type Layout = 'compact' | 'detail'
 export type Output = {
   example: 'profile' | 'task'
@@ -40,7 +41,7 @@ export type WorkshopCommand =
   | { kind: 'participate'; project: string; join: boolean }
   | { kind: 'run'; task: string; id: string; source: string; agent: Agent; connection: Connection; prompt: string;
       title: string; parent?: string; variant: boolean; layout: Layout }
-  | { kind: 'share'; task: string; proposal: string }
+  | { kind: 'share'; task: string; proposal: string; title?: string }
   | { kind: 'review'; task: string; proposal: string; text: string; verdict?: Note['verdict']; testCase?: TestCase }
   | { kind: 'push'; task: string; proposal: string; reason: string }
 

@@ -18,7 +18,7 @@ const command=z.discriminatedUnion('kind',[
   z.strictObject({kind:z.literal('participate'),project:id,join:z.boolean()}),
   z.strictObject({kind:z.literal('run'),task:id,id,source:z.string().length(64),agent:z.enum(agents),
     connection:z.enum(connections),title,prompt:text,parent:id.optional(),variant:z.boolean(),layout:z.enum(['compact','detail'])}),
-  z.strictObject({kind:z.literal('share'),task:id,proposal:id}),
+  z.strictObject({kind:z.literal('share'),task:id,proposal:id,title:title.optional()}),
   z.strictObject({kind:z.literal('review'),task:id,proposal:id,text,verdict:z.enum(['pass','revise']).optional(),testCase:z.enum(testCases).optional()}),
   z.strictObject({kind:z.literal('push'),task:id,proposal:id,reason:text})
 ])
@@ -115,6 +115,11 @@ export function workshopPreview(base,run=simulate) {
       assertThat(item.author===author,403)
       assertThat(!current.push && isCurrent(current,item) &&
         !current.proposals.some(p=>p.shared && p.id!==item.id && p.branch===item.branch && p.version===item.version),409)
+      assertThat(!item.shared,409)
+      if (cmd.title) {
+        assertThat(item.version===1,409)
+        item.title=cmd.title
+      }
       item.shared=true
       return
     }
