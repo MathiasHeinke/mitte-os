@@ -1,11 +1,4 @@
-const portedAreas = new Set([
-  'start', 'aufgaben', 'aufgabe', 'fragen', 'frage', 'abgeschlossen', 'nachrichten', 'mitglieder', 'konto'
-])
-/** Below these areas only some pages exist in this app. */
-const webOnly = [
-  /^mitglieder\/(?!\d+([?#]|$))./, /^konto\/./, /^aufgaben\/(?!(meine|mithelfen|offen|alle)([?#]|$))./,
-  /^fragen\/(?!vorstellungen([?#]|$))./, /^abgeschlossen\/./, /^frage\/neu\?.*abstimmung/
-]
+import { currentRoute } from './routes.ts'
 
 export type LinkTarget = { kind: 'app'; path: string } | { kind: 'web'; path: string } | { kind: 'external'; url: string }
 
@@ -15,8 +8,6 @@ export function resolveLink(href: string, origin = 'https://mitte.de'): LinkTarg
   if (href.startsWith(`${origin}/`)) path = href.slice(origin.length)
   if (/^(https?:\/\/|mailto:)/i.test(path)) return { kind: 'external', url: path }
   if (!path.startsWith('/os/')) return null
-  const inside = path.slice('/os/'.length)
-  const area = inside.split(/[/?#]/)[0] ?? ''
-  if (!portedAreas.has(area) || webOnly.some(pattern => pattern.test(inside))) return { kind: 'web', path }
-  return { kind: 'app', path: `/${inside}` }
+  const route = currentRoute(path.slice('/os/'.length))
+  return route === null ? { kind: 'web', path } : { kind: 'app', path: `/${route}` }
 }

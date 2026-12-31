@@ -44,11 +44,11 @@ export function HomeScreen() {
   return (
     <Page title={`Hallo, ${profile.name.trim().split(/\s+/)[0]}`} large>
       {unread.length > 0 && (
-        <Section title="Neue Nachrichten" action={{ label: 'Alle ansehen', href: '/nachrichten' }}>
+        <Section title="Neue Nachrichten" action={{ label: 'Alle ansehen', href: '/messages' }}>
           {unread.slice(0, 3).map(room => (
             <Row
               key={room.slug} title={room.name} strong subtitle={plainText(room.unread.at(-1)!.inhalt)}
-              leading={<Avatar name={room.members[0]!} />} href={`/nachrichten/${encodeURIComponent(room.slug)}` as Href}
+              leading={<Avatar name={room.members[0]!} />} href={`/messages/${encodeURIComponent(room.slug)}` as Href}
             />
           ))}
         </Section>
@@ -67,13 +67,13 @@ export function HomeScreen() {
       {polls.length > 0 && (
         <Section title="Aktive Abstimmungen">{polls.map(entry => <DiscussionRow key={entry.id} discussion={entry} />)}</Section>
       )}
-      <Section title="Meine Aufgaben" action={{ label: 'Alle ansehen', href: '/aufgaben' }}>
+      <Section title="Meine Aufgaben" action={{ label: 'Alle ansehen', href: '/tasks' }}>
         {tasks.map(task => <TaskRow key={task.id} task={task} />)}
         {!tasks.length && <Empty icon="tasks" text="Gerade ist dir keine offene Aufgabe zugewiesen." />}
       </Section>
-      <Section title="Aktuelle Diskussionen" action={{ label: 'Alle ansehen', href: '/fragen' }}>
+      <Section title="Aktuelle Diskussionen" action={{ label: 'Alle ansehen', href: '/questions' }}>
         {discussions.filter(entry => !polls.includes(entry)).slice(0, 5).map(entry => <DiscussionRow key={entry.id} discussion={entry} />)}
-        {!discussions.length && <Row title="Die erste Frage stellen" leading={<Icon name="add" />} onPress={() => router.push('/frage/neu')} />}
+        {!discussions.length && <Row title="Die erste Frage stellen" leading={<Icon name="add" />} onPress={() => router.push('/question/new')} />}
       </Section>
       <View style={styles.end} />
     </Page>

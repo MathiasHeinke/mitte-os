@@ -22,8 +22,8 @@ export function NewConversationScreen() {
   const visible = members.filter(member => member.name.toLocaleLowerCase('de').includes(search.trim().toLocaleLowerCase('de')))
   const names = members.filter(member => selected.includes(member.konto)).map(member => member.name)
   function open() {
-    const slug = names.length === 1 ? directSlug(names[0]!) : `runde-${selected.toSorted((a, b) => a - b).join('-')}`
-    router.replace(`/nachrichten/${encodeURIComponent(slug)}` as Href)
+    const slug = names.length === 1 ? directSlug(names[0]!) : `circle-${selected.toSorted((a, b) => a - b).join('-')}`
+    router.replace(`/messages/${encodeURIComponent(slug)}` as Href)
   }
   return (
     <Page title="Neue Nachricht">

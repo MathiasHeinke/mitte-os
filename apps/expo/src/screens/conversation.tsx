@@ -26,9 +26,9 @@ import { colors, spacing } from '@/theme/tokens'
 
 import { MissingScreen } from './missing'
 
-/** A new group has no address yet. Its slug lists the accounts, for example `runde-2-3`. */
+/** A new group has no address yet. Its slug lists the accounts, for example `circle-2-3`. */
 function draftGroup(slug: string, names: (account: number) => string | undefined): Conversation | undefined {
-  if (!/^runde-\d+(-\d+)+$/.test(slug)) return
+  if (!/^circle-\d+(-\d+)+$/.test(slug)) return
   const members = slug.split('-').slice(1).map(account => names(Number(account)))
   if (members.some(name => !name)) return
   const sorted = (members as string[]).sort()
@@ -49,7 +49,7 @@ export function ConversationScreen({ slug }: { slug: string }) {
 function OpenConversation({ room }: { room: Conversation }) {
   const { data, profile, pending } = useWorkspace()
   const focused = useIsFocused()
-  const draftKey = `nachrichten/${room.members.join('\n')}`
+  const draftKey = `messages/${room.members.join('\n')}`
   const draft = useDraft(draftKey)
   const group = room.members.length > 1
   const features = { replies: !!profile.chat, reactions: !!profile.chat }
@@ -103,7 +103,7 @@ function OpenConversation({ room }: { room: Conversation }) {
   const target = draft.replyTo ? byId.get(draft.replyTo) : undefined
   return (
     <ChatFrame
-      title={room.name} subtitle={group ? `${room.members.length + 1} Personen` : undefined} onBack={() => router.replace('/nachrichten')}
+      title={room.name} subtitle={group ? `${room.members.length + 1} Personen` : undefined} onBack={() => router.replace('/messages')}
       list={<MessageList rows={rows} group={group} features={features} typing={typingText(typingNames)} account={profile.id} {...handlers} />}
       composer={(
         <Composer

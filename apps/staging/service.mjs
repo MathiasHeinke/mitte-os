@@ -36,7 +36,7 @@ import { accountDeletion } from './account-deletion.mjs'
 import { ownLink } from './invitation-link.mjs'
 import { signOutPath, passkeyPath, sessionDuration } from '../api/session.mjs'
 import { ui, interfacesVersion, staticFile } from './files.mjs'
-import { allowEmptyStyle, expoWeb } from './expo-web.mjs'
+import { allowEmptyStyle, expoWeb, route as webRoute } from './expo-web.mjs'
 
 async function read(req,limit) {
   const pieces=[]
@@ -656,10 +656,11 @@ export function service({pool,weiterleitung: redirect,postschluessel: mailKey,te
           assertThat(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
           return html(roomPage(file.inhalt,profile.id,await profiles(t.kreis),mode))
         }
-        const expoPage=expo?.page(path,url.search,headers['user-agent'])
-        if (expoPage) {
+        const {redirect: address,ported}=webRoute(path,url.search,headers['user-agent'],!!expo)
+        if (address) return next(address)
+        if (ported) {
           res.setHeader('Content-Security-Policy',allowEmptyStyle(res.getHeader('Content-Security-Policy')))
-          return html(expoPage)
+          return html(expo.document)
         }
         videoPage(res)
         return html(ui)

@@ -42,7 +42,7 @@ export function DiscussionDetailScreen({ id }: { id: string }) {
   const { data, profile } = useWorkspace()
   const focused = useIsFocused()
   const [busy, setBusy] = useState(false)
-  const draftKey = `frage/${id}`
+  const draftKey = `question/${id}`
   const draft = useDraft(draftKey)
   const discussion = data.fragen.find(entry => entry.id === id)
   const count = discussion?.beitraege.length ?? 0

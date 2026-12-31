@@ -15,12 +15,12 @@ import { Badge, Row } from './list'
 import { openLink } from './open-link'
 import { T } from './text'
 
-const areas: { label: string; icon: IconName; href: '/start' | '/aufgaben' | '/fragen' | '/nachrichten' | '/mitglieder'; match: RegExp }[] = [
-  { label: 'Start', icon: 'home', href: '/start', match: /^\/start/ },
-  { label: 'Aufgaben', icon: 'tasks', href: '/aufgaben', match: /^\/aufgabe/ },
-  { label: 'Diskussionen', icon: 'discussions', href: '/fragen', match: /^\/(frage|abgeschlossen)/ },
-  { label: 'Nachrichten', icon: 'messages', href: '/nachrichten', match: /^\/nachrichten/ },
-  { label: 'Mitglieder', icon: 'members', href: '/mitglieder', match: /^\/mitglieder/ }
+const areas: { label: string; icon: IconName; href: '/home' | '/tasks' | '/questions' | '/messages' | '/members'; match: RegExp }[] = [
+  { label: 'Start', icon: 'home', href: '/home', match: /^\/home/ },
+  { label: 'Aufgaben', icon: 'tasks', href: '/tasks', match: /^\/task/ },
+  { label: 'Diskussionen', icon: 'discussions', href: '/questions', match: /^\/(question|closed)/ },
+  { label: 'Nachrichten', icon: 'messages', href: '/messages', match: /^\/messages/ },
+  { label: 'Mitglieder', icon: 'members', href: '/members', match: /^\/members/ }
 ]
 
 export function AppNavigator() {
@@ -44,7 +44,7 @@ export function AppNavigator() {
       <T variant="small" muted style={styles.group}>Weitere Bereiche</T>
       {webAreas.map(area => <Row key={area.path} compact title={area.label} leading={<Icon name={area.icon} />} onPress={() => { void openLink(area.path) }} />)}
       <View style={styles.space} />
-      <Row compact title={profile.name} lines={1} href="/konto" selected={path === '/konto'} leading={<Avatar name={profile.name} size={26} />} />
+      <Row compact title={profile.name} lines={1} href="/account" selected={path === '/account'} leading={<Avatar name={profile.name} size={26} />} />
     </View>
   )
   return (

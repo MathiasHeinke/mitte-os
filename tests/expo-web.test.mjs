@@ -1,5 +1,5 @@
 import { resolveLink } from '../apps/expo/src/domain/links.ts'
-import { allowEmptyStyle, expoWeb, isDesktopApp, isPorted } from '../apps/staging/expo-web.mjs'
+import { allowEmptyStyle, expoWeb, isDesktopApp, route } from '../apps/staging/expo-web.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -30,20 +30,45 @@ test('Only exported files are delivered',async t=>{
   for (const path of ['/os/_expo/../index.html','/os/_expo/%2e%2e/index.html','/os/_expo/%','/os/index.html','/os/metadata.json','/os/mitte.js']) {
     assert.equal(web.file(path),null,path)
   }
-  assert.match(web.page('/os/start','',chrome),/root/)
-  assert.equal(web.page('/os/termine','',chrome),null)
+  assert.match(web.document,/root/)
 })
 
-test('The server and the app agree on which addresses are ported',()=>{
-  const id='04abcde0-1234-41bc-beef-001122334456'
-  const paths=['start','konto','abgeschlossen','aufgaben','aufgaben/meine','aufgaben/alle','aufgabe/'+id,'fragen','fragen/vorstellungen','frage/'+id,
-    'frage/neu','nachrichten','nachrichten/neu','nachrichten/mitglied-Kim%20Beispiel','nachrichten/gruppe-'+id,'mitglieder','mitglieder/3']
-  const previous=['termine','termine/'+id,'konferenz/'+id,'aufgaben/roadmap','aufgaben/erstellt/1','fragen/'+id,'konto/sicherheit','konto/profil',
-    'mitglieder/bewerbungen','mitglieder/bewerbungen/1','wissen','projekt/'+id,'teams','abstimmungen','entscheidungen','frage/neu?abstimmung=1']
-  for (const [list,expected] of [[paths,true],[previous,false]]) for (const path of list) {
-    const url=new URL('/os/'+path,'https://mitte.de')
-    assert.equal(isPorted(url.pathname,url.search,chrome),expected,path)
-    assert.equal(resolveLink('/os/'+path).kind,expected?'app':'web',path)
+const id='04abcde0-1234-41bc-beef-001122334456'
+const addresses={
+  start:'home',konto:'account',abgeschlossen:'closed',aufgaben:'tasks','aufgaben/meine':'tasks/mine','aufgaben/mithelfen':'tasks/help',
+  'aufgaben/offen':'tasks/open','aufgaben/alle':'tasks/all','aufgabe/neu':'task/new',['aufgabe/'+id]:'task/'+id,
+  fragen:'questions','fragen/vorstellungen':'questions/introductions','frage/neu':'question/new',['frage/'+id]:'question/'+id,
+  ['frage/'+id+'?kommentar=2']:'question/'+id+'?comment=2',nachrichten:'messages','nachrichten/neu':'messages/new',
+  'nachrichten?nachricht=7':'messages?message=7','nachrichten/mitglied-Kim%20Beispiel':'messages/member-Kim%20Beispiel',
+  ['nachrichten/gruppe-'+id]:'messages/group-'+id,'nachrichten/runde-2-3':'messages/circle-2-3',mitglieder:'members','mitglieder/3':'members/3'
+}
+const decide=(path,agent=chrome,enabled=true)=>{ const url=new URL('/os/'+path,'https://mitte.de'); return route(url.pathname,url.search,agent,enabled) }
+
+test('Previous addresses lead to the English ones, which show the new app',()=>{
+  for (const [previous,current] of Object.entries(addresses)) {
+    assert.deepEqual(decide(previous),{redirect:'/os/'+current},previous)
+    assert.deepEqual(decide(current),{ported:true},current)
+    for (const path of [previous,current]) assert.deepEqual(resolveLink('/os/'+path),{kind:'app',path:'/'+current},path)
+  }
+})
+
+test('Desktop apps and a switched-off Expo app get back to the previous addresses',()=>{
+  const desktop=chrome.replace('Chrome/140','Electron/40.0.0 Chrome/140')
+  for (const [previous,current] of Object.entries(addresses)) for (const [agent,enabled] of [[desktop,true],[chrome,false]]) {
+    assert.deepEqual(decide(current,agent,enabled),{redirect:'/os/'+previous},current)
+    assert.deepEqual(decide(previous,agent,enabled),{},previous)
+  }
+})
+
+test('Pages that are not ported keep the previous interface and address',()=>{
+  assert.deepEqual(decide(''),{ported:true})
+  assert.deepEqual(decide('',chrome,false),{})
+  for (const path of ['termine','termine/'+id,'konferenz/'+id,'aufgaben/roadmap','aufgaben/erstellt/1','fragen/'+id,'konto/sicherheit','konto/profil',
+    'mitglieder/bewerbungen','mitglieder/bewerbungen/1','wissen','projekt/'+id,'teams','abstimmungen','entscheidungen','frage/neu?abstimmung=1',
+    'aufgabe','frage/new','question/neu','constructor','start/constructor','mitglieder/x']) {
+    assert.deepEqual(decide(path),{},path)
+    assert.deepEqual(decide(path,chrome,false),{},path)
+    assert.equal(resolveLink('/os/'+path).kind,'web',path)
   }
 })
 

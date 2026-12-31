@@ -19,7 +19,7 @@ export function MembersScreen() {
     <ListPage
       title="Mitglieder" data={members} keyOf={member => String(member.konto)} empty={<Empty icon="members" text="Niemand gefunden." />}
       top={<View style={styles.search}><Field label="Mitglieder suchen" value={search} onChangeText={setSearch} autoCorrect={false} /></View>}
-      renderItem={({ item }) => <Row title={item.name} subtitle={item.ort} leading={<Avatar name={item.name} />} href={`/mitglieder/${item.konto}` as Href} />}
+      renderItem={({ item }) => <Row title={item.name} subtitle={item.ort} leading={<Avatar name={item.name} />} href={`/members/${item.konto}` as Href} />}
     />
   )
 }

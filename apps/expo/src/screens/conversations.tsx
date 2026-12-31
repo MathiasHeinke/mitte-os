@@ -14,7 +14,7 @@ export function ConversationsScreen() {
   return (
     <ListPage
       title="Nachrichten" large data={[...active, ...idle]} keyOf={room => room.slug} top={<View />}
-      actions={[{ label: 'Neue Nachricht', icon: 'add', onPress: () => router.push('/nachrichten/neu') }]}
+      actions={[{ label: 'Neue Nachricht', icon: 'add', onPress: () => router.push('/messages/new') }]}
       empty={<Empty icon="messages" text="Hier erscheinen deine Gespräche." />}
       renderItem={({ item }) => <ConversationRow room={item} me={profile.name} />}
     />

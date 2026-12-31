@@ -21,8 +21,8 @@ export function useLocalNotifications() {
   const rooms = useConversations()
   const tracker = useRef<ReturnType<typeof createNewsTracker>>(null)
   const news = [
-    ...rooms.flatMap(room => room.unread.map(message => ({ id: message.id, body: 'Eine neue Nachricht', path: `/nachrichten/${encodeURIComponent(room.slug)}` }))),
-    ...openNotices(profile).map(notice => ({ id: notice.id, body: noticeSubject(notice), path: '/start' }))
+    ...rooms.flatMap(room => room.unread.map(message => ({ id: message.id, body: 'Eine neue Nachricht', path: `/messages/${encodeURIComponent(room.slug)}` }))),
+    ...openNotices(profile).map(notice => ({ id: notice.id, body: noticeSubject(notice), path: '/home' }))
   ]
   const ids = news.map(entry => entry.id).join()
 

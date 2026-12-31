@@ -30,7 +30,7 @@ export function MemberDetailScreen({ id }: { id: string }) {
         <Avatar name={member.name} size={84} />
         {!!member.ort && <T muted>{member.ort}</T>}
         {member.konto !== profile.id && member.status === 'aktiv' && (
-          <Button label="Nachricht schreiben" icon="messages" onPress={() => router.push(`/nachrichten/${encodeURIComponent(directSlug(member.name))}` as Href)} />
+          <Button label="Nachricht schreiben" icon="messages" onPress={() => router.push(`/messages/${encodeURIComponent(directSlug(member.name))}` as Href)} />
         )}
       </View>
       {!!member.beitrag && <Markdown content={member.beitrag} />}

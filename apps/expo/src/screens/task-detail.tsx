@@ -29,7 +29,7 @@ export function TaskDetailScreen({ id }: { id: string }) {
   const [busy, setBusy] = useState(false)
   const task = data.aufgaben.find(entry => entry.id === id)
   if (!task) return <MissingScreen text="Diese Aufgabe gibt es nicht mehr oder du kannst sie nicht sehen." />
-  const draftKey = `aufgabe/${id}`
+  const draftKey = `task/${id}`
   const project = data.projekte.find(entry => entry.id === task.projekt)
   const release = project?.releases?.find(entry => entry.id === task.release)
 

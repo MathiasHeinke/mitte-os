@@ -9,9 +9,9 @@ export function AppNavigator() {
   return (
     <Stack screenOptions={{ ...headerOptions, headerBackButtonDisplayMode: 'minimal' }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'MITTE OS' }} />
-      <Stack.Screen name="aufgabe/neu" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="frage/neu" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="nachrichten/neu" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="task/new" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="question/new" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="messages/new" options={{ presentation: 'modal' }} />
     </Stack>
   )
 }

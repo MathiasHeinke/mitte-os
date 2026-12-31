@@ -39,7 +39,7 @@ export function CreateEntryScreen({ kind }: { kind: 'task' | 'discussion' }) {
     successFeedback()
     setDraft(`${kind}/title`, { text: '' })
     setDraft(`${kind}/body`, { text: '' })
-    router.replace(kind === 'task' ? `/aufgabe/${id}` : `/frage/${id}`)
+    router.replace(kind === 'task' ? `/task/${id}` : `/question/${id}`)
   }
   return (
     <Page title={text.page}>

@@ -26,7 +26,7 @@ export function TaskRow({ task }: { task: Task }) {
   const details = [taskLabel(task), statusNames[task.status], task.prioritaet === 'hoch' && `Priorität ${priorityNames.hoch}`, project]
   return (
     <Row
-      title={task.titel} subtitle={details.filter(Boolean).join(' · ')} href={`/aufgabe/${task.id}`}
+      title={task.titel} subtitle={details.filter(Boolean).join(' · ')} href={`/task/${task.id}`}
       leading={<StatusMark status={task.status} />} trailing={task.person ? <Avatar name={task.person} size={26} /> : undefined}
     />
   )

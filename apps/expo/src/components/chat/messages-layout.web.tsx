@@ -20,7 +20,7 @@ export function MessagesLayout({ children, slug }: { children: ReactNode; slug?:
     <View role="navigation" aria-label="Gespräche" style={[styles.list, split ? styles.fixed : styles.full]}>
       <View style={styles.head}>
         <T variant="heading" role="heading" aria-level={1} style={styles.title}>Nachrichten</T>
-        <IconButton label="Neue Nachricht" icon="add" onPress={() => router.push('/nachrichten/neu')} />
+        <IconButton label="Neue Nachricht" icon="add" onPress={() => router.push('/messages/new')} />
       </View>
       <FlatList
         data={[...active, ...idle]} keyExtractor={room => room.slug} contentContainerStyle={styles.rows}

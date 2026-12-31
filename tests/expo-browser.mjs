@@ -56,7 +56,7 @@ try {
   })
 
   await step('Tasks can be filtered and change their status for everyone',async()=>{
-    await kim.goto(origin+'/os/aufgaben/alle')
+    await kim.goto(origin+'/os/tasks/all')
     await kim.getByRole('tab',{name:'Alle',selected:true}).waitFor()
     await shot(kim,'aufgaben')
     await kim.getByRole('link',{name:/Lizenz mit dem Kernteam festlegen/}).click()
@@ -71,7 +71,7 @@ try {
   })
 
   await step('Two people reply and vote at the same time without losing anything',async()=>{
-    await Promise.all([kim,max].map(page=>page.goto(origin+'/os/frage/'+discussion)))
+    await Promise.all([kim,max].map(page=>page.goto(origin+'/os/question/'+discussion)))
     await Promise.all([kim,max].map(page=>page.getByRole('heading',{name:'Was brauchen wir für unser nächstes Treffen?',level:1}).waitFor()))
     await Promise.all([[kim,'Antwort von Kim'],[max,'Antwort von Max']].map(async([page,text])=>{
       await page.getByRole('textbox',{name:'Antwort schreiben'}).fill(text)
@@ -84,7 +84,7 @@ try {
   })
 
   await step('A poll accepts a vote',async()=>{
-    await kim.goto(origin+'/os/fragen')
+    await kim.goto(origin+'/os/questions')
     await kim.getByRole('link',{name:/Was wollen wir beim nächsten Treffen vertiefen/}).click()
     await kim.getByRole('checkbox',{name:'KI für eine verständliche Verwaltung'}).click()
     await kim.getByRole('button',{name:'Abstimmen'}).click()
@@ -98,11 +98,11 @@ try {
       await page.keyboard.press('Enter')
       await page.getByRole('log').getByText(text,{exact:true}).waitFor()
     }
-    await kim.goto(origin+'/os/nachrichten/mitglied-Max%20Beispiel')
+    await kim.goto(origin+'/os/messages/member-Max%20Beispiel')
     await kim.getByRole('textbox',{name:'Nachricht an Max Beispiel'}).waitFor()
     await send(kim,'Hallo Max, hast du kurz Zeit?')
     await kim.getByText(/ · Gesendet$/).waitFor()
-    await max.goto(origin+'/os/nachrichten')
+    await max.goto(origin+'/os/messages')
     await max.getByRole('link',{name:/Kim Beispiel/}).click()
     await max.getByRole('log').getByText('Hallo Max, hast du kurz Zeit?').waitFor()
     await kim.getByText(/ · Gelesen$/).waitFor({timeout:15000})
@@ -146,11 +146,19 @@ try {
 
   await step('Areas that are not ported open the previous interface',async()=>{
     const calendar=await kim.context().newPage()
-    await calendar.goto(origin+'/os/start')
+    await calendar.goto(origin+'/os/home')
     await calendar.getByRole('button',{name:'Termine'}).click()
     await calendar.waitForURL(origin+'/os/termine')
     await calendar.locator('#seite').waitFor()
     await calendar.close()
+  })
+
+  await step('Previous addresses lead to the English ones',async()=>{
+    const page=await kim.context().newPage()
+    await page.goto(origin+'/os/frage/'+discussion+'?kommentar=1')
+    assert.equal(page.url(),origin+'/os/question/'+discussion+'?comment=1')
+    await page.getByRole('heading',{name:'Was brauchen wir für unser nächstes Treffen?',level:1}).waitFor()
+    await page.close()
   })
 
   await step('The narrow layout has a menu and never scrolls sideways',async()=>{
@@ -160,12 +168,12 @@ try {
       await max.getByRole('button',{name:'Menü öffnen'}).waitFor()
       assert.ok(await max.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path)
     }
-    await max.goto(origin+'/os/start')
+    await max.goto(origin+'/os/home')
     await max.getByRole('heading',{name:'Hallo, Max'}).waitFor()
     await shot(max,'schmal')
     await max.getByRole('button',{name:'Menü öffnen'}).click()
     await max.getByRole('link',{name:'Aufgaben'}).click()
-    await max.waitForURL(/aufgaben/)
+    await max.waitForURL(/\/os\/tasks/)
   })
 
   await step('Without consent only the consent page opens',async()=>{
@@ -180,7 +188,7 @@ try {
 
   await step('Signing out in one window locks the other',async()=>{
     const second=await kim.context().newPage()
-    await second.goto(origin+'/os/konto')
+    await second.goto(origin+'/os/account')
     await second.getByRole('button',{name:'Abmelden'}).click()
     await second.waitForURL(origin+'/')
     await kim.waitForURL(/\/anmelden/,{timeout:40000})

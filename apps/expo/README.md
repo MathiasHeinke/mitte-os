@@ -20,7 +20,7 @@ npm --prefix apps/expo run export:web
 MITTE_WEB=expo node tests/collaboration-preview.mjs 4328
 ```
 
-Danach `http://127.0.0.1:4328/os/start` öffnen. `npm run test:expo` prüft den Export mit erfundenen Daten in Chrome.
+Danach `http://127.0.0.1:4328/os/home` öffnen. `npm run test:expo` prüft den Export mit erfundenen Daten in Chrome.
 
 **iOS und Android.** Die App enthält eigene native Module und braucht deshalb einen Entwicklungs-Build statt Expo Go. Die Verzeichnisse `ios/` und `android/` erzeugt Expo, sie gehören nicht ins Repository.
 
@@ -46,7 +46,7 @@ Fehlt der Export, startet der Dienst mit eingeschaltetem Schalter nicht. Zum Zur
 
 | Ordner | Aufgabe |
 | --- | --- |
-| `src/app` | Routen. Die Dateinamen sind die Adressen unter `/os` und deshalb deutsch. |
+| `src/app` | Routen. Die Dateinamen sind die Adressen unter `/os`. Die bisherigen deutschen Adressen leitet der Dienst weiter, siehe `src/domain/routes.ts`. |
 | `src/screens`, `src/components` | Oberfläche. `.web.tsx` und `.ios.tsx` ersetzen einzelne Teile je Plattform. |
 | `src/data` | Sitzung, Abgleich, Speichern und Chat |
 | `src/domain` | Regeln ohne Oberfläche, geprüft in `tests/` |

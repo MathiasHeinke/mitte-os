@@ -14,12 +14,12 @@ import type { Task, TaskStatus } from '@/domain/types'
 import { isWeb, spacing } from '@/theme/tokens'
 
 const filters: { value: TaskFilter; label: string; path: string }[] = [
-  { value: 'open', label: 'Offen', path: '/aufgaben' },
-  { value: 'mine', label: 'Meine', path: '/aufgaben/meine' },
-  { value: 'help', label: 'Mithelfen', path: '/aufgaben/mithelfen' },
-  { value: 'all', label: 'Alle', path: '/aufgaben/alle' }
+  { value: 'open', label: 'Offen', path: '/tasks' },
+  { value: 'mine', label: 'Meine', path: '/tasks/mine' },
+  { value: 'help', label: 'Mithelfen', path: '/tasks/help' },
+  { value: 'all', label: 'Alle', path: '/tasks/all' }
 ]
-/** Accepts the addresses of the web app, for example `/aufgaben/meine`. */
+/** Accepts the addresses of the web app, for example `/tasks/mine`. */
 export const taskFilterFromPath = (segment?: string): TaskFilter =>
   filters.find(filter => filter.path.endsWith(`/${segment}`))?.value ?? 'open'
 
@@ -36,7 +36,7 @@ export function TasksScreen({ initialFilter = 'open' }: { initialFilter?: TaskFi
   return (
     <ListPage<Line>
       title="Aufgaben" large data={lines} keyOf={line => line.id}
-      actions={[{ label: 'Neue Aufgabe', icon: 'add', onPress: () => router.push('/aufgabe/neu') }]}
+      actions={[{ label: 'Neue Aufgabe', icon: 'add', onPress: () => router.push('/task/new') }]}
       top={<Chips label="Aufgaben filtern" options={filters} value={filter} onChange={change} />}
       empty={<Empty icon="tasks" text="Hier gibt es gerade keine Aufgaben." />}
       renderItem={({ item }) => 'count' in item

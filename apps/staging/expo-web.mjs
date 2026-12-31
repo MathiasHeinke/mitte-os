@@ -2,27 +2,31 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { extname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { toCurrentRoute, toPreviousRoute } from '../expo/src/domain/routes.ts'
 
 // Delivers the web export of apps/expo next to the existing web app. Everything
-// that is not listed in `ported` keeps the previous interface.
+// that is not listed in routes.ts keeps the previous interface.
 const formats={
   '.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg',
   '.svg':'image/svg+xml','.ttf':'font/ttf','.woff2':'font/woff2','.ico':'image/x-icon','.json':'application/json'
 }
-const id='[A-Za-z0-9-]+'
-const ported=new RegExp(`^/os/(?:start|konto|abgeschlossen|aufgaben(?:/(?:meine|mithelfen|offen|alle))?|aufgabe/${id}|` +
-  `fragen(?:/vorstellungen)?|frage/${id}|nachrichten(?:/(?:neu|(?:mitglied|gruppe|runde)-[^/]+))?|mitglieder(?:/\\d+)?)?/?$`)
 
 /** The desktop apps rely on the previous interface for badges, notifications and calls. */
 export const isDesktopApp=(userAgent='')=>
   userAgent.includes('Electron/') || (userAgent.includes('AppleWebKit/') && !/ (?:Safari|Chrome|CriOS|FxiOS)\//.test(userAgent))
 
-/** Decides by address, query and browser which interface answers. */
-export function isPorted(path,search='',userAgent='') {
-  if (isDesktopApp(userAgent)) return false
-  // Polls are still created with the form of the previous interface.
-  if (path==='/os/frage/neu' && new URLSearchParams(search).has('abstimmung')) return false
-  return ported.test(path)
+/**
+ * Decides which interface answers and under which address. Every interface only knows its own
+ * addresses, so links stay valid in both directions and also after switching back.
+ */
+export function route(path,search='',userAgent='',enabled=true) {
+  if (!path.startsWith('/os/')) return {}
+  const inside=path.slice('/os/'.length)+search
+  const previous=toPreviousRoute(inside)
+  if (!enabled || isDesktopApp(userAgent)) return previous===null?{}:{redirect:'/os/'+previous}
+  if (previous!==null || path==='/os/') return {ported:true}
+  const current=toCurrentRoute(inside)
+  return current===null?{}:{redirect:'/os/'+current}
 }
 
 // React Native Web and Reanimated create an empty <style> element and fill it through the
@@ -52,6 +56,6 @@ export function expoWeb(env=process.env,folder=defaultExport) {
       if (!path.startsWith('/os/_expo/') && !path.startsWith('/os/assets/')) return null
       try { return files.get(decodeURIComponent(path)) ?? null } catch { return null }
     },
-    page:(path,search,userAgent)=>isPorted(path,search,userAgent)?document:null
+    document
   }
 }

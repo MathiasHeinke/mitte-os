@@ -29,7 +29,7 @@ test('A group is the same conversation for everyone, whoever wrote first', () =>
   assert.equal(group.name, 'Lea Beispiel und Max Beispiel')
   assert.deepEqual(group.unread.map(entry => entry.id), ['b'])
   assert.equal(rooms.length, 3, 'the message between the other two stays invisible')
-  assert.equal(findConversation(rooms, 'gruppe-b'), group)
+  assert.equal(findConversation(rooms, 'group-b'), group)
   const read = buildConversations({ ...kim, persoenlich: { gruppen: { a: 1 } } }, messages, [])
   assert.equal(read[0]!.unread.length, 0)
 })
@@ -132,8 +132,8 @@ test('Markdown keeps attachments, mentions and safe links apart', () => {
 })
 
 test('Links open this app, the existing web app or another website', () => {
-  assert.deepEqual(resolveLink('/os/frage/1?kommentar=2'), { kind: 'app', path: '/frage/1?kommentar=2' })
-  assert.deepEqual(resolveLink('https://mitte.de/os/aufgabe/1'), { kind: 'app', path: '/aufgabe/1' })
+  assert.deepEqual(resolveLink('/os/frage/1?kommentar=2'), { kind: 'app', path: '/question/1?comment=2' })
+  assert.deepEqual(resolveLink('https://mitte.de/os/aufgabe/1'), { kind: 'app', path: '/task/1' })
   assert.deepEqual(resolveLink('/os/termine/1'), { kind: 'web', path: '/os/termine/1' })
   assert.deepEqual(resolveLink('/os/konto/sicherheit'), { kind: 'web', path: '/os/konto/sicherheit' })
   assert.equal(resolveLink('https://mitte.de.example.org/os/start')?.kind, 'external')

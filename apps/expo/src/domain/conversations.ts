@@ -1,7 +1,7 @@
 import type { Message, Profile } from './types.ts'
 
 export type Conversation = {
-  /** URL segment, for example `mitglied-Kim%20Beispiel` or `gruppe-<id>`. */
+  /** URL segment, for example `member-Kim%20Beispiel` or `group-<id>`. */
   slug: string
   name: string
   members: string[]
@@ -13,8 +13,8 @@ export type Conversation = {
   unread: Message[]
 }
 
-export const directSlug = (name: string) => `mitglied-${name}`
-const groupSlug = (id: string) => `gruppe-${id}`
+export const directSlug = (name: string) => `member-${name}`
+const groupSlug = (id: string) => `group-${id}`
 
 function joinNames(names: string[]): string {
   if (names.length < 2) return names.join('')
@@ -66,8 +66,8 @@ export function buildConversations(
 /** Two groups started at the same time share one room, so any of its messages may be linked. */
 export function findConversation(rooms: Conversation[], slug: string): Conversation | undefined {
   const direct = rooms.find(room => room.slug === slug)
-  if (direct || !slug.startsWith('gruppe-')) return direct
-  const id = slug.slice('gruppe-'.length)
+  if (direct || !slug.startsWith('group-')) return direct
+  const id = slug.slice('group-'.length)
   return rooms.find(room => room.groupStart && room.messages.some(message => message.id === id))
 }
 

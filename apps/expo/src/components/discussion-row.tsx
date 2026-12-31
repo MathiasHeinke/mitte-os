@@ -21,7 +21,7 @@ export function DiscussionRow({ discussion }: { discussion: Discussion }) {
     : latest ? `Antwort von ${latest.person}` : `Von ${discussion.person}`
   return (
     <Row
-      title={discussion.titel} strong={unread > 0} href={`/frage/${discussion.id}`}
+      title={discussion.titel} strong={unread > 0} href={`/question/${discussion.id}`}
       subtitle={[discussion.umfrage && 'Umfrage', topic, activity, relativeTime(latestActivity(discussion))].filter(Boolean).join(' · ')}
       leading={isClosed(discussion) ? <Icon name="check" color={colors.success} /> : <Avatar name={latest?.person ?? discussion.person} />}
       trailing={unread ? <Badge count={unread} /> : <T variant="small" muted>{replies.length || ''}</T>}

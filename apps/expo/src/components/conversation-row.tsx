@@ -16,7 +16,7 @@ export function ConversationRow({ room, me, selected }: { room: Conversation; me
   const sender = !last ? '' : last.von === me ? 'Du: ' : room.groupStart ? `${last.von.split(' ')[0]}: ` : ''
   return (
     <Row
-      title={room.name} lines={1} strong={room.unread.length > 0} selected={selected} href={`/nachrichten/${encodeURIComponent(room.slug)}` as Href}
+      title={room.name} lines={1} strong={room.unread.length > 0} selected={selected} href={`/messages/${encodeURIComponent(room.slug)}` as Href}
       subtitle={last ? sender + (last.anruf ? 'Verpasster Anruf' : plainText(last.inhalt)) : undefined}
       leading={room.groupStart ? <AvatarPair names={room.members} /> : <Avatar name={room.name} />}
       trailing={last && <View style={styles.side}><T variant="small" muted>{shortTime(last.zeit)}</T><Badge count={room.unread.length} /></View>}

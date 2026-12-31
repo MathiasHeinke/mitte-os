@@ -46,7 +46,7 @@ export function MoreScreen() {
       {offline && <T variant="small" color={colors.warning}>Der Dienst ist nicht erreichbar. Du siehst den letzten Stand.</T>}
       {!isWeb && (
         <Section title="Arbeitsbereich">
-          <Row title="Mitglieder" leading={<Icon name="members" />} trailing={arrow} href="/mitglieder" />
+          <Row title="Mitglieder" leading={<Icon name="members" />} trailing={arrow} href="/members" />
           {webAreas.map(area => <Row key={area.path} title={area.label} leading={<Icon name={area.icon} />} trailing={<Icon name="link" size={16} color={colors.textMuted} />} onPress={() => { void openLink(area.path) }} />)}
         </Section>
       )}
