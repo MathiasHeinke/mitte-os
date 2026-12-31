@@ -5,6 +5,8 @@ import { anrufe, anrufpfad } from './anrufe.mjs'
 import { konferenzZugang, konferenzKopf, raumseite, einlass, wartebereich } from './konferenz.mjs'
 import { auswerten, lokaleUmfragen, umfrageOrt } from './umfragen.mjs'
 import { appDownloads } from './app-download.mjs'
+import kanalplan from '../web/kanalplan.js'
+import unterchat from '../web/unterchat.js'
 import nachrichtenregeln from '../web/lesestand.js'
 import { beteiligt, empfaenger, lokaleNachrichten, verpassterAnruf } from './nachrichten.mjs'
 import { anpassen, persoenlicherBefehl } from './persoenlich.mjs'
@@ -166,7 +168,9 @@ export function lokalerDienst(datei,website=nachbarseite) {
     lokaleUmfragen(paket.daten,alt,profil)
     if (!zustimmungenGueltig(paket.daten.fragen,alt?.fragen,profil.name)) return 403
     if (!lokaleKommentareGueltig(alt,paket.daten,profil.name,!!profil.verwaltung)) return 403
-    const nachrichten=lokaleNachrichten(alt?.nachrichten||[],paket.daten.nachrichten,profil.name,paket.daten.konten)
+    if (!unterchat.gueltig(alt,paket.daten,profil.name)) return 403
+    if (!kanalplan.gueltig(alt,paket.daten)) return 403
+    const nachrichten=lokaleNachrichten(alt?.nachrichten||[],paket.daten.nachrichten,profil.name,paket.daten.konten,alt?.teams,aktuell)
     if (!nachrichten) return 403
     const inhalt=JSON.stringify(paket.daten)
     const bilder=[]
@@ -386,7 +390,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         const befehl=ergebnis.data
         const daten=(befehl.id || befehl.art==='gruppe') && JSON.parse(stand.get().inhalt)
         if (befehl.art==='gruppe' && !daten?.nachrichten.some(m=>m.id===befehl.start &&
-          Array.isArray(m.an) && beteiligt(m,profil.name))) return senden(404)
+          (m.team || Array.isArray(m.an)) && beteiligt(m,profil.name))) return senden(404)
         const frage=befehl.id && daten?.fragen.find(f=>f.id===befehl.id)
         if (befehl.id && !frage) return senden(404)
         const alt=privat(profil.id)
@@ -467,7 +471,7 @@ export function lokalerDienst(datei,website=nachbarseite) {
         if (daten) daten.nachrichten=daten.nachrichten.filter(m=>beteiligt(m,profil.name))
         if (url.searchParams.get('posteingang')==='1') {
           const namen=(daten?.konten??konten.mitglieder()).filter(k=>k.status==='aktiv').map(k=>k.name)
-          return json(nachrichtenregeln.posteingang(profil,daten?.nachrichten??[],namen,aktuell.version,profil.hinweise))
+          return json(nachrichtenregeln.posteingang(profil,daten?.nachrichten??[],namen,aktuell.version,profil.hinweise,daten?.teams))
         }
         return json({profil,version:aktuell.version,daten,mitglieder:aktuell.inhalt?undefined:konten.mitglieder()})
       }

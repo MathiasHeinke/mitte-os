@@ -154,11 +154,11 @@ export function ausfuehrlich(alles,ursprung,bereich,e,{beitraege_ab,zeichen_ab=0
     offene_aufgaben:daten.aufgaben.filter(a=>a.person===e.name && !a.fertig && a.status!=='abgelehnt').map(a=>({code:code(a),titel:a.titel}))}
 }
 
-export const eigeneNachrichten=({daten,ich})=>daten.nachrichten.filter(n=>beteiligt(n,ich))
+export const eigeneNachrichten=({daten,ich})=>daten.nachrichten.filter(n=>!n.team && beteiligt(n,ich))
 // Ein Gespräch gehört genau diesem Personenkreis, unabhängig von Absender und Reihenfolge.
 export const runde=(n,ich)=>Array.isArray(n.an)?[n.von,...n.an].filter(name=>name!==ich).sort():n.von===ich?n.an:n.von
 export const dieselbe=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
-export const ungelesen=({daten,ich})=>daten.nachrichten.filter(n=>n.an===ich && n.von!==ich && !n.gelesen.includes(ich))
+export const ungelesen=({daten,ich})=>daten.nachrichten.filter(n=>!n.team && n.an===ich && n.von!==ich && !n.gelesen.includes(ich))
 export function gespraeche(alles,ursprung) {
   const {ich}=alles, partner=new Map()
   for (const n of eigeneNachrichten(alles)) {

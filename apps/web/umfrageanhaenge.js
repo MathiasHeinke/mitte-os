@@ -64,7 +64,7 @@ const umfrageanhaenge=(()=>{
     const mitUmfrage=frage || aufgabe || antwort || kommentar || nachricht
     if (!mitUmfrage && !termin) return
     if (aufgabe && aufgaben.find(a=>a.id===id)?.umfrage) return
-    const ort=aufgabe?entwurfSchluessel():nachricht?form.dataset.ziel:id
+    const ort=aufgabe?entwurfSchluessel():nachricht?form.dataset.ziel:antwort?notizSchluessel():id
     form.dataset.umfrageEntwurf=JSON.stringify([profil().id,form.id,ort])
     menue.insertAdjacentHTML('beforeend',`${mitUmfrage?`<button type="button" data-umfrage-wahl>${icon('vergleich',16)} Umfrage hinzufügen</button>`:''}
       ${termin?`<button type="button" data-termin-wahl>${icon('kalender',16)} Termin planen</button>`:''}`)

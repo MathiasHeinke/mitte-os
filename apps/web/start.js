@@ -100,7 +100,7 @@ function startseite() {
     .sort((a,b)=>statusRang[a.status]-statusRang[b.status]).slice(0,3)
   for (const a of eigene) gezeigt.add('aufgabe/'+a.id)
   const themen=offene().filter(f=>!gezeigt.has('frage/'+f.id))
-  const aktuell=themen.filter(f=>!f.vorstellung && !f.umfrage?.zentral)
+  const aktuell=themen.filter(f=>!f.vorstellung && !f.umfrage?.zentral && (profil().staging || !f.projekt))
   const fragen=aktuell.slice(0,4)
   const still=aktuell.find(f=>!loeschungen.vorhandene(f.beitraege).length && f.person!==profil().name)
   if (still && !fragen.includes(still)) fragen.push(still)

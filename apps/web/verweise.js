@@ -18,6 +18,8 @@ function vorschlaegeAusrichten(liste,ort) {
 // Verweise auf Mitglieder und Seiten stehen als Markdown-Link im Text, zum Beispiel [@Kim](/os/mitglieder/1).
 // Das @ am Anfang des Linktexts kennzeichnet sie. Es gilt die Kennung in der Adresse, angezeigt wird der aktuelle Name oder Titel.
 const verweise = (() => {
+  // Markierungen ohne Konten oder Aufrufrecht. Die Auswahl löst keine Anfrage aus.
+  const agenten=[['eve','EVE'],['codex','Codex'],['gemini','Gemini']]
   const seitenarten = {
     wissen:{liste:()=>daten.dokumente, titel:a=>a.fassungen.at(-1).titel, symbol:()=>'buch', art:()=>'Dokumentation'},
     projekt:{liste:()=>projekte, titel:p=>p.titel, symbol:p=>projektmotiv(p), art:()=>'Projekt'},
@@ -31,6 +33,10 @@ const verweise = (() => {
   // Ein gelöschtes Ziel behält den Titel, der im Text steht.
   function anzeige(adresse,linktext) {
     const [,art,id] = /^\/os\/([a-z]+)\/([^/?#]+)$/.exec(adresse) || []
+    if (art==='agent' && !profil().staging) {
+      const agent=agenten.find(([key])=>key===id)
+      return agent?{titel:'@'+agent[1],agent:true}:null
+    }
     if (art==='mitglieder') {
       const konto = daten.konten.find(k => String(k.konto)===id)
       return {titel:konto ? '@'+konto.name : linktext}
@@ -41,7 +47,7 @@ const verweise = (() => {
     return eintrag ? {titel:titel(eintrag), symbol:symbol(eintrag)} : {titel:linktext.slice(1)}
   }
 
-  function treffer(wert) {
+  function treffer(wert,mitAgenten=false) {
     const suche = wert.toLowerCase()
     const rang = titel => {
       const name = titel.toLowerCase()
@@ -56,7 +62,9 @@ const verweise = (() => {
       .filter(e => (bereich!=='frage' || !beschluss(e)) && (titel(e).toLowerCase().includes(suche) ||
         bereich==='aufgabe' && /\d/.test(suche) && kuerzel(e).toLowerCase().startsWith(suche)))
       .map(e => ({gruppe:'Seiten', ziel:bereich+'/'+e.id, titel:titel(e), motiv:icon(symbol(e),16), art:art(e)})))
-    return [...auswahl(mitglieder,5), ...auswahl(seiten,8)]
+    const bots=mitAgenten?agenten.filter(([,name])=>name.toLowerCase().includes(suche))
+      .map(([key,titel])=>({gruppe:'KI-Agenten',ziel:'agent/'+key,titel,motiv:icon('code',16),art:'Nicht verbunden'})):[]
+    return [...auswahl(mitglieder,5),...bots,...auswahl(seiten,8)]
   }
   const alsMarkdown = ({ziel,titel}) => `[@${titel.replace(/[\\[\]*_`~<&]/g,'\\$&')}](/os/${ziel})`
 
@@ -137,14 +145,15 @@ const verweise = (() => {
   function oeffnen(feld,einfuegen,ziel) {
     const fund = eingabe(feld)
     if (fund?.anfang!==Number(feld.dataset.verworfen)) delete feld.dataset.verworfen
-    const eintraege = fund && !feld.dataset.verworfen ? treffer(fund.suche) : []
+    const mitAgenten=!!feld.form?.querySelector('.erwaehnen')
+    const eintraege = fund && !feld.dataset.verworfen ? treffer(fund.suche,mitAgenten) : []
     if (!eintraege.length) return schliessen()
     if (suche?.feld!==feld) {
       schliessen()
       const liste = document.createElement('div')
       liste.id = 'verweissuche'
       liste.setAttribute('role','listbox')
-      liste.setAttribute('aria-label','Mitglieder und Seiten')
+      liste.setAttribute('aria-label',mitAgenten?'Mitglieder, KI-Agenten und Seiten':'Mitglieder und Seiten')
       liste.setAttribute('popover','manual')
       feld.closest('.schreibfeld').append(liste)
       liste.showPopover?.()

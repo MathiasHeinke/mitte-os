@@ -83,7 +83,8 @@ function lesenBeobachten() {
   feldgroesse?.disconnect()
   feldgroesse=null
   if (lesemarke && (seite!=='frage' || id!==lesemarke.id)) gelesenMelden()
-  if (seite!=='frage' || !frage || document.hidden) return
+  // Ein gefilterter Zweig ist keine fortlaufende Lesestrecke.
+  if (seite!=='frage' || !frage || document.hidden || unterchat.nummer(frage)) return
   let anzahl=ersteUngelesene(frage)
   if (anzahl<0) return
   // Das mitwachsende Schreibfeld verdeckt den unteren Teil des Lesebereichs.
@@ -119,6 +120,7 @@ function lesenBeobachten() {
 let offenePost
 function zielGelesen() {
   offenePost=null
+  if (seite==='frage' && unterchat.nummer(frage)) return
   if (seite==='neuigkeiten' && persoenlich().neuigkeiten!==aktuelleVersion) {
     offenePost={art:'neuigkeiten',version:aktuelleVersion}
   } else {

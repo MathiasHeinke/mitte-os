@@ -2,6 +2,24 @@
 
 Starte im Projektordner `npm start` und öffne [die lokale Website](http://127.0.0.1:4322/). MITTE OS liest die öffentliche Website aus dem benachbarten Ordner `../mitte/website`. Mit der Umgebungsvariable `MITTE_WEBSITE` kannst du einen anderen lokalen Website-Ordner angeben. Ohne diese Dateien erscheint eine einfache Startseite mit den Kontofunktionen. Das Testen ändert die öffentliche Website nicht.
 
+## Projektgespräche ausprobieren
+
+Starte nach `npm ci --ignore-scripts` mit Node.js ab 24 im Projektordner:
+
+```sh
+node tests/projektprobe.mjs
+```
+
+Öffne die ausgegebene lokale Adresse. Die Testkonten `alex@example.org` und `kim@example.org` verwenden das Testpasswort `Mitte-Roadmap-2026!`. Öffne das zweite Konto in einem privaten Browserfenster. Der Dienst lauscht nur auf diesem Rechner. Mit Strg+C enden der Dienst und der flüchtige Teststand. Verwende keine echten Inhalte.
+
+1. **Projekt:** Klappe „MITTE OS · Lokal“ mit dem Pfeil neben dem Projektnamen auf. Der Name öffnet die Übersicht. Lege unter dem Projekt einen leeren Abschnitt an. Über das Plus kannst du einen Thread beginnen und darin einen Unterchat benennen.
+2. **Verschieben:** Ziehe „Profilbild und Name“ auf „Wie wechseln wir das Konto?“. Alternativ öffnet ein Rechtsklick oder Umschalt+F10 die Zielauswahl. Der Chat und die Aufgabe bleiben verbunden. „Zum Ursprung“ führt zurück zum ersten Beitrag. Auch Threads lassen sich im selben Projekt zwischen Abschnitten verschieben.
+3. **Diskussion:** Stelle eine allgemeine Frage und wähle „Projekt daraus erstellen“. Nach dem Speichern verweist die Diskussion auf das Projekt und umgekehrt. Der ursprüngliche Verlauf bleibt erhalten.
+4. **Team:** Öffne „Produkt & Entwicklung“, prüfe den Teamchat und vergleiche ihn mit der privaten Nachricht an dieselbe Person. Bei „Termin planen“ ist das Team vorausgewählt. Nur Eingeladene sehen den Termin.
+5. **Erwähnungen:** Mit @ erreichst du Personen und nicht verbundene Agenten. Eine Agentenmarkierung startet keinen Auftrag. Das Hinzufügen zur Beteiligtenliste verschickt keine Einladung und ändert keine Leserechte.
+
+Die neuen Funktionen sind für den lokalen Dienst gedacht. Der Kanalplan speichert Positionen, keine Kopien der Nachrichten. Der Ursprung bleibt auch für neue Antworten und das Schließen des Threads maßgeblich. Vor einer gemeinsamen Nutzung sind insbesondere das Verhalten beim Archivieren, die Zugriffsrechte und die Kompatibilität mit älteren Clients zu klären. Der Teamchat erscheint nicht als privater Verlauf in MCP.
+
 ## Profile, Texte und Bewerbungen
 
 Starte mit der [isolierten PostgreSQL-Testinstanz](staging.md#qualitätssicherung) und gesetztem `MITTE_TEST_SOCKET` den Befehl `node tests/zusammenarbeit-vorschau.mjs 4328` und öffne die [gemeinsame Vorschau für v0.4](http://127.0.0.1:4328/os/). Sie enthält auch die Roadmap, Abstimmungen, Umfragen und Termine. Die erfundenen Testkonten `kim@example.org` (Verwaltung), `max@example.org`, `lea@example.org` und `jonas@example.org` verwenden das lokale Testpasswort `Mitte-Roadmap-2026!` und den App-Code `123456`. E-Mails bleiben im Arbeitsspeicher. Beim Beenden mit Strg+C wird die Prüfdatenbank entfernt.

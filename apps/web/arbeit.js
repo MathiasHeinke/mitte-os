@@ -172,7 +172,9 @@ function aufgabenseite() {
     ${meldestelle.stelle('aufgaben',a.id)}
     ${meldestelle.gesperrt('aufgaben',a.id)?'':a.inhalt?beitraege.lesen(a.inhalt):knopf('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
     ${umfragen.rahmen(a,'aufgaben/'+a.id)}
-    ${ursprung?`<a class="weiter ursprung" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}
+    ${!profil().staging && unterchat.wurzel(ursprung,a.unterchat)?
+      `<a class="weiter ursprung" href="${unterchat.pfad(ursprung,a.unterchat)}">Zum Unterchat ${icon('rechts',16)}</a>`:
+      ursprung?`<a class="weiter ursprung" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}
     ${diskussionsverlauf(a.kommentare)}`
 }
 

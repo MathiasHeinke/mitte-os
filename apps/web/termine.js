@@ -128,6 +128,7 @@ const termine=(()=>{
     }).join('')+'</div>'
   }
   function quelle(t) {
+    if (t.team && !profil().staging) return `<a class="weiter" href="/os/teams/${text(t.team)}">Zum Team →</a>`
     const q=t.quelle
     if (!q) return ''
     if (q.art==='chat') {
@@ -379,6 +380,10 @@ const termine=(()=>{
   function anzeigenIn(feld) {
     const art=feld.dataset.termine
     const aktuell=liste.filter(t=>!abgelaufen(t)).sort((a,b)=>(a.zeit||a.zeiten.find(z=>z>Date.now()))-(b.zeit||b.zeiten.find(z=>z>Date.now())))
+    if (art==='team') {
+      const treffpunkte=aktuell.filter(t=>t.team===feld.dataset.quelle)
+      return treffpunkte.length?abschnitt('Teamtermine')+zeilen(treffpunkte):''
+    }
     if (art==='start') {
       const meine=aktuell.filter(t=>t.zeit?t.teilnahmen?.[profil().id]?.wahl!=='nein':t.von===profil().id || antwortstand(t).offen)
       return meine.length?`<section>${abschnitt('Deine Termine','<a class="weiter" href="/os/termine">Alle ansehen →</a>')}${zeilen(meine.slice(0,3))}</section>`:''
@@ -397,7 +402,7 @@ const termine=(()=>{
     return antwort.json()
   }
   function zeichne(feld) {
-    if (!['liste','start'].includes(feld.dataset.termine)) return verlaufZeichnen(feld)
+    if (!['liste','start','team'].includes(feld.dataset.termine)) return verlaufZeichnen(feld)
     const html=anzeigenIn(feld)
     if (stand.get(feld)===html) return
     stand.set(feld,html)
@@ -451,14 +456,18 @@ const termine=(()=>{
       artikel.querySelector('[data-absagen]').onclick=()=>festlegen(t,true)
     }
   }
+  function teamwahl(team) {
+    if (!host() || profil().staging) return ''
+    return `<button type="button" class="sekundaer" data-planen="" data-teamtermin="${team}">${icon('kalender',16)} Termin planen</button>`
+  }
   async function anzeigen() {
     clearTimeout(uhr)
     const nr=++abfrage
     if (!host()) return
-    for (const taste of alle('[data-planen]')) taste.onclick=()=>erstellen(taste.dataset.planen,taste.dataset.quelle,{fest:taste.hasAttribute('data-fest')})
+    for (const taste of alle('[data-planen]')) taste.onclick=()=>erstellen(taste.dataset.planen,taste.dataset.quelle,{fest:taste.hasAttribute('data-fest'),team:taste.dataset.teamtermin})
     const felder=alle('[data-termine]')
-    if (!felder.length) return
     if (konto!==profil().id) { liste=[]; konto=profil().id }
+    if (!felder.length) return
     const detail=seite==='termine' && id && id!=='archiv'
     try {
       const termine=await senden(detail?'/'+id:'')
@@ -747,15 +756,16 @@ const termine=(()=>{
     abgleichen()
     return abgleichen
   }
-  function erstellen(art,nr,{fest=false,ausKommentar=false}={}) {
+  function erstellen(art,nr,{fest=false,ausKommentar=false,team}={}) {
     const f=({frage:fragen,aufgabe:aufgaben,wissen:daten.dokumente})[art]?.find(e=>e.id===nr)
     const g=art==='chat'?gemeinsam.gespraeche().find(g=>g.verlauf.some(m=>m.id===nr)):null
     if (art && !g && !f) return hinweis('Dieser Beitrag ist nicht mehr verfügbar.')
     const quelle=f?.fassungen?.at(-1)??f
     const voraus=g?g.an:f?[quelle.person,f.erstelltVon,...loeschungen.vorhandene(f.beitraege??f.kommentare).map(b=>b.person)]:[]
-    const personen=mitglieder().filter(p=>!g || voraus.includes(p.name))
+    const runde=team && !profil().staging && daten.teams.find(t=>t.id===team && t.mitglieder.includes(profil().name))
+    const personen=mitglieder().filter(p=>(!g || voraus.includes(p.name)) && (!runde || runde.mitglieder.includes(p.name)))
     const beteiligt=personen.some(p=>voraus.includes(p.name))
-    const teams=g?[]:daten.teams
+    const teams=g?[]:runde?[runde]:daten.teams
     const vorschlag=Math.ceil(Date.now()/3600000)*3600000+3600000
     const vorgang=neuId()
     const form=dialog('Termin planen',`
@@ -771,11 +781,15 @@ const termine=(()=>{
       ${g?'<p>Du kannst nur Personen aus diesem Chat einladen.</p>':`<select aria-label="Personen vorauswählen" name="gruppe">
         <option value="">Einzelne Mitglieder</option>${beteiligt?'<option value="beteiligte" selected>Beteiligte aus dem Beitrag</option>':''}
         ${teams.map((t,i)=>`<option value="team-${i}">Team ${text(t.name)}</option>`).join('')}
-        ${profil().verwaltung?'<option value="alle">Alle Mitglieder</option>':''}</select>`}
+        ${profil().verwaltung && !runde?'<option value="alle">Alle Mitglieder</option>':''}</select>`}
       ${gaesteFeld()}
       <small>Nur Eingeladene sehen den Termin, die Namen, E-Mail-Adressen und Antworten. <span data-versand>${versandhinweis(fest)}</span></small></fieldset>
       ${ausKommentar?'<small>Die Einladung erscheint im Verlauf und unter „Termine“. Dein Text bleibt als Entwurf erhalten.</small>':''}`,'Terminfindung starten')
     if (ausKommentar) form.dataset.ausKommentar='1'
+    if (team && !profil().staging) {
+      const index=teams.findIndex(t=>t.id===team && t.mitglieder.includes(profil().name))
+      if (index!==-1) form.elements.gruppe.value='team-'+index
+    }
     const gaesteAuswahl=gaesteVerbinden(form,personen,teams,voraus)
     const ort=ortVerbinden(form)
     const vorschlaege=zeitenVerbinden(form)
@@ -795,10 +809,10 @@ const termine=(()=>{
       const zeiten=zeitenLesen(form)
       const warnung=form.querySelector('.termin-fehler')
       if (form.querySelector('[role=combobox]').value.trim()) return warnung.textContent='Wähle einen Namen aus oder leere das Suchfeld.'
-      if (!g && !profil().verwaltung && gaeste.length>1 && gaeste.length===personen.length) return warnung.textContent='Nur die Verwaltung kann alle Mitglieder gleichzeitig einladen.'
+      if (!g && !profil().verwaltung && gaeste.length>1 && gaeste.length===mitglieder().length) return warnung.textContent='Nur die Verwaltung kann alle Mitglieder gleichzeitig einladen.'
       if (!gaeste.length) return warnung.textContent='Wähle mindestens eine weitere Person aus.'
       if (zeiten.some(z=>!(z>Date.now())) || new Set(zeiten).size!==zeiten.length) return warnung.textContent=fest?'Wähle eine gültige Zeit in der Zukunft.':'Wähle unterschiedliche, gültige Zeiten in der Zukunft.'
-      speichern(form,null,{vorgang,...fest && {fest:true},titel:d.get('titel'),dauer:Number(d.get('dauer')),zeiten,ort:ort(),gaeste,alle:gruppe?.value==='alle',...art && {quelle:{art,id:nr}}})
+      speichern(form,null,{vorgang,...runde && {team:runde.id},...fest && {fest:true},titel:d.get('titel'),dauer:Number(d.get('dauer')),zeiten,ort:ort(),gaeste,alle:gruppe?.value==='alle',...art && {quelle:{art,id:nr}}})
     }
   }
   function festlegen(t,absage=false,sucheAendern=false) {
@@ -824,7 +838,9 @@ const termine=(()=>{
     const vorher=t.kreis.filter(k=>k!==t.von)
     const chat=t.quelle?.art==='chat'
     const beteiligt=chat?gemeinsam.gespraeche().find(g=>g.verlauf.some(m=>m.id===t.quelle.id))?.an:[]
-    const personen=mitglieder().filter(p=>!chat || vorher.includes(p.konto) || beteiligt?.includes(p.name))
+    const gruppe=t.team && daten.teams.find(g=>g.id===t.team)
+    const personen=mitglieder().filter(p=>vorher.includes(p.konto) ||
+      ((!chat || beteiligt?.includes(p.name)) && (!t.team || gruppe?.mitglieder.includes(p.name))))
     for (const konto of vorher) if (!personen.some(p=>p.konto===konto)) personen.push({konto,name:name(konto)})
     const meldung=form.querySelector('[data-aenderung]')
     const warnung=form.querySelector('.termin-fehler')
@@ -909,5 +925,5 @@ const termine=(()=>{
       if (quelle) return ()=>erstellen('chat',quelle.id,{ausKommentar:true})
     }
   }
-  return {start,seite:ansicht,verlauf,anzeigen,ausKommentar,dialog}
+  return {start,seite:ansicht,verlauf,anzeigen,ausKommentar,teamwahl,dialog}
 })()

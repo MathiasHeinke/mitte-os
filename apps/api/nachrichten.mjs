@@ -25,7 +25,8 @@ export function neueNachrichtGueltig(m,ich,konten) {
 
 // Die lokale Vorschau speichert ein gemeinsames Dokument. Beim Zurückschreiben
 // bleiben ausgeblendete Gespräche unverändert an ihrer ursprünglichen Stelle.
-export function lokaleNachrichten(bisher,eintraege,ich,konten) {
+const teamnachricht=nachricht.extend({team:z.string().regex(/^[a-z0-9-]+$/),id:z.uuid()})
+export function lokaleNachrichten(bisher,eintraege,ich,konten,teams=[],aktiv=konten) {
   const ergebnis=[]
   const ids=new Set(bisher.map(m=>m.id))
   let index=0
@@ -39,7 +40,15 @@ export function lokaleNachrichten(bisher,eintraege,ich,konten) {
     ergebnis.push(m)
   }
   for (const m of eintraege.slice(index)) {
-    if (!nachricht.safeParse(m).success || !neueNachrichtGueltig(m,ich,konten) || (m.id && ids.has(m.id))) return null
+    if (!(m?.team?teamnachricht:nachricht).safeParse(m).success || !neueNachrichtGueltig(m,ich,konten) || (m.id && ids.has(m.id))) return null
+    if (m.team) {
+      // Nur die bisherige, vom Dienst gelesene Teamliste zählt, nicht die
+      // im selben Schreibvorgang übermittelte Auswahl.
+      const team=teams.find(t=>t.id===m.team)
+      if (!team?.mitglieder.includes(ich)) return null
+      const an=aktiv.filter(k=>k.status==='aktiv' && k.name!==ich && team.mitglieder.includes(k.name)).map(k=>k.name)
+      if (!gleich([...empfaenger(m)].sort(),an.sort())) return null
+    }
     ids.add(m.id)
     ergebnis.push(m)
   }

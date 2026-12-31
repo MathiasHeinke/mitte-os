@@ -44,6 +44,13 @@ const beitraege = (() => {
       const ziel = verweise.anzeige(teil.attrGet('href'), linktext)
       if (!ziel) return
       const ende = children.findIndex((t, n) => n>i && t.type==='link_close')
+      if (ziel.agent) {
+        teil.tag=children[ende].tag='span'
+        teil.attrs=[['class','agentenmarke'],['title','KI-Agent · Nicht verbunden']]
+        children[i+1].content=ziel.titel
+        children.splice(i+2,ende-i-2)
+        return
+      }
       children[i+1].content = ziel.titel
       children.splice(i+2, ende-i-2)
       teil.attrSet('class', 'seitenverweis')
@@ -408,6 +415,23 @@ const beitraege = (() => {
       werkzeugeZeigen(false)
       editor.fokus()
     })
+    if (feld.form?.id==='beitrag' && frage?.projekt && !frage.vorstellung && !profil().staging) {
+      const taste=document.createElement('button')
+      taste.type='button'
+      taste.className='erwaehnen'
+      taste.textContent='@'
+      taste.title='Mitglieder oder KI-Agenten erwähnen'
+      taste.setAttribute('aria-label',taste.title)
+      taste.setAttribute('aria-haspopup','listbox')
+      taste.onclick=()=>{
+        if (feld.hidden) umschalten(false)
+        if (!verweise.eingabe(feld)) einfuegen(/\S$/.test(feld.value.slice(0,feld.selectionStart))?' @':'@')
+        delete feld.dataset.verworfen
+        editor.fokus()
+        feld.dispatchEvent(new CustomEvent('verweissuche'))
+      }
+      formatwahl.before(taste)
+    }
     verweise.verbinden(feld,einfuegen,editor.ansicht)
     rahmen.addEventListener('keydown',e => {
       if (![feld,editor.ansicht].includes(e.target)) return
