@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  archiv:
+  archive:
     name: iPhone-Archiv mit Anmeldung prüfen
     runs-on: macos-26
     timeout-minutes: 30
@@ -34,8 +34,8 @@ jobs:
       - name: Release für iPhone ohne Apple-Zugang archivieren und prüfen
         run: |
           set -o pipefail
-          python3 apps/ios/tools/testflight.py pruefen 2>&1 | tee "$RUNNER_TEMP/archiv.log" || {
-            grep -Ei 'error:|Archiv|App-Symbole|Exportangaben' "$RUNNER_TEMP/archiv.log" | tail -10 | sed 's/^/::error title=Archiv::/'
+          python3 apps/ios/tools/testflight.py pruefen 2>&1 | tee "$RUNNER_TEMP/archive.log" || {
+            grep -Ei 'error:|Archiv|App-Symbole|Exportangaben' "$RUNNER_TEMP/archive.log" | tail -10 | sed 's/^/::error title=Archiv::/'
             exit 1
           }
 
@@ -57,25 +57,25 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -version
-          projekt=(-project apps/ios/Mitte.xcodeproj -scheme Mitte)
+          project=(-project apps/ios/Mitte.xcodeproj -scheme Mitte)
           # Only consider destinations that the active Xcode offers for this scheme.
-          ziele=$(xcodebuild "${projekt[@]}" -showdestinations)
+          targets=$(xcodebuild "${project[@]}" -showdestinations)
           # If the installed runtime offers the Duo, it takes precedence.
           duo=$(awk -F 'id:' '/platform:iOS Simulator,/ && /name:iPhone Duo/ {
-            split($2, teile, ","); print teile[1]; exit
-          }' <<< "$ziele")
-          geraet=$(awk -F 'id:' '/platform:iOS Simulator,/ && /OS:26[.]/ && /name:iPhone / {
-            split($2, teile, ","); print teile[1]; exit
-          }' <<< "$ziele")
-          geraet=${duo:-$geraet}
-          if [[ -z "$geraet" ]]; then
+            split($2, parts, ","); print parts[1]; exit
+          }' <<< "$targets")
+          device=$(awk -F 'id:' '/platform:iOS Simulator,/ && /OS:26[.]/ && /name:iPhone / {
+            split($2, parts, ","); print parts[1]; exit
+          }' <<< "$targets")
+          device=${duo:-$device}
+          if [[ -z "$device" ]]; then
             echo "::error::Kein passender iPhone-Simulator mit iOS 26 verfügbar."
-            printf '%s\n' "$ziele"
+            printf '%s\n' "$targets"
             exit 1
           fi
-          grep -F "id:$geraet" <<< "$ziele" | sed 's/^/::notice title=Simulator::/'
-          echo "IPHONE_ID=$geraet" >> "$GITHUB_ENV"
-          xcrun simctl boot "$geraet" || xcrun simctl bootstatus "$geraet"
+          grep -F "id:$device" <<< "$targets" | sed 's/^/::notice title=Simulator::/'
+          echo "IPHONE_ID=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device" || xcrun simctl bootstatus "$device"
       - name: App und Testziele bauen
         run: bash apps/ios/tools/xcode-test.sh build-for-testing
       - name: Anmeldung, Layout und Symbolauswahl ohne Netz prüfen

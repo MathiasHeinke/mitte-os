@@ -51,6 +51,6 @@ async function launcher(folder, sign) {
     copyFileSync(join(folder, chip, name), join(target, name))
   }
   copyFileSync(file, join(target, 'Mitte-Installieren.exe'))
-  copyFileSync(join(__dirname, '../windows/Testen.txt'), join(target, 'Testen.txt'))
+  copyFileSync(join(__dirname, '../windows/testing.txt'), join(target, 'Testen.txt'))
 }
 module.exports = {starter: launcher, setUpTool, nsisVersion}

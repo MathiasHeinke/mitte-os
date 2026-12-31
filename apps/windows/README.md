@@ -43,7 +43,7 @@ Für den Bau sind das Windows SDK mit MakeAppx und der C#-Compiler von .NET Fram
 
 ## Lokale Testversion
 
-Eine kurze [Anleitung für den Test](Testen.txt) liegt den Paketen bei. Auf Intel- und AMD-PCs genügt der Installer für x64. Windows auf ARM nutzt den ARM64-Installer. Der kleine Starter kann im entpackten Testordner selbst die passende Datei wählen. Er prüft deren SHA-512-Prüfsumme vor dem Start. Die Installation gilt nur für das aktuelle Windows-Konto.
+Eine kurze [Anleitung für den Test](testing.txt) liegt den Paketen bei. Auf Intel- und AMD-PCs genügt der Installer für x64. Windows auf ARM nutzt den ARM64-Installer. Der kleine Starter kann im entpackten Testordner selbst die passende Datei wählen. Er prüft deren SHA-512-Prüfsumme vor dem Start. Die Installation gilt nur für das aktuelle Windows-Konto.
 
 Beim ersten Start zeigt Mitte die Symbolauswahl. Nach dem Abmelden und bei einer Neuinstallation ist das bisherige Symbol vorausgewählt. Erst „Auswahl übernehmen“ führt weiter. Ein Neustart oder eine Installation über die vorhandene App behält die Auswahl bei. Die Deinstallation lässt das lokale Profil mit Sitzung und Mitteilungseinstellungen bestehen.
 

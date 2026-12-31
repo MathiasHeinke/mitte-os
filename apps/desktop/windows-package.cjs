@@ -31,7 +31,7 @@ function settings(chip, publisher, environment = process.env, beta = false) {
       directories: {app: resolve(__dirname, '../windows'), output: join(output, beta ? 'Beta' : deliver ? 'Signiert' : '', chip)},
       toolsets: {nsis: nsisVersion},
       files: ['package.json', {from: __dirname, to: '.', filter: [...files, 'windows.cjs',
-        ...(beta ? ['windows-beta.cjs'] : []), 'media/Wordmark.svg', 'media/Tal.webp']}],
+        ...(beta ? ['windows-beta.cjs'] : []), 'media/Wordmark.svg', 'media/valley.webp']}],
       extraResources: [{from: icons, to: 'symbole', filter: ['*.ico', 'neu-*.png']},
         ...(beta ? [{from: join(__dirname, '../windows/beta.yml'), to: 'app-update.yml'}] : [])],
       electronFuses: {...electronFuses},

@@ -65,13 +65,13 @@ class TestTestflight(unittest.TestCase):
         app.mkdir(parents=True)
         values = dict(arg.split("=", 1) for arg in command if "=" in arg)
         self.assertNotIn("PRODUCT_BUNDLE_IDENTIFIER", values)
-        self.assertEqual(values["MITTE_NETZ"], "JA")
-        self.assertEqual(values["MITTE_DIENST"], "mitte.de")
+        self.assertEqual(values["MITTE_NETWORK"], "YES")
+        self.assertEqual(values["MITTE_SERVICE"], "mitte.de")
         info = {
-            "CFBundleIdentifier": values["MITTE_APP_KENNUNG"],
+            "CFBundleIdentifier": values["MITTE_APP_IDENTIFIER"],
             "DTPlatformName": "iphoneos",
-            "MITTENetz": values["MITTE_NETZ"],
-            "MITTEDienst": values["MITTE_DIENST"],
+            "MITTENetwork": values["MITTE_NETWORK"],
+            "MITTEService": values["MITTE_SERVICE"],
             "CFBundleShortVersionString": "1.0.0", "CFBundleVersion": "2",
             "UIUserInterfaceStyle": "Light",
             "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"},
@@ -108,12 +108,12 @@ class TestTestflight(unittest.TestCase):
         wrong_values = {
             "CFBundleIdentifier": "invalid.andere.app",
             "DTPlatformName": "iphonesimulator",
-            "MITTENetz": "NEIN",
+            "MITTENetwork": "NO",
             "UIUserInterfaceStyle": "Dark",
             "CFBundleVersion": "1",
             "CFBundleIcons": {},
             "ITSAppUsesNonExemptEncryption": False,
-            "MITTEDienst": "anderer-dienst.invalid",
+            "MITTEService": "anderer-dienst.invalid",
         }
         for field, value in wrong_values.items():
             with self.subTest(field=field):
@@ -139,7 +139,7 @@ class TestTestflight(unittest.TestCase):
         archive, export = self.ausfuehren.call_args_list
         for call in (archive, export):
             self.assertIn("-authenticationKeyPath", call.args[0])
-        self.assertIn("MITTE_APP_KENNUNG=" + CI["APPLE_BUNDLE_ID"], archive.args[0])
+        self.assertIn("MITTE_APP_IDENTIFIER=" + CI["APPLE_BUNDLE_ID"], archive.args[0])
         self.assertEqual(self.export["method"], "app-store-connect")
         self.assertEqual(self.export["destination"], "upload")
         self.assertEqual(self.export["teamID"], CI["APPLE_TEAM_ID"])

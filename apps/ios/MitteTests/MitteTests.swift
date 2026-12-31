@@ -3,364 +3,364 @@ import XCTest
 @testable import Mitte
 
 final class MitteTests: XCTestCase {
-    func testSichtschutzBisZurLetztenPruefung() throws {
-        var schutz = Wiederaufnahme()
-        XCTAssertNil(schutz.wechsel(.background, pruefungNoetig: true))
-        let erste = try XCTUnwrap(schutz.wechsel(.active, pruefungNoetig: true))
-        XCTAssertNil(schutz.wechsel(.inactive, pruefungNoetig: true))
-        XCTAssertNil(schutz.wechsel(.active, pruefungNoetig: true))
-        XCTAssertTrue(schutz.verdeckt)
-        XCTAssertNil(schutz.wechsel(.background, pruefungNoetig: true))
-        let zweite = try XCTUnwrap(schutz.wechsel(.active, pruefungNoetig: true))
-        schutz.fertig(erste)
-        XCTAssertTrue(schutz.verdeckt)
-        XCTAssertNil(schutz.wechsel(.inactive, pruefungNoetig: true))
-        schutz.fertig(zweite)
-        XCTAssertTrue(schutz.verdeckt)
-        XCTAssertNil(schutz.wechsel(.active, pruefungNoetig: true))
-        XCTAssertFalse(schutz.verdeckt)
+    func testPrivacyShieldUntilLastCheck() throws {
+        var shield = Resumption()
+        XCTAssertNil(shield.change(.background, needsCheck: true))
+        let firstPass = try XCTUnwrap(shield.change(.active, needsCheck: true))
+        XCTAssertNil(shield.change(.inactive, needsCheck: true))
+        XCTAssertNil(shield.change(.active, needsCheck: true))
+        XCTAssertTrue(shield.covered)
+        XCTAssertNil(shield.change(.background, needsCheck: true))
+        let secondPass = try XCTUnwrap(shield.change(.active, needsCheck: true))
+        shield.done(firstPass)
+        XCTAssertTrue(shield.covered)
+        XCTAssertNil(shield.change(.inactive, needsCheck: true))
+        shield.done(secondPass)
+        XCTAssertTrue(shield.covered)
+        XCTAssertNil(shield.change(.active, needsCheck: true))
+        XCTAssertFalse(shield.covered)
     }
 
     @MainActor
-    func testUnvollstaendigeStartseiteBleibtVerdeckt() async {
-        let dienst = Pruefverbindung()
-        dienst.angemeldet = true
-        dienst.startAntwort = ["aufgaben":[], "hinweise":[]]
-        let modell = MitteModell(build: 120) { _ in dienst }
-        await modell.vorbereiten()
-        XCTAssertEqual(modell.phase, .stoerung)
-        XCTAssertEqual(modell.start, .null)
-        XCTAssertEqual(modell.ich, .null)
+    func testIncompleteHomeStaysCovered() async {
+        let service = TestConnection()
+        service.signedIn = true
+        service.initialResponse = ["aufgaben":[], "hinweise":[]]
+        let model = MitteModel(build: 120) { _ in service }
+        await model.prepare()
+        XCTAssertEqual(model.phase, .outage)
+        XCTAssertEqual(model.start, .null)
+        XCTAssertEqual(model.me, .null)
     }
 
-    func testDreiUpdatezustaendeUndUngueltigeZiele() throws {
-        func regeln(_ minimum: Int, _ ziel: String = "https://apps.apple.com/de/app/id123456") -> Versionen {
-            Versionen(minimumBuild: minimum, latestBuild: 140, latestVersion: "1.4.0", updateUrl: URL(string: ziel)!)
+    func testThreeUpdateStatesAndInvalidTargets() throws {
+        func rules(_ minimum: Int, _ destination: String = "https://apps.apple.com/de/app/id123456") -> VersionInfo {
+            VersionInfo(minimumBuild: minimum, latestBuild: 140, latestVersion: "1.4.0", updateUrl: URL(string: destination)!)
         }
-        let v = regeln(120)
-        XCTAssertEqual(try v.pruefen(119), .erforderlich)
-        XCTAssertEqual(try v.pruefen(120), .empfohlen)
-        XCTAssertEqual(try v.pruefen(139), .empfohlen)
-        XCTAssertEqual(try v.pruefen(140), .aktuell)
-        XCTAssertEqual(try v.pruefen(141), .aktuell)
-        XCTAssertThrowsError(try regeln(141).pruefen(120))
-        XCTAssertThrowsError(try regeln(0).pruefen(120))
+        let v = rules(120)
+        XCTAssertEqual(try v.check(119), .mandatory)
+        XCTAssertEqual(try v.check(120), .recommended)
+        XCTAssertEqual(try v.check(139), .recommended)
+        XCTAssertEqual(try v.check(140), .current)
+        XCTAssertEqual(try v.check(141), .current)
+        XCTAssertThrowsError(try rules(141).check(120))
+        XCTAssertThrowsError(try rules(0).check(120))
         for url in ["https://apps.apple.com.example.org/app/id123", "http://apps.apple.com/app/id123",
                     "https://apps.apple.com/app/id123?url=https://example.org", "https://testflight.apple.com/"] {
-            XCTAssertThrowsError(try regeln(120, url).pruefen(120))
+            XCTAssertThrowsError(try rules(120, url).check(120))
         }
     }
 
-    func testVertragUndHeader() throws {
+    func testContractAndHeaders() throws {
         let id = "21f21cf3-afeb-44d1-b76b-247e4c384a95"
-        let pfad = "tasks/" + id + "/status"
-        let daten: JSON = ["fassung": 7, "status": "arbeit"]
-        let anfrage = try MobilAPI.anfrage(pfad, methode: "PUT", build: 120, daten: daten,
-                                           token: "Beispiel", schluessel: id.uppercased())
-        XCTAssertEqual(anfrage.url?.absoluteString, Dienstziel.ursprung + "/api/v1/" + pfad)
-        XCTAssertEqual(anfrage.value(forHTTPHeaderField: "X-Mitte-Build"), "120")
-        XCTAssertEqual(anfrage.value(forHTTPHeaderField: "Authorization"), "Bearer Beispiel")
-        XCTAssertEqual(anfrage.value(forHTTPHeaderField: "Idempotency-Key"), id)
-        XCTAssertFalse(anfrage.httpShouldHandleCookies)
-        XCTAssertEqual(try JSONDecoder().decode(JSON.self, from: XCTUnwrap(anfrage.httpBody)), daten)
-        XCTAssertThrowsError(try MobilAPI.anfrage(pfad, methode: "PUT", build: 120, daten: daten,
-                                                   token: "Beispiel", schluessel: nil))
-        for ungueltig in ["../me", "/me", "https://example.org", "me#fragment", "auth/authorize", "tasks/{id}"] {
-            XCTAssertThrowsError(try MobilAPI.anfrage(ungueltig, methode: "GET", build: 120, daten: nil,
-                                                       token: "Beispiel", schluessel: nil))
+        let path = "tasks/" + id + "/status"
+        let payload: JSON = ["fassung": 7, "status": "arbeit"]
+        let request = try MobileAPI.request(path, method: "PUT", build: 120, payload: payload,
+                                           token: "Beispiel", requestKey: id.uppercased())
+        XCTAssertEqual(request.url?.absoluteString, ServiceTarget.origin + "/api/v1/" + path)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Mitte-Build"), "120")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer Beispiel")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Idempotency-Key"), id)
+        XCTAssertFalse(request.httpShouldHandleCookies)
+        XCTAssertEqual(try JSONDecoder().decode(JSON.self, from: XCTUnwrap(request.httpBody)), payload)
+        XCTAssertThrowsError(try MobileAPI.request(path, method: "PUT", build: 120, payload: payload,
+                                                   token: "Beispiel", requestKey: nil))
+        for invalid in ["../me", "/me", "https://example.org", "me#fragment", "auth/authorize", "tasks/{id}"] {
+            XCTAssertThrowsError(try MobileAPI.request(invalid, method: "GET", build: 120, payload: nil,
+                                                       token: "Beispiel", requestKey: nil))
         }
     }
 
-    func testNurFestesDienstziel() {
-        XCTAssertEqual(Dienstziel.ursprung, "https://mitte.de")
-        XCTAssertTrue(Dienstziel.erlaubt(dienst: "mitte.de", netz: "JA"))
-        for ungueltig: String? in [nil, "", "mitte.de.", "mitte.de:443", "https://mitte.de",
+    func testOnlyFixedServiceTarget() {
+        XCTAssertEqual(ServiceTarget.origin, "https://mitte.de")
+        XCTAssertTrue(ServiceTarget.allowed(service: "mitte.de", network: "YES"))
+        for invalid: String? in [nil, "", "mitte.de.", "mitte.de:443", "https://mitte.de",
                                   "mitte.de@example.org", "staging.mitte.de", "mitte.de.example.org"] {
-            XCTAssertFalse(Dienstziel.erlaubt(dienst: ungueltig, netz: "JA"))
+            XCTAssertFalse(ServiceTarget.allowed(service: invalid, network: "YES"))
         }
-        XCTAssertFalse(Dienstziel.erlaubt(dienst: "mitte.de", netz: nil))
-        XCTAssertFalse(Dienstziel.erlaubt(dienst: "mitte.de", netz: "NEIN"))
+        XCTAssertFalse(ServiceTarget.allowed(service: "mitte.de", network: nil))
+        XCTAssertFalse(ServiceTarget.allowed(service: "mitte.de", network: "NO"))
         #if DEBUG
-        XCTAssertFalse(Dienstziel.freigegeben)
+        XCTAssertFalse(ServiceTarget.enabled)
         #endif
     }
 
     @MainActor
-    func testAnmeldeadresseUndRuecksprung() async throws {
+    func testSignInAddressAndCallback() async throws {
         let state = String(repeating: "s", count: 43)
         let code = String(repeating: "a", count: 43)
-        let pruefwert = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-        let url = try Anmeldung.adresse(build: 120, state: state, pruefwert: pruefwert)
-        let anfrage = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        XCTAssertEqual(anfrage.scheme, "https")
-        XCTAssertEqual(anfrage.host, "mitte.de")
-        XCTAssertEqual(anfrage.path, "/api/v1/auth/authorize")
-        let felder = Dictionary(uniqueKeysWithValues: (anfrage.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-        XCTAssertEqual(felder["client_id"], "mitte-ios")
-        XCTAssertEqual(felder["build"], "120")
-        XCTAssertEqual(felder["response_type"], "code")
-        XCTAssertEqual(felder["code_challenge_method"], "S256")
-        XCTAssertEqual(felder["code_challenge"], "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
-        XCTAssertEqual(felder["state"], state)
-        XCTAssertEqual(felder["redirect_uri"], "https://mitte.de/api/v1/auth/callback")
-        XCTAssertFalse(url.absoluteString.contains(pruefwert))
-        XCTAssertThrowsError(try Anmeldung.adresse(build: 0, state: state, pruefwert: pruefwert))
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        let url = try Authentication.address(build: 120, state: state, verifier: verifier)
+        let request = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(request.scheme, "https")
+        XCTAssertEqual(request.host, "mitte.de")
+        XCTAssertEqual(request.path, "/api/v1/auth/authorize")
+        let parameters = Dictionary(uniqueKeysWithValues: (request.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        XCTAssertEqual(parameters["client_id"], "mitte-ios")
+        XCTAssertEqual(parameters["build"], "120")
+        XCTAssertEqual(parameters["response_type"], "code")
+        XCTAssertEqual(parameters["code_challenge_method"], "S256")
+        XCTAssertEqual(parameters["code_challenge"], "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+        XCTAssertEqual(parameters["state"], state)
+        XCTAssertEqual(parameters["redirect_uri"], "https://mitte.de/api/v1/auth/callback")
+        XCTAssertFalse(url.absoluteString.contains(verifier))
+        XCTAssertThrowsError(try Authentication.address(build: 0, state: state, verifier: verifier))
 
-        let basis = Anmeldung.rueckweg + "?iss=https%3A%2F%2Fmitte.de&state=" + state
-        let gut = basis + "&code=" + code
-        XCTAssertEqual(try Anmeldung.code(URL(string: gut)!, state: state), code)
-        XCTAssertThrowsError(try Anmeldung.code(URL(string: gut)!, state: code))
-        let abbruch = URL(string: basis + "&error=access_denied")!
-        XCTAssertThrowsError(try Anmeldung.code(abbruch, state: state)) { XCTAssertTrue($0 is CancellationError) }
-        for wert in [gut + "&state=" + state, gut + "&code=" + code, gut + "#x", gut + "&error=denied",
-                     gut.replacingOccurrences(of: "?iss=", with: "?iss=https://example.org/"),
-                     gut.replacingOccurrences(of: "/auth/", with: "/fremd/"),
-                     gut.replacingOccurrences(of: "https://mitte.de/", with: "https://mitte.de:443/"),
-                     gut.replacingOccurrences(of: "https://mitte.de/", with: "https://name@mitte.de/"),
-                     basis + "&code=kurz", basis + "&code=" + String(repeating: ".", count: 43)] {
-            XCTAssertThrowsError(try Anmeldung.code(URL(string: wert)!, state: state))
+        let base = Authentication.callbackURL + "?iss=https%3A%2F%2Fmitte.de&state=" + state
+        let good = base + "&code=" + code
+        XCTAssertEqual(try Authentication.code(URL(string: good)!, state: state), code)
+        XCTAssertThrowsError(try Authentication.code(URL(string: good)!, state: code))
+        let cancellation = URL(string: base + "&error=access_denied")!
+        XCTAssertThrowsError(try Authentication.code(cancellation, state: state)) { XCTAssertTrue($0 is CancellationError) }
+        for value in [good + "&state=" + state, good + "&code=" + code, good + "#x", good + "&error=denied",
+                     good.replacingOccurrences(of: "?iss=", with: "?iss=https://example.org/"),
+                     good.replacingOccurrences(of: "/auth/", with: "/fremd/"),
+                     good.replacingOccurrences(of: "https://mitte.de/", with: "https://mitte.de:443/"),
+                     good.replacingOccurrences(of: "https://mitte.de/", with: "https://name@mitte.de/"),
+                     base + "&code=kurz", base + "&code=" + String(repeating: ".", count: 43)] {
+            XCTAssertThrowsError(try Authentication.code(URL(string: value)!, state: state))
         }
     }
 
-    func testTokenAntwort() throws {
-        let zugriff = String(repeating: "a", count: 43)
-        let erneuerung = String(repeating: "_", count: 43)
-        let daten: JSON = ["token_type":"Bearer", "access_token":.string(zugriff),
-                           "refresh_token":.string(erneuerung), "expires_in":900]
-        let paar = try Tokenpaar(JSONEncoder().encode(daten))
-        XCTAssertEqual(paar.zugriff, zugriff)
-        XCTAssertEqual(paar.erneuerung, erneuerung)
-        XCTAssertEqual(paar.dauer, 900)
-        let ungueltig: [(String, JSON)] = [("token_type","Basic"), ("expires_in",0), ("access_token",""),
-                                          ("refresh_token",.string(zugriff)), ("refresh_token","fremd\n")]
-        for (feld, wert) in ungueltig {
-            var falsch = daten
-            falsch[feld] = wert
-            XCTAssertThrowsError(try Tokenpaar(JSONEncoder().encode(falsch)))
+    func testTokenResponse() throws {
+        let access = String(repeating: "a", count: 43)
+        let renewal = String(repeating: "_", count: 43)
+        let payload: JSON = ["token_type":"Bearer", "access_token":.string(access),
+                           "refresh_token":.string(renewal), "expires_in":900]
+        let pair = try TokenPair(JSONEncoder().encode(payload))
+        XCTAssertEqual(pair.access, access)
+        XCTAssertEqual(pair.renewal, renewal)
+        XCTAssertEqual(pair.duration, 900)
+        let invalid: [(String, JSON)] = [("token_type","Basic"), ("expires_in",0), ("access_token",""),
+                                          ("refresh_token",.string(access)), ("refresh_token","fremd\n")]
+        for (key, value) in invalid {
+            var wrong = payload
+            wrong[key] = value
+            XCTAssertThrowsError(try TokenPair(JSONEncoder().encode(wrong)))
         }
     }
 
     func testAppLinks() {
         let id = UUID().uuidString.lowercased()
-        XCTAssertEqual(Ziel.web(URL(string: Dienstziel.ursprung + "/os/aufgabe/" + id)!), Ziel(.aufgaben, id))
-        XCTAssertEqual(Ziel.web(URL(string: Dienstziel.ursprung + "/os/konferenz/" + id)!), Ziel(.termine, id))
-        XCTAssertEqual(Ziel.web(URL(string: Dienstziel.ursprung + "/os/nachrichten?nachricht=" + id)!), Ziel(.nachrichten, id))
-        XCTAssertEqual(Ziel.web(URL(string: Dienstziel.ursprung + "/os/aufgaben/roadmap/" + id)!), Ziel(.roadmap, id))
-        XCTAssertNil(Ziel.web(URL(string: Dienstziel.ursprung + "/os/mitglieder/bewerbungen")!))
-        XCTAssertNil(Ziel.web(URL(string: "https://example.org/os/aufgaben")!))
-        XCTAssertNil(Ziel.web(URL(string: Dienstziel.ursprung + "/os/aufgabe/..%2Fme")!))
+        XCTAssertEqual(Destination.web(URL(string: ServiceTarget.origin + "/os/aufgabe/" + id)!), Destination(.tasks, id))
+        XCTAssertEqual(Destination.web(URL(string: ServiceTarget.origin + "/os/konferenz/" + id)!), Destination(.events, id))
+        XCTAssertEqual(Destination.web(URL(string: ServiceTarget.origin + "/os/nachrichten?nachricht=" + id)!), Destination(.messages, id))
+        XCTAssertEqual(Destination.web(URL(string: ServiceTarget.origin + "/os/aufgaben/roadmap/" + id)!), Destination(.roadmap, id))
+        XCTAssertNil(Destination.web(URL(string: ServiceTarget.origin + "/os/mitglieder/bewerbungen")!))
+        XCTAssertNil(Destination.web(URL(string: "https://example.org/os/aufgaben")!))
+        XCTAssertNil(Destination.web(URL(string: ServiceTarget.origin + "/os/aufgabe/..%2Fme")!))
     }
 
     @MainActor
-    func testErstNachAnmeldungInhalteUndAppLinkOeffnen() async throws {
-        let dienst = Pruefverbindung()
-        let modell = MitteModell(build: 120) { _ in dienst }
+    func testContentAndAppLinkOpenOnlyAfterSignIn() async throws {
+        let service = TestConnection()
+        let model = MitteModel(build: 120) { _ in service }
         let id = UUID().uuidString.lowercased()
-        modell.oeffnen(URL(string: "https://mitte.de/os/aufgabe/" + id)!)
-        await modell.vorbereiten()
-        XCTAssertEqual(modell.phase, .auswahl)
-        XCTAssertTrue(dienst.aufrufe.isEmpty)
-        XCTAssertTrue(modell.wege.isEmpty)
-        await modell.anmelden()
-        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "auth/authorize", "me", "home"])
-        XCTAssertEqual(modell.phase, .bereit)
-        XCTAssertEqual(modell.tab, .aufgaben)
-        XCTAssertEqual(modell.wege[.aufgaben], [Ziel(.aufgaben, id)])
-        XCTAssertEqual(modell.ich["id"], 1)
-        XCTAssertTrue(modell.updateHinweis)
-        modell.spaeter()
-        await modell.pruefen(unterSichtschutz: true)
-        XCTAssertFalse(modell.updateHinweis)
-        XCTAssertEqual(dienst.aufrufe.suffix(3), ["app-config/ios", "me", "home"])
+        model.openTarget(URL(string: "https://mitte.de/os/aufgabe/" + id)!)
+        await model.prepare()
+        XCTAssertEqual(model.phase, .selection)
+        XCTAssertTrue(service.calls.isEmpty)
+        XCTAssertTrue(model.routePaths.isEmpty)
+        await model.signIn()
+        XCTAssertEqual(service.calls, ["app-config/ios", "auth/authorize", "me", "home"])
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(model.tab, .tasks)
+        XCTAssertEqual(model.routePaths[.tasks], [Destination(.tasks, id)])
+        XCTAssertEqual(model.me["id"], 1)
+        XCTAssertTrue(model.updateNotice)
+        model.later()
+        await model.check(underShield: true)
+        XCTAssertFalse(model.updateNotice)
+        XCTAssertEqual(service.calls.suffix(3), ["app-config/ios", "me", "home"])
     }
 
     @MainActor
-    func testAbbruchUndFehlendeFreigabe() async {
-        let dienst = Pruefverbindung()
-        let modell = MitteModell(build: 120) { _ in dienst }
-        dienst.freigegeben = false
-        await modell.vorbereiten()
-        await modell.anmelden()
-        XCTAssertTrue(dienst.aufrufe.isEmpty)
-        XCTAssertEqual(modell.phase, .auswahl)
-        modell.hinweis = nil
-        dienst.freigegeben = true
-        dienst.abbrechenBeiAnmeldung = true
-        await modell.anmelden()
-        XCTAssertEqual(modell.phase, .auswahl)
-        XCTAssertNil(modell.hinweis)
-        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "auth/authorize"])
+    func testCancellationAndMissingApproval() async {
+        let service = TestConnection()
+        let model = MitteModel(build: 120) { _ in service }
+        service.enabled = false
+        await model.prepare()
+        await model.signIn()
+        XCTAssertTrue(service.calls.isEmpty)
+        XCTAssertEqual(model.phase, .selection)
+        model.notice = nil
+        service.enabled = true
+        service.cancelsDuringSignIn = true
+        await model.signIn()
+        XCTAssertEqual(model.phase, .selection)
+        XCTAssertNil(model.notice)
+        XCTAssertEqual(service.calls, ["app-config/ios", "auth/authorize"])
     }
 
     @MainActor
-    func testEinwilligungBeiAnmeldungUndWiderruf() async {
-        let dienst = Pruefverbindung()
-        let modell = MitteModell(build: 120) { _ in dienst }
-        dienst.fehler = DienstFehler(status: 412, code: "CONSENT_REQUIRED")
-        await modell.anmelden()
-        XCTAssertEqual(modell.phase, .einwilligung)
-        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "auth/authorize", "me"])
-        XCTAssertTrue(dienst.angemeldet)
-        dienst.fehler = nil
-        await modell.pruefen(unterSichtschutz: true)
-        XCTAssertEqual(modell.phase, .bereit)
-        XCTAssertEqual(modell.ich["id"], 1)
-        dienst.fehler = DienstFehler(status: 412, code: "CONSENT_REQUIRED")
-        await modell.neuLaden()
-        XCTAssertEqual(modell.phase, .einwilligung)
-        XCTAssertEqual(modell.start, .null)
-        XCTAssertEqual(modell.ich, .null)
-        XCTAssertNil(modell.hinweis)
-        await modell.abmelden()
-        XCTAssertEqual(modell.phase, .auswahl)
-        XCTAssertFalse(dienst.angemeldet)
+    func testConsentAtSignInAndRevocation() async {
+        let service = TestConnection()
+        let model = MitteModel(build: 120) { _ in service }
+        service.failure = ServiceError(status: 412, code: "CONSENT_REQUIRED")
+        await model.signIn()
+        XCTAssertEqual(model.phase, .consent)
+        XCTAssertEqual(service.calls, ["app-config/ios", "auth/authorize", "me"])
+        XCTAssertTrue(service.signedIn)
+        service.failure = nil
+        await model.check(underShield: true)
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(model.me["id"], 1)
+        service.failure = ServiceError(status: 412, code: "CONSENT_REQUIRED")
+        await model.reload()
+        XCTAssertEqual(model.phase, .consent)
+        XCTAssertEqual(model.start, .null)
+        XCTAssertEqual(model.me, .null)
+        XCTAssertNil(model.notice)
+        await model.signOut()
+        XCTAssertEqual(model.phase, .selection)
+        XCTAssertFalse(service.signedIn)
     }
 
     @MainActor
-    func testSperreRuecknahmeUndKontowechsel() async throws {
-        let dienst = Pruefverbindung()
-        dienst.angemeldet = true
-        let modell = MitteModell(build: 120) { _ in dienst }
-        await modell.vorbereiten()
-        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "me", "home"])
-        modell.entwuerfe["A"] = "Entwurf"
-        modell.anhaenge["A"] = [Anhang(id: "123", name: "Test", art: "bild")]
-        dienst.minimum = 121
-        await modell.pruefen(unterSichtschutz: true)
-        XCTAssertEqual(modell.phase, .gesperrt)
-        XCTAssertTrue(dienst.angemeldet)
-        XCTAssertEqual(modell.start, .null)
-        XCTAssertEqual(modell.ich, .null)
-        do { _ = try await modell.laden("home"); XCTFail("Sperre fehlt") } catch is CancellationError {}
-        do { _ = try await modell.senden("messages", [:]); XCTFail("Schreibsperre fehlt") } catch is CancellationError {}
-        XCTAssertEqual(dienst.aufrufe, ["app-config/ios", "me", "home", "app-config/ios"])
-        dienst.offline = true
-        await modell.pruefen()
-        XCTAssertEqual(modell.phase, .gesperrt)
-        dienst.offline = false
-        dienst.minimum = 120
-        await modell.pruefen()
-        XCTAssertEqual(modell.entwuerfe["A"], "Entwurf")
-        XCTAssertEqual(modell.phase, .bereit)
-        dienst.konto = 2
-        await modell.pruefen(unterSichtschutz: true)
-        XCTAssertEqual(modell.phase, .auswahl)
-        XCTAssertTrue(modell.entwuerfe.isEmpty)
-        XCTAssertTrue(modell.anhaenge.isEmpty)
-        XCTAssertEqual(modell.start, .null)
-        XCTAssertFalse(dienst.angemeldet)
-        XCTAssertEqual(dienst.aufrufe.last, "auth/revoke")
+    func testLockWithdrawalAndAccountChange() async throws {
+        let service = TestConnection()
+        service.signedIn = true
+        let model = MitteModel(build: 120) { _ in service }
+        await model.prepare()
+        XCTAssertEqual(service.calls, ["app-config/ios", "me", "home"])
+        model.drafts["A"] = "Entwurf"
+        model.attachments["A"] = [Attachment(id: "123", name: "Test", kind: "bild")]
+        service.minimum = 121
+        await model.check(underShield: true)
+        XCTAssertEqual(model.phase, .locked)
+        XCTAssertTrue(service.signedIn)
+        XCTAssertEqual(model.start, .null)
+        XCTAssertEqual(model.me, .null)
+        do { _ = try await model.load("home"); XCTFail("Sperre fehlt") } catch is CancellationError {}
+        do { _ = try await model.send("messages", [:]); XCTFail("Schreibsperre fehlt") } catch is CancellationError {}
+        XCTAssertEqual(service.calls, ["app-config/ios", "me", "home", "app-config/ios"])
+        service.offline = true
+        await model.check()
+        XCTAssertEqual(model.phase, .locked)
+        service.offline = false
+        service.minimum = 120
+        await model.check()
+        XCTAssertEqual(model.drafts["A"], "Entwurf")
+        XCTAssertEqual(model.phase, .ready)
+        service.account = 2
+        await model.check(underShield: true)
+        XCTAssertEqual(model.phase, .selection)
+        XCTAssertTrue(model.drafts.isEmpty)
+        XCTAssertTrue(model.attachments.isEmpty)
+        XCTAssertEqual(model.start, .null)
+        XCTAssertFalse(service.signedIn)
+        XCTAssertEqual(service.calls.last, "auth/revoke")
     }
 
     @MainActor
-    func testDienstNichtErreichbarUndSitzungEntzogen() async throws {
-        let dienst = Pruefverbindung()
-        dienst.angemeldet = true
-        dienst.offline = true
-        let modell = MitteModell(build: 120) { _ in dienst }
-        await modell.vorbereiten()
-        XCTAssertEqual(modell.phase, .stoerung)
-        XCTAssertEqual(dienst.aufrufe, ["app-config/ios"])
-        dienst.offline = false
-        await modell.pruefen()
-        XCTAssertEqual(modell.phase, .bereit)
-        dienst.fehler = DienstFehler(status: 401)
-        await modell.neuLaden()
-        XCTAssertEqual(modell.phase, .auswahl)
-        XCTAssertEqual(modell.start, .null)
-        XCTAssertFalse(dienst.angemeldet)
-        XCTAssertNotNil(modell.hinweis)
+    func testServiceUnreachableAndSessionRevoked() async throws {
+        let service = TestConnection()
+        service.signedIn = true
+        service.offline = true
+        let model = MitteModel(build: 120) { _ in service }
+        await model.prepare()
+        XCTAssertEqual(model.phase, .outage)
+        XCTAssertEqual(service.calls, ["app-config/ios"])
+        service.offline = false
+        await model.check()
+        XCTAssertEqual(model.phase, .ready)
+        service.failure = ServiceError(status: 401)
+        await model.reload()
+        XCTAssertEqual(model.phase, .selection)
+        XCTAssertEqual(model.start, .null)
+        XCTAssertFalse(service.signedIn)
+        XCTAssertNotNil(model.notice)
     }
 
     @MainActor
-    func testSperreWaehrendLaufenderSitzung() async throws {
-        let dienst = Pruefverbindung()
-        dienst.angemeldet = true
-        let modell = MitteModell(build: 120) { _ in dienst }
-        await modell.vorbereiten()
-        dienst.minimum = 121
-        dienst.fehler = DienstFehler(status: 403, code: "APP_UPDATE_REQUIRED")
-        await modell.neuLaden()
-        XCTAssertEqual(modell.phase, .gesperrt)
-        XCTAssertEqual(modell.start, .null)
-        XCTAssertTrue(dienst.angemeldet)
-        await modell.abmelden()
-        XCTAssertEqual(modell.phase, .auswahl)
-        XCTAssertFalse(dienst.angemeldet)
+    func testLockDuringRunningSession() async throws {
+        let service = TestConnection()
+        service.signedIn = true
+        let model = MitteModel(build: 120) { _ in service }
+        await model.prepare()
+        service.minimum = 121
+        service.failure = ServiceError(status: 403, code: "APP_UPDATE_REQUIRED")
+        await model.reload()
+        XCTAssertEqual(model.phase, .locked)
+        XCTAssertEqual(model.start, .null)
+        XCTAssertTrue(service.signedIn)
+        await model.signOut()
+        XCTAssertEqual(model.phase, .selection)
+        XCTAssertFalse(service.signedIn)
     }
 
     @MainActor
-    func testSpaeteAntwortNachAbmeldungVerwerfen() async {
-        let dienst = Pruefverbindung()
-        dienst.angemeldet = true
-        let modell = MitteModell(build: 120) { _ in dienst }
-        await modell.vorbereiten()
-        dienst.vorAntwort = { await modell.abmelden() }
-        await modell.neuLaden()
-        XCTAssertEqual(modell.phase, .auswahl)
-        XCTAssertEqual(modell.ich, .null)
-        XCTAssertEqual(modell.start, .null)
-        XCTAssertNil(modell.hinweis)
+    func testLateResponseAfterSignOutIsDiscarded() async {
+        let service = TestConnection()
+        service.signedIn = true
+        let model = MitteModel(build: 120) { _ in service }
+        await model.prepare()
+        service.beforeResponse = { await model.signOut() }
+        await model.reload()
+        XCTAssertEqual(model.phase, .selection)
+        XCTAssertEqual(model.me, .null)
+        XCTAssertEqual(model.start, .null)
+        XCTAssertNil(model.notice)
     }
 
-    func testWiederholenNachGeschlossenemEditor() throws {
-        var offen = OffeneVorgaenge()
-        let inhalt: JSON = ["an":["Lea Hahn"],"inhalt":"Hallo"]
-        let erster = try offen.beginnen("POST", "messages", inhalt)
-        let zweiter = try offen.beginnen("POST", "messages", ["inhalt":"Hallo","an":["Lea Hahn"]])
-        XCTAssertEqual(erster.schluessel, zweiter.schluessel)
-        XCTAssertNotEqual(erster.schluessel, try offen.beginnen("POST", "messages", ["inhalt":"Anders"]).schluessel)
-        offen.bestaetigen(erster)
-        let neu = try offen.beginnen("POST", "messages", inhalt)
-        XCTAssertNotEqual(erster.schluessel, neu.schluessel)
-        offen.bestaetigen(zweiter)
-        XCTAssertEqual(neu.schluessel, try offen.beginnen("POST", "messages", inhalt).schluessel)
+    func testRetryAfterClosedEditor() throws {
+        var open = PendingOperations()
+        let content: JSON = ["an":["Lea Hahn"],"inhalt":"Hallo"]
+        let firstOperation = try open.begin("POST", "messages", content)
+        let secondOperation = try open.begin("POST", "messages", ["inhalt":"Hallo","an":["Lea Hahn"]])
+        XCTAssertEqual(firstOperation.requestKey, secondOperation.requestKey)
+        XCTAssertNotEqual(firstOperation.requestKey, try open.begin("POST", "messages", ["inhalt":"Anders"]).requestKey)
+        open.confirm(firstOperation)
+        let fresh = try open.begin("POST", "messages", content)
+        XCTAssertNotEqual(firstOperation.requestKey, fresh.requestKey)
+        open.confirm(secondOperation)
+        XCTAssertEqual(fresh.requestKey, try open.begin("POST", "messages", content).requestKey)
     }
 }
 
 @MainActor
-private final class Pruefverbindung: AppVerbindung {
-    var freigegeben = true
-    var angemeldet = false
+private final class TestConnection: AppConnection {
+    var enabled = true
+    var signedIn = false
     var offline = false
-    var abbrechenBeiAnmeldung = false
+    var cancelsDuringSignIn = false
     var minimum = 120
-    var konto = 1
-    var fehler: DienstFehler?
-    var vorAntwort: (@MainActor () async -> Void)?
-    var aufrufe: [String] = []
-    var startAntwort: JSON = ["aufgaben":[], "hinweise":[], "termine":[], "abstimmungen":[], "ungelesen":0]
+    var account = 1
+    var failure: ServiceError?
+    var beforeResponse: (@MainActor () async -> Void)?
+    var calls: [String] = []
+    var initialResponse: JSON = ["aufgaben":[], "hinweise":[], "termine":[], "abstimmungen":[], "ungelesen":0]
 
-    func sitzungVorhanden() throws -> Bool { angemeldet }
-    func konfiguration() async throws -> Versionen {
-        aufrufe.append("app-config/ios")
+    func hasSession() throws -> Bool { signedIn }
+    func configuration() async throws -> VersionInfo {
+        calls.append("app-config/ios")
         if offline { throw URLError(.notConnectedToInternet) }
-        return Versionen(minimumBuild: minimum, latestBuild: 140, latestVersion: "1.4.0",
+        return VersionInfo(minimumBuild: minimum, latestBuild: 140, latestVersion: "1.4.0",
                          updateUrl: URL(string: "https://apps.apple.com/de/app/id123456")!)
     }
-    func anmelden() async throws {
-        aufrufe.append("auth/authorize")
-        if abbrechenBeiAnmeldung { throw CancellationError() }
-        angemeldet = true
+    func signIn() async throws {
+        calls.append("auth/authorize")
+        if cancelsDuringSignIn { throw CancellationError() }
+        signedIn = true
     }
-    func abbrechen() {}
-    func abmelden() async throws {
-        aufrufe.append("auth/revoke")
-        angemeldet = false
+    func cancel() {}
+    func signOut() async throws {
+        calls.append("auth/revoke")
+        signedIn = false
     }
-    func senden(_ pfad: String, _ methode: String, _ daten: JSON?, _ schluessel: String?) async throws -> Data {
-        guard angemeldet else { throw DienstFehler(status: 401) }
-        aufrufe.append(pfad)
-        if let fehler { throw fehler }
-        let auftrag = vorAntwort
-        vorAntwort = nil
-        await auftrag?()
-        let antwort: JSON
-        switch pfad {
-        case "me": antwort = ["id":.int(konto), "name":"Mitglied", "aktionen":["tasks"]]
-        case "home": antwort = startAntwort
-        default: throw DienstFehler(status: 404)
+    func send(_ path: String, _ method: String, _ payload: JSON?, _ requestKey: String?) async throws -> Data {
+        guard signedIn else { throw ServiceError(status: 401) }
+        calls.append(path)
+        if let failure { throw failure }
+        let job = beforeResponse
+        beforeResponse = nil
+        await job?()
+        let response: JSON
+        switch path {
+        case "me": response = ["id":.int(account), "name":"Mitglied", "aktionen":["tasks"]]
+        case "home": response = initialResponse
+        default: throw ServiceError(status: 404)
         }
-        return try JSONEncoder().encode(antwort)
+        return try JSONEncoder().encode(response)
     }
 }

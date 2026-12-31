@@ -2,65 +2,65 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 
 const source=new URL('../../../docs/api/ios-v1.yaml',import.meta.url)
-const target=new URL('../Mitte/MobilAPI.swift',import.meta.url)
+const target=new URL('../Mitte/MobileAPI.swift',import.meta.url)
 const contract=JSON.parse(readFileSync(source,'utf8'))
 const base=new URL(contract.servers[0].url)
-const routen=[]
+const routes=[]
 for (const [path,methods] of Object.entries(contract.paths)) {
   for (const [method,operation] of Object.entries(methods)) {
     const session=(operation.security??contract.security).length>0
     const key=operation.parameters.some(p=>p.$ref==='#/components/parameters/Vorgang')
     const name=method.toUpperCase()+' '+path.slice(1)
     if (!/^(GET|POST|PUT) [a-z0-9/{}-]+$/.test(name)) throw new Error(name)
-    routen.push('        "'+name+'": Regel(sitzung: '+session+', daten: '+!!operation.requestBody+', schluessel: '+key+'),')
+    routes.push('        "'+name+'": Rule(session: '+session+', payload: '+!!operation.requestBody+', requestKey: '+key+'),')
   }
 }
 const swift=String.raw`// Generated with node apps/ios/tools/client.mjs from docs/api/ios-v1.yaml.
 import Foundation
 
-enum MobilAPI {
-    private struct Regel {
-        let sitzung: Bool
-        let daten: Bool
-        let schluessel: Bool
+enum MobileAPI {
+    private struct Rule {
+        let session: Bool
+        let payload: Bool
+        let requestKey: Bool
     }
-    private static let routen = [
-${routen.sort().join("\n")}
+    private static let routes = [
+${routes.sort().join("\n")}
     ]
 
-    static func anfrage(_ pfad: String, methode: String, build: Int, daten: JSON?,
-                        token: String?, schluessel: String?) throws -> URLRequest {
-        let fehler = DienstFehler(status: 400)
-        let weg = String(pfad.prefix { $0 != "?" })
-        let muster = weg.components(separatedBy: "/").map { teil -> String in
-            if weg.hasPrefix("media/"), teil.range(of: "^[a-f0-9]{16}$", options: .regularExpression) != nil { return "{id}" }
-            if !weg.hasPrefix("media/"), UUID(uuidString: teil) != nil, teil == teil.lowercased() { return "{id}" }
-            return teil
+    static func request(_ path: String, method: String, build: Int, payload: JSON?,
+                        token: String?, requestKey: String?) throws -> URLRequest {
+        let failure = ServiceError(status: 400)
+        let route = String(path.prefix { $0 != "?" })
+        let pattern = route.components(separatedBy: "/").map { part -> String in
+            if route.hasPrefix("media/"), part.range(of: "^[a-f0-9]{16}$", options: .regularExpression) != nil { return "{id}" }
+            if !route.hasPrefix("media/"), UUID(uuidString: part) != nil, part == part.lowercased() { return "{id}" }
+            return part
         }.joined(separator: "/")
-        guard build > 0, !pfad.contains("#"), !weg.contains("{"),
-              let regel = routen[methode + " " + muster],
-              regel.sitzung == (token != nil), regel.daten == (daten != nil),
-              let url = URL(string: Dienstziel.ursprung + "${base.pathname}/" + pfad),
-              url.host == Dienstziel.host else { throw fehler }
-        var anfrage = URLRequest(url: url)
-        anfrage.httpMethod = methode
-        anfrage.httpShouldHandleCookies = false
-        anfrage.setValue(String(build), forHTTPHeaderField: "X-Mitte-Build")
+        guard build > 0, !path.contains("#"), !route.contains("{"),
+              let rule = routes[method + " " + pattern],
+              rule.session == (token != nil), rule.payload == (payload != nil),
+              let url = URL(string: ServiceTarget.origin + "${base.pathname}/" + path),
+              url.host == ServiceTarget.host else { throw failure }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpShouldHandleCookies = false
+        request.setValue(String(build), forHTTPHeaderField: "X-Mitte-Build")
         if let token {
-            guard !token.isEmpty, !token.contains(where: { $0.isWhitespace }) else { throw fehler }
-            anfrage.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            guard !token.isEmpty, !token.contains(where: { $0.isWhitespace }) else { throw failure }
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         }
-        if regel.schluessel {
-            guard let id = schluessel, UUID(uuidString: id) != nil else { throw fehler }
-            anfrage.setValue(id.lowercased(), forHTTPHeaderField: "Idempotency-Key")
+        if rule.requestKey {
+            guard let id = requestKey, UUID(uuidString: id) != nil else { throw failure }
+            request.setValue(id.lowercased(), forHTTPHeaderField: "Idempotency-Key")
         }
-        if let daten {
-            anfrage.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let payload {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
-            anfrage.httpBody = try encoder.encode(daten)
+            request.httpBody = try encoder.encode(payload)
         }
-        return anfrage
+        return request
     }
 }
 `

@@ -9,8 +9,8 @@ umask 077
 export AWS_PAGER='' AWS_REGION=eu-central-1 AWS_DEFAULT_REGION=eu-central-1
 
 case "${1:-}" in
-  staging) dienst=mitte-os-testbetrieb-4ghk ;;
-  mitte) dienst=mitte-os-produktion-4ghk ;;
+  staging) service=mitte-os-testbetrieb-4ghk ;;
+  mitte) service=mitte-os-produktion-4ghk ;;
   *) echo 'Aufruf: bash docs/recording-storage.sh staging|mitte'; exit 1 ;;
 esac
 stack="mitte-aufnahmen-$1"
@@ -88,7 +88,7 @@ fi
 
 cat <<WERTE
 
-Diese fünf Zeilen erst nach Migration 009 bei Render im Dienst $dienst eintragen
+Diese fünf Zeilen erst nach Migration 009 bei Render im Dienst $service eintragen
 (Environment, Add from .env). Danach dieses Fenster schließen.
 
 MITTE_AUFNAHME_SPEICHER=$bucket

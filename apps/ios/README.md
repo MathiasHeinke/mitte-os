@@ -2,14 +2,14 @@
 
 Die native SwiftUI-App für Mitglieder ab iOS 18 verwendet das helle Morgenlicht, fünf wählbare App-Symbole und ab iOS 26 die Systemleiste mit Liquid Glass. Auf breiten Bildschirmen stehen Liste und Details nebeneinander.
 
-**Release 1.0.0, Projektbuild 2** verwendet ausschließlich `https://mitte.de` mit `MITTE_NETZ=JA`. Die App enthält keine Testdaten und akzeptiert keinen anderen Server. **Bei MITTE anmelden** startet nach der Versionsprüfung die Systemanmeldung. Nach der Gerätefreigabe prüft die App den Zugang zum Arbeitsbereich. Gespeicherte Sitzungen prüft sie beim Start erneut. Bei fehlender Verbindung bleiben die Inhalte während der Anmeldeprüfung gesperrt. **Abmelden** entfernt auch lokale Entwürfe.
+**Release 1.0.0, Projektbuild 2** verwendet ausschließlich `https://mitte.de` mit `MITTE_NETWORK=YES`. Die App enthält keine Testdaten und akzeptiert keinen anderen Server. **Bei MITTE anmelden** startet nach der Versionsprüfung die Systemanmeldung. Nach der Gerätefreigabe prüft die App den Zugang zum Arbeitsbereich. Gespeicherte Sitzungen prüft sie beim Start erneut. Bei fehlender Verbindung bleiben die Inhalte während der Anmeldeprüfung gesperrt. **Abmelden** entfernt auch lokale Entwürfe.
 
 **Einwilligung im Web (Entwurf MIT-154).** Die Gerätefreigabe bleibt unabhängig von der [persönlichen Einwilligung](../../docs/iphone-data.md). Fehlt die aktuelle Einwilligung oder wurde sie widerrufen, sperrt die App den Arbeitsbereich bei der nächsten Antwort mit `412 CONSENT_REQUIRED`. Bereits geladene Inhalte werden ausgeblendet. In MITTE OS im Browser kannst du die Einwilligung erteilen oder unter **Sicherheit** widerrufen. Auf dem iPhone bleiben **Erneut prüfen** und **Abmelden** verfügbar. Bei der Rückkehr aus dem Hintergrund prüft die App den Zugang erneut.
 
 ## Lokal prüfen
 
 1. `Mitte.xcodeproj` mit Xcode 26 oder neuer auf dem Mac öffnen. Das Scheme heißt **Mitte**. Swift Package Manager benötigt für den ersten Abruf des LiveKit-SDK 2.21.0 und seiner Abhängigkeiten Internetzugang.
-2. Einen iPhone-Simulator wählen. In Debug ist `MITTE_NETZ=NEIN` voreingestellt. Die Anmeldung bleibt deaktiviert. Einstellungen und Symbolvorschau sind zugänglich.
+2. Einen iPhone-Simulator wählen. In Debug ist `MITTE_NETWORK=NO` voreingestellt. Die Anmeldung bleibt deaktiviert. Einstellungen und Symbolvorschau sind zugänglich.
 3. **Product → Test** prüft unter anderem Rücksprung, Sitzungsentzug, Pflichtupdate und Wiederholung mit simulierten Antworten im Testziel. Die UI-Tests starten mit `-OhneNetz` und prüfen den Einstieg, die Symbolauswahl und große Schrift.
 
 Im Hauptverzeichnis lassen sich die Prüfungen auch einzeln starten. Den Simulatornamen durch ein vorhandenes Gerät ersetzen.
@@ -19,7 +19,7 @@ node --test tests/ios-contract.test.mjs tests/iphone-test-service.test.mjs
 xcrun simctl list devices available
 xcodebuild -project apps/ios/Mitte.xcodeproj -scheme Mitte \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
-  -configuration Debug -parallel-testing-enabled NO MITTE_NETZ=NEIN test
+  -configuration Debug -parallel-testing-enabled NO MITTE_NETWORK=NO test
 ```
 
 Der [Workflow](../../.github/workflows/iphone.yml) bevorzugt einen verfügbaren iPhone-Duo-Simulator und wählt sonst ein iPhone mit iOS 26. Er baut und testet ohne Veröffentlichung. Die [OpenAPI-Datei](../../docs/api/ios-v1.yaml) verwendet die JSON-Schreibweise von YAML 1.2. Nach Änderungen erzeugt `node apps/ios/tools/client.mjs` den Swift-Anfragecode neu. Mit `--pruefen` wird nur verglichen. Pfade, Methoden, Anmeldung, Nutzdatenpflicht und Wiederholungsschlüssel werden generiert. Für die fachlichen Inhalte verwenden die Ansichten einen gemeinsamen JSON-Typ. Der Server validiert jedes Kommando.
@@ -29,17 +29,17 @@ Der [Workflow](../../.github/workflows/iphone.yml) bevorzugt einen verfügbaren 
 | Paket | Einstieg zum Prüfen |
 | --- | --- |
 | 01 | [Vertrag](../../docs/api/ios-v1.yaml), [Generator](tools/client.mjs), [Vertragstests](../../tests/ios-contract.test.mjs) |
-| 02 | [App und Tabs](Mitte/MitteApp.swift), [Seitenmenü](Mitte/Seitenmenue.swift), [Dienstziel](Mitte/Dienstziel.swift), [Unit-Tests](MitteTests/), [UI-Tests](MitteUITests/) |
-| 03 | [Mindestbuild und gesperrte Sitzung](Mitte/MitteModell.swift), [Serverprüfung](../staging/mobile.mjs) |
+| 02 | [App und Tabs](Mitte/MitteApp.swift), [Seitenmenü](Mitte/SideMenu.swift), [Dienstziel](Mitte/ServiceTarget.swift), [Unit-Tests](MitteTests/), [UI-Tests](MitteUITests/) |
+| 03 | [Mindestbuild und gesperrte Sitzung](Mitte/MitteModel.swift), [Serverprüfung](../staging/mobile.mjs) |
 | 04 | [Weiterleitung](../staging/redirect.mjs), [Apple-Zuordnung](../macos/association.mjs), [Test beider Weiterleitungen](../../tests/iphone-redirect.mjs) und eigener Änderungssatz in mitte.de |
-| 05 | [Systemanmeldung und Keychain](Mitte/Anmeldung.swift), [Verbindung](Mitte/Verbindung.swift), [Sitzungsdienst](../staging/mobile-access.mjs) |
-| 06 | [Start und Hinweise](Mitte/Bereiche/Startseite.swift), [Lesezugriffe](../staging/mobile-read.mjs) |
-| 07 | [Aufgaben](Mitte/Bereiche/Aufgaben.swift), [Schreiben und Wiederholungen](../staging/mobile-write.mjs) |
+| 05 | [Systemanmeldung und Keychain](Mitte/Authentication.swift), [Verbindung](Mitte/Connection.swift), [Sitzungsdienst](../staging/mobile-access.mjs) |
+| 06 | [Start und Hinweise](Mitte/Areas/Home.swift), [Lesezugriffe](../staging/mobile-read.mjs) |
+| 07 | [Aufgaben](Mitte/Areas/Tasks.swift), [Schreiben und Wiederholungen](../staging/mobile-write.mjs) |
 | 08 | [Browser und App-Protokoll](../../tests/iphone-browser.mjs), [Rückfalltest](../../tests/iphone-fallback.mjs), [privater Prüfdienst](../staging/iphone-test-service.mjs) |
-| 09 | [Diskussionen](Mitte/Bereiche/Diskussionen.swift), [Editor](Mitte/Bereiche/Editor.swift), [Medien](Mitte/Bereiche/Medien.swift) |
-| 10 | [Aufgaben, Roadmap und Mithelfen](Mitte/Bereiche/Aufgaben.swift), [Suche](Mitte/Bereiche/Verzeichnis.swift) |
-| 11 | [Nachrichten](Mitte/Bereiche/Nachrichten.swift), [Mitglieder und Verzeichnisse](Mitte/Bereiche/Verzeichnis.swift) |
-| 12 | [Termine und Kalender](Mitte/Bereiche/Termine.swift), [Abstimmungen](Mitte/Bereiche/Diskussionen.swift), [Video](Mitte/Bereiche/Video.swift), Projekte, Teams, Entscheidungen und Dokumentation im Verzeichnis |
+| 09 | [Diskussionen](Mitte/Areas/Discussions.swift), [Editor](Mitte/Areas/Editor.swift), [Medien](Mitte/Areas/Media.swift) |
+| 10 | [Aufgaben, Roadmap und Mithelfen](Mitte/Areas/Tasks.swift), [Suche](Mitte/Areas/Directory.swift) |
+| 11 | [Nachrichten](Mitte/Areas/Messages.swift), [Mitglieder und Verzeichnisse](Mitte/Areas/Directory.swift) |
+| 12 | [Termine und Kalender](Mitte/Areas/Events.swift), [Abstimmungen](Mitte/Areas/Discussions.swift), [Video](Mitte/Areas/Video.swift), Projekte, Teams, Entscheidungen und Dokumentation im Verzeichnis |
 
 ## Voraussetzungen für eine Anmeldung
 

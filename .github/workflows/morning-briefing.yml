@@ -5,7 +5,7 @@ on:
       timezone: 'Europe/Berlin'
 permissions: {}
 jobs:
-  pruefen:
+  check:
     if: github.repository == 'christianreber/mitte-os' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

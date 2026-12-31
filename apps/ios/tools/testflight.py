@@ -26,7 +26,7 @@ def check_archive(archive, bundle):
     info = plistlib.loads((app / "Info.plist").read_bytes())
     if bundle != BUNDLE or info.get("CFBundleIdentifier") != bundle or info.get("DTPlatformName") != "iphoneos":
         raise SystemExit("Das Archiv passt nicht zur iPhone-App.")
-    if info.get("MITTENetz") != "JA" or info.get("MITTEDienst") != HOST:
+    if info.get("MITTENetwork") != "YES" or info.get("MITTEService") != HOST:
         raise SystemExit("Das Archiv muss die Anmeldung auf mitte.de verwenden.")
     if any(app.rglob("Testdaten.json")) or any(app.rglob("Testbereich.swift")):
         raise SystemExit("Das App-Archiv enthält Testdaten.")
@@ -86,8 +86,8 @@ def start(upload):
 
         subprocess.run(["xcodebuild", "-quiet", "-project", str(PROJECT / "Mitte.xcodeproj"),
                         "-scheme", "Mitte", "-configuration", "Release", "-destination", "generic/platform=iOS",
-                        "-archivePath", str(archive), f"MITTE_APP_KENNUNG={bundle}",
-                        "MITTE_NETZ=JA", f"MITTE_DIENST={HOST}", *signature, "archive"], check=True)
+                        "-archivePath", str(archive), f"MITTE_APP_IDENTIFIER={bundle}",
+                        "MITTE_NETWORK=YES", f"MITTE_SERVICE={HOST}", *signature, "archive"], check=True)
         check_archive(archive, bundle)
         if not upload:
             return

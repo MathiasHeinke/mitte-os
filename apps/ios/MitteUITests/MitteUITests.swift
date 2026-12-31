@@ -2,63 +2,63 @@ import XCTest
 
 final class MitteUITests: XCTestCase {
     @MainActor
-    private func starten(grosseSchrift: Bool = false) -> XCUIApplication {
+    private func start(largeText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-OhneNetz", "-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
-        if grosseSchrift {
+        app.launchArguments = ["-WithoutNetwork", "-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
+        if largeText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         }
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
-        XCTAssertTrue(app.buttons["einstellungen"].wait(for: \.isHittable, toEqual: true, timeout: 25))
+        XCTAssertTrue(app.buttons["settings"].wait(for: \.isHittable, toEqual: true, timeout: 25))
         return app
     }
 
     @MainActor
-    func testAnmeldungOhneNetz() {
-        let app = starten()
-        let login = app.buttons["anmelden"]
+    func testSignInWithoutNetwork() {
+        let app = start()
+        let login = app.buttons["sign-in"]
         XCTAssertTrue(login.waitForExistence(timeout: 10))
         XCTAssertFalse(login.isEnabled)
         XCTAssertFalse(app.buttons["testdaten"].exists)
-        XCTAssertFalse(app.buttons["seitenmenue"].exists)
+        XCTAssertFalse(app.buttons["side-menu"].exists)
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        XCTAssertTrue(app.buttons["einstellungen"].wait(for: \.isHittable, toEqual: true, timeout: 12))
+        XCTAssertTrue(app.buttons["settings"].wait(for: \.isHittable, toEqual: true, timeout: 12))
         XCTAssertTrue(login.exists)
         XCTAssertFalse(login.isEnabled)
     }
 
     @MainActor
-    func testSymbolVorschauOhneSystemwechsel() {
-        let app = starten()
-        app.buttons["einstellungen"].tap()
-        let symbole = app.descendants(matching: .any).matching(identifier: "symbol-auswahl").firstMatch
-        XCTAssertTrue(symbole.wait(for: \.isHittable, toEqual: true, timeout: 15))
+    func testIconPreviewWithoutSystemChange() {
+        let app = start()
+        app.buttons["settings"].tap()
+        let symbols = app.descendants(matching: .any).matching(identifier: "icon-picker").firstMatch
+        XCTAssertTrue(symbols.wait(for: \.isHittable, toEqual: true, timeout: 15))
         XCTAssertFalse(app.staticTexts["Angemeldete Geräte"].exists)
-        symbole.tap()
-        let abendrot = app.buttons["app-symbol-Abendrot"]
-        XCTAssertTrue(abendrot.waitForExistence(timeout: 10))
-        for _ in 0..<3 where !abendrot.isHittable { app.swipeUp() }
-        XCTAssertTrue(abendrot.isHittable)
-        abendrot.tap()
-        XCTAssertTrue(abendrot.wait(for: \.isSelected, toEqual: true, timeout: 5))
-        for motiv in ["GipfelMitSchrift", "Lichtkante", "Gipfel", "Aussicht"] {
-            XCTAssertTrue(app.buttons["app-symbol-" + motiv].exists)
+        symbols.tap()
+        let sunset = app.buttons["app-icon-Abendrot"]
+        XCTAssertTrue(sunset.waitForExistence(timeout: 10))
+        for _ in 0..<3 where !sunset.isHittable { app.swipeUp() }
+        XCTAssertTrue(sunset.isHittable)
+        sunset.tap()
+        XCTAssertTrue(sunset.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        for motif in ["GipfelMitSchrift", "Lichtkante", "Gipfel", "Aussicht"] {
+            XCTAssertTrue(app.buttons["app-icon-" + motif].exists)
         }
-        let aussicht = app.buttons["app-symbol-Aussicht"]
-        aussicht.tap()
-        XCTAssertTrue(aussicht.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let outlook = app.buttons["app-icon-Aussicht"]
+        outlook.tap()
+        XCTAssertTrue(outlook.wait(for: \.isSelected, toEqual: true, timeout: 5))
     }
 
     @MainActor
-    func testEinstellungenMitGrosserSchrift() {
-        let app = starten(grosseSchrift: true)
-        app.buttons["einstellungen"].tap()
-        let symbole = app.descendants(matching: .any).matching(identifier: "symbol-auswahl").firstMatch
-        XCTAssertTrue(symbole.waitForExistence(timeout: 15))
+    func testSettingsWithLargeText() {
+        let app = start(largeText: true)
+        app.buttons["settings"].tap()
+        let symbols = app.descendants(matching: .any).matching(identifier: "icon-picker").firstMatch
+        XCTAssertTrue(symbols.waitForExistence(timeout: 15))
         XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
 }

@@ -73,16 +73,16 @@ Section
   ClearErrors
   IfSilent still
   ExecWait '"$1" /S --force-run' $0
-  Goto ergebnis
+  Goto result
   still:
   ExecWait '"$1" /S' $0
-  ergebnis:
+  result:
   IfErrors failed
-  StrCmp $0 0 fertig
+  StrCmp $0 0 done
   failed:
   Delete "$1"
   MessageBox MB_RETRYCANCEL|MB_ICONSTOP "Die Installation ist fehlgeschlagen. Prüfe den Speicherplatz und die Verbindung und versuche es erneut." /SD IDCANCEL IDRETRY search
   SetErrorLevel 1
   Quit
-  fertig:
+  done:
 SectionEnd

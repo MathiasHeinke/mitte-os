@@ -4,8 +4,8 @@
 <dict>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:$(MITTE_DIENST)</string>
-		<string>webcredentials:$(MITTE_DIENST)</string>
+		<string>applinks:$(MITTE_SERVICE)</string>
+		<string>webcredentials:$(MITTE_SERVICE)</string>
 	</array>
 </dict>
 </plist>

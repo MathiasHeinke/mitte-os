@@ -2,85 +2,85 @@ import SwiftUI
 
 @main
 struct MitteApp: App {
-    @StateObject private var modell = MitteModell()
-    @Environment(\.scenePhase) private var szene
+    @StateObject private var model = MitteModel()
+    @Environment(\.scenePhase) private var windowScene
 
-    @State private var rueckkehr = Wiederaufnahme()
-    @State private var schutz = Sichtschutz()
+    @State private var resumption = Resumption()
+    @State private var shield = PrivacyShield()
 
     var body: some Scene {
         WindowGroup {
             ZStack {
-                Einstieg().accessibilityHidden(szene != .active || rueckkehr.verdeckt)
-                if szene != .active || rueckkehr.verdeckt {
-                    Color.papier.ignoresSafeArea()
-                    Wortmarke()
+                EntryView().accessibilityHidden(windowScene != .active || resumption.covered)
+                if windowScene != .active || resumption.covered {
+                    Color.paper.ignoresSafeArea()
+                    Wordmark()
                 }
             }
-            .environmentObject(modell)
+            .environmentObject(model)
             .preferredColorScheme(.light)
-            .tint(.akzent)
-            .task { await modell.vorbereiten() }
-            .onOpenURL { modell.oeffnen($0) }
-            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { aktivitaet in
-                if let url = aktivitaet.webpageURL { modell.oeffnen(url) }
+            .tint(.brandAccent)
+            .task { await model.prepare() }
+            .onOpenURL { model.openTarget($0) }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL { model.openTarget(url) }
             }
-            .onChange(of: szene) { _, neu in
-                let lauf = rueckkehr.wechsel(neu, pruefungNoetig: [.bereit, .gesperrt, .einwilligung, .stoerung].contains(modell.phase))
-                if rueckkehr.verdeckt { schutz.zeigen() } else { schutz.ausblenden() }
-                if let lauf {
+            .onChange(of: windowScene) { _, fresh in
+                let run = resumption.change(fresh, needsCheck: [.ready, .locked, .consent, .outage].contains(model.phase))
+                if resumption.covered { shield.show() } else { shield.hide() }
+                if let run {
                     Task {
-                        await modell.pruefen(unterSichtschutz: true)
-                        rueckkehr.fertig(lauf)
-                        if !rueckkehr.verdeckt { schutz.ausblenden() }
+                        await model.check(underShield: true)
+                        resumption.done(run)
+                        if !resumption.covered { shield.hide() }
                     }
                 }
             }
-            .alert("MITTE", isPresented: Binding(get: { modell.hinweis != nil }, set: { if !$0 { modell.hinweis = nil } })) {
-                Button("OK") { modell.hinweis = nil }
-            } message: { Text(modell.hinweis ?? "") }
+            .alert("MITTE", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+                Button("OK") { model.notice = nil }
+            } message: { Text(model.notice ?? "") }
         }
     }
 }
 
 extension Color {
-    static let akzent = Color(red: 0.73, green: 0.21, blue: 0.11)
+    static let brandAccent = Color(red: 0.73, green: 0.21, blue: 0.11)
 }
 
-struct Wortmarke: View {
-    var breite: CGFloat = 120
+struct Wordmark: View {
+    var width: CGFloat = 120
     var body: some View {
-        Image("Wortmarke")
-            .resizable().scaledToFit().frame(width: breite)
+        Image("Wordmark")
+            .resizable().scaledToFit().frame(width: width)
             .accessibilityLabel("MITTE")
     }
 }
 
-private struct Einstieg: View {
-    @EnvironmentObject private var modell: MitteModell
-    @Environment(\.dynamicTypeSize) private var schrift
-    @State private var einstellungen = false
+private struct EntryView: View {
+    @EnvironmentObject private var model: MitteModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var settings = false
 
     var body: some View {
         ZStack {
-            Color.papier.ignoresSafeArea()
-            switch modell.phase {
-            case .bereit: Arbeitsbereich()
-            case .pruefung, .anmeldung:
+            Color.paper.ignoresSafeArea()
+            switch model.phase {
+            case .ready: Workspace()
+            case .checking, .authentication:
                 VStack(spacing: 28) {
-                    Wortmarke()
-                    ProgressView(modell.phase == .anmeldung ? "Anmelden …" : "Version prüfen …")
+                    Wordmark()
+                    ProgressView(model.phase == .authentication ? "Anmelden …" : "Version prüfen …")
                 }
-            case .auswahl, .gesperrt, .einwilligung, .stoerung:
-                GeometryReader { geo in
-                    let quer = geo.size.width >= 650 && !schrift.isAccessibilitySize
-                    let anordnung = quer ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            case .selection, .locked, .consent, .outage:
+                GeometryReader { geometry in
+                    let landscape = geometry.size.width >= 650 && !typeSize.isAccessibilitySize
+                    let arrangement = landscape ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
                     ScrollView {
-                        anordnung {
-                            wortbild
-                                .frame(width: quer ? geo.size.width * 0.45 : nil,
-                                       height: quer ? max(260, geo.size.height) : min(400, max(180, geo.size.height * 0.45)))
-                            VStack(spacing: 18) { inhalt }
+                        arrangement {
+                            wordmarkView
+                                .frame(width: landscape ? geometry.size.width * 0.45 : nil,
+                                       height: landscape ? max(260, geometry.size.height) : min(400, max(180, geometry.size.height * 0.45)))
+                            VStack(spacing: 18) { content }
                                 .multilineTextAlignment(.center)
                                 .controlSize(.large).buttonBorderShape(.capsule)
                                 .padding(.horizontal, 24)
@@ -88,176 +88,176 @@ private struct Einstieg: View {
                                 .frame(maxWidth: 450)
                                 .frame(maxWidth: .infinity)
                         }
-                        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }
                 .overlay(alignment: .topTrailing) {
-                    if modell.phase == .auswahl {
-                        Button { einstellungen = true } label: {
+                    if model.phase == .selection {
+                        Button { settings = true } label: {
                             Image(systemName: "gearshape").frame(width: 44, height: 44)
                                 .foregroundStyle(.primary).background(.regularMaterial, in: Circle())
                         }
-                        .accessibilityLabel("Einstellungen").accessibilityIdentifier("einstellungen")
+                        .accessibilityLabel("Einstellungen").accessibilityIdentifier("settings")
                         .padding(12)
                     }
                 }
-                .sheet(isPresented: $einstellungen) { Einstellungen(angemeldet: false) }
+                .sheet(isPresented: $settings) { SettingsView(signedIn: false) }
             }
         }
     }
 
-    private var wortbild: some View {
-        GeometryReader { rahmen in
-            let breite = rahmen.size.width
-            let hoehe = rahmen.size.height
+    private var wordmarkView: some View {
+        GeometryReader { frameGeometry in
+            let width = frameGeometry.size.width
+            let height = frameGeometry.size.height
             ZStack {
-                Image("Morgenlicht").resizable().scaledToFill()
-                    .frame(width: breite, height: hoehe).clipped()
+                Image("MorningLight").resizable().scaledToFill()
+                    .frame(width: width, height: height).clipped()
                     .mask(LinearGradient(stops: [
                         .init(color: .clear, location: 0), .init(color: .black.opacity(0.35), location: 0.31),
                         .init(color: .black, location: 0.61), .init(color: .black, location: 0.78),
                         .init(color: .clear, location: 1)
                     ], startPoint: .top, endPoint: .bottom))
-                Wortmarke(breite: min(212, breite * 0.54)).offset(y: -hoehe * 0.15)
+                Wordmark(width: min(212, width * 0.54)).offset(y: -height * 0.15)
             }
         }
     }
 
-    @ViewBuilder private var inhalt: some View {
-        switch modell.phase {
-        case .auswahl:
-            titel("Willkommen bei MITTE")
+    @ViewBuilder private var content: some View {
+        switch model.phase {
+        case .selection:
+            title("Willkommen bei MITTE")
             Text("Melde dich mit deinem Konto auf mitte.de an, um deinen Arbeitsbereich zu öffnen.")
                 .foregroundStyle(.secondary)
             Button {
-                Task { await modell.anmelden() }
+                Task { await model.signIn() }
             } label: {
                 Label("Bei MITTE anmelden", systemImage: "person.crop.circle")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 28)
             }
-            .buttonStyle(.borderedProminent).accessibilityIdentifier("anmelden")
-            .disabled(!Dienstziel.freigegeben)
-        case .gesperrt:
-            titel("Update erforderlich")
+            .buttonStyle(.borderedProminent).accessibilityIdentifier("sign-in")
+            .disabled(!ServiceTarget.enabled)
+        case .locked:
+            title("Update erforderlich")
             Text("Aktualisiere MITTE, um deinen Arbeitsbereich wieder zu öffnen.")
-            if let version = modell.version {
+            if let version = model.version {
                 Text("Neue Version \(version.latestVersion)").font(.subheadline)
                 Link("Jetzt aktualisieren", destination: version.updateUrl).buttonStyle(.borderedProminent)
             }
-            erneut
-        case .einwilligung, .stoerung:
-            if modell.phase == .einwilligung {
-                titel("Einwilligung erforderlich")
-                Text(DienstFehler(status: 412).localizedDescription)
+            again
+        case .consent, .outage:
+            if model.phase == .consent {
+                title("Einwilligung erforderlich")
+                Text(ServiceError(status: 412).localizedDescription)
             } else {
-                titel("Verbindung prüfen")
+                title("Verbindung prüfen")
                 Text("Deine Anmeldung oder die App-Version konnte nicht geprüft werden. Dein Arbeitsbereich bleibt geschützt.")
             }
-            erneut
-            if Dienstziel.freigegeben, let url = URL(string: Dienstziel.ursprung + "/os/") {
+            again
+            if ServiceTarget.enabled, let url = URL(string: ServiceTarget.origin + "/os/") {
                 Link("MITTE im Browser öffnen", destination: url)
             }
         default: EmptyView()
         }
     }
 
-    private func titel(_ text: String) -> some View {
+    private func title(_ text: String) -> some View {
         Text(text).font(.system(.largeTitle, design: .serif, weight: .medium)).accessibilityAddTraits(.isHeader)
     }
 
-    @ViewBuilder private var erneut: some View {
-        Button("Erneut prüfen") { Task { await modell.pruefen() } }.buttonStyle(.bordered)
-        Button("Abmelden") { Task { await modell.abmelden() } }
+    @ViewBuilder private var again: some View {
+        Button("Erneut prüfen") { Task { await model.check() } }.buttonStyle(.bordered)
+        Button("Abmelden") { Task { await model.signOut() } }
     }
 }
 
-struct Arbeitsbereich: View {
-    @EnvironmentObject var modell: MitteModell
-    @Environment(\.accessibilityReduceMotion) var ohneBewegung
-    @GestureState private var gezogen: CGFloat = 0
-    @State private var einstellungen = false
+struct Workspace: View {
+    @EnvironmentObject var model: MitteModel
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @GestureState private var dragged: CGFloat = 0
+    @State private var settings = false
 
     var body: some View {
-        GeometryReader { geo in
-            let breite = min(370, geo.size.width * 0.84)
-            let x = min(breite, max(0, (modell.menue ? breite : 0) + gezogen))
+        GeometryReader { geometry in
+            let width = min(370, geometry.size.width * 0.84)
+            let x = min(width, max(0, (model.menu ? width : 0) + dragged))
             ZStack(alignment: .leading) {
-                hauptinhalt
-                    .accessibilityHidden(modell.menue)
+                mainContent
+                    .accessibilityHidden(model.menu)
                     .overlay {
                         if x > 0 {
-                            Color.black.opacity(0.21 * x / max(breite, 1))
+                            Color.black.opacity(0.21 * x / max(width, 1))
                                 .ignoresSafeArea()
-                                .onTapGesture { modell.menue = false }
+                                .onTapGesture { model.menu = false }
                                 .accessibilityHidden(true)
                         }
                     }
                     .offset(x: x)
-                Seitenmenue(einstellungen: $einstellungen)
-                    .frame(width: breite)
-                    .background(Color.papier.ignoresSafeArea())
-                    .offset(x: x - breite)
-                    .accessibilityHidden(!modell.menue)
-                    .allowsHitTesting(modell.menue)
+                SideMenu(settings: $settings)
+                    .frame(width: width)
+                    .background(Color.paper.ignoresSafeArea())
+                    .offset(x: x - width)
+                    .accessibilityHidden(!model.menu)
+                    .allowsHitTesting(model.menu)
             }
-            .animation(ohneBewegung ? nil : .snappy(duration: 0.26), value: modell.menue)
-            .simultaneousGesture(DragGesture(minimumDistance: 13).updating($gezogen) { wert, strecke, _ in
-                guard modell.menue || (wert.startLocation.x < 28 && (modell.wege[modell.tab] ?? []).isEmpty),
-                      abs(wert.translation.width) > abs(wert.translation.height) else { return }
-                strecke = wert.translation.width
-            }.onEnded { wert in
-                guard modell.menue || (wert.startLocation.x < 28 && (modell.wege[modell.tab] ?? []).isEmpty),
-                      abs(wert.translation.width) > abs(wert.translation.height) else { return }
-                let schritt = wert.predictedEndTranslation.width
-                withAnimation(ohneBewegung ? nil : .snappy(duration: 0.22)) {
-                    modell.menue = modell.menue ? schritt > -breite / 3 : schritt > breite / 3
+            .animation(reduceMotion ? nil : .snappy(duration: 0.26), value: model.menu)
+            .simultaneousGesture(DragGesture(minimumDistance: 13).updating($dragged) { value, offsetState, _ in
+                guard model.menu || (value.startLocation.x < 28 && (model.routePaths[model.tab] ?? []).isEmpty),
+                      abs(value.translation.width) > abs(value.translation.height) else { return }
+                offsetState = value.translation.width
+            }.onEnded { value in
+                guard model.menu || (value.startLocation.x < 28 && (model.routePaths[model.tab] ?? []).isEmpty),
+                      abs(value.translation.width) > abs(value.translation.height) else { return }
+                let step = value.predictedEndTranslation.width
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                    model.menu = model.menu ? step > -width / 3 : step > width / 3
                 }
             })
         }
-        .sheet(isPresented: $einstellungen) { Einstellungen(angemeldet: true) }
-        .modifier(AnrufEmpfang())
-        .alert("Update verfügbar", isPresented: $modell.updateHinweis) {
-            if let url = modell.version?.updateUrl { Link("Aktualisieren", destination: url) }
-            Button("Später", role: .cancel) { modell.spaeter() }
+        .sheet(isPresented: $settings) { SettingsView(signedIn: true) }
+        .modifier(CallReceiver())
+        .alert("Update verfügbar", isPresented: $model.updateNotice) {
+            if let url = model.version?.updateUrl { Link("Aktualisieren", destination: url) }
+            Button("Später", role: .cancel) { model.later() }
         } message: { Text("Du kannst MITTE weiter nutzen und das Update später installieren.") }
         .task {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
-                await modell.neuLaden()
+                await model.reload()
             }
         }
     }
 
-    private var hauptinhalt: some View {
-        TabView(selection: $modell.tab) {
-            ForEach(Bereich.tabs.dropLast(), id: \.self) { bereich in
-                Tab(bereich.titel, systemImage: bereich.symbol, value: bereich) { stapel(bereich) }
-                    .badge(bereich == .nachrichten ? modell.start["ungelesen"].zahl : 0)
+    private var mainContent: some View {
+        TabView(selection: $model.tab) {
+            ForEach(Area.tabs.dropLast(), id: \.self) { area in
+                Tab(area.title, systemImage: area.symbol, value: area) { stack(area) }
+                    .badge(area == .messages ? model.start["ungelesen"].integer : 0)
             }
-            Tab("Suche", systemImage: "magnifyingglass", value: Bereich.suche, role: .search) {
-                stapel(.suche)
+            Tab("Suche", systemImage: "magnifyingglass", value: Area.search, role: .search) {
+                stack(.search)
             }
         }
     }
 
-    private func stapel(_ bereich: Bereich) -> some View {
-        BereichNavigation(bereich: bereich) {
-            BereichAnsicht(ziel: Ziel(bereich))
+    private func stack(_ area: Area) -> some View {
+        AreaNavigation(area: area) {
+            AreaView(destination: Destination(area))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { modell.menueOeffnen() } label: {
-                            PersonenBild(name: modell.ich.name, groesse: 34, foto: modell.ich["foto"].text)
+                        Button { model.openMenu() } label: {
+                            PersonImage(name: model.me.name, size: 34, photo: model.me["foto"].text)
                         }
-                        .accessibilityLabel("Seitenmenü öffnen").accessibilityIdentifier("seitenmenue")
+                        .accessibilityLabel("Seitenmenü öffnen").accessibilityIdentifier("side-menu")
                     }
-                    ToolbarItem(placement: .principal) { Wortmarke() }
+                    ToolbarItem(placement: .principal) { Wordmark() }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { modell.zeige(Ziel(.hinweise)) } label: {
+                        Button { model.show(Destination(.notices)) } label: {
                             Image(systemName: "bell").foregroundStyle(.primary)
                                 .overlay(alignment: .topTrailing) {
-                                    if !modell.start["hinweise"].liste.isEmpty {
-                                        Circle().fill(Color.akzent).frame(width: 8, height: 8)
+                                    if !model.start["hinweise"].list.isEmpty {
+                                        Circle().fill(Color.brandAccent).frame(width: 8, height: 8)
                                     }
                                 }
                         }.accessibilityLabel("Posteingang")

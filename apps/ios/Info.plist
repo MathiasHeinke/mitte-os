@@ -41,9 +41,9 @@
 	<string>MITTE verwendet die Kamera, wenn du in einem Gespräch dein Video einschaltest.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MITTE verwendet das Mikrofon, wenn du in einem Gespräch sprichst.</string>
-	<key>MITTEDienst</key>
-	<string>$(MITTE_DIENST)</string>
-	<key>MITTENetz</key>
-	<string>$(MITTE_NETZ)</string>
+	<key>MITTEService</key>
+	<string>$(MITTE_SERVICE)</string>
+	<key>MITTENetwork</key>
+	<string>$(MITTE_NETWORK)</string>
 </dict>
 </plist>

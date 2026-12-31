@@ -2,7 +2,7 @@
 
 Der [separate Startpunkt](../apps/staging/iphone-test-service.mjs) dient Browser- und API-Tests mit erfundenen Daten auf einer von Live und Staging getrennten Maschine. Er lauscht ausschließlich auf `127.0.0.1`. Diese Anleitung richtet weder eine Domain noch einen öffentlichen Dienst ein.
 
-Die [Release-App](../apps/ios/README.md) unterstützt ausschließlich `https://mitte.de`. Sie enthält keine Testdaten. Ein abweichendes `MITTE_DIENST` sperrt die Anmeldung auch in TestFlight. Für die automatisierten [Integrationstests](iphone-access.md#lokal-prüfen) ist dieser zusätzliche Prüfstand nicht erforderlich.
+Die [Release-App](../apps/ios/README.md) unterstützt ausschließlich `https://mitte.de`. Sie enthält keine Testdaten. Ein abweichendes `MITTE_SERVICE` sperrt die Anmeldung auch in TestFlight. Für die automatisierten [Integrationstests](iphone-access.md#lokal-prüfen) ist dieser zusätzliche Prüfstand nicht erforderlich.
 
 ## Trennung einrichten
 

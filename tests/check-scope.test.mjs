@@ -74,6 +74,6 @@ test('Nightly run and manual check are set up, both installation steps stay coup
   const text = readFileSync(new URL('../.github/workflows/checks.yml', import.meta.url), 'utf8')
   assert.match(text, /schedule:\s+- cron: '\d+ \d+ \* \* \*'/)
   assert.match(text, /workflow_dispatch:/)
-  assert.equal(text.match(/if: needs\.umfang\.outputs\.plan == 'voll'/g)?.length, 2)
-  assert.match(text, /needs: \[pruefen, macos, windows\]/)
+  assert.equal(text.match(/if: needs\.scope\.outputs\.plan == 'voll'/g)?.length, 2)
+  assert.match(text, /needs: \[checks, macos, windows\]/)
 })
