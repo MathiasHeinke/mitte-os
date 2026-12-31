@@ -30,7 +30,6 @@ export function MoreScreen() {
   async function leave() {
     if (!await signOut()) return showError('Abmelden fehlgeschlagen. Bitte prüfe die Verbindung.')
     clearDrafts()
-    if (isWeb) window.location.assign('/')
   }
   function confirmLeave() {
     if (isWeb) return void leave()

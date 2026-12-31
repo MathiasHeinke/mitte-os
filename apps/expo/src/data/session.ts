@@ -33,7 +33,9 @@ export async function signOut(): Promise<boolean> {
   try {
     const response = await request('/abmelden', { method: 'POST' })
     if (!response.ok) return false
-    signedOut()
+    // The browser leaves the app. Showing the sign-in page as well would race with that.
+    if (process.env.EXPO_OS === 'web') window.location.assign('/')
+    else signedOut()
     return true
   } catch {
     return false
