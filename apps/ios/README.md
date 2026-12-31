@@ -10,7 +10,7 @@ Die native SwiftUI-App für Mitglieder ab iOS 18 verwendet das helle Morgenlicht
 
 1. `Mitte.xcodeproj` mit Xcode 26 oder neuer auf dem Mac öffnen. Das Scheme heißt **Mitte**. Swift Package Manager benötigt für den ersten Abruf des LiveKit-SDK 2.21.0 und seiner Abhängigkeiten Internetzugang.
 2. Einen iPhone-Simulator wählen. In Debug ist `MITTE_NETWORK=NO` voreingestellt. Die Anmeldung bleibt deaktiviert. Einstellungen und Symbolvorschau sind zugänglich.
-3. **Product → Test** prüft unter anderem Rücksprung, Sitzungsentzug, Pflichtupdate und Wiederholung mit simulierten Antworten im Testziel. Die UI-Tests starten mit `-OhneNetz` und prüfen den Einstieg, die Symbolauswahl und große Schrift.
+3. **Product → Test** prüft unter anderem Rücksprung, Sitzungsentzug, Pflichtupdate und Wiederholung mit simulierten Antworten im Testziel. Die UI-Tests starten mit `-WithoutNetwork` und prüfen den Einstieg, die Symbolauswahl und große Schrift.
 
 Im Hauptverzeichnis lassen sich die Prüfungen auch einzeln starten. Den Simulatornamen durch ein vorhandenes Gerät ersetzen.
 
