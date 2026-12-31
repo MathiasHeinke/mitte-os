@@ -6,7 +6,7 @@ import { Comment } from '@/components/comment'
 import { Composer } from '@/components/composer'
 import { ComposerDock } from '@/components/composer-dock'
 import { successFeedback } from '@/components/haptics'
-import { Chips } from '@/components/list'
+import { Chips, Row } from '@/components/list'
 import { Markdown } from '@/components/markdown'
 import { showError } from '@/components/notice'
 import { Page } from '@/components/page'
@@ -25,12 +25,13 @@ import { MissingScreen } from './missing'
 const statusOptions = (Object.keys(statusNames) as TaskStatus[]).map(value => ({ value, label: statusNames[value] }))
 
 export function TaskDetailScreen({ id }: { id: string }) {
-  const { data } = useWorkspace()
+  const { data, profile } = useWorkspace()
   const [busy, setBusy] = useState(false)
   const task = data.aufgaben.find(entry => entry.id === id)
   if (!task) return <MissingScreen text="Diese Aufgabe gibt es nicht mehr oder du kannst sie nicht sehen." />
   const draftKey = `task/${id}`
   const project = data.projekte.find(entry => entry.id === task.projekt)
+  const source = profile.projektprobe && data.fragen.find(q => q.id === task.frage)
   const release = project?.releases?.find(entry => entry.id === task.release)
 
   async function changeStatus(status: TaskStatus) {
@@ -57,6 +58,8 @@ export function TaskDetailScreen({ id }: { id: string }) {
       footer={<ComposerDock><Composer draftKey={draftKey} placeholder="Kommentar schreiben" sendLabel="Kommentar senden" busy={busy} onSend={() => { void send() }} /></ComposerDock>}
     >
       <T variant="title" selectable role="heading" aria-level={2}>{task.titel}</T>
+      {source && <Row title={source.titel} subtitle="Zum Gespräch" href={`/question/${source.id}`} />}
+      {profile.projektprobe && project && <Row title={project.titel} subtitle="Zum Projekt" href={`/project/${project.id}`} />}
       <View style={styles.bleed}><Chips label="Status" options={statusOptions} value={task.status} onChange={status => { void changeStatus(status) }} /></View>
       <View style={styles.facts}>
         <View style={styles.fact}>

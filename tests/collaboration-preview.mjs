@@ -11,7 +11,8 @@ import {videoPreview} from './video-preview.mjs'
 const {video,aufnahme: recording}=videoPreview(process.env,process.argv.includes('--aufnahme'))
 if (recording) console.log('LiveKit Cloud aktiv. Bild und Ton verlassen den Rechner. Aufnahmen bleiben im privaten Testspeicher bis zur Löschung.')
 const end=[]
-const u=await testEnvironment({after:fn=>end.push(fn)},Number(process.argv[2]||4328),false,false,'127.0.0.1',undefined,video,true,true,false,recording)
+const projects=process.argv.includes('--projects')?(await import('./project-preview.mjs')).projectPreview():undefined
+const u=await testEnvironment({after:fn=>end.push(fn)},Number(process.argv[2]||4328),false,false,'127.0.0.1',undefined,video,true,true,false,recording,undefined,undefined,projects)
 u.speicher.pruefen=localCheck()
 const password='Mitte-Roadmap-2026!'
 const id='04abcde0-1234-41bc-beef-001122334456'
@@ -56,6 +57,24 @@ for (const area of ['teams','projekte','aufgaben','fragen']) {
   const changes=data[area].map(value=>({bereich: area,wert: value,fassung:0}))
   const r=await b('/api/stand',{bilder:[],aenderungen: changes},1)
   assert.equal(r.status,200,area+' '+r.status+' '+await r.text())
+}
+if (projects) {
+  const project=data.projekte[0].id
+  const section=randomUUID(), parent=randomUUID(), chat=randomUUID()
+  for (const command of [
+    {kind:'section',id:section,name:'Kontomenü'},
+    {kind:'create',id:parent,name:'Profil bearbeiten',section},
+    {kind:'create',id:chat,name:'Profilbild und Name',parent},
+    {kind:'create',id:randomUUID(),name:'Konto wechseln',section}
+  ]) {
+    const response=await b('/api/projektprobe',{project,...command},1)
+    assert.equal(response.status,200,command.name)
+  }
+  const task={projekt:project,release:'',inhalt:'',erstelltVon:'Kim Beispiel',person:'',
+    prioritaet:'normal',status:'offen',fertig:false,kommentare:[],id:randomUUID(),nummer:data.aufgaben.length+1,
+    frage:chat,titel:'Profilbild im Kontomenü prüfen'}
+  const response=await b('/api/stand',{bilder:[],aenderungen:[{bereich:'aufgaben',wert:task,fassung:0}]},1)
+  assert.equal(response.status,200,task.titel)
 }
 for (const [account,selection] of [[2,[0,1]],[3,[0,2]]]) {
   assert.equal((await people[account]('/api/umfragen/'+questionId,{vorher:[],auswahl: selection},account)).status,200)
