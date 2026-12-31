@@ -1,193 +1,193 @@
-// Die Auswahl bleibt ein Formularfeld. Der Browser übernimmt Öffnen, Bestätigen und Abbrechen.
-function auswahlmotiv(feld, wert) {
-  switch (feld.name || feld.id) {
-    case 'symbol': return icon(wert,16,true)
+// The select remains a form field. The browser handles opening, confirming, and canceling.
+function selectionMotif(field, value) {
+  switch (field.name || field.id) {
+    case 'symbol': return icon(value,16,true)
     case 'art':
-      if (feld.closest('.bewerbungspost')) return icon(wert==='frage'?'diskussion':wert==='absage'?'schliessen':'post',16)
-      return icon(wert==='fehler'?'info':'plus',16)
-    case 'status': return aufgabenSymbol(wert)
-    case 'stand': return standSymbol({geplant:4,entwicklung:0,pausiert:1,veroeffentlicht:3}[wert])
+      if (field.closest('.bewerbungspost')) return icon(value==='frage'?'diskussion':value==='absage'?'schliessen':'post',16)
+      return icon(value==='fehler'?'info':'plus',16)
+    case 'status': return taskIcon(value)
+    case 'stand': return stateIcon({geplant:4,entwicklung:0,pausiert:1,veroeffentlicht:3}[value])
     case 'release': return icon('verlauf',16)
-    case 'phase': return standSymbol(Number(wert))
-    case 'prioritaet': return `<span class="prioritaet ${wert}">${icon(wert==='hoch'?'dringend':wert,16)}</span>`
+    case 'phase': return stateIcon(Number(value))
+    case 'prioritaet': return `<span class="prioritaet ${value}">${icon(value==='hoch'?'dringend':value,16)}</span>`
     case 'kontakt':
-    case 'person': return wert ? bild(wert) : icon('person',16)
-    case 'team': return wert ? teambild(daten.teams.find(t=>t.id===wert),16) : icon('team',16)
+    case 'person': return value ? image(value) : icon('person',16)
+    case 'team': return value ? teamImage(data.teams.find(t=>t.id===value),16) : icon('team',16)
     case 'filter':
     case 'planprojekt':
     case 'projekt':
-      if (wert==='allgemein' || (!wert && feld.closest('#fragen-editor'))) return icon('diskussion',16)
-      if (!wert && feld.id==='filter') return icon('liste',16)
-      return zeichen(findeProjekt(wert),16)
+      if (value==='allgemein' || (!value && field.closest('#fragen-editor'))) return icon('diskussion',16)
+      if (!value && field.id==='filter') return icon('liste',16)
+      return sign(findProject(value),16)
   }
   return ''
 }
 
-// Im offenen Raster bewegen Pfeiltasten den Fokus in der jeweiligen Richtung.
-function symbolNavigieren(e) {
+// In the open grid, arrow keys move focus in the respective direction.
+function navigateIcon(e) {
   if (e.target.localName!=='option' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
-  const feld=e.currentTarget
-  const spalten=Number(getComputedStyle(feld).getPropertyValue('--spalten'))
-  const schritt={ArrowLeft:-1,ArrowRight:1,ArrowUp:-spalten,ArrowDown:spalten}[e.key]
-  if (!schritt) return
+  const field=e.currentTarget
+  const columns=Number(getComputedStyle(field).getPropertyValue('--spalten'))
+  const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.key]
+  if (!step) return
   e.preventDefault()
   const index=e.target.index
-  const ziel=index+schritt
-  if (Math.abs(schritt)===1 && Math.floor(index/spalten)!==Math.floor(ziel/spalten)) return
-  feld.options[ziel]?.focus()
+  const target=index+step
+  if (Math.abs(step)===1 && Math.floor(index/columns)!==Math.floor(target/columns)) return
+  field.options[target]?.focus()
 }
 
-function auswahlGestalten(felder=alle('#seite select')) {
+function styleSelection(fields=all('#seite select')) {
   if (!CSS.supports('appearance','base-select')) return
-  for (const feld of felder) {
-    const raster = feld.matches('.symbolwahl')
-    if (raster) feld.addEventListener('keydown',symbolNavigieren)
-    for (const eintrag of feld.options) {
-      const motiv = auswahlmotiv(feld,eintrag.value)
-      if (raster) eintrag.title = eintrag.textContent
-      eintrag.innerHTML = `<span class="auswahlmotiv" aria-hidden="true">${motiv}</span><span class="auswahltext">${text(eintrag.textContent)}</span>${icon('haken',16)}`
+  for (const field of fields) {
+    const raster = field.matches('.symbolwahl')
+    if (raster) field.addEventListener('keydown',navigateIcon)
+    for (const entry of field.options) {
+      const motif = selectionMotif(field,entry.value)
+      if (raster) entry.title = entry.textContent
+      entry.innerHTML = `<span class="auswahlmotiv" aria-hidden="true">${motif}</span><span class="auswahltext">${text(entry.textContent)}</span>${icon('haken',16)}`
     }
-    feld.insertAdjacentHTML('afterbegin',`<button type="button"><selectedcontent></selectedcontent>${icon('unten',14)}</button>`)
+    field.insertAdjacentHTML('afterbegin',`<button type="button"><selectedcontent></selectedcontent>${icon('unten',14)}</button>`)
   }
 }
 
-// Empfänger und Mitglieder lassen sich auch mit „Muller“ oder „Mueller“ finden.
-function suchform(wert) {
-  return wert.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ß','ss')
+// Recipients and members can also be found with "Muller" or "Mueller".
+function searchForm(value) {
+  return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ß','ss')
 }
-function suchwoerter(wert) {
-  const klein=wert.toLowerCase().normalize('NFC')
-  const einfach=suchform(klein)
-  const alternativ=suchform(klein.replaceAll('ä','ae').replaceAll('ö','oe').replaceAll('ü','ue'))
-  return (einfach===alternativ?einfach:einfach+' '+alternativ).split(/[\s-]+/)
-}
-
-// Pro Formular einmal aufbereiten. Beim Tippen behalten gleich gute Treffer die alphabetische Reihenfolge.
-function namenssuche(namen,nachrichten,ich) {
-  const reihenfolge=new Intl.Collator('de',{sensitivity:'base',numeric:true})
-  const zuletzt=new Map()
-  for (const m of nachrichten) {
-    if (Array.isArray(m.an) || (m.von!==ich && m.an!==ich)) continue
-    const name=m.von===ich?m.an:m.von
-    zuletzt.set(name,Math.max(zuletzt.get(name)||0,m.zeit))
-  }
-  const personen=namen.sort(reihenfolge.compare).map(name=>({name,klein:name.toLowerCase(),woerter:suchwoerter(name)}))
-  const kontakte=personen.filter(p=>zuletzt.has(p.name)).sort((a,b)=>zuletzt.get(b.name)-zuletzt.get(a.name))
-  return (eingabe,auswahl)=>{
-    const wert=eingabe.trim().toLowerCase()
-    if (!wert) {
-      const letzte=kontakte.filter(p=>!auswahl.has(p.name)).slice(0,3)
-      const weitere=personen.filter(p=>!auswahl.has(p.name) && !letzte.includes(p))
-      return {treffer:letzte.concat(weitere),anzahl:letzte.length}
-    }
-    const teile=suchform(wert).split(/[\s-]+/).filter(Boolean)
-    if (!teile.length) return {treffer:[],anzahl:0}
-    const exakt=[],wort=[],anfang=[],teil=[]
-    for (const p of personen) {
-      if (auswahl.has(p.name)) continue
-      if (p.klein===wert) exakt.push(p)
-      else if (teile.every(t=>p.woerter.includes(t))) wort.push(p)
-      else if (teile.every(t=>p.woerter.some(w=>w.startsWith(t)))) anfang.push(p)
-      else if (teile.every(t=>p.woerter.some(w=>w.includes(t)))) teil.push(p)
-    }
-    return {treffer:exakt.concat(wort,anfang,teil),anzahl:0}
-  }
+function searchWords(value) {
+  const small=value.toLowerCase().normalize('NFC')
+  const simple=searchForm(small)
+  const alternative=searchForm(small.replaceAll('ä','ae').replaceAll('ö','oe').replaceAll('ü','ue'))
+  return (simple===alternative?simple:simple+' '+alternative).split(/[\s-]+/)
 }
 
-function empfangVerbinden(feld,auswahl,waehlen,merken) {
-  const liste=document.getElementById('empfangsliste')
-  const ich=profil().name
-  const suchen=namenssuche(teamnamen().filter(n=>n!==ich),daten.nachrichten,ich)
-  let treffer,anzahl,geladen,index,ende
-  function schliessen() {
-    ende?.abort()
-    ende=null
-    liste.hidden=true
-    if (liste.isConnected) liste.hidePopover?.()
-    feld.setAttribute('aria-expanded','false')
-    feld.removeAttribute('aria-activedescendant')
+// Prepare once per form. While typing, equally good matches keep alphabetical order.
+function nameSearch(names,messages,me) {
+  const order=new Intl.Collator('de',{sensitivity:'base',numeric:true})
+  const last=new Map()
+  for (const m of messages) {
+    if (Array.isArray(m.an) || (m.von!==me && m.an!==me)) continue
+    const name=m.von===me?m.an:m.von
+    last.set(name,Math.max(last.get(name)||0,m.zeit))
   }
-  function ausrichten() {
-    const {left,top,bottom}=feld.getBoundingClientRect()
-    vorschlaegeAusrichten(liste,{links:left,oben:top,unten:bottom})
+  const people=names.sort(order.compare).map(name=>({name,klein:name.toLowerCase(),woerter:searchWords(name)}))
+  const contacts=people.filter(p=>last.has(p.name)).sort((a,b)=>last.get(b.name)-last.get(a.name))
+  return (input,selection)=>{
+    const value=input.trim().toLowerCase()
+    if (!value) {
+      const last=contacts.filter(p=>!selection.has(p.name)).slice(0,3)
+      const further=people.filter(p=>!selection.has(p.name) && !last.includes(p))
+      return {treffer:last.concat(further),anzahl:last.length}
+    }
+    const parts=searchForm(value).split(/[\s-]+/).filter(Boolean)
+    if (!parts.length) return {treffer:[],anzahl:0}
+    const exact=[],word=[],start=[],part=[]
+    for (const p of people) {
+      if (selection.has(p.name)) continue
+      if (p.klein===value) exact.push(p)
+      else if (parts.every(t=>p.woerter.includes(t))) word.push(p)
+      else if (parts.every(t=>p.woerter.some(w=>w.startsWith(t)))) start.push(p)
+      else if (parts.every(t=>p.woerter.some(w=>w.includes(t)))) part.push(p)
+    }
+    return {treffer:exact.concat(word,start,part),anzahl:0}
   }
-  // Große Verzeichnisse lassen sich auch ohne Suchwort durchblättern.
-  function mehr() {
+}
+
+function connectReceiver(field,selection,choose,remember) {
+  const list=document.getElementById('empfangsliste')
+  const me=profile().name
+  const search=nameSearch(teamNames().filter(n=>n!==me),data.nachrichten,me)
+  let match,count,loaded,index,end
+  function closeEntry() {
+    end?.abort()
+    end=null
+    list.hidden=true
+    if (list.isConnected) list.hidePopover?.()
+    field.setAttribute('aria-expanded','false')
+    field.removeAttribute('aria-activedescendant')
+  }
+  function align() {
+    const {left,top,bottom}=field.getBoundingClientRect()
+    alignSuggestions(list,{links:left,oben:top,unten:bottom})
+  }
+  // Large directories can also be browsed without a search term.
+  function more() {
     let html=''
-    for (const {name} of treffer.slice(geladen,geladen+12)) {
-      if (anzahl && (!geladen || geladen===anzahl)) {
-        html+='<div class="verweisgruppe" role="presentation">'+(geladen?'Mitglieder':'Letzte Kontakte')+'</div>'
+    for (const {name} of match.slice(loaded,loaded+12)) {
+      if (count && (!loaded || loaded===count)) {
+        html+='<div class="verweisgruppe" role="presentation">'+(loaded?'Mitglieder':'Letzte Kontakte')+'</div>'
       }
-      html+='<div role="option" aria-selected="false" id="empfang-'+geladen+'" data-index="'+geladen+
-        '" aria-posinset="'+(geladen+1)+'" aria-setsize="'+treffer.length+'">'+bild(name)+'<strong>'+text(name)+'</strong></div>'
-      geladen++
+      html+='<div role="option" aria-selected="false" id="empfang-'+loaded+'" data-index="'+loaded+
+        '" aria-posinset="'+(loaded+1)+'" aria-setsize="'+match.length+'">'+image(name)+'<strong>'+text(name)+'</strong></div>'
+      loaded++
     }
-    liste.insertAdjacentHTML('beforeend',html)
+    list.insertAdjacentHTML('beforeend',html)
   }
-  function markieren(i,scrollen=true) {
-    liste.querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false')
-    if (i>=geladen) mehr()
+  function mark(i,scrollen=true) {
+    list.querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false')
+    if (i>=loaded) more()
     index=i
-    const aktiv=liste.querySelector('#empfang-'+i)
-    aktiv.setAttribute('aria-selected','true')
-    feld.setAttribute('aria-activedescendant',aktiv.id)
-    if (scrollen) aktiv.scrollIntoView({block:'nearest'})
+    const active=list.querySelector('#empfang-'+i)
+    active.setAttribute('aria-selected','true')
+    field.setAttribute('aria-activedescendant',active.id)
+    if (scrollen) active.scrollIntoView({block:'nearest'})
   }
-  function anzeigen() {
-    if (!ende) {
-      ende=new AbortController()
-      const {signal}=ende
-      window.addEventListener('scroll',e=>{if (e.target!==liste) ausrichten()},{capture:true,signal})
-      for (const art of ['resize','scroll']) window.visualViewport?.addEventListener(art,ausrichten,{signal})
-      liste.hidden=false
-      liste.showPopover?.()
-      feld.setAttribute('aria-expanded','true')
+  function show() {
+    if (!end) {
+      end=new AbortController()
+      const {signal}=end
+      window.addEventListener('scroll',e=>{if (e.target!==list) align()},{capture:true,signal})
+      for (const kind of ['resize','scroll']) window.visualViewport?.addEventListener(kind,align,{signal})
+      list.hidden=false
+      list.showPopover?.()
+      field.setAttribute('aria-expanded','true')
     }
-    ;({treffer,anzahl}=suchen(feld.value,auswahl))
-    geladen=0
+    ;({treffer: match,anzahl: count}=search(field.value,selection))
+    loaded=0
     index=-1
-    feld.removeAttribute('aria-activedescendant')
-    liste.replaceChildren()
-    if (treffer.length) mehr()
-    else liste.innerHTML='<div class="verweisgruppe" role="status">Keine passenden Mitglieder gefunden.</div>'
-    liste.scrollTop=0
-    ausrichten()
-    if (feld.value.trim() && treffer.length) markieren(0)
+    field.removeAttribute('aria-activedescendant')
+    list.replaceChildren()
+    if (match.length) more()
+    else list.innerHTML='<div class="verweisgruppe" role="status">Keine passenden Mitglieder gefunden.</div>'
+    list.scrollTop=0
+    align()
+    if (field.value.trim() && match.length) mark(0)
   }
-  function auswaehlen(i) {
-    if (liste.hidden || !treffer[i]) return
-    schliessen()
-    feld.value=''
-    waehlen(treffer[i].name)
+  function select(i) {
+    if (list.hidden || !match[i]) return
+    closeEntry()
+    field.value=''
+    choose(match[i].name)
   }
-  feld.oninput=feld.onfocus=anzeigen
-  feld.onclick=()=>{if (liste.hidden) anzeigen()}
-  feld.onblur=schliessen
-  feld.onkeydown=e=>{
+  field.oninput=field.onfocus=show
+  field.onclick=()=>{if (list.hidden) show()}
+  field.onblur=closeEntry
+  field.onkeydown=e=>{
     if (e.isComposing || !['ArrowUp','ArrowDown','Enter','Escape'].includes(e.key)) return
     e.preventDefault()
     e.stopPropagation()
     if (e.key==='Escape') {
-      feld.value=''
-      schliessen()
-      merken()
+      field.value=''
+      closeEntry()
+      remember()
       return
     }
-    if (e.key==='Enter') return auswaehlen(index)
-    if (liste.hidden) anzeigen()
-    if (treffer.length) markieren(Math.max(0,Math.min(index+(e.key==='ArrowDown'?1:-1),treffer.length-1)))
+    if (e.key==='Enter') return select(index)
+    if (list.hidden) show()
+    if (match.length) mark(Math.max(0,Math.min(index+(e.key==='ArrowDown'?1:-1),match.length-1)))
   }
-  liste.onscroll=()=>{
-    if (geladen<treffer.length && liste.scrollHeight-liste.scrollTop-liste.clientHeight<80) mehr()
+  list.onscroll=()=>{
+    if (loaded<match.length && list.scrollHeight-list.scrollTop-list.clientHeight<80) more()
   }
-  liste.onmousedown=e=>e.preventDefault()
-  liste.onpointermove=e=>{
+  list.onmousedown=e=>e.preventDefault()
+  list.onpointermove=e=>{
     const option=e.target.closest('[role=option]')
-    if (e.pointerType==='mouse' && option && Number(option.dataset.index)!==index) markieren(Number(option.dataset.index),false)
+    if (e.pointerType==='mouse' && option && Number(option.dataset.index)!==index) mark(Number(option.dataset.index),false)
   }
-  liste.onclick=e=>{
+  list.onclick=e=>{
     const option=e.target.closest('[role=option]')
-    if (option) auswaehlen(Number(option.dataset.index))
+    if (option) select(Number(option.dataset.index))
   }
-  return schliessen
+  return closeEntry
 }

@@ -2,35 +2,35 @@ import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
 import { randomUUID } from 'node:crypto'
 
-// Die Tests verwenden dieselben Beispieldaten, Verweise und Formulare wie die Webanwendung.
-export function arbeitsbereich() {
-  const leer={addEventListener() {}}
+// The tests use the same sample data, references and forms as the web application.
+export function workspace() {
+  const empty={addEventListener() {}}
   const location=new URL('http://127.0.0.1/os/')
-  const history={replaceState(_,titel,ziel) { location.href=location.origin+ziel }}
-  const kontext=createContext({
-    crypto:{randomUUID}, URLSearchParams, location, history, window:leer,
-    document:{...leer,querySelector:()=>leer}, starten() {}
+  const history={replaceState(_,title,target) { location.href=location.origin+target }}
+  const context=createContext({
+    crypto:{randomUUID}, URLSearchParams, location, history, window:empty,
+    document:{...empty,querySelector:()=>empty}, launch() {}
   })
-  const ausfuehren=code=>runInContext(code,kontext)
-  for (const name of ['beispiele','zugang','lesestand','geloescht','gemeinsam','bewerbungen','markdown-it/markdown-it.umd.min','dateiarten','dokumentvorschau','beitraege','verweise','persoenlich','neuerungen','start','arbeit','releaseplanung','feedback','wortsuche','befehle','navigation','anrufe','umfragen','abstimmungen','termine','umfrageanhaenge','bearbeiten','dokumentation','bildzeichen','meldungen','mitte']) {
-    const datei=new URL('../apps/web/'+name+'.js',import.meta.url)
-    runInContext(readFileSync(datei,'utf8'),kontext,{filename:name+'.js'})
+  const run=code=>runInContext(code,context)
+  for (const name of ['examples','access','read-state','deleted','shared','applications','markdown-it/markdown-it.umd.min','file-types','document-preview','posts','references','personal','release-notes','start','work','release-planning','feedback','word-search','commands','navigation','calls','polls','ballots','events','poll-attachments','edit','documentation','icons','reports','mitte']) {
+    const file=new URL('../apps/web/'+name+'.js',import.meta.url)
+    runInContext(readFileSync(file,'utf8'),context,{filename:name+'.js'})
   }
-  ausfuehren(`
-    daten=ausgangslage()
-    ;({projekte,fragen,aufgaben}=daten)
-    kontenLaden(daten,{id:1,name:'Kim Beispiel',verwaltung:true},[
+  run(`
+    data=initialState()
+    ;({projekte: projects,fragen: questions,aufgaben: tasks}=data)
+    loadAccounts(data,{id:1,name:'Kim Beispiel',verwaltung:true},[
       {konto:1,name:'Kim Beispiel',status:'aktiv',verwaltung:true,ort:''}
     ])
-    vorbereiten()
+    prepare()
   `)
-  function oeffnen(ziel) {
-    location.href=location.origin+'/os/'+ziel
-    return JSON.parse(ausfuehren(`
-      adresseBereinigen()
-      seiteBestimmen()
-      JSON.stringify(navigationspfad())
+  function openEntry(target) {
+    location.href=location.origin+'/os/'+target
+    return JSON.parse(run(`
+      purgeAddress()
+      determinePage()
+      JSON.stringify(navigationPath())
     `))
   }
-  return {oeffnen,ausfuehren,daten:JSON.parse(ausfuehren('JSON.stringify(daten)'))}
+  return {oeffnen: openEntry,run,daten:JSON.parse(run('JSON.stringify(data)'))}
 }

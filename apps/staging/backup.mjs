@@ -1,117 +1,118 @@
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
 import { createHash, randomUUID } from 'node:crypto'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import { transaktion } from './daten.mjs'
+import { transaction } from './data.mjs'
 
-const pruefsumme=puffer=>createHash('sha256').update(puffer).digest('base64')
-// Ältere Sicherungen enthalten noch keine Bewerbungen oder Termine und bleiben einlesbar.
-const spaeter=['bewerbung','bewerbungsverlauf','termin','meldung']
-const tabellen=['konto','eintrag','bild','hinweis',...spaeter]
+const checksum=buffer=>createHash('sha256').update(buffer).digest('base64')
+// Older backups do not contain applications or events yet and remain readable.
+const later=['bewerbung','bewerbungsverlauf','termin','meldung']
+const tables=['konto','eintrag','bild','hinweis',...later]
 
-export function ziel(env) {
+export function target(env) {
   const {MITTE_SICHERUNG_ID:accessKeyId,MITTE_SICHERUNG_SCHLUESSEL:secretAccessKey,MITTE_SICHERUNG_SPEICHER:Bucket}=env
   if (!(accessKeyId && secretAccessKey && Bucket)) throw new Error('Ziel der Datensicherung fehlt.')
   const client=new S3Client({region:'eu-central-1',credentials:{accessKeyId,secretAccessKey},
     requestHandler:{connectionTimeout:5000,requestTimeout:30000,throwOnRequestTimeout:true}})
   return async (Key,Body)=>{
-    const ChecksumSHA256=pruefsumme(Body)
-    const antwort=await client.send(new PutObjectCommand({Bucket,Key,Body,ChecksumSHA256,
+    const ChecksumSHA256=checksum(Body)
+    const reply=await client.send(new PutObjectCommand({Bucket,Key,Body,ChecksumSHA256,
       IfNoneMatch:'*',ServerSideEncryption:'AES256',ContentType:'application/octet-stream'}))
-    if (antwort.ChecksumSHA256!==ChecksumSHA256) throw new Error('Prüfsumme der Sicherung fehlt oder stimmt nicht.')
+    if (reply.ChecksumSHA256!==ChecksumSHA256) throw new Error('Prüfsumme der Sicherung fehlt oder stimmt nicht.')
   }
 }
 
-export function sichern(pool,speicher,schreiben) {
-  return transaktion(pool,async db=>{
+export function backUp(pool,storage,write) {
+  return transaction(pool,async db=>{
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
-    const {rows:[{frei,tag}]}=await db.query(`SELECT pg_try_advisory_xact_lock(8746553) AS frei,
+    const {rows:[{frei: free,tag: day}]}=await db.query(`SELECT pg_try_advisory_xact_lock(8746553) AS frei,
       to_char(now() AT TIME ZONE 'Europe/Berlin','YYYY-MM-DD') AS tag`)
-    if (!frei || (await db.query('SELECT 1 FROM mitte.sicherung WHERE tag=$1',[tag])).rowCount) return false
-    // Abgeschlossene Fälle nach Ablauf der Aufbewahrung vor dem nächsten Tagesstand entfernen.
+    if (!free || (await db.query('SELECT 1 FROM mitte.sicherung WHERE tag=$1',[day])).rowCount) return false
+    // Remove closed cases after the retention period has expired, before the next daily
+    // snapshot.
     await db.query("DELETE FROM mitte.meldung WHERE entschieden<now()-interval '6 months'")
-    const pfad='mitte/'+tag+'/'+randomUUID()+'/'
-    const daten={format:1,tag,pruefsummen:{}}
-    for (const t of tabellen) {
-      // Ersetzte Profilfotos sind im Speicher bereits gelöscht.
-      const abfrage=t==='bild'?`SELECT b.* FROM mitte.bild b JOIN mitte.eintrag e ON e.bereich=b.bereich AND e.id=b.eintrag
+    const path='mitte/'+day+'/'+randomUUID()+'/'
+    const data={format:1,tag: day,pruefsummen:{}}
+    for (const t of tables) {
+      // Replaced profile photos are already deleted in storage.
+      const query=t==='bild'?`SELECT b.* FROM mitte.bild b JOIN mitte.eintrag e ON e.bereich=b.bereich AND e.id=b.eintrag
         WHERE b.bereich<>'profil' OR b.id=e.inhalt->>'foto' OR EXISTS (
           SELECT 1 FROM mitte.meldung m WHERE m.bereich='profil' AND m.eintrag=e.id AND m.stand='offen'
             AND m.original#>>'{inhalt,foto}'=b.id)`
-        // Als Text, sonst verschiebt die Zeitzone das Eingangsdatum um einen Tag.
+        // As text, otherwise the time zone shifts the received date by one day.
         :t==='bewerbung'?'SELECT *,eingang::text AS eingang FROM mitte.bewerbung':'SELECT * FROM mitte.'+t
-      daten[t]=(await db.query(abfrage)).rows
+      data[t]=(await db.query(query)).rows
     }
-    // Die Lesesicht kann älter sein als die gerade erworbene Sperre. Den Tag
-    // deshalb vor dem ersten Upload reservieren. Sichtbar wird er erst mit COMMIT.
+    // The read view can be older than the lock just acquired. Therefore reserve
+    // the day before the first upload. It only becomes visible with COMMIT.
     await db.query('INSERT INTO mitte.sicherung(tag,pfad,dateien,eintraege) VALUES ($1,$2,$3,$4)',
-      [tag,pfad,daten.bild.length,daten.eintrag.length])
-    const fehlend=[]
-    for (const b of daten.bild) {
-      let inhalt
-      try { inhalt=await speicher.lesen(b.pfad) }
-      catch { /* Andere Anhänge weiterhin sichern. */ }
-      if (!inhalt?.length) { fehlend.push(b.id); continue }
-      await schreiben(pfad+'dateien/'+b.id,inhalt)
-      daten.pruefsummen[b.id]=pruefsumme(inhalt)
+      [day,path,data.bild.length,data.eintrag.length])
+    const missing=[]
+    for (const b of data.bild) {
+      let content
+      try { content=await storage.lesen(b.pfad) }
+      catch { /* Keep backing up other attachments. */ }
+      if (!content?.length) { missing.push(b.id); continue }
+      await write(path+'dateien/'+b.id,content)
+      data.pruefsummen[b.id]=checksum(content)
     }
-    if (fehlend.length) {
-      await schreiben(pfad+'unvollstaendig.json.gz',gzipSync(JSON.stringify({...daten,fehlend})))
-      // Die Reservierung wird zurückgenommen. Der Tageslauf versucht es erneut.
+    if (missing.length) {
+      await write(path+'unvollstaendig.json.gz',gzipSync(JSON.stringify({...data,fehlend: missing})))
+      // The reservation is withdrawn. The daily run tries again.
       throw new Error('Anhang fehlt. Sicherung unvollständig.')
     }
-    // Erst diese Datei macht den Ordner zu einem vollständigen Wiederherstellungspunkt.
-    await schreiben(pfad+'stand.json.gz',gzipSync(JSON.stringify(daten)))
+    // Only this file turns the folder into a complete restore point.
+    await write(path+'stand.json.gz',gzipSync(JSON.stringify(data)))
     return true
-  }).catch(fehler=>{
-    // Genau dieser Konflikt bedeutet, dass ein anderer Lauf erfolgreich war.
-    if (fehler.code==='23505' && fehler.schema==='mitte' && fehler.constraint==='sicherung_pkey') return false
-    throw fehler
+  }).catch(error=>{
+    // Exactly this conflict means that another run succeeded.
+    if (error.code==='23505' && error.schema==='mitte' && error.constraint==='sicherung_pkey') return false
+    throw error
   })
 }
 
-export function tageslauf(pool,speicher,schreiben) {
-  let lauf
-  function pruefen() {
-    lauf??=sichern(pool,speicher,schreiben).then(neu=>{
-      if (neu) console.log('Datensicherung vollständig')
-    }).catch(fehler=>console.error('Datensicherung fehlgeschlagen',
-      /^[a-zA-Z0-9_]{2,44}$/.test(fehler.name)?fehler.name:'Fehler',fehler.$metadata?.httpStatusCode||''))
-      .finally(()=>{lauf=null})
-    return lauf
+export function dayCycle(pool,storage,write) {
+  let run
+  function check() {
+    run??=backUp(pool,storage,write).then(fresh=>{
+      if (fresh) console.log('Datensicherung vollständig')
+    }).catch(error=>console.error('Datensicherung fehlgeschlagen',
+      /^[a-zA-Z0-9_]{2,44}$/.test(error.name)?error.name:'Fehler',error.$metadata?.httpStatusCode||''))
+      .finally(()=>{run=null})
+    return run
   }
-  pruefen()
-  const timer=setInterval(pruefen,30*60*1000)
+  check()
+  const timer=setInterval(check,30*60*1000)
   timer.unref()
   return ()=>clearInterval(timer)
 }
 
-export async function wiederherstellen(pool,lesen,speicher) {
-  const daten=JSON.parse(gunzipSync(await lesen('stand.json.gz')).toString())
-  for (const t of spaeter) daten[t]??=[]
-  if (daten.format!==1 || tabellen.some(t=>!Array.isArray(daten[t]))) throw new Error('Sicherungsformat ungültig.')
-  await transaktion(pool,async db=>{
+export async function restore(pool,read,storage) {
+  const data=JSON.parse(gunzipSync(await read('stand.json.gz')).toString())
+  for (const t of later) data[t]??=[]
+  if (data.format!==1 || tables.some(t=>!Array.isArray(data[t]))) throw new Error('Sicherungsformat ungültig.')
+  await transaction(pool,async db=>{
     const {rows:[{name}]}=await db.query('SELECT current_database() AS name')
     if (!/^mitte_(test|probe)_[a-z0-9_]+$/.test(name)) throw new Error('Nur eine getrennte Prüfdatenbank ist zulässig.')
     await db.query('LOCK TABLE mitte.konto IN EXCLUSIVE MODE')
     if ((await db.query('SELECT 1 FROM mitte.konto LIMIT 1')).rowCount) throw new Error('Ziel ist nicht leer.')
-    for (const t of tabellen) {
-      // Eine Probe darf keine alten Nachrichten versenden oder Zugänge freigeben.
-      if (t==='hinweis') for (const h of daten.hinweis) if (h.status==='offen') h.status='gesperrt'
-      if (t==='konto') for (const k of daten.konto) { k.aktiv=false; k.generation++ }
-      await db.query('INSERT INTO mitte.'+t+' OVERRIDING SYSTEM VALUE SELECT * FROM jsonb_populate_recordset(NULL::mitte.'+t+',$1)',[JSON.stringify(daten[t])])
+    for (const t of tables) {
+      // A rehearsal must not send old messages or grant access.
+      if (t==='hinweis') for (const h of data.hinweis) if (h.status==='offen') h.status='gesperrt'
+      if (t==='konto') for (const k of data.konto) { k.aktiv=false; k.generation++ }
+      await db.query('INSERT INTO mitte.'+t+' OVERRIDING SYSTEM VALUE SELECT * FROM jsonb_populate_recordset(NULL::mitte.'+t+',$1)',[JSON.stringify(data[t])])
     }
     for (const [t,f] of [['konto','id'],['eintrag','erstellt'],['hinweis','id'],['bewerbung','id'],['bewerbungsverlauf','id']]) {
       await db.query("SELECT setval(pg_get_serial_sequence('mitte."+t+"','"+f+"'),COALESCE(max("+f+"),0)+1,false) FROM mitte."+t)
     }
     await db.query(`SELECT setval('mitte.aufgabennummer',COALESCE(max((inhalt->>'nummer')::int),0)+1,false)
       FROM mitte.eintrag WHERE bereich='aufgaben'`)
-    for (const b of daten.bild) {
+    for (const b of data.bild) {
       if (!/^[a-f0-9]{16}$/.test(b.id) || !/^[a-f0-9-]+$/.test(b.pfad)) throw new Error('Ungültiger Dateiname.')
-      const puffer=await lesen('dateien/'+b.id)
-      if (pruefsumme(puffer)!==daten.pruefsummen[b.id]) throw new Error('Anhang beschädigt.')
-      await speicher.schreiben({...b,puffer})
+      const buffer=await read('dateien/'+b.id)
+      if (checksum(buffer)!==data.pruefsummen[b.id]) throw new Error('Anhang beschädigt.')
+      await storage.schreiben({...b,puffer: buffer})
     }
     await db.query('UPDATE mitte.stand SET version=version+1')
   })
-  return {tag:daten.tag,konten:daten.konto.length,eintraege:daten.eintrag.length,dateien:daten.bild.length}
+  return {tag:data.tag,konten:data.konto.length,eintraege:data.eintrag.length,dateien:data.bild.length}
 }

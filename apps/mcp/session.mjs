@@ -3,19 +3,20 @@ import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { sitzungsdauer } from '../api/sitzung.mjs'
+import { sessionDuration } from '../api/session.mjs'
 
-export const laufzeit=sitzungsdauer*1000
+export const runtime=sessionDuration*1000
 
-// Eine Meldung, die ein Mensch oder ein Agent ohne Kenntnis des Codes versteht.
-export class Hinweis extends Error {}
+// A message that a human or an agent understands without knowing the code.
+export class Notice extends Error {}
 
-function privatSchreiben(datei,inhalt) {
-  if (process.platform!=='win32') return writeFileSync(datei,inhalt,{mode:0o600,flag:'wx'})
-  // Schon beim Erstellen eine eigene Zugriffsliste setzen. Ohne vererbbare Regeln
-  // kann Windows sonst zusätzliche Standardrechte vergeben. Sitzung nur über stdin.
+function writePrivate(file,content) {
+  if (process.platform!=='win32') return writeFileSync(file,content,{mode:0o600,flag:'wx'})
+  // Set an own access list already on creation. Otherwise, without inheritable
+  // rules, Windows may grant additional default permissions. Session only via
+  // stdin.
   const powershell=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
-  const schreiben=`
+  const write=`
     $ErrorActionPreference='Stop'
     $konto=[System.Security.Principal.WindowsIdentity]::GetCurrent().User
     $acl=[System.Security.AccessControl.FileSecurity]::new()
@@ -25,43 +26,43 @@ function privatSchreiben(datei,inhalt) {
       [System.Security.AccessControl.FileSystemRights]::Write,'None',4096,'None',$acl)
     try { [Console]::OpenStandardInput().CopyTo($datei) } finally { $datei.Dispose() }
   `
-  execFileSync(powershell,['-NoProfile','-NonInteractive','-Command',schreiben],
-    {env:{...process.env,MITTE_SITZUNGSDATEI:datei},input:inhalt,windowsHide:true,stdio:['pipe','ignore','pipe']})
+  execFileSync(powershell,['-NoProfile','-NonInteractive','-Command',write],
+    {env:{...process.env,MITTE_SITZUNGSDATEI:file},input:content,windowsHide:true,stdio:['pipe','ignore','pipe']})
 }
 
-export function adresse(wert='https://mitte.de') {
-  const url=URL.canParse(wert)?new URL(wert):null
-  const lokal=['127.0.0.1','localhost','[::1]'].includes(url?.hostname)
-  // Die Sitzung darf das Gerät nur verschlüsselt verlassen.
-  if (!url || !(url.protocol==='https:' || (url.protocol==='http:' && lokal))) {
-    throw new Hinweis('Die Adresse muss mit https:// beginnen. Nur für einen lokalen Dienst ist http://127.0.0.1 erlaubt.')
+export function address(value='https://mitte.de') {
+  const url=URL.canParse(value)?new URL(value):null
+  const local=['127.0.0.1','localhost','[::1]'].includes(url?.hostname)
+  // The session may only leave the device encrypted.
+  if (!url || !(url.protocol==='https:' || (url.protocol==='http:' && local))) {
+    throw new Notice('Die Adresse muss mit https:// beginnen. Nur für einen lokalen Dienst ist http://127.0.0.1 erlaubt.')
   }
   return url.origin
 }
 
-export function ablage(ursprung,umgebung=process.env) {
-  const datei=join(umgebung.XDG_CONFIG_HOME || join(homedir(),'.config'),
-    'mitte-os',new URL(ursprung).host.replace(/[^a-z0-9.-]/gi,'_')+'.json')
+export function store(origin,environment=process.env) {
+  const file=join(environment.XDG_CONFIG_HOME || join(homedir(),'.config'),
+    'mitte-os',new URL(origin).host.replace(/[^a-z0-9.-]/gi,'_')+'.json')
   return {
-    datei,
-    // Bei jeder Anfrage neu lesen: Nach einer Anmeldung muss der MCP-Server nicht neu starten.
+    datei: file,
+    // Read anew on every request: after a login, the MCP server does not need to restart.
     lesen() {
       try {
-        const sitzung=JSON.parse(readFileSync(datei,'utf8'))
-        return sitzung.ursprung===ursprung && sitzung.bis>Date.now() && typeof sitzung.keks==='string'?sitzung:null
+        const session=JSON.parse(readFileSync(file,'utf8'))
+        return session.ursprung===origin && session.bis>Date.now() && typeof session.keks==='string'?session:null
       } catch { return null }
     },
-    schreiben(sitzung) {
-      mkdirSync(dirname(datei),{recursive:true,mode:0o700})
-      const neu=datei+'.'+randomUUID()
+    schreiben(session) {
+      mkdirSync(dirname(file),{recursive:true,mode:0o700})
+      const fresh=file+'.'+randomUUID()
       try {
-        privatSchreiben(neu,JSON.stringify({ursprung,...sitzung})+'\n')
-        renameSync(neu,datei)
-      } catch (fehler) {
-        rmSync(neu,{force:true})
-        throw fehler
+        writePrivate(fresh,JSON.stringify({ursprung: origin,...session})+'\n')
+        renameSync(fresh,file)
+      } catch (error) {
+        rmSync(fresh,{force:true})
+        throw error
       }
     },
-    loeschen() { rmSync(datei,{force:true}) }
+    loeschen() { rmSync(file,{force:true}) }
   }
 }

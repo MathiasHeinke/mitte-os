@@ -1,141 +1,144 @@
 import {randomUUID} from 'node:crypto'
 import {RoomServiceClient} from 'livekit-server-sdk'
-import {zugangskarte} from './konferenz.mjs'
+import {accessCard} from './conference.mjs'
 
-const klingeldauer=45000
-// Die Raumseite der anrufenden Person fragt alle zwei Sekunden nach. Schließt sie ihren
-// Tab schon beim Laden, soll es nicht bis zum Ende weiterklingeln.
-const ruffrist=15000
-// Auch im Hintergrund meldet sich eine verbundene Raumseite mindestens einmal pro Minute.
-const verbindungsfrist=120000
-const nachlauf=60000
-const wartezeit=25000
+const ringDuration=45000
+// The caller's room page polls every two seconds. If the caller closes the tab while it
+// is still loading, it should not keep ringing until the end.
+const callDeadline=15000
+// Even in the background, a connected room page reports in at least once a minute.
+const connectionDeadline=120000
+const followUp=60000
+const waitTime=25000
 
-export const anrufpfad=/^\/api\/anrufe(?:\/([a-f0-9-]{36})(?:\/(einlass|beenden))?)?$/
+export const callPath=/^\/api\/anrufe(?:\/([a-f0-9-]{36})(?:\/(einlass|beenden))?)?$/
 
-function pruefe(ok,status) {
+function assertThat(ok,status) {
   if (!ok) throw Object.assign(new Error('Anruf nicht verfügbar.'),{status})
 }
 
-// Direkte Anrufe zwischen zwei Mitgliedern. Wie der Wartebereich leben sie nur im
-// Arbeitsspeicher der einzelnen Webinstanz. Nur ein unbeantworteter Anruf hinterlässt
-// über „verpasst“ eine Nachricht im Chat.
-export function anrufe(zugang,person,dienst,verpasst) {
-  if (!zugang) return
-  const live=dienst??new RoomServiceClient(zugang.url.replace(/^ws/,'http'),zugang.key,zugang.secret,{requestTimeout:4})
-  const alle=new Map(),wartende=new Map()
-  let geschlossen=false
-  const raum=a=>'anruf-'+a.id
-  const beteiligt=(a,konto)=>a.von.id===konto || a.an.id===konto
-  const laufend=konto=>[...alle.values()].find(a=>a.status!=='beendet' && beteiligt(a,konto))
-  const klingelt=konto=>[...alle.values()].find(a=>a.status==='klingelt' && a.an.id===konto)
+// Direct calls between two members. Like the waiting area, they only live in the
+// memory of the single web instance. Only an unanswered call leaves a message in the
+// chat via "verpasst".
+export function calls(access,person,service,missed) {
+  if (!access) return
+  const live=service??new RoomServiceClient(access.url.replace(/^ws/,'http'),access.key,access.secret,{requestTimeout:4})
+  const all=new Map(),waiting=new Map()
+  let closed=false
+  const room=a=>'anruf-'+a.id
+  const involved=(a,account)=>a.von.id===account || a.an.id===account
+  const running=account=>[...all.values()].find(a=>a.status!=='beendet' && involved(a,account))
+  const ringing=account=>[...all.values()].find(a=>a.status==='klingelt' && a.an.id===account)
 
-  function wecken(konto) {
-    for (const fertig of [...wartende.get(konto)??[]]) fertig()
+  function wake(account) {
+    for (const done of [...waiting.get(account)??[]]) done()
   }
-  function frist(a,dauer,ablauf) {
+  function deadline(a,duration,expiry) {
     clearTimeout(a.uhr)
-    a.uhr=setTimeout(ablauf,dauer).unref()
+    a.uhr=setTimeout(expiry,duration).unref()
   }
-  function schliessen(a,grund) {
+  function closeEntry(a,reason) {
     if (a.status==='beendet') return
     a.status='beendet'
-    a.grund=grund
-    frist(a,nachlauf,()=>alle.delete(a.id))
-    wecken(a.an.id)
-    if (grund==='verpasst') Promise.resolve().then(()=>verpasst?.(a.von.id,a.an.id,Date.now())).catch(()=>
+    a.grund=reason
+    deadline(a,followUp,()=>all.delete(a.id))
+    wake(a.an.id)
+    if (reason==='verpasst') Promise.resolve().then(()=>missed?.(a.von.id,a.an.id,Date.now())).catch(()=>
       console.warn('Ein verpasster Anruf konnte nicht im Chat vermerkt werden.'))
-    // Wer noch verbunden ist, erfährt das Ende sofort über den Videodienst.
-    live.deleteRoom(raum(a)).catch(fehler=>{
-      if (fehler.code!=='not_found') console.warn('Das sofortige Ende des Anrufs konnte nicht bestätigt werden.')
+    // Anyone still connected learns of the end immediately through the
+    // video service.
+    live.deleteRoom(room(a)).catch(error=>{
+      if (error.code!=='not_found') console.warn('Das sofortige Ende des Anrufs konnte nicht bestätigt werden.')
     })
   }
-  function lebt(a,konto) {
-    if (a.status==='verbunden') frist(a,verbindungsfrist,()=>schliessen(a,'aufgelegt'))
-    if (a.status==='klingelt' && a.von.id===konto) {
-      frist(a,Math.max(0,Math.min(ruffrist,a.beginn+klingeldauer-Date.now())),()=>schliessen(a,'verpasst'))
+  function alive(a,account) {
+    if (a.status==='verbunden') deadline(a,connectionDeadline,()=>closeEntry(a,'aufgelegt'))
+    if (a.status==='klingelt' && a.von.id===account) {
+      deadline(a,Math.max(0,Math.min(callDeadline,a.beginn+ringDuration-Date.now())),()=>closeEntry(a,'verpasst'))
     }
   }
-  function holen(id,konto) {
-    const a=alle.get(id)
-    pruefe(a && beteiligt(a,konto),404)
+  function fetchData(id,account) {
+    const a=all.get(id)
+    assertThat(a && involved(a,account),404)
     return a
   }
-  const sicht=a=>({id:a.id,von:a.von.id,an:a.an.id,beginn:a.beginn,status:a.status,...(a.grund?{grund:a.grund}:{})})
+  const view=a=>({id:a.id,von:a.von.id,an:a.an.id,beginn:a.beginn,status:a.status,...(a.grund?{grund:a.grund}:{})})
 
-  async function starten(profil,an) {
-    pruefe(!profil.freigabe,403)
-    pruefe(Number.isSafeInteger(an) && an>0 && an!==profil.id,400)
-    const ziel=await person(an)
-    pruefe(ziel,404)
-    // Rufen sich zwei Personen gleichzeitig an, treffen sie sich im ersten Anruf.
-    const entgegen=klingelt(profil.id)
-    if (entgegen?.von.id===an) return {id:entgegen.id,status:'klingelt'}
-    if (laufend(profil.id)) return {status:'belegt'}
-    if (laufend(an)) return {status:'besetzt'}
-    pruefe(!geschlossen && alle.size<500,429)
-    const a={id:randomUUID(),von:{id:profil.id,name:profil.name},an:{id:an,name:ziel.name},beginn:Date.now(),status:'klingelt'}
-    alle.set(a.id,a)
-    lebt(a,profil.id)
-    wecken(an)
+  async function launch(profile,to) {
+    assertThat(!profile.freigabe,403)
+    assertThat(Number.isSafeInteger(to) && to>0 && to!==profile.id,400)
+    const target=await person(to)
+    assertThat(target,404)
+    // If two people call each other at the same time, they meet in the first
+    // call.
+    const toward=ringing(profile.id)
+    if (toward?.von.id===to) return {id:toward.id,status:'klingelt'}
+    if (running(profile.id)) return {status:'belegt'}
+    if (running(to)) return {status:'besetzt'}
+    assertThat(!closed && all.size<500,429)
+    const a={id:randomUUID(),von:{id:profile.id,name:profile.name},an:{id:to,name:target.name},beginn:Date.now(),status:'klingelt'}
+    all.set(a.id,a)
+    alive(a,profile.id)
+    wake(to)
     return {id:a.id,status:a.status}
   }
 
-  // Die Antwort kommt sofort, wenn der Browser einen anderen Stand kennt, sonst erst
-  // bei einer Änderung. So klingelt es ohne Verzögerung und ohne ständige Abfragen.
-  function eingehend(konto,bekannt,abbruch) {
-    const stand=()=>{
-      const a=klingelt(konto)
+  // The response comes immediately if the browser knows a different state, otherwise
+  // only on a change. This way it rings without delay and without constant polling.
+  function incoming(account,known,abort) {
+    const state=()=>{
+      const a=ringing(account)
       return {anruf:a?{id:a.id,von:a.von.id,name:a.von.name}:null}
     }
-    if (geschlossen || abbruch?.aborted || (stand().anruf?.id??'')!==(bekannt??'')) return Promise.resolve(stand())
+    if (closed || abort?.aborted || (state().anruf?.id??'')!==(known??'')) return Promise.resolve(state())
     return new Promise(resolve=>{
-      const liste=wartende.get(konto)??new Set()
-      wartende.set(konto,liste)
-      function fertig() {
-        clearTimeout(uhr)
-        abbruch?.removeEventListener('abort',fertig)
-        liste.delete(fertig)
-        if (!liste.size && wartende.get(konto)===liste) wartende.delete(konto)
-        resolve(stand())
+      const list=waiting.get(account)??new Set()
+      waiting.set(account,list)
+      function done() {
+        clearTimeout(clock)
+        abort?.removeEventListener('abort',done)
+        list.delete(done)
+        if (!list.size && waiting.get(account)===list) waiting.delete(account)
+        resolve(state())
       }
-      const uhr=setTimeout(fertig,wartezeit).unref()
-      abbruch?.addEventListener('abort',fertig,{once:true})
-      liste.add(fertig)
-      // Mehrere Geräte sind üblich, beliebig viele offene Anfragen nicht.
-      if (liste.size>12) liste.values().next().value()
+      const clock=setTimeout(done,waitTime).unref()
+      abort?.addEventListener('abort',done,{once:true})
+      list.add(done)
+      // Multiple devices are common, an unlimited number of open requests
+      // is not.
+      if (list.size>12) list.values().next().value()
     })
   }
 
-  async function einlass(id,profil) {
-    pruefe(!profil.freigabe,403)
-    const a=holen(id,profil.id)
-    pruefe(a.status!=='beendet',409)
-    if (a.status==='klingelt' && a.an.id===profil.id) {
+  async function admission(id,profile) {
+    assertThat(!profile.freigabe,403)
+    const a=fetchData(id,profile.id)
+    assertThat(a.status!=='beendet',409)
+    if (a.status==='klingelt' && a.an.id===profile.id) {
       a.status='verbunden'
-      wecken(a.an.id)
+      wake(a.an.id)
     }
-    lebt(a,profil.id)
-    return zugangskarte(raum(a),profil,zugang,120)
+    alive(a,profile.id)
+    return accessCard(room(a),profile,access,120)
   }
-  function stand(id,konto) {
-    const a=holen(id,konto)
-    lebt(a,konto)
-    return sicht(a)
+  function state(id,account) {
+    const a=fetchData(id,account)
+    alive(a,account)
+    return view(a)
   }
-  function beenden(id,konto) {
-    const a=holen(id,konto)
-    schliessen(a,a.status==='verbunden'?'aufgelegt':a.an.id===konto?'abgelehnt':'verpasst')
-    return sicht(a)
+  function finish(id,account) {
+    const a=fetchData(id,account)
+    closeEntry(a,a.status==='verbunden'?'aufgelegt':a.an.id===account?'abgelehnt':'verpasst')
+    return view(a)
   }
-  // Beim Beenden des Dienstes dürfen offene Anfragen das Herunterfahren nicht aufhalten.
-  function stoppen() {
-    geschlossen=true
-    for (const konto of [...wartende.keys()]) wecken(konto)
+  // When the service stops, open requests must not delay the shutdown.
+  function stop() {
+    closed=true
+    for (const account of [...waiting.keys()]) wake(account)
   }
-  const personen=(id,konto)=>{
-    const a=alle.get(id)
-    return a && beteiligt(a,konto)?[a.von.id,a.an.id]:undefined
+  const people=(id,account)=>{
+    const a=all.get(id)
+    return a && involved(a,account)?[a.von.id,a.an.id]:undefined
   }
-  return {starten,eingehend,einlass,stand,beenden,personen,stoppen}
+  return {starten: launch,incoming,einlass: admission,stand: state,beenden: finish,personen: people,stoppen: stop}
 }

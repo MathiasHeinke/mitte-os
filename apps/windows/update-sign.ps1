@@ -1,10 +1,10 @@
-#requires -Version 7.3
+# requires -Version 7.3
 using namespace System.Security.Cryptography
 param([switch]$Einrichten)
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Der Windows-Schlüsselspeicher wird benötigt.' }
 $name = 'Mitte.Windows.Beta.1'
-$datei = Join-Path $PSScriptRoot 'update-pruefschluessel.txt'
+$datei = Join-Path $PSScriptRoot 'update-public-key.txt'
 $anbieter = [CngProvider]::MicrosoftSoftwareKeyStorageProvider
 if ($Einrichten -and !(Test-Path -LiteralPath $datei) -and ![CngKey]::Exists($name, $anbieter)) {
   $vorgaben = [CngKeyCreationParameters]::new()

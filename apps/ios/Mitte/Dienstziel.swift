@@ -1,6 +1,6 @@
 import Foundation
 
-/// Dieselbe feste Herkunft für API, Systemanmeldung, App-Links und Schlüsselbund.
+/// The same fixed origin for API, system login, app links, and keychain.
 enum Dienstziel {
     static let host = "mitte.de"
     static let ursprung = "https://" + host

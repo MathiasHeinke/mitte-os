@@ -1,4 +1,4 @@
--- Diese Rolle darf mit Anwendungsdaten arbeiten, aber kein Schema ändern.
+-- This role may work with application data but may not change the schema.
 CREATE ROLE mitte_staging NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 GRANT USAGE ON SCHEMA mitte TO mitte_staging;
 GRANT SELECT, INSERT ON mitte.sicherung TO mitte_staging;
@@ -13,7 +13,7 @@ CREATE POLICY anwendungsdienst ON mitte.linkcode TO mitte_staging USING (true) W
 CREATE POLICY anwendungsdienst ON mitte.passkey TO mitte_staging USING (true) WITH CHECK (true);
 GRANT SELECT, INSERT ON mitte.bild TO mitte_staging;
 GRANT INSERT ON mitte.protokoll TO mitte_staging;
--- Der Verlauf einer Bewerbung lässt sich nicht ändern, nur mit ihr zusammen löschen.
+-- The history of an application cannot be changed, only deleted together with it.
 GRANT SELECT, INSERT, UPDATE, DELETE ON mitte.bewerbung TO mitte_staging;
 GRANT SELECT, INSERT ON mitte.bewerbungsverlauf TO mitte_staging;
 CREATE POLICY anwendungsdienst ON mitte.bewerbung TO mitte_staging USING (true) WITH CHECK (true);

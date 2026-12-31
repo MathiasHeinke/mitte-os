@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 
-/** Same palette as the web app (`apps/web/gestaltung.css`). */
+/** Same palette as the web app (`apps/web/base.css`). */
 export const colors = {
   sidebar: '#f4f1e9',
   background: '#faf7ef',

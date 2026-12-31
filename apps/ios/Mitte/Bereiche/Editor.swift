@@ -364,8 +364,8 @@ struct Personenwahl: View {
         } catch { if !Task.isCancelled { fehler = error.localizedDescription } }
     }
 }
-// Eine Frage hat bereits einen Titel. Bei Anhängen benennt ein eigener
-// Fragetext die Abstimmung unabhängig von der Aufgabe oder dem Gespräch.
+// A question already has a title. For attachments, a separate question
+// text names the ballot independently of the task or conversation.
 struct UmfrageEntwurf: Equatable, Codable {
     var aktiv = false
     var titel = ""

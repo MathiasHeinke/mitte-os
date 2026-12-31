@@ -2,8 +2,8 @@ using System;
 using System.Diagnostics;
 using System.ComponentModel;
 
-// Der kleine Empfänger behält die Paketidentität getrennt von der bestehenden
-// Desktop-App. Die App prüft den Inhaltspfad vor jeder Navigation erneut.
+// The small receiver keeps the package identity separate from the existing
+// desktop app. The app checks the content path again before every navigation.
 static class Weblink {
     [STAThread]
     static int Main(string[] werte) {

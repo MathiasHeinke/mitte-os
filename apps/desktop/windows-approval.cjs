@@ -5,22 +5,22 @@ const {join} = require('node:path')
 const {load} = require('js-yaml')
 const {version, mitteVersion} = require('../windows/package.json')
 
-const quelle = 'https://github.com/christianreber/mitte-os/releases/download/'
-const marke = 'windows-v' + mitteVersion
-const kanal = 'windows-aktuell'
-const basis = quelle + kanal + '/'
+const source = 'https://github.com/christianreber/mitte-os/releases/download/'
+const marker = 'windows-v' + mitteVersion
+const channel = 'windows-aktuell'
+const base = source + channel + '/'
 
-function signatur(umgebung) {
-  const publisherName = umgebung.MITTE_WINDOWS_HERAUSGEBER?.trim()
+function signature(environment) {
+  const publisherName = environment.MITTE_WINDOWS_HERAUSGEBER?.trim()
   if (!publisherName) throw new Error('Der Herausgeber der Windows-Signatur fehlt.')
-  const endpoint = umgebung.MITTE_SIGNATUR_ENDPUNKT
-  const codeSigningAccountName = umgebung.MITTE_SIGNATUR_KONTO
-  const certificateProfileName = umgebung.MITTE_SIGNATUR_PROFIL
+  const endpoint = environment.MITTE_SIGNATUR_ENDPUNKT
+  const codeSigningAccountName = environment.MITTE_SIGNATUR_KONTO
+  const certificateProfileName = environment.MITTE_SIGNATUR_PROFIL
   const azure = endpoint || codeSigningAccountName || certificateProfileName
-  const abdruck = umgebung.MITTE_WINDOWS_ZERTIFIKAT
-  if (abdruck !== undefined) {
-    if (!/^[0-9a-f]{40}$/i.test(abdruck)) throw new Error('Ungültiger Fingerabdruck des Windows-Zertifikats.')
-    if (azure || umgebung.WIN_CSC_LINK) throw new Error('Bitte nur eine Signaturquelle für Windows angeben.')
+  const imprint = environment.MITTE_WINDOWS_ZERTIFIKAT
+  if (imprint !== undefined) {
+    if (!/^[0-9a-f]{40}$/i.test(imprint)) throw new Error('Ungültiger Fingerabdruck des Windows-Zertifikats.')
+    if (azure || environment.WIN_CSC_LINK) throw new Error('Bitte nur eine Signaturquelle für Windows angeben.')
   }
   if (azure) {
     if (!/^https:\/\/[a-z0-9-]+\.codesigning\.azure\.net\/?$/.test(endpoint) ||
@@ -29,54 +29,54 @@ function signatur(umgebung) {
     }
     return {azureSignOptions: {publisherName, endpoint, codeSigningAccountName, certificateProfileName}}
   }
-  // Der Windows-Fingerabdruck dient nur zur Auswahl. Die Signatur verwendet SHA-256.
-  const auswahl = abdruck ? {certificateSha1: abdruck.toUpperCase()} :
-    umgebung.WIN_CSC_LINK ? {} : {certificateSubjectName: publisherName}
-  return {signtoolOptions: {publisherName, ...auswahl, signingHashAlgorithms: ['sha256']}}
+  // The Windows thumbprint is only used for selection. The signature uses SHA-256.
+  const selection = imprint ? {certificateSha1: imprint.toUpperCase()} :
+    environment.WIN_CSC_LINK ? {} : {certificateSubjectName: publisherName}
+  return {signtoolOptions: {publisherName, ...selection, signingHashAlgorithms: ['sha256']}}
 }
 
-function updateDatei(chip, daten) {
+function updateFile(chip, data) {
   if (!['x64', 'arm64'].includes(chip)) throw new Error('Unbekannter Windows-Prozessor.')
-  const url = quelle + marke + '/Mitte-' + mitteVersion + '-' + chip + '.exe'
-  const sha512 = createHash('sha512').update(daten).digest('base64')
-  // Das Installationspaket bleibt unter seiner Version, nur der Verweis wechselt.
-  return {version, releaseName: mitteVersion, files: [{url, sha512, size: daten.length}], path: url, sha512}
+  const url = source + marker + '/Mitte-' + mitteVersion + '-' + chip + '.exe'
+  const sha512 = createHash('sha512').update(data).digest('base64')
+  // The installation package stays under its version, only the reference changes.
+  return {version, releaseName: mitteVersion, files: [{url, sha512, size: data.length}], path: url, sha512}
 }
 
-function kanalPruefen(inhalt, chip, herausgeber) {
-  const eintrag = load(inhalt)
-  const namen = [eintrag?.publisherName].flat()
-  if (eintrag?.provider !== 'generic' || eintrag.url !== basis || eintrag.channel !== 'windows-' + chip ||
-      !herausgeber || namen.length !== 1 || namen[0] !== herausgeber) {
+function checkChannel(content, chip, publisher) {
+  const entry = load(content)
+  const names = [entry?.publisherName].flat()
+  if (entry?.provider !== 'generic' || entry.url !== base || entry.channel !== 'windows-' + chip ||
+      !publisher || names.length !== 1 || names[0] !== publisher) {
     throw new Error('Falscher Updatekanal oder Herausgeber für ' + chip)
   }
 }
 
-function vorbereiten(ordner, herausgeber) {
+function prepare(folder, publisher) {
   execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-File',
-    join(__dirname, '../windows/signaturen-pruefen.ps1'), ordner, mitteVersion, herausgeber],
+    join(__dirname, '../windows/signatures-check.ps1'), folder, mitteVersion, publisher],
   {windowsHide: true, stdio: 'inherit'})
-  const ziel = mkdtempSync(join(ordner, 'Vorbereitung-'))
-  mkdirSync(join(ziel, marke))
-  mkdirSync(join(ziel, kanal))
+  const target = mkdtempSync(join(folder, 'Vorbereitung-'))
+  mkdirSync(join(target, marker))
+  mkdirSync(join(target, channel))
   for (const chip of ['x64', 'arm64']) {
     const app = chip === 'x64' ? 'win-unpacked' : 'win-arm64-unpacked'
-    kanalPruefen(readFileSync(join(ordner, chip, app, 'resources/app-update.yml'), 'utf8'), chip, herausgeber)
-    const datei = 'Mitte-' + mitteVersion + '-' + chip + '.exe'
-    const daten = readFileSync(join(ordner, chip, datei))
-    writeFileSync(join(ziel, marke, datei), daten)
-    // JSON ist gültiges YAML und lässt sich auch ohne spezielle Werkzeuge prüfen.
-    writeFileSync(join(ziel, kanal, 'windows-' + chip + '.yml'), JSON.stringify(updateDatei(chip, daten), null, 2) + '\n')
+    checkChannel(readFileSync(join(folder, chip, app, 'resources/app-update.yml'), 'utf8'), chip, publisher)
+    const file = 'Mitte-' + mitteVersion + '-' + chip + '.exe'
+    const data = readFileSync(join(folder, chip, file))
+    writeFileSync(join(target, marker, file), data)
+    // JSON is valid YAML and can be checked without special tools.
+    writeFileSync(join(target, channel, 'windows-' + chip + '.yml'), JSON.stringify(updateFile(chip, data), null, 2) + '\n')
   }
-  copyFileSync(join(ordner, 'Mitte-Installieren.exe'), join(ziel, marke, 'Mitte-Installieren.exe'))
-  const fertig = join(ordner, 'Freigabe-' + mitteVersion)
-  renameSync(ziel, fertig)
-  console.log('Signierte Dateien lokal vorbereitet', fertig)
+  copyFileSync(join(folder, 'Mitte-Installieren.exe'), join(target, marker, 'Mitte-Installieren.exe'))
+  const done = join(folder, 'Freigabe-' + mitteVersion)
+  renameSync(target, done)
+  console.log('Signierte Dateien lokal vorbereitet', done)
 }
 
-module.exports = {basis, signatur, kanalPruefen, updateDatei, vorbereiten}
+module.exports = {basis: base, signatur: signature, checkChannel, updateFile, vorbereiten: prepare}
 
 if (require.main === module) {
-  signatur(process.env)
-  vorbereiten(join(__dirname, 'ausgabe/windows/Signiert'), process.env.MITTE_WINDOWS_HERAUSGEBER.trim())
+  signature(process.env)
+  prepare(join(__dirname, 'ausgabe/windows/Signiert'), process.env.MITTE_WINDOWS_HERAUSGEBER.trim())
 }

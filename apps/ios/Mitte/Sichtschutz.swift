@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Ein zweiter Wechsel zu „inaktiv“ darf die laufende Prüfung nicht aufheben.
+/// A second switch to "inaktiv" must not cancel the running check.
 struct Wiederaufnahme {
     private var aktiv = true
     private var imHintergrund = false
@@ -23,7 +23,7 @@ struct Wiederaufnahme {
     }
 }
 
-/// Ein eigenes Fenster deckt auch modale Blätter und Vollbildansichten im App-Umschalter ab.
+/// A separate window also covers modal sheets and full-screen views in the app switcher.
 @MainActor
 final class Sichtschutz {
     private var fenster: UIWindow?

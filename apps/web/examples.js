@@ -1,16 +1,16 @@
-const personen = [
+const people = [
   ['lea','Lea Wagner','Produktdesign'], ['jonas','Jonas Weber','Softwareentwicklung'],
   ['sara','Sara König','Forschung'], ['david','David Braun','Infrastruktur'], ['paul','Paul Berger','Produktentwicklung']
 ]
-const alternativen = [
+const alternatives = [
   ['JavaScript ohne Framework', 'React'],
   ['Cloudflare Workflows', 'eigene Warteschlange'],
   ['D1 und R2', 'PostgreSQL und Dateispeicher'],
   ['AI Gateway', 'eigene Anbindung je Anbieter']
 ]
 
-// Fiktive Fragestellungen und Stimmen zum Erproben der Oberfläche.
-const beispiele = [
+// Fictional questions and votes for trying out the interface.
+const examples = [
   [
     ['Oberfläche','maske','Hier stellen Mitglieder Fragen, vergleichen die Antworten der Modelle und prüfen die Quellen.',
       'Der Einstieg zeigt die offene Frage der Gruppe und den letzten eigenen Entwurf. Ein Klick öffnet den Vergleich mit dem bisherigen Stand.',
@@ -89,68 +89,69 @@ const beispiele = [
   ]
 ]
 
-// Fragen zu Entwürfen und freie Diskussionen haben dieselbe Struktur.
-const namen = personen.map(p => p[1])
-const [lea, jonas, sara, david, paul] = namen
-const phasen = ['Jetzt', 'Als Nächstes', 'Später', 'Abgeschlossen']
-const kapitel = ['Architektur', 'Funktionen', 'Technologien']
-function ausgangslage() {
-  const projekte = [
+// Questions about drafts and open discussions have the same
+// structure.
+const names = people.map(p => p[1])
+const [lea, jonas, sara, david, paul] = names
+const phases = ['Jetzt', 'Als Nächstes', 'Später', 'Abgeschlossen']
+const chapter = ['Architektur', 'Funktionen', 'Technologien']
+function initialState() {
+  const projects = [
     {id:'agenten', titel:'Modellvergleich', ziel:'Welche Fehler finden KI-Modelle im Vergleich zu einer Prüfung von Hand? Wie viel Zeit und Geld kostet jede Variante?', person:jonas, phase:0},
     {id:'werkstatt', titel:'Plattform', ziel:'Fragen besprechen, Entscheidungen begründen und gemeinsam an ihrer Umsetzung arbeiten.', person:lea, phase:0},
     {id:'zugang', titel:'Zugang und Sicherheit', ziel:'Die Mitarbeit freigeben und die Konten des Teams schützen.', person:david, phase:1},
     {id:'finanzen', titel:'Finanzierung', ziel:'Die Kosten für das erste Jahr schätzen und Möglichkeiten zur Finanzierung vergleichen.', person:paul, phase:2}
   ]
-  const fragen = []
-  const jetzt = Date.now()
-  function frage(id, titel, projekt, person, grund, antworten, vor, entwurf='') {
-    const zeit = jetzt - vor*60000
-    const beitraege = antworten.map(([wer,inhalt,anzahl=0],i) =>
-      ({person:namen[wer], inhalt, anzahl, zeit:zeit-(antworten.length-1-i)*720000, zustimmung:[]}))
-    const f = {id, titel, projekt, person, grund, zeit, beitraege, entwurf, verlauf:[]}
-    fragen.push(f)
+  const questions = []
+  const now = Date.now()
+  function question(id, title, project, person, reason, replies, before, draft='') {
+    const time = now - before*60000
+    const posts = replies.map(([who,content,count=0],i) =>
+      ({person:names[who], inhalt: content, anzahl: count, zeit:time-(replies.length-1-i)*720000, zustimmung:[]}))
+    const f = {id, titel: title, projekt: project, person, grund: reason, zeit: time, beitraege: posts, entwurf: draft, verlauf:[]}
+    questions.push(f)
     return f
   }
-  frage('kosten','Wie finanzieren wir MITTE im ersten Jahr?', '', paul,
+  question('kosten','Wie finanzieren wir MITTE im ersten Jahr?', '', paul,
     'Welche Kosten fallen auch dann an, wenn wir alle ehrenamtlich arbeiten? Wie bewahren wir unsere Unabhängigkeit?',
     [[3,'Ich würde zunächst nur die laufenden Kosten für Server, Adressen und Werkzeuge erfassen.',3],
     [2,'Kleine regelmäßige Spenden könnten uns unabhängiger machen. Wie viel müssten wir dafür monatlich einnehmen?',4],
     [0,'Wir sollten auch zeigen, was ohne Spenden möglich wäre.',1]], 8)
-  frage('modelle','Welche KI-Modelle wollen wir einsetzen?', 'agenten', sara,
+  question('modelle','Welche KI-Modelle wollen wir einsetzen?', 'agenten', sara,
     'Wir könnten zwei Modelle dieselben Quellen prüfen lassen. Was vergleichen wir und wer bezahlt die Versuche?',
     [[1,'Ein einzelner Anbieter wäre leichter zu betreuen. Ein zweiter lohnt sich für mich nur, wenn er andere Fehler erkennt.',4],
     [3,'Wie wäre es mit höchstens 100 Euro für zehn öffentliche Testfälle? Sobald das Geld verbraucht ist, stoppen wir.',2],
     [0,'Ich möchte pro Antwort sehen, welche Quellen stimmen und wie viel die Prüfung gekostet hat.',3],
     [2,'Vergleichen wir die Ergebnisse auch mit einer Prüfung von Hand? Dann wissen wir, wie viel Zeit wir tatsächlich sparen.',2]], 26,'0/2')
-  frage('passwoerter','Wo verwalten wir unsere Passwörter?', 'zugang', david,
+  question('passwoerter','Wo verwalten wir unsere Passwörter?', 'zugang', david,
     'Wenn jemand das Team verlässt, müssen wir den Zugriff einzeln entziehen können. Bitte hier keine Zugangsdaten eintragen.',
     [[1,'Ein gemeinsamer Passwortmanager mit persönlichen Konten wäre mein Vorschlag.',3],[0,'Wer kann im Notfall den Zugang wiederherstellen?',1]], 84)
-  frage('form','Welche Gesellschaftsform passt zu uns?', '', lea,
+  question('form','Welche Gesellschaftsform passt zu uns?', '', lea,
     'Wer soll Verträge schließen, und wie sichern wir die Mitsprache der Mitglieder?',
     [[4,'Ich würde einen Verein und eine gemeinnützige GmbH vergleichen. Wer kann bei welchen Entscheidungen mitwirken?',2]], 182)
-  frage('kommentar','Wie kommentieren wir einzelne Entwürfe?', 'werkstatt', jonas,
+  question('kommentar','Wie kommentieren wir einzelne Entwürfe?', 'werkstatt', jonas,
     'Reicht ein Verweis auf die Ansicht oder brauchen wir eine Markierung direkt im Bild?',
     [[0,'Ich würde zunächst mit einer Frage pro Entwurf starten.',1]], 385)
-  beispiele.forEach((gruppe,g) => gruppe.forEach((teil,t) => teil[5].forEach(([titel,antworten],i) =>
-    frage('skizze-'+g+t+i,titel,'agenten',namen[antworten[0][0]],teil[4],antworten,1520+g*600+t*120+i*60,g+'/'+t))))
-  function entschieden(id, titel, projekt, person, ergebnis, grund, tage) {
-    const f = frage(id,titel,projekt,person,'',[],tage*1440)
-    f.verlauf.push({person, ergebnis, grund, zeit:f.zeit})
+  examples.forEach((group,g) => group.forEach((part,t) => part[5].forEach(([title,replies],i) =>
+    question('skizze-'+g+t+i,title,'agenten',names[replies[0][0]],part[4],replies,1520+g*600+t*120+i*60,g+'/'+t))))
+  function decided(id, title, project, person, result, reason, days) {
+    const f = question(id,title,project,person,'',[],days*1440)
+    f.verlauf.push({person, ergebnis: result, grund: reason, zeit:f.zeit})
   }
-  entschieden('freigabe','Wer gibt Änderungen der Prüfregeln frei?', 'agenten', jonas,
+  decided('freigabe','Wer gibt Änderungen der Prüfregeln frei?', 'agenten', jonas,
     'Das Team prüft neue Regeln vor der Freigabe', 'An denselben Testfällen kann das Team erkennen, welche Fehler die neue Regel übersieht. Das kostet Zeit, macht die Entscheidung aber nachvollziehbar.',1)
-  entschieden('konto','Wie sichern wir die Anmeldung ab?', 'zugang', david,
+  decided('konto','Wie sichern wir die Anmeldung ab?', 'zugang', david,
     'Zweiter Faktor für alle Mitglieder', 'Neben dem Passwort soll eine zweite Bestätigung nötig sein. Offen bleibt die Wiederherstellung bei Geräteverlust.',3)
-  const vorstellung=frage('neu-bei-mitte','Hallo, ich bin Sara', '', sara,
+  const introduction=question('neu-bei-mitte','Hallo, ich bin Sara', '', sara,
     'Ich recherchiere gerne und möchte herausfinden, wie wir die Quellen zu einem Vorschlag verständlich erklären können.',[],40)
-  vorstellung.vorstellung=true
-  const aufgaben = [
+  introduction.vorstellung=true
+  const tasks = [
     {id:'a1',projekt:'agenten',titel:'Beispielquellen auswählen',person:sara,fertig:true},
     {id:'a2',projekt:'agenten',titel:'Ansicht für die Freigabe entwerfen',person:lea,frage:'freigabe',
-      hilfe:{faehigkeiten:'Design',aufwand:'2 Stunden',kontakt:lea,einstieg:false,zeit:jetzt-900000}},
+      hilfe:{faehigkeiten:'Design',aufwand:'2 Stunden',kontakt:lea,einstieg:false,zeit:now-900000}},
     {id:'a3',projekt:'werkstatt',titel:'Ersten Besuch mit neuen Mitgliedern testen',person:lea,
-      hilfe:{faehigkeiten:'Bedienung testen',aufwand:'20 Minuten',kontakt:lea,einstieg:true,zeit:jetzt-600000}},
+      hilfe:{faehigkeiten:'Bedienung testen',aufwand:'20 Minuten',kontakt:lea,einstieg:true,zeit:now-600000}},
     {id:'a4',projekt:'zugang',titel:'Wiederherstellung des Zugangs skizzieren',person:david,frage:'konto'}
   ]
-  return {projekte, fragen, aufgaben}
+  return {projekte: projects, fragen: questions, aufgaben: tasks}
 }

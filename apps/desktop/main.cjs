@@ -2,71 +2,72 @@ const {app, BrowserWindow, WebContentsView, screen, ipcMain, Notification, shell
 const {existsSync, readFileSync, writeFileSync, renameSync, rmSync} = require('node:fs')
 const {join} = require('node:path')
 const {readFile} = require('node:fs/promises')
-const {ursprung, intern, arbeitsbereich, videoraum, direktlink, extern} = require('./adressen.cjs')
-const {aktualisierung} = require('./aktualisierung.cjs')
-const {hinweisBetreff, hintergrund, neueNachrichten, neueHinweise, nachrichtMeldung, hinweisMeldung} = require('./nachrichten.cjs')
-const {anruffenster} = require('./anruffenster.cjs')
-const {zentriert} = require('./fenstergroesse.cjs')
-const {menue} = require('./menue.cjs')
-const {seitensuche, position: suchlage} = require('./suche.cjs')
-const {zuruecksetzen: profilLeeren} = require('./profil.cjs')
+const {ursprung: origin, intern: internal, arbeitsbereich: workspace, videoRoom, directLink, extern} = require('./addresses.cjs')
+const {aktualisierung: update} = require('./update.cjs')
+const {hinweisBetreff: noticeSubject, hintergrund: background, newMessages, newNotices, messageStatusMessage, noticeStatusMessage} = require('./messages.cjs')
+const {anruffenster: callWindow} = require('./call-window.cjs')
+const {centered} = require('./window-size.cjs')
+const {menue: menu} = require('./menu.cjs')
+const {seitensuche: pageSearch, position: searchPosition} = require('./search.cjs')
+const {zuruecksetzen: clearProfile} = require('./profile.cjs')
 const {mitteVersion, windowsUpdates} = require('./package.json')
-const {browserziel} = require('./webziele.mjs')
+const {browserTarget} = require('./web-targets.mjs')
 const windows = process.platform === 'win32' ? require('./windows.cjs') : null
-const mac = process.platform === 'darwin' ? require('./profil-mac.cjs') : null
+const mac = process.platform === 'darwin' ? require('./profile-mac.cjs') : null
 
-const ort = ursprung(app.isPackaged, process.env.MITTE_TEST_ORT)
-const rahmen = 'mitte-app://lokal/fenster.html'
-const suchrahmen = 'mitte-app://lokal/suche.html'
+const place = origin(app.isPackaged, process.env.MITTE_TEST_ORT)
+const frame = 'mitte-app://lokal/window.html'
+const searchFrame = 'mitte-app://lokal/search.html'
 protocol.registerSchemesAsPrivileged([{scheme: 'mitte-app', privileges: {standard: true, secure: true}}])
-const gueltig = wert => typeof wert === 'string' && /^[2-6]$/.test(wert)
-let startziel = ort + '/os/', aufrufen
+const valid = value => typeof value === 'string' && /^[2-6]$/.test(value)
+let startTarget = place + '/os/', invoke
 
 windows?.registrieren(app)
 
-// Die Vorabversionen speicherten Einstellungen und Sitzungen unter dem alten Namen.
-// Explizite Testprofile sowie bereits eingerichtete Mitte-Profile haben Vorrang.
+// The pre-release versions stored settings and sessions under the old name.
+// Explicit test profiles and already set up Mitte profiles take precedence.
 if (process.platform === 'darwin' && app.isPackaged) {
-  const alt = join(app.getPath('appData'), 'MITTE OS')
-  const neu = join(app.getPath('appData'), 'Mitte')
-  const eingerichtet = ordner => existsSync(join(ordner, 'einstellungen.json')) ||
-    existsSync(join(ordner, 'Partitions', 'mitte-os'))
-  if (app.getPath('userData') === neu && !eingerichtet(neu) && eingerichtet(alt)) {
-    app.setPath('userData', alt)
-    app.setPath('sessionData', alt)
+  const old = join(app.getPath('appData'), 'MITTE OS')
+  const fresh = join(app.getPath('appData'), 'Mitte')
+  const configured = folder => existsSync(join(folder, 'einstellungen.json')) ||
+    existsSync(join(folder, 'Partitions', 'mitte-os'))
+  if (app.getPath('userData') === fresh && !configured(fresh) && configured(old)) {
+    app.setPath('userData', old)
+    app.setPath('sessionData', old)
   }
 }
 
 app.enableSandbox()
-// macOS zeigt die Auswahl der aktivierten Passwortmanager für mitte.de.
+// macOS shows the selection of enabled password managers for mitte.de.
 if (process.platform === 'darwin') app.configureWebAuthn({platformPasskeys: true})
-function uebernehmen(ziel) {
-  if (!ziel) return
-  if (aufrufen) aufrufen(ziel)
-  else startziel = ziel
+function adopt(target) {
+  if (!target) return
+  if (invoke) invoke(target)
+  else startTarget = target
 }
-app.on('open-url', (ereignis, adresse) => {
-  ereignis.preventDefault()
-  uebernehmen(direktlink(adresse, ort))
+app.on('open-url', (event, address) => {
+  event.preventDefault()
+  adopt(directLink(address, place))
 })
-// macOS übergibt normale Weblinks auch schon während des Programmstarts.
-app.on('will-continue-activity', (ereignis, typ) => {
-  if (typ === 'NSUserActivityTypeBrowsingWeb') ereignis.preventDefault()
+// macOS also passes normal web links while the program is still
+// starting.
+app.on('will-continue-activity', (event, type) => {
+  if (type === 'NSUserActivityTypeBrowsingWeb') event.preventDefault()
 })
-app.on('continue-activity', (ereignis, typ, _daten, details) => {
-  if (typ !== 'NSUserActivityTypeBrowsingWeb' || !details?.webpageURL?.startsWith('https:')) return
-  const ziel = direktlink(details.webpageURL, ort)
-  if (!ziel) return
-  ereignis.preventDefault()
-  uebernehmen(ziel)
+app.on('continue-activity', (event, type, _data, details) => {
+  if (type !== 'NSUserActivityTypeBrowsingWeb' || !details?.webpageURL?.startsWith('https:')) return
+  const target = directLink(details.webpageURL, place)
+  if (!target) return
+  event.preventDefault()
+  adopt(target)
 })
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  if (windows) uebernehmen(windows.startadresse(process.argv, ort))
-  app.on('second-instance', (_e, argumente) => {
-    const ziel = windows?.startadresse(argumente, ort)
-    if (ziel) uebernehmen(ziel)
-    else if (aufrufen) aufrufen()
+  if (windows) adopt(windows.startAddress(process.argv, place))
+  app.on('second-instance', (_e, args) => {
+    const target = windows?.startAddress(args, place)
+    if (target) adopt(target)
+    else if (invoke) invoke()
   })
   app.whenReady().then(start)
 }
@@ -74,653 +75,654 @@ else {
 function start() {
   app.setAboutPanelOptions({applicationName: 'Mitte', applicationVersion: mitteVersion,
     version: '', ...(windows ? {iconPath: join(windows.symbole(), '6.ico')} : {})})
-  // Eigene lokale Herkunft ohne allgemeinen Zugriff auf das Dateisystem.
-  protocol.handle('mitte-app', async anfrage => {
-    const {host, pathname} = new URL(anfrage.url)
+  // Separate local origin without general access to the file system.
+  protocol.handle('mitte-app', async request => {
+    const {host, pathname} = new URL(request.url)
     if (host !== 'lokal') return new Response(null, {status: 404})
-    const motiv = windows && pathname.match(/^\/medien\/Windows-([2-6])\.ico$/)
-    if (motiv) {
-      const bild = await readFile(join(windows.symbole(), motiv[1] + '.ico'))
-      return new Response(bild, {headers: {'Content-Type': 'image/x-icon', 'X-Content-Type-Options': 'nosniff'}})
+    const motif = windows && pathname.match(/^\/media\/Windows-([2-6])\.ico$/)
+    if (motif) {
+      const image = await readFile(join(windows.symbole(), motif[1] + '.ico'))
+      return new Response(image, {headers: {'Content-Type': 'image/x-icon', 'X-Content-Type-Options': 'nosniff'}})
     }
-    if (!/^\/(?:(?:fenster|suche|freigabe)\.(?:html|css|js)|medien\/(?:(?:Tal|macOS-[2-6])\.webp|Wortmarke\.svg))$/.test(pathname)) {
+    if (!/^\/(?:(?:window|search|screen-share)\.(?:html|css|js)|media\/(?:(?:Tal|macOS-[2-6])\.webp|Wordmark\.svg))$/.test(pathname)) {
       return new Response(null, {status: 404})
     }
-    const formate = {html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', svg: 'image/svg+xml'}
-    const typ = formate[pathname.split('.').at(-1)]
-    const inhalt = await readFile(join(__dirname, pathname))
-    return new Response(inhalt, {headers: {'Content-Type': typ, 'X-Content-Type-Options': 'nosniff'}})
+    const formats = {html: 'text/html', js: 'text/javascript', css: 'text/css', webp: 'image/webp', svg: 'image/svg+xml'}
+    const type = formats[pathname.split('.').at(-1)]
+    const content = await readFile(join(__dirname, pathname))
+    return new Response(content, {headers: {'Content-Type': type, 'X-Content-Type-Options': 'nosniff'}})
   })
-  const profil = app.getPath('userData')
-  const datei = join(profil, 'einstellungen.json')
-  const neueAuswahl = join(profil, 'symbol-auswaehlen')
-  let auswahlOffen = existsSync(neueAuswahl)
-  const stand = mac && app.isPackaged ? mac.installation(process.execPath, app.getVersion()) : null
-  const installation = stand && {kennung: stand.kennung, version: stand.version}
-  let symbol, hinweise = true, postHinweise = false, wechsel = false
+  const profile = app.getPath('userData')
+  const file = join(profile, 'einstellungen.json')
+  const newSelection = join(profile, 'symbol-auswaehlen')
+  let selectionOpen = existsSync(newSelection)
+  const state = mac && app.isPackaged ? mac.installation(process.execPath, app.getVersion()) : null
+  const installation = state && {kennung: state.kennung, version: state.version}
+  let icon, notices = true, inboxNotices = false, change = false
   try {
-    const werte = JSON.parse(readFileSync(datei, 'utf8'))
-    if (gueltig(werte.symbol)) symbol = werte.symbol
-    hinweise = werte.hinweise !== false
-    postHinweise = werte.posteingang === true
-    if (stand && symbol && !auswahlOffen) {
-      auswahlOffen = mac.neuInstalliert(stand, werte.installation)
-      wechsel = !auswahlOffen && stand.kennung !== werte.installation?.kennung
+    const values = JSON.parse(readFileSync(file, 'utf8'))
+    if (valid(values.symbol)) icon = values.symbol
+    notices = values.hinweise !== false
+    inboxNotices = values.posteingang === true
+    if (state && icon && !selectionOpen) {
+      selectionOpen = mac.newlyInstalled(state, values.installation)
+      change = !selectionOpen && state.kennung !== values.installation?.kennung
     }
-  } catch { /* Erster Start oder unlesbare Einstellungen. */ }
+  } catch { /* First start or unreadable settings. */ }
 
-  const stil = readFileSync(join(__dirname, 'arbeitsbereich.css'), 'utf8')
-  const platz = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-  const schutz = {sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false}
-  let ersteAuswahl = !symbol || auswahlOffen
-  let startfenster = ersteAuswahl
-  const startlage = zentriert(platz, ersteAuswahl)
-  const fenster = new BrowserWindow({
-    title: 'Mitte', ...startlage, show: false,
-    minWidth: Math.min(720, platz.width), minHeight: Math.min(480, platz.height),
+  const style = readFileSync(join(__dirname, 'workspace.css'), 'utf8')
+  const space = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+  const guard = {sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false}
+  let firstSelection = !icon || selectionOpen
+  let startWindow = firstSelection
+  const startPosition = centered(space, firstSelection)
+  const view = new BrowserWindow({
+    title: 'Mitte', ...startPosition, show: false,
+    minWidth: Math.min(720, space.width), minHeight: Math.min(480, space.height),
     ...(windows ? {
       titleBarStyle: 'hidden', autoHideMenuBar: true,
       titleBarOverlay: {color: '#00000000', symbolColor: '#363533', height: 46},
-      icon: join(windows.symbole(), (symbol || '6') + '.ico')
+      icon: join(windows.symbole(), (icon || '6') + '.ico')
     } : {titleBarStyle: 'hiddenInset', trafficLightPosition: {x: 16, y: 18}}),
     backgroundColor: '#faf7ef',
-    webPreferences: {...schutz, preload: join(__dirname, 'bruecke.cjs')}
+    webPreferences: {...guard, preload: join(__dirname, 'bridge.cjs')}
   })
-  if (windows && ersteAuswahl) {
-    // Beim Anlegen rundet Windows den Rahmen bei gebrochener Skalierung nach außen.
-    const [breite, hoehe] = fenster.getContentSize()
-    if (breite > startlage.width || hoehe > startlage.height) {
-      fenster.setSize(startlage.width - Math.max(0, breite - startlage.width),
-        startlage.height - Math.max(0, hoehe - startlage.height))
+  if (windows && firstSelection) {
+    // On creation, Windows rounds the frame outward with fractional scaling.
+    const [width, height] = view.getContentSize()
+    if (width > startPosition.width || height > startPosition.height) {
+      view.setSize(startPosition.width - Math.max(0, width - startPosition.width),
+        startPosition.height - Math.max(0, height - startPosition.height))
     }
   }
-  const lokal = fenster.webContents
-  const macPasskey = !!mac && app.isPackaged && ort === 'https://mitte.de'
-  const ansicht = new WebContentsView({
-    // Der Klingelton muss auch ohne vorherigen Klick in der App zu hören sein.
-    webPreferences: {...schutz, partition: 'persist:mitte-os', autoplayPolicy: 'no-user-gesture-required', preload: join(__dirname, 'arbeitsbereich.cjs'),
+  const local = view.webContents
+  const macPasskey = !!mac && app.isPackaged && place === 'https://mitte.de'
+  const viewValue = new WebContentsView({
+    // The ringtone must be audible even without a prior click in the app.
+    webPreferences: {...guard, partition: 'persist:mitte-os', autoplayPolicy: 'no-user-gesture-required', preload: join(__dirname, 'workspace.cjs'),
       additionalArguments: macPasskey ? ['--mitte-passkey'] : []}
   })
-  const web = ansicht.webContents
-  const historie = web.navigationHistory
-  const sitzung = web.session
+  const web = viewValue.webContents
+  const history = web.navigationHistory
+  const session = web.session
   if (windows) {
-    const auswahl = optionen => dialog.showMessageBox(fenster, optionen)
-    sitzung.on('select-webauthn-account', (_e, details, antwort) => {
-      windows.passkeyAuswahl(web, ort, details, auswahl).then(antwort, () => antwort())
+    const selection = options => dialog.showMessageBox(view, options)
+    session.on('select-webauthn-account', (_e, details, reply) => {
+      windows.passkeySelection(web, place, details, selection).then(reply, () => reply())
     })
   }
-  const zustand = {seite: '', update: {}, hinweis: ''}
-  let bereit = false, waehlt = ersteAuswahl, seite = 'laden', ziel = startziel
-  let ablauf, anzahl = null, mitteilung, schliessen = '', beendet = false
-  const passkeyStoppen = macPasskey && require('./passkey-mac.cjs').anmelden({
-    ipcMain, web, fenster, ort, sichtbar: () => !schliessen && zustand.seite === 'web' && fenster.isVisible(),
+  const status = {seite: '', update: {}, hinweis: ''}
+  let ready = false, chooses = firstSelection, page = 'laden', target = startTarget
+  let expiry, count = null, notice, closeEntry = '', ended = false
+  const stopPasskey = macPasskey && require('./passkey-mac.cjs').anmelden({
+    ipcMain, web, fenster: view, ort: place, sichtbar: () => !closeEntry && status.seite === 'web' && view.isVisible(),
     laden: () => require(join(process.resourcesPath, '..', 'Frameworks', 'Mitte-Passkey.node'))
   })
 
-  let vorherigeGroesse, meldung, meldungBereit = false, warImArbeitsbereich
-  let sucheAnsicht, sucheBereit = false, sucheStand, sucheFokus = false, suchePfad = ''
-  function fenstergroesse(kompakt) {
-    if (fenster.isFullScreen()) {
-      vorherigeGroesse = undefined
+  let previousSize, statusMessage, statusMessageReady = false, wasInWorkspace
+  let searchView, searchReady = false, searchState, searchFocus = false, searchPath = ''
+  function windowSize(compact) {
+    if (view.isFullScreen()) {
+      previousSize = undefined
       return
     }
-    const bisher = fenster.getBounds()
-    const flaeche = screen.getDisplayMatching(bisher).workArea
-    if (kompakt) {
-      vorherigeGroesse = bisher
-      fenster.setBounds(zentriert(flaeche, true))
+    const previous = view.getBounds()
+    const surface = screen.getDisplayMatching(previous).workArea
+    if (compact) {
+      previousSize = previous
+      view.setBounds(centered(surface, true))
       return
     }
-    const alt = vorherigeGroesse
-    vorherigeGroesse = undefined
-    const sichtbar = alt && screen.getAllDisplays().some(({workArea: p}) =>
-      alt.x >= p.x && alt.y >= p.y && alt.x + alt.width <= p.x + p.width && alt.y + alt.height <= p.y + p.height)
-    fenster.setBounds(sichtbar ? alt : zentriert(flaeche))
+    const old = previousSize
+    previousSize = undefined
+    const visible = old && screen.getAllDisplays().some(({workArea: p}) =>
+      old.x >= p.x && old.y >= p.y && old.x + old.width <= p.x + p.width && old.y + old.height <= p.y + p.height)
+    view.setBounds(visible ? old : centered(surface))
   }
 
-  ansicht.setVisible(false)
-  ansicht.setBackgroundColor('#faf7ef')
-  fenster.contentView.addChildView(ansicht)
-  function groesse() {
-    const [width, hoehe] = fenster.getContentSize()
-    ansicht.setBounds({x: 0, y: 0, width, height: hoehe})
-    if (meldung) {
-      const breite = zustand.hinweis ? 456 : 116
-      meldung.setBounds({x: width - breite - (windows ? 152 : 12), y: 12, width: breite, height: 28})
+  viewValue.setVisible(false)
+  viewValue.setBackgroundColor('#faf7ef')
+  view.contentView.addChildView(viewValue)
+  function size() {
+    const [width, height] = view.getContentSize()
+    viewValue.setBounds({x: 0, y: 0, width, height: height})
+    if (statusMessage) {
+      const targetWidth = status.hinweis ? 456 : 116
+      statusMessage.setBounds({x: width - targetWidth - (windows ? 152 : 12), y: 12, width: targetWidth, height: 28})
     }
-    if (sucheAnsicht) sucheAnsicht.setBounds(suchlage(width, hoehe))
+    if (searchView) searchView.setBounds(searchPosition(width, height))
   }
-  groesse()
-  fenster.on('resize', groesse)
+  size()
+  view.on('resize', size)
 
-  let menueOeffnen
-  function sucheZeigen(wert) {
-    sucheStand = wert
-    if (wert.fokus) sucheFokus = true
-    const sichtbar = zustand.seite === 'web' && wert.offen
-    if (!sichtbar) {
-      sucheFokus = false
-      if (sucheAnsicht && sucheBereit) {
-        sucheAnsicht.setVisible(false)
-        if (!wert.begriff) sucheAnsicht.webContents.send('suche', wert)
+  let openMenu
+  function showSearch(value) {
+    searchState = value
+    if (value.fokus) searchFocus = true
+    const visible = status.seite === 'web' && value.offen
+    if (!visible) {
+      searchFocus = false
+      if (searchView && searchReady) {
+        searchView.setVisible(false)
+        if (!value.begriff) searchView.webContents.send('suche', value)
       }
       return
     }
-    if (!sucheAnsicht) {
-      sucheAnsicht = new WebContentsView({
-        webPreferences: {...schutz, transparent: true, preload: join(__dirname, 'suche-bruecke.cjs')}
+    if (!searchView) {
+      searchView = new WebContentsView({
+        webPreferences: {...guard, transparent: true, preload: join(__dirname, 'search-bridge.cjs')}
       })
-      sucheAnsicht.setBackgroundColor('#00000000')
-      sucheAnsicht.setVisible(false)
-      fenster.contentView.addChildView(sucheAnsicht)
-      sucheAnsicht.webContents.on('will-navigate', e => e.preventDefault())
-      sucheAnsicht.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
-      if (windows && menueOeffnen) windows.altTaste(sucheAnsicht.webContents, menueOeffnen)
-      sucheAnsicht.webContents.loadURL(suchrahmen)
+      searchView.setBackgroundColor('#00000000')
+      searchView.setVisible(false)
+      view.contentView.addChildView(searchView)
+      searchView.webContents.on('will-navigate', e => e.preventDefault())
+      searchView.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
+      if (windows && openMenu) windows.oldButton(searchView.webContents, openMenu)
+      searchView.webContents.loadURL(searchFrame)
     }
-    if (!sucheBereit) return
-    groesse()
-    sucheAnsicht.setVisible(true)
-    const mitFokus = sucheFokus
-    sucheFokus = false
-    if (mitFokus) sucheAnsicht.webContents.focus()
-    sucheAnsicht.webContents.send('suche', {...wert, fokus: mitFokus})
+    if (!searchReady) return
+    size()
+    searchView.setVisible(true)
+    const withFocus = searchFocus
+    searchFocus = false
+    if (withFocus) searchView.webContents.focus()
+    searchView.webContents.send('suche', {...value, fokus: withFocus})
   }
-  const suche = seitensuche(web, sucheZeigen)
+  const search = pageSearch(web, showSearch)
 
-  // Nur bei Bedarf schwebt eine kleine lokale Fläche über dem Arbeitsbereich.
-  // Somit bleibt die Installation unter Kontrolle der App, auch auf der Anmeldeseite.
-  function meldungZeigen() {
-    const sichtbar = zustand.seite === 'web' && !!(zustand.update.bereit || zustand.hinweis)
-    if (sichtbar && !meldung) {
-      meldung = new WebContentsView({webPreferences: {...schutz, transparent: true, preload: join(__dirname, 'bruecke.cjs')}})
-      meldung.setBackgroundColor('#00000000')
-      meldung.setVisible(false)
-      fenster.contentView.addChildView(meldung)
-      meldung.webContents.on('will-navigate', e => e.preventDefault())
-      meldung.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
-      meldung.webContents.loadURL(rahmen + '#meldung')
+  // A small local surface floats over the workspace only when needed. This keeps
+  // installation under the app's control, even on the login page.
+  function showStatusMessage() {
+    const visible = status.seite === 'web' && !!(status.update.bereit || status.hinweis)
+    if (visible && !statusMessage) {
+      statusMessage = new WebContentsView({webPreferences: {...guard, transparent: true, preload: join(__dirname, 'bridge.cjs')}})
+      statusMessage.setBackgroundColor('#00000000')
+      statusMessage.setVisible(false)
+      view.contentView.addChildView(statusMessage)
+      statusMessage.webContents.on('will-navigate', e => e.preventDefault())
+      statusMessage.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
+      statusMessage.webContents.loadURL(frame + '#meldung')
     }
-    if (!meldungBereit) return
-    groesse()
-    meldung.setVisible(sichtbar)
-    if (sichtbar) meldung.webContents.send('zustand', zustand)
+    if (!statusMessageReady) return
+    size()
+    statusMessage.setVisible(visible)
+    if (visible) statusMessage.webContents.send('zustand', status)
   }
 
-  function erreichbar(richtung) {
-    if (zustand.seite !== 'web' || !historie.canGoToOffset(richtung)) return false
-    const eintrag = historie.getEntryAtIndex(historie.getActiveIndex() + richtung)
-    return intern(eintrag?.url, ort)
+  function reachable(direction) {
+    if (status.seite !== 'web' || !history.canGoToOffset(direction)) return false
+    const entry = history.getEntryAtIndex(history.getActiveIndex() + direction)
+    return internal(entry?.url, place)
   }
-  function anordnung() {
-    if (!intern(web.getURL(), ort)) return
+  function arrangement() {
+    if (!internal(web.getURL(), place)) return
     web.send('anordnung', {
-      zurueck: erreichbar(-1), vor: erreichbar(1), zoom: web.zoomFactor, update: !!zustand.update.bereit
+      zurueck: reachable(-1), vor: reachable(1), zoom: web.zoomFactor, update: !!status.update.bereit
     })
   }
-  function darstellen() {
-    if (!bereit || lokal.isDestroyed() || web.isDestroyed()) return
-    const vorher = zustand.seite
-    zustand.seite = waehlt ? 'auswahl' : seite
-    if (vorher !== zustand.seite) {
-      if (zustand.seite !== 'web') suche.schliessen(false)
-      ansicht.setVisible(zustand.seite === 'web')
-      if (zustand.seite === 'web') web.focus()
-      else lokal.focus()
+  function render() {
+    if (!ready || local.isDestroyed() || web.isDestroyed()) return
+    const before = status.seite
+    status.seite = chooses ? 'auswahl' : page
+    if (before !== status.seite) {
+      if (status.seite !== 'web') search.schliessen(false)
+      viewValue.setVisible(status.seite === 'web')
+      if (status.seite === 'web') web.focus()
+      else local.focus()
     }
-    lokal.send('zustand', {...zustand, symbol, ersteAuswahl})
-    anordnung()
-    meldungZeigen()
+    local.send('zustand', {...status, symbol: icon, ersteAuswahl: firstSelection})
+    arrangement()
+    showStatusMessage()
   }
-  function melden(text) {
-    clearTimeout(ablauf)
-    zustand.hinweis = text
-    darstellen()
-    if (text) ablauf = setTimeout(() => melden(''), 6500)
+  function report(text) {
+    clearTimeout(expiry)
+    status.hinweis = text
+    render()
+    if (text) expiry = setTimeout(() => report(''), 6500)
   }
-  function zeigen() {
-    if (fenster.isDestroyed()) return
-    if (fenster.isMinimized()) fenster.restore()
-    fenster.show()
-    if (windows) fenster.focus()
-    if (zustand.seite === 'web' && !web.isDestroyed()) web.focus()
+  function show() {
+    if (view.isDestroyed()) return
+    if (view.isMinimized()) view.restore()
+    view.show()
+    if (windows) view.focus()
+    if (status.seite === 'web' && !web.isDestroyed()) web.focus()
   }
-  function sichern(nummer, benachrichtigen, uebernehmen = false, post = postHinweise) {
+  function backUp(number, notify, adopt = false, mails = inboxNotices) {
     try {
-      const werte = {symbol: nummer, hinweise: benachrichtigen, posteingang: post}
-      if (installation && (uebernehmen || !ersteAuswahl)) werte.installation = installation
-      writeFileSync(datei + '.neu', JSON.stringify(werte), {mode: 0o600})
-      renameSync(datei + '.neu', datei)
-      if (auswahlOffen && uebernehmen) {
-        rmSync(neueAuswahl, {force: true})
-        auswahlOffen = false
+      const values = {symbol: number, hinweise: notify, posteingang: mails}
+      if (installation && (adopt || !firstSelection)) values.installation = installation
+      writeFileSync(file + '.neu', JSON.stringify(values), {mode: 0o600})
+      renameSync(file + '.neu', file)
+      if (selectionOpen && adopt) {
+        rmSync(newSelection, {force: true})
+        selectionOpen = false
       }
-      symbol = nummer
-      hinweise = benachrichtigen
-      postHinweise = post
+      icon = number
+      notices = notify
+      inboxNotices = mails
       return true
     } catch {
-      melden('Die Auswahl konnte nicht gespeichert werden.')
+      report('Die Auswahl konnte nicht gespeichert werden.')
       return false
     }
   }
-  if (wechsel) sichern(symbol, hinweise)
-  const taskleiste = windows?.taskleiste(fenster, zeigen, melden)
-  function dock(nummer = symbol || '6') {
-    taskleiste?.vorschau(nummer)
-    app.dock?.setIcon(join(__dirname, 'medien', nummer + '.png'))
-    app.dock?.setBadge(anzahl ? String(anzahl) : '')
+  if (change) backUp(icon, notices)
+  const taskbar = windows?.taskbar(view, show, report)
+  function dock(number = icon || '6') {
+    taskbar?.vorschau(number)
+    app.dock?.setIcon(join(__dirname, 'medien', number + '.png'))
+    app.dock?.setBadge(count ? String(count) : '')
   }
-  function auswahlSchliessen(uebernehmen = false) {
-    if (!waehlt || !symbol || (ersteAuswahl && !uebernehmen)) return
+  function closeSelection(adopt = false) {
+    if (!chooses || !icon || (firstSelection && !adopt)) return
     dock()
-    waehlt = false
-    if (!windows || startfenster) fenstergroesse(false)
-    startfenster = false
-    ersteAuswahl = false
-    darstellen()
+    chooses = false
+    if (!windows || startWindow) windowSize(false)
+    startWindow = false
+    firstSelection = false
+    render()
   }
-  let gespeichert = Promise.resolve()
-  function dauerhaft(gewaehlt) {
-    if (taskleiste) return taskleiste.dauerhaft(symbol || '6')
-    if (!app.isPackaged || process.platform !== 'darwin' || !symbol) return
-    const {finderSymbol} = require('./symbol.cjs')
-    const nummer = symbol
-    gespeichert = gespeichert.then(() => finderSymbol(process.execPath, nummer, gewaehlt)).catch(() => {
-      if (!schliessen) melden('Für das dauerhafte Symbol braucht Mitte Schreibzugriff auf die App.')
+  let saved = Promise.resolve()
+  function permanent(chosen) {
+    if (taskbar) return taskbar.dauerhaft(icon || '6')
+    if (!app.isPackaged || process.platform !== 'darwin' || !icon) return
+    const {finderIcon} = require('./icon.cjs')
+    const number = icon
+    saved = saved.then(() => finderIcon(process.execPath, number, chosen)).catch(() => {
+      if (!closeEntry) report('Für das dauerhafte Symbol braucht Mitte Schreibzugriff auf die App.')
     })
   }
   dock()
-  if (!ersteAuswahl) dauerhaft(false)
-  function waehlen(nummer) {
-    if (!waehlt || !gueltig(nummer) || !sichern(nummer, hinweise, true)) return
-    const einrichten = ersteAuswahl
-    dauerhaft(true)
-    auswahlSchliessen(true)
-    if (einrichten || ['', 'about:blank'].includes(web.getURL())) laden(ziel)
+  if (!firstSelection) permanent(false)
+  function choose(number) {
+    if (!chooses || !valid(number) || !backUp(number, notices, true)) return
+    const setUp = firstSelection
+    permanent(true)
+    closeSelection(true)
+    if (setUp || ['', 'about:blank'].includes(web.getURL())) load(target)
   }
 
-  const abgleichen = neueNachrichten()
-  const postAbgleichen = neueHinweise()
-  let postAnzahl = 0, postMitteilung
-  function zurueckziehen() {
-    mitteilung?.close()
-    mitteilung = undefined
+  const sync = newMessages()
+  const syncInbox = newNotices()
+  let inboxCount = 0, inboxMessage
+  function withdraw() {
+    notice?.close()
+    notice = undefined
   }
-  function postZurueckziehen() {
-    postMitteilung?.close()
-    postMitteilung = undefined
+  function withdrawMail() {
+    inboxMessage?.close()
+    inboxMessage = undefined
   }
-  function anzeigen(meldung, stand, vorher, setzen, istAktuell) {
-    if (!meldung || !Notification.isSupported()) return
-    vorher?.close()
-    const hinweis = new Notification({title: 'Mitte', body: meldung.text})
-    setzen(hinweis)
-    hinweis.once('click', () => {
-      if (!istAktuell(hinweis) || schliessen || web.isDestroyed()) return
-      if (seite !== 'web' || !arbeitsbereich(web.getURL(), ort)) return aufrufen(ort + '/os/' + meldung.pfad)
-      // Im geladenen Arbeitsbereich bleiben Entwürfe und Verlauf beim Seitenwechsel erhalten.
-      zeigen()
-      auswahlSchliessen()
-      web.send('mitteilung-oeffnen', meldung.pfad, stand?.konto, stand?.version)
+  function display(statusMessage, state, before, set, isCurrent) {
+    if (!statusMessage || !Notification.isSupported()) return
+    before?.close()
+    const notice = new Notification({title: 'Mitte', body: statusMessage.text})
+    set(notice)
+    notice.once('click', () => {
+      if (!isCurrent(notice) || closeEntry || web.isDestroyed()) return
+      if (page !== 'web' || !workspace(web.getURL(), place)) return invoke(place + '/os/' + statusMessage.pfad)
+      // In the loaded workspace, drafts and history are preserved when switching pages.
+      show()
+      closeSelection()
+      web.send('mitteilung-oeffnen', statusMessage.pfad, state?.konto, state?.version)
     })
-    hinweis.once('failed', () => {
-      if (istAktuell(hinweis)) melden('Bitte erlaube Mitteilungen für Mitte in den Systemeinstellungen.')
+    notice.once('failed', () => {
+      if (isCurrent(notice)) report('Bitte erlaube Mitteilungen für Mitte in den Systemeinstellungen.')
     })
-    hinweis.show()
+    notice.show()
   }
-  function zaehlen(wert, stand) {
-    const vorher = anzahl
-    anzahl = wert
-    if (vorher !== wert) taskleiste?.zaehlen(wert)
-    app.dock?.setBadge(wert ? String(wert) : '')
-    if (wert === null) {
-      postAnzahl = 0
-      abgleichen(null)
-      postAbgleichen(null)
-      zurueckziehen()
-      postZurueckziehen()
+  function countValue(value, state) {
+    const before = count
+    count = value
+    if (before !== value) taskbar?.count(value)
+    app.dock?.setBadge(value ? String(value) : '')
+    if (value === null) {
+      inboxCount = 0
+      sync(null)
+      syncInbox(null)
+      withdraw()
+      withdrawMail()
       return
     }
-    const aktiv = fenster.isFocused() && zustand.seite === 'web'
-    const neu = stand ? abgleichen(stand, aktiv) : []
-    const zahl = stand ? neu.length : vorher === null ? 0 : wert - vorher
-    if (!wert && aktiv) zurueckziehen()
-    if (hinweise && zahl > 0) {
-      const meldung = stand
-        ? nachrichtMeldung(neu)
-        : {text: zahl === 1 ? 'Eine neue Nachricht' : zahl + ' neue Nachrichten', pfad: 'nachrichten'}
-      anzeigen(meldung, stand, mitteilung, h => { mitteilung = h }, h => mitteilung === h)
+    const active = view.isFocused() && status.seite === 'web'
+    const fresh = state ? sync(state, active) : []
+    const number = state ? fresh.length : before === null ? 0 : value - before
+    if (!value && active) withdraw()
+    if (notices && number > 0) {
+      const statusMessage = state
+        ? messageStatusMessage(fresh)
+        : {text: number === 1 ? 'Eine neue Nachricht' : number + ' neue Nachrichten', pfad: 'nachrichten'}
+      display(statusMessage, state, notice, h => { notice = h }, h => notice === h)
     }
-    if (stand?.hinweise) {
-      postAnzahl = stand.hinweise.length
-      const neuePost = postAbgleichen(stand, aktiv)
-      if (!postAnzahl && aktiv) postZurueckziehen()
-      if (postHinweise && neuePost.length > 0) {
-        anzeigen(hinweisMeldung(neuePost), stand, postMitteilung, h => { postMitteilung = h }, h => postMitteilung === h)
+    if (state?.hinweise) {
+      inboxCount = state.hinweise.length
+      const newMail = syncInbox(state, active)
+      if (!inboxCount && active) withdrawMail()
+      if (inboxNotices && newMail.length > 0) {
+        display(noticeStatusMessage(newMail), state, inboxMessage, h => { inboxMessage = h }, h => inboxMessage === h)
       }
     }
   }
-  fenster.on('focus', () => {
-    if (!anzahl) zurueckziehen()
-    if (!postAnzahl) postZurueckziehen()
+  view.on('focus', () => {
+    if (!count) withdraw()
+    if (!inboxCount) withdrawMail()
   })
-  const eintrag = m => typeof m?.id === 'string' && m.id.length <= 128 &&
+  const entry = m => typeof m?.id === 'string' && m.id.length <= 128 &&
     typeof m.ziel === 'string' && /^nachrichten\/(?:gruppe-|mitglied-)(?:[\w.!~*'()-]|%[\da-fA-F]{2}){1,1000}$/.test(m.ziel)
-  const hinweisZiel = /^(?:aufgabe|projekt|frage|entscheidung|feedback)\/[a-zA-Z0-9_-]{1,64}(?:\?kommentar=[1-9]\d{0,5})?$|^wissen\/[a-zA-Z0-9_-]{1,64}(?:\/kommentare(?:\?kommentar=[1-9]\d{0,5})?)?$/
-  const themaPfad = /^(?:aufgabe|projekt|frage|entscheidung|feedback|wissen)\/[a-zA-Z0-9_-]{1,64}$/
-  const hinweisEintrag = h => typeof h?.id === 'string' && /^\d{1,20}$/.test(h.id) &&
-    typeof h.art === 'string' && Object.hasOwn(hinweisBetreff, h.art) &&
-    typeof h.ziel === 'string' && hinweisZiel.test(h.ziel)
-  const zaehler = hintergrund(sitzung, ort, zaehlen, eintrag, hinweisEintrag)
-  const ausWeb = e => !web.isDestroyed() && e.sender === web && e.senderFrame === web.mainFrame &&
-    intern(e.senderFrame?.url, ort)
-  const vertraut = e => ausWeb(e) && arbeitsbereich(e.senderFrame?.url, ort)
-  ipcMain.on('nachrichten', (e, wert, stand) => {
-    if (!vertraut(e) || !Number.isSafeInteger(wert) || wert < 0) return
-    const passt = stand?.konto && Array.isArray(stand.post) && stand.post.every(eintrag) &&
-      (!stand.offen || eintrag({...stand.offen, id: stand.offen.id ?? ''})) &&
-      (stand.hinweise === undefined || (Array.isArray(stand.hinweise) && stand.hinweise.every(hinweisEintrag))) &&
-      (stand.thema === undefined || (typeof stand.thema === 'string' && themaPfad.test(stand.thema)))
-    zaehlen(wert, passt ? stand : undefined)
+  const noticeTarget = /^(?:aufgabe|projekt|frage|entscheidung|feedback)\/[a-zA-Z0-9_-]{1,64}(?:\?kommentar=[1-9]\d{0,5})?$|^wissen\/[a-zA-Z0-9_-]{1,64}(?:\/kommentare(?:\?kommentar=[1-9]\d{0,5})?)?$/
+  const topicPath = /^(?:aufgabe|projekt|frage|entscheidung|feedback|wissen)\/[a-zA-Z0-9_-]{1,64}$/
+  const noticeEntry = h => typeof h?.id === 'string' && /^\d{1,20}$/.test(h.id) &&
+    typeof h.art === 'string' && Object.hasOwn(noticeSubject, h.art) &&
+    typeof h.ziel === 'string' && noticeTarget.test(h.ziel)
+  const counter = background(session, place, countValue, entry, noticeEntry)
+  const fromWeb = e => !web.isDestroyed() && e.sender === web && e.senderFrame === web.mainFrame &&
+    internal(e.senderFrame?.url, place)
+  const trusted = e => fromWeb(e) && workspace(e.senderFrame?.url, place)
+  ipcMain.on('nachrichten', (e, value, state) => {
+    if (!trusted(e) || !Number.isSafeInteger(value) || value < 0) return
+    const matches = state?.konto && Array.isArray(state.post) && state.post.every(entry) &&
+      (!state.offen || entry({...state.offen, id: state.offen.id ?? ''})) &&
+      (state.hinweise === undefined || (Array.isArray(state.hinweise) && state.hinweise.every(noticeEntry))) &&
+      (state.thema === undefined || (typeof state.thema === 'string' && topicPath.test(state.thema)))
+    countValue(value, matches ? state : undefined)
   })
-  ipcMain.on('verdeckt', (e, wert) => {
-    if (!vertraut(e)) return
-    if (wert === true) zaehler.starten()
-    else zaehler.stoppen()
+  ipcMain.on('verdeckt', (e, value) => {
+    if (!trusted(e)) return
+    if (value === true) counter.starten()
+    else counter.stoppen()
   })
 
-  // Die Meldung nennt wie bei Nachrichten keinen Namen. Wer anruft, steht in der App.
-  let anrufhinweis, huepfen
-  function anrufBeenden() {
-    anrufhinweis?.close()
-    if (huepfen !== undefined) app.dock?.cancelBounce(huepfen)
-    if (windows && !fenster.isDestroyed()) fenster.flashFrame(false)
-    anrufhinweis = huepfen = undefined
+  // As with messages, the notification names nobody. The app shows who is calling.
+  let callNotice, bounce
+  function endCall() {
+    callNotice?.close()
+    if (bounce !== undefined) app.dock?.cancelBounce(bounce)
+    if (windows && !view.isDestroyed()) view.flashFrame(false)
+    callNotice = bounce = undefined
   }
-  function anrufMelden() {
-    anrufBeenden()
-    if (!hinweise || (fenster.isFocused() && zustand.seite === 'web')) return
-    huepfen = app.dock?.bounce('critical')
-    if (windows) fenster.flashFrame(true)
+  function reportCall() {
+    endCall()
+    if (!notices || (view.isFocused() && status.seite === 'web')) return
+    bounce = app.dock?.bounce('critical')
+    if (windows) view.flashFrame(true)
     if (!Notification.isSupported()) return
-    anrufhinweis = new Notification({title: 'Mitte', body: 'Eingehender Anruf'})
-    anrufhinweis.once('click', zeigen)
-    anrufhinweis.show()
+    callNotice = new Notification({title: 'Mitte', body: 'Eingehender Anruf'})
+    callNotice.once('click', show)
+    callNotice.show()
   }
-  ipcMain.on('anruf', (e, wert) => {
-    if (!vertraut(e)) return
-    if (wert === true) anrufMelden()
-    else anrufBeenden()
+  ipcMain.on('anruf', (e, value) => {
+    if (!trusted(e)) return
+    if (value === true) reportCall()
+    else endCall()
   })
 
-  function zurAnmeldung() {
-    suche.zuruecksetzen()
-    anrufBeenden()
-    anruf.schliessen()
-    zaehler.stoppen()
-    zaehlen(null)
-    ziel = ort + '/os/'
-    seite = 'laden'
-    if (warImArbeitsbereich) {
-      ziel = ort + '/anmelden'
+  function toSignIn() {
+    search.zuruecksetzen()
+    endCall()
+    call.schliessen()
+    counter.stoppen()
+    countValue(null)
+    target = place + '/os/'
+    page = 'laden'
+    if (wasInWorkspace) {
+      target = place + '/anmelden'
       ++navigation
-      warImArbeitsbereich = false
-      if (!windows && !waehlt) fenstergroesse(true)
-      waehlt = ersteAuswahl = auswahlOffen = true
-      try { writeFileSync(neueAuswahl, '', {mode: 0o600}) }
-      catch { melden('Die Einrichtung konnte nicht für den nächsten Start vorgemerkt werden.') }
+      wasInWorkspace = false
+      if (!windows && !chooses) windowSize(true)
+      chooses = firstSelection = selectionOpen = true
+      try { writeFileSync(newSelection, '', {mode: 0o600}) }
+      catch { report('Die Einrichtung konnte nicht für den nächsten Start vorgemerkt werden.') }
       dock()
-      darstellen()
+      render()
       web.loadURL('about:blank').catch(() => {})
       return
     }
-    darstellen()
-    setImmediate(() => laden(ort + '/anmelden'))
+    render()
+    setImmediate(() => load(place + '/anmelden'))
   }
   let navigation = 0
-  function laden(url) {
-    if (!intern(url, ort) || web.isDestroyed() || schliessen) return
-    if (arbeitsbereich(url, ort)) ziel = url
-    if (seite === 'fehler') { seite = 'laden'; darstellen() }
-    const vorgang = ++navigation
-    web.loadURL(url).catch(fehler => {
-      if (vorgang === navigation && fehler.code !== 'ERR_ABORTED' && fehler.errno !== -3 && !web.isDestroyed()) netzfehler()
+  function load(url) {
+    if (!internal(url, place) || web.isDestroyed() || closeEntry) return
+    if (workspace(url, place)) target = url
+    if (page === 'fehler') { page = 'laden'; render() }
+    const operation = ++navigation
+    web.loadURL(url).catch(error => {
+      if (operation === navigation && error.code !== 'ERR_ABORTED' && error.errno !== -3 && !web.isDestroyed()) networkError()
     })
   }
-  aufrufen = url => {
-    // Ohne Anmeldung öffnet das Hauptfenster den Raum und fragt zuerst nach den Zugangsdaten.
-    if (url && warImArbeitsbereich && videoraum(url, ort)) return anruf.oeffnen(url)
-    imHauptfenster(url)
+  invoke = url => {
+    // Without a login, the main window opens the room and asks for credentials first.
+    if (url && wasInWorkspace && videoRoom(url, place)) return call.oeffnen(url)
+    inMainWindow(url)
   }
-  function imHauptfenster(url) {
-    zeigen()
+  function inMainWindow(url) {
+    show()
     if (!url) return
-    ziel = url
-    if (symbol && bereit && !ersteAuswahl) {
-      auswahlSchliessen()
-      laden(url)
+    target = url
+    if (icon && ready && !firstSelection) {
+      closeSelection()
+      load(url)
     }
   }
-  function verlauf(richtung) {
-    if (!erreichbar(richtung)) return
-    historie.goToOffset(richtung)
+  function timeline(direction) {
+    if (!reachable(direction)) return
+    history.goToOffset(direction)
     web.focus()
   }
-  function netzfehler() {
-    zaehler.stoppen()
-    seite = 'fehler'
-    darstellen()
+  function networkError() {
+    counter.stoppen()
+    page = 'fehler'
+    render()
   }
 
-  ipcMain.on('verlauf', (e, richtung) => {
-    if (ausWeb(e) && (richtung === -1 || richtung === 1)) verlauf(richtung)
+  ipcMain.on('verlauf', (e, direction) => {
+    if (fromWeb(e) && (direction === -1 || direction === 1)) timeline(direction)
   })
   if (windows) {
-    menueOeffnen = () => {
-      if (fenster.isFocused()) require('electron').Menu.getApplicationMenu()?.popup({window: fenster, x: 10, y: 44})
+    openMenu = () => {
+      if (view.isFocused()) require('electron').Menu.getApplicationMenu()?.popup({window: view, x: 10, y: 44})
     }
     ipcMain.on('menue', e => {
-      if (ausWeb(e) && zustand.seite === 'web') menueOeffnen()
+      if (fromWeb(e) && status.seite === 'web') openMenu()
     })
-    for (const inhalt of [lokal, web]) windows.altTaste(inhalt, menueOeffnen)
+    for (const content of [local, web]) windows.oldButton(content, openMenu)
   }
-  web.on('before-input-event', (ereignis, taste) => {
-    if (taste.type !== 'keyDown' || taste.key !== 'F3' || taste.control || taste.meta || taste.alt ||
-        zustand.seite !== 'web' || schliessen) return
-    ereignis.preventDefault()
-    suche.weiter(!taste.shift)
+  web.on('before-input-event', (event, button) => {
+    if (button.type !== 'keyDown' || button.key !== 'F3' || button.control || button.meta || button.alt ||
+        status.seite !== 'web' || closeEntry) return
+    event.preventDefault()
+    search.weiter(!button.shift)
   })
-  ipcMain.on('anordnung', e => { if (ausWeb(e)) anordnung() })
-  if (windows) fenster.on('app-command', (_e, befehl) => {
-    if (befehl === 'browser-backward') verlauf(-1)
-    if (befehl === 'browser-forward') verlauf(1)
+  ipcMain.on('anordnung', e => { if (fromWeb(e)) arrangement() })
+  if (windows) view.on('app-command', (_e, command) => {
+    if (command === 'browser-backward') timeline(-1)
+    if (command === 'browser-forward') timeline(1)
   })
-  fenster.on('swipe', (_e, richtung) => {
-    if (richtung === 'left' || richtung === 'right') verlauf(richtung === 'left' ? -1 : 1)
+  view.on('swipe', (_e, direction) => {
+    if (direction === 'left' || direction === 'right') timeline(direction === 'left' ? -1 : 1)
   })
   web.on('dom-ready', () => {
-    if (intern(web.getURL(), ort)) web.insertCSS(stil).catch(() => melden('Fensterdarstellung konnte nicht geladen werden.'))
+    if (internal(web.getURL(), place)) web.insertCSS(style).catch(() => report('Fensterdarstellung konnte nicht geladen werden.'))
   })
-  // Fremde Webseiten bekommen weder ein eigenes Electron-Fenster noch Zugriff auf die Brücke.
-  lokal.on('will-navigate', e => e.preventDefault())
-  lokal.setWindowOpenHandler(() => ({action: 'deny'}))
-  const kopieren = (inhalt, recht) => inhalt === web && recht === 'clipboard-sanitized-write' &&
-    web.isFocused() && arbeitsbereich(web.getURL(), ort)
-  const anruf = anruffenster({
-    sitzung, ort, schutz, ausserhalb, imBrowser, anmelden: imHauptfenster,
-    symbol: windows && (() => join(windows.symbole(), (symbol || '6') + '.ico')),
-    aufrufen(url) {
-      if (!arbeitsbereich(url, ort)) return false
-      if (web.getURL() === url) zeigen()
-      else aufrufen(url)
+  // External web pages get neither their own Electron window nor access to the bridge.
+  local.on('will-navigate', e => e.preventDefault())
+  local.setWindowOpenHandler(() => ({action: 'deny'}))
+  const copy = (content, permission) => content === web && permission === 'clipboard-sanitized-write' &&
+    web.isFocused() && workspace(web.getURL(), place)
+  const call = callWindow({
+    sitzung: session, ort: place, schutz: guard, outside, inBrowser, anmelden: inMainWindow,
+    symbol: windows && (() => join(windows.symbole(), (icon || '6') + '.ico')),
+    invoke(url) {
+      if (!workspace(url, place)) return false
+      if (web.getURL() === url) show()
+      else invoke(url)
       return true
     }
   })
-  sitzung.setPermissionRequestHandler((inhalt, recht, antwort, details) => {
-    if (kopieren(inhalt, recht)) return antwort(true)
-    anruf.anfragen(inhalt, recht, details).then(antwort, () => antwort(false))
+  session.setPermissionRequestHandler((content, permission, reply, details) => {
+    if (copy(content, permission)) return reply(true)
+    call.anfragen(content, permission, details).then(reply, () => reply(false))
   })
-  sitzung.setPermissionCheckHandler((inhalt, recht, herkunft, details) =>
-    kopieren(inhalt, recht) || (intern(herkunft, ort) && anruf.erlaubt(inhalt, recht, details)))
-  // Bei macOS-Passwortmanagern wählt man direkt im Systemdialog. Andere
-  // Geräte können die Kontenauswahl an Electron zurückgeben.
-  if (process.platform === 'darwin') sitzung.on('select-webauthn-account', async (_e, details, antwort) => {
-    let kennung
+  session.setPermissionCheckHandler((content, permission, provenance, details) =>
+    copy(content, permission) || (internal(provenance, place) && call.erlaubt(content, permission, details)))
+  // With macOS password managers you choose directly in the system
+  // dialog. Other devices can hand the account selection back to
+  // Electron.
+  if (process.platform === 'darwin') session.on('select-webauthn-account', async (_e, details, reply) => {
+    let identifier
     try {
       const {frame, relyingPartyId, accounts} = details
-      const gueltig = () => !web.isDestroyed() && frame && frame === web.mainFrame &&
-        intern(frame.url, ort) && relyingPartyId === new URL(ort).hostname && zustand.seite === 'web'
-      if (!gueltig() || !accounts.length || !fenster.isVisible()) return
-      const buttons = accounts.map((konto, i) => konto.name || konto.displayName || 'Konto ' + (i + 1))
-      const {response} = await dialog.showMessageBox(fenster, {
+      const valid = () => !web.isDestroyed() && frame && frame === web.mainFrame &&
+        internal(frame.url, place) && relyingPartyId === new URL(place).hostname && status.seite === 'web'
+      if (!valid() || !accounts.length || !view.isVisible()) return
+      const buttons = accounts.map((account, i) => account.name || account.displayName || 'Konto ' + (i + 1))
+      const {response} = await dialog.showMessageBox(view, {
         message: 'Passkey für ' + relyingPartyId + ' auswählen',
         buttons: [...buttons, 'Abbrechen'], cancelId: buttons.length, defaultId: buttons.length
       })
-      if (gueltig()) kennung = accounts[response]?.credentialId
-    } catch { /* Das Fenster kann während der Auswahl geschlossen werden. */ }
-    finally { antwort(kennung) }
+      if (valid()) identifier = accounts[response]?.credentialId
+    } catch { /* The window can be closed during the selection. */ }
+    finally { reply(identifier) }
   })
-  function ausserhalb(url) {
-    if (extern(url)) shell.openExternal(browserziel(url)).catch(() => melden('Der Link konnte nicht geöffnet werden.'))
+  function outside(url) {
+    if (extern(url)) shell.openExternal(browserTarget(url)).catch(() => report('Der Link konnte nicht geöffnet werden.'))
   }
-  function imBrowser(url) {
-    // Keine Sitzung oder sonstige Parameter an den externen Browser weitergeben.
-    if (videoraum(url, ort)) shell.openExternal(browserziel(ort + new URL(url).pathname))
-      .catch(() => melden('Der Browser konnte nicht geöffnet werden.'))
+  function inBrowser(url) {
+    // Do not pass a session or other parameters to the external browser.
+    if (videoRoom(url, place)) shell.openExternal(browserTarget(place + new URL(url).pathname))
+      .catch(() => report('Der Browser konnte nicht geöffnet werden.'))
   }
   web.setWindowOpenHandler(({url}) => {
-    if (videoraum(url, ort) && new URL(url).hash === '#browser' && arbeitsbereich(web.getURL(), ort)) imBrowser(url)
-    else if (videoraum(url, ort) && new URL(url).hash === '#direkt' && arbeitsbereich(web.getURL(), ort)) anruf.oeffnen(url, true)
-    else if (arbeitsbereich(url, ort)) aufrufen(url)
-    else ausserhalb(url)
+    if (videoRoom(url, place) && new URL(url).hash === '#browser' && workspace(web.getURL(), place)) inBrowser(url)
+    else if (videoRoom(url, place) && new URL(url).hash === '#direkt' && workspace(web.getURL(), place)) call.oeffnen(url, true)
+    else if (workspace(url, place)) invoke(url)
+    else outside(url)
     return {action: 'deny'}
   })
   web.on('will-navigate', e => {
-    // Die Weboberfläche wechselt nach dem Abmelden und bei Sitzungsablauf nach /.
-    // Direkt zur Anmeldung wechseln, bevor die öffentliche Startseite geladen wird.
-    if (e.url === ort + '/' && arbeitsbereich(web.getURL(), ort)) {
+    // The web interface navigates to / after logout and on session expiry. Go
+    // straight to login before the public home page loads.
+    if (e.url === place + '/' && workspace(web.getURL(), place)) {
       e.preventDefault()
-      zurAnmeldung()
+      toSignIn()
       return
     }
-    if (arbeitsbereich(web.getURL(), ort) && videoraum(e.url, ort)) {
+    if (workspace(web.getURL(), place) && videoRoom(e.url, place)) {
       e.preventDefault()
-      anruf.oeffnen(e.url)
+      call.oeffnen(e.url)
       return
     }
-    if (intern(e.url, ort)) return
+    if (internal(e.url, place)) return
     e.preventDefault()
-    ausserhalb(e.url)
+    outside(e.url)
   })
   web.on('will-redirect', e => {
-    if (e.isMainFrame && !intern(e.url, ort)) e.preventDefault()
+    if (e.isMainFrame && !internal(e.url, place)) e.preventDefault()
   })
   web.on('did-navigate', (_e, url, status) => {
-    // Nach Sitzungsablauf kann der Dienst direkt zur Anmeldung weiterleiten.
-    const imArbeitsbereich = arbeitsbereich(url, ort)
-    if (warImArbeitsbereich && imArbeitsbereich) suche.schliessen(false)
-    else suche.zuruecksetzen()
-    suchePfad = ''
+    // After the session expires, the service can redirect straight to login.
+    const inWorkspace = workspace(url, place)
+    if (wasInWorkspace && inWorkspace) search.schliessen(false)
+    else search.zuruecksetzen()
+    searchPath = ''
     if (url === 'about:blank') {
-      historie.clear()
-      if (seite === 'web') {
-        seite = 'laden'
-        darstellen()
-        laden(ziel)
+      history.clear()
+      if (page === 'web') {
+        page = 'laden'
+        render()
+        load(target)
       }
       return
     }
-    zaehler.stoppen()
-    if (!arbeitsbereich(url, ort)) zaehlen(null)
-    if (status >= 500) return netzfehler()
-    if (url === ort + '/') return zurAnmeldung()
-    // Leere Startseite, Anmeldeformulare und der vorige Kontobereich dürfen nie
-    // über Zurück oder Vorwärts wieder geöffnet werden.
-    if (!imArbeitsbereich) anruf.schliessen()
-    const anmeldung = ['/anmelden', '/zweiter-faktor', '/abmelden'].includes(new URL(url).pathname)
-    if (warImArbeitsbereich !== imArbeitsbereich || anmeldung) historie.clear()
-    warImArbeitsbereich = imArbeitsbereich
-    if (videoraum(url, ort)) {
-      // Ein Direktlink kann nach der Anmeldung hier landen. Anrufe laufen im eigenen Fenster.
-      anruf.oeffnen(url)
-      setImmediate(() => laden(ort + '/os/'))
+    counter.stoppen()
+    if (!workspace(url, place)) countValue(null)
+    if (status >= 500) return networkError()
+    if (url === place + '/') return toSignIn()
+    // The empty start page, login forms, and the previous account area must
+    // never be reopened via back or forward.
+    if (!inWorkspace) call.schliessen()
+    const signIn = ['/anmelden', '/zweiter-faktor', '/abmelden'].includes(new URL(url).pathname)
+    if (wasInWorkspace !== inWorkspace || signIn) history.clear()
+    wasInWorkspace = inWorkspace
+    if (videoRoom(url, place)) {
+      // A direct link can land here after login. Calls run in their own window.
+      call.oeffnen(url)
+      setImmediate(() => load(place + '/os/'))
       return
     }
-    if (imArbeitsbereich) ziel = url
-    suchePfad = URL.parse(url)?.pathname || ''
-    seite = 'web'
-    darstellen()
+    if (inWorkspace) target = url
+    searchPath = URL.parse(url)?.pathname || ''
+    page = 'web'
+    render()
   })
-  web.on('did-navigate-in-page', (_e, url, hauptseite) => {
-    if (!hauptseite) return
-    const pfad = URL.parse(url)?.pathname || ''
-    if (pfad !== suchePfad) {
-      suchePfad = pfad
-      suche.schliessen(false)
+  web.on('did-navigate-in-page', (_e, url, mainPage) => {
+    if (!mainPage) return
+    const path = URL.parse(url)?.pathname || ''
+    if (path !== searchPath) {
+      searchPath = path
+      search.schliessen(false)
     }
-    if (arbeitsbereich(url, ort)) ziel = url
-    darstellen()
+    if (workspace(url, place)) target = url
+    render()
   })
-  web.on('did-fail-load', (_e, code, _text, _url, hauptseite) => {
-    if (hauptseite && code !== -3) netzfehler()
+  web.on('did-fail-load', (_e, code, _text, _url, mainPage) => {
+    if (mainPage && code !== -3) networkError()
   })
-  web.on('render-process-gone', netzfehler)
+  web.on('render-process-gone', networkError)
 
-  const aktiv = app.isPackaged && (process.platform === 'darwin' || (windows && windowsUpdates))
-  const dienst = windows && aktiv ? windows.updatedienst() : autoUpdater
-  const updates = aktualisierung(dienst, wert => {
-    if (wert.installationsfehler) {
-      // Bei einem Installationsfehler die bisherige App wieder öffnen.
+  const active = app.isPackaged && (process.platform === 'darwin' || (windows && windowsUpdates))
+  const service = windows && active ? windows.updateService() : autoUpdater
+  const updates = update(service, value => {
+    if (value.installationsfehler) {
+      // Reopen the previous app on an installation error.
       app.relaunch()
       app.exit(1)
       return
     }
-    zustand.update = wert
-    melden(wert.text)
-  }, aktiv, !!windows)
+    status.update = value
+    report(value.text)
+  }, active, !!windows)
 
-  let bestaetigtGerade = false
-  async function zuruecksetzen() {
-    if (schliessen || bestaetigtGerade) return
-    zeigen()
-    bestaetigtGerade = true
+  let confirmingNow = false
+  async function reset() {
+    if (closeEntry || confirmingNow) return
+    show()
+    confirmingNow = true
     try {
-      const {response} = await dialog.showMessageBox(fenster, {
+      const {response} = await dialog.showMessageBox(view, {
         type: 'warning', message: windows ? 'Mitte auf diesem PC vollständig zurücksetzen?' : 'Mitte auf diesem Mac vollständig zurücksetzen?',
         detail: 'Die Anmeldung, lokale Daten, Einstellungen und das gewählte App-Symbol werden entfernt. Dein Konto, deine Nachrichten und deine Passkeys bleiben erhalten. Mitte startet anschließend mit der Symbolauswahl neu.',
         buttons: ['Abbrechen', 'Zurücksetzen'], defaultId: 0, cancelId: 0
       })
-      if (response === 1) beenden('zuruecksetzen')
-    } finally { bestaetigtGerade = false }
+      if (response === 1) finish('zuruecksetzen')
+    } finally { confirmingNow = false }
   }
-  // Auch vor Updates und dem Zurücksetzen schützt die Weboberfläche offene Entwürfe.
-  function beenden(art) {
-    if (schliessen || (art === 'update' && !updates.bereit)) return
-    schliessen = art
-    if (macPasskey) passkeyStoppen()
+  // The web interface also protects open drafts before updates and resets.
+  function finish(kind) {
+    if (closeEntry || (kind === 'update' && !updates.bereit)) return
+    closeEntry = kind
+    if (macPasskey) stopPasskey()
     web.close({waitForBeforeUnload: true})
   }
   web.on('will-prevent-unload', () => {
-    schliessen = ''
-    zeigen()
-    melden('Bitte warte, bis deine Änderungen gespeichert sind.')
+    closeEntry = ''
+    show()
+    report('Bitte warte, bis deine Änderungen gespeichert sind.')
   })
   web.on('destroyed', async () => {
-    zaehler.stoppen()
-    anruf.schliessen()
-    if (meldung && !meldung.webContents.isDestroyed()) meldung.webContents.close()
-    if (sucheAnsicht && !sucheAnsicht.webContents.isDestroyed()) sucheAnsicht.webContents.close()
-    await Promise.all([gespeichert, sitzung.cookies.flushStore().catch(() => {})])
-    if (schliessen === 'zuruecksetzen') {
-      zaehlen(null)
+    counter.stoppen()
+    call.schliessen()
+    if (statusMessage && !statusMessage.webContents.isDestroyed()) statusMessage.webContents.close()
+    if (searchView && !searchView.webContents.isDestroyed()) searchView.webContents.close()
+    await Promise.all([saved, session.cookies.flushStore().catch(() => {})])
+    if (closeEntry === 'zuruecksetzen') {
+      countValue(null)
       try {
-        await profilLeeren({
-          sitzung, profil, ordnerliste: mac?.profilordner(app.getPath('appData'), profil),
-          standardSymbol() {
-            if (taskleiste) return taskleiste.dauerhaft('6', true)
-            if (mac && app.isPackaged) return require('./symbol.cjs').finderSymbol(process.execPath, '6', true)
+        await clearProfile({
+          sitzung: session, profil: profile, ordnerliste: mac?.profileFolder(app.getPath('appData'), profile),
+          defaultIcon() {
+            if (taskbar) return taskbar.dauerhaft('6', true)
+            if (mac && app.isPackaged) return require('./icon.cjs').finderIcon(process.execPath, '6', true)
           }
         })
         app.relaunch()
@@ -728,104 +730,104 @@ function start() {
         dialog.showErrorBox('Zurücksetzen unvollständig', 'Einige lokale Daten oder das App-Symbol konnten nicht entfernt werden. Öffne Mitte und versuche es erneut.')
       }
     }
-    beendet = true
-    if (schliessen === 'update' && updates.bereit) updates.installieren()
+    ended = true
+    if (closeEntry === 'update' && updates.bereit) updates.installieren()
     else app.quit()
   })
   app.on('before-quit', e => {
-    if (beendet) return
+    if (ended) return
     e.preventDefault()
-    beenden('beenden')
+    finish('beenden')
   })
-  fenster.on('close', e => {
-    if (beendet) return
+  view.on('close', e => {
+    if (ended) return
     e.preventDefault()
-    if (windows && !taskleiste.imHintergrund) beenden('beenden')
-    else fenster.hide()
+    if (windows && !taskbar.imHintergrund) finish('beenden')
+    else view.hide()
   })
-  app.on('activate', zeigen)
+  app.on('activate', show)
 
-  ipcMain.on('suche', (e, aktion, wert) => {
-    if (schliessen || web.isDestroyed() || !sucheAnsicht || e.sender !== sucheAnsicht.webContents ||
-        e.senderFrame !== sucheAnsicht.webContents.mainFrame || e.senderFrame?.url !== suchrahmen) return
-    switch (aktion) {
+  ipcMain.on('suche', (e, action, value) => {
+    if (closeEntry || web.isDestroyed() || !searchView || e.sender !== searchView.webContents ||
+        e.senderFrame !== searchView.webContents.mainFrame || e.senderFrame?.url !== searchFrame) return
+    switch (action) {
       case 'bereit':
-        sucheBereit = true
-        if (sucheStand) sucheZeigen(sucheStand)
+        searchReady = true
+        if (searchState) showSearch(searchState)
         break
       case 'suchen':
-        if (zustand.seite === 'web') suche.suchen(wert)
+        if (status.seite === 'web') search.suchen(value)
         break
       case 'weiter':
-        if (zustand.seite === 'web') suche.weiter(wert !== false)
+        if (status.seite === 'web') search.weiter(value !== false)
         break
       case 'schliessen':
-        suche.schliessen(true)
+        search.schliessen(true)
         break
     }
   })
 
-  ipcMain.on('fenster', (e, aktion, wert) => {
-    if (schliessen || e.senderFrame !== e.sender.mainFrame) return
-    if (e.sender === meldung?.webContents && e.senderFrame?.url === rahmen + '#meldung') {
-      if (aktion === 'bereit') { meldungBereit = true; meldungZeigen() }
-      if (aktion === 'neustart' && zustand.seite === 'web') beenden('update')
+  ipcMain.on('fenster', (e, action, value) => {
+    if (closeEntry || e.senderFrame !== e.sender.mainFrame) return
+    if (e.sender === statusMessage?.webContents && e.senderFrame?.url === frame + '#meldung') {
+      if (action === 'bereit') { statusMessageReady = true; showStatusMessage() }
+      if (action === 'neustart' && status.seite === 'web') finish('update')
       return
     }
-    if (e.sender !== lokal || e.senderFrame?.url !== rahmen) return
-    switch (aktion) {
+    if (e.sender !== local || e.senderFrame?.url !== frame) return
+    switch (action) {
       case 'bereit':
-        bereit = true
-        darstellen()
-        zeigen()
-        if (!ersteAuswahl && seite === 'laden') laden(ziel)
+        ready = true
+        render()
+        show()
+        if (!firstSelection && page === 'laden') load(target)
         break
-      case 'vorschau': if (waehlt && gueltig(wert)) dock(wert); break
-      case 'symbol': waehlen(wert); break
-      case 'abbrechen': auswahlSchliessen(); break
-      case 'wiederholen': if (seite === 'fehler') laden(ziel); break
-      case 'neustart': beenden('update'); break
+      case 'vorschau': if (chooses && valid(value)) dock(value); break
+      case 'symbol': choose(value); break
+      case 'abbrechen': closeSelection(); break
+      case 'wiederholen': if (page === 'fehler') load(target); break
+      case 'neustart': finish('update'); break
     }
   })
-  menue({
-    zeigen, pruefen: updates.pruefen, hinweise, postHinweise, verlauf,
-    zuruecksetzen,
+  menu({
+    zeigen: show, pruefen: updates.pruefen, hinweise: notices, postHinweise: inboxNotices, verlauf: timeline,
+    zuruecksetzen: reset,
     suchen() {
-      if (zustand.seite !== 'web' || schliessen) return
-      zeigen()
-      suche.oeffnen()
+      if (status.seite !== 'web' || closeEntry) return
+      show()
+      search.oeffnen()
     },
-    weitersuchen(vorwaerts) {
-      if (zustand.seite !== 'web' || schliessen) return
-      zeigen()
-      suche.weiter(vorwaerts)
+    continueSearch(forwards) {
+      if (status.seite !== 'web' || closeEntry) return
+      show()
+      search.weiter(forwards)
     },
-    website: () => ausserhalb('https://mitte.de/#anfang'),
+    website: () => outside('https://mitte.de/#anfang'),
     auswahl() {
-      // Unter Windows kann schon setBounds(getBounds()) das Fenster vergrößern.
-      // Nach der Einrichtung bleibt die Symbolwahl im bestehenden Fenster.
-      if (!windows && !waehlt && !fenster.isFullScreen()) fenstergroesse(true)
-      waehlt = true
-      darstellen()
-      zeigen()
+      // On Windows, even setBounds(getBounds()) can enlarge the window. After
+      // setup, the icon selection stays in the existing window.
+      if (!windows && !chooses && !view.isFullScreen()) windowSize(true)
+      chooses = true
+      render()
+      show()
     },
-    umschalten(wert) { sichern(symbol, wert); if (!hinweise) zurueckziehen(); return hinweise },
-    postUmschalten(wert) { sichern(symbol, hinweise, false, wert); if (!postHinweise) postZurueckziehen(); return postHinweise },
-    oeffnen: pfad => aufrufen(ort + pfad),
+    toggle(value) { backUp(icon, value); if (!notices) withdraw(); return notices },
+    toggleInbox(value) { backUp(icon, notices, false, value); if (!inboxNotices) withdrawMail(); return inboxNotices },
+    oeffnen: path => invoke(place + path),
     laden() {
-      if (waehlt) return
-      if (seite === 'fehler') laden(ziel)
+      if (chooses) return
+      if (page === 'fehler') load(target)
       else web.reload()
     },
-    zoom(delta) { web.zoomLevel = delta ? Math.min(4, Math.max(-3, web.zoomLevel + delta)) : 0; anordnung() }
+    zoom(delta) { web.zoomLevel = delta ? Math.min(4, Math.max(-3, web.zoomLevel + delta)) : 0; arrangement() }
   })
-  web.loadURL('about:blank').then(() => lokal.loadURL(rahmen))
-  if (aktiv) {
+  web.loadURL('about:blank').then(() => local.loadURL(frame))
+  if (active) {
     setTimeout(() => {
       updates.pruefen()
-      // Der Dienst begrenzt die reguläre Suche auf einmal in 120 Minuten.
+      // The service limits the regular check to once every 120 minutes.
       setInterval(updates.pruefen, 15 * 60 * 1000)
     }, 6000)
-    powerMonitor.on('resume', updates.aufwachen)
+    powerMonitor.on('resume', updates.wakeUp)
   }
 }

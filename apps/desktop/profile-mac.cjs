@@ -2,31 +2,31 @@ const {execFileSync} = require('node:child_process')
 const {statSync} = require('node:fs')
 const {join, dirname} = require('node:path')
 
-const merkmal = 'de.mitte.aktualisierung'
+const feature = 'de.mitte.aktualisierung'
 
-// Die Datei im Paket bleibt beim Ändern des Finder-Symbols unverändert.
-// Nur das ZIP für den automatischen Wechsel trägt das zusätzliche Merkmal.
-function installation(programm, version) {
-  const datei = join(dirname(programm), '..', 'Info.plist')
-  const {ino, birthtimeNs} = statSync(datei, {bigint: true})
-  return {kennung: ino + '-' + birthtimeNs, version, datei}
+// The file in the bundle stays unchanged when the Finder icon is changed.
+// Only the ZIP for the automatic switch carries the additional attribute.
+function installation(program, version) {
+  const file = join(dirname(program), '..', 'Info.plist')
+  const {ino, birthtimeNs} = statSync(file, {bigint: true})
+  return {kennung: ino + '-' + birthtimeNs, version, datei: file}
 }
 
-function neuInstalliert(stand, bisher) {
-  if (stand.kennung === bisher?.kennung) return false
-  if (bisher?.version === stand.version) return true
+function newlyInstalled(state, previous) {
+  if (state.kennung === previous?.kennung) return false
+  if (previous?.version === state.version) return true
   try {
-    return execFileSync('/usr/bin/xattr', ['-p', merkmal, stand.datei], {encoding: 'utf8', stdio: 'pipe'}).trim() !== stand.version
+    return execFileSync('/usr/bin/xattr', ['-p', feature, state.datei], {encoding: 'utf8', stdio: 'pipe'}).trim() !== state.version
   } catch {
     return true
   }
 }
 
-// Auch beim Wechsel von MITTE OS darf nach dem Zurücksetzen kein früheres
-// Profil wieder aktiv werden. Testprofile bleiben strikt auf sich beschränkt.
-function profilordner(basis, profil) {
-  const ordner = [join(basis, 'Mitte'), join(basis, 'MITTE OS')]
-  return ordner.includes(profil) ? ordner : [profil]
+// Even when switching from MITTE OS, no earlier profile may become active
+// again after a reset. Test profiles stay strictly confined to themselves.
+function profileFolder(base, profile) {
+  const folder = [join(base, 'Mitte'), join(base, 'MITTE OS')]
+  return folder.includes(profile) ? folder : [profile]
 }
 
-module.exports = {merkmal, installation, neuInstalliert, profilordner}
+module.exports = {merkmal: feature, installation, newlyInstalled, profileFolder}

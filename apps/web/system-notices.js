@@ -1,449 +1,453 @@
-// Optionale Systembenachrichtigungen im Browser (getrennt für Nachrichten und Posteingang).
-// In der Desktop-App übernimmt der Hauptprozess die nativen Mitteilungen.
-const systemhinweise = (() => {
-  const einstellungSchluessel = konto => 'mitte-systemhinweise-' + konto
-  const gesehenSchluessel = konto => 'mitte-systemhinweise-gesehen-' + konto
-  const abrufSchluessel = konto => 'mitte-systemhinweise-abruf-' + konto
-  const nachrichtenAbgleich = nachrichtenregeln.neueNachrichten()
-  const postAbgleich = nachrichtenregeln.neueHinweise()
-  const kanal = typeof BroadcastChannel === 'function' ? new BroadcastChannel('mitte-systemhinweise') : null
-  const geteilt = {nachrichten: new Set(), posteingang: new Set()}
-  let aktuellesKonto, nachrichtMitteilung, postMitteilung
-  let letzteNachrichten = 0, letzteHinweise = 0
-  let timer, anfrage, vergleich = '', eigenerAbruf
-  let oeffnenVorgang = 0, sichtbarkeitAbbrechen
+// Optional system notifications in the browser (separate for messages and inbox). In the
+// desktop app, the main process handles native notifications.
+const systemNotices = (() => {
+  const settingKey = account => 'mitte-systemhinweise-' + account
+  const seenKey = account => 'mitte-systemhinweise-gesehen-' + account
+  const retrievalKey = account => 'mitte-systemhinweise-abruf-' + account
+  const messagesSync = messageRules.newMessages()
+  const inboxSync = messageRules.newNotices()
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('mitte-systemhinweise') : null
+  const divided = {nachrichten: new Set(), posteingang: new Set()}
+  let currentAccount, messageNotice, inboxMessage
+  let latestMessages = 0, latestNotices = 0
+  let timer, request, comparison = '', ownRetrieval
+  let openOperation = 0, cancelVisibility
 
-  kanal?.addEventListener('message', e => {
-    const daten = e.data
-    if (!daten || daten.konto !== aktuellesKonto) return
-    if (daten.abgemeldet) return zuruecksetzen(false)
-    for (const art of Object.keys(geteilt)) {
-      if (Array.isArray(daten[art]) && aktiv(art, daten.konto)) {
-        for (const id of daten[art]) geteilt[art].add(id)
+  channel?.addEventListener('message', e => {
+    const data = e.data
+    if (!data || data.konto !== currentAccount) return
+    if (data.abgemeldet) return reset(false)
+    for (const kind of Object.keys(divided)) {
+      if (Array.isArray(data[kind]) && active(kind, data.konto)) {
+        for (const id of data[kind]) divided[kind].add(id)
       }
     }
   })
 
-  const unterstuetzt = () => !inDesktopApp() && typeof Notification === 'function'
+  const supported = () => !inDesktopApp() && typeof Notification === 'function'
 
-  function lesen(konto = profil().id) {
-    if (!konto) return {nachrichten: false, posteingang: false}
+  function read(account = profile().id) {
+    if (!account) return {nachrichten: false, posteingang: false}
     try {
-      const roh = localStorage.getItem(einstellungSchluessel(konto))
-      const werte = roh ? JSON.parse(roh) : null
+      const raw = localStorage.getItem(settingKey(account))
+      const values = raw ? JSON.parse(raw) : null
       return {
-        nachrichten: werte?.nachrichten === true,
-        posteingang: werte?.posteingang === true
+        nachrichten: values?.nachrichten === true,
+        posteingang: values?.posteingang === true
       }
     } catch {
       return {nachrichten: false, posteingang: false}
     }
   }
 
-  function speichern(konto, werte) {
-    if (!konto) return false
+  function save(account, values) {
+    if (!account) return false
     try {
-      const schluessel = einstellungSchluessel(konto)
-      const wert = JSON.stringify(werte)
-      localStorage.setItem(schluessel, wert)
-      return localStorage.getItem(schluessel) === wert
+      const key = settingKey(account)
+      const value = JSON.stringify(values)
+      localStorage.setItem(key, value)
+      return localStorage.getItem(key) === value
     } catch {
       return false
     }
   }
 
-  function aktiv(art, konto = profil().id) {
-    return unterstuetzt() && Notification.permission === 'granted' && lesen(konto)[art]
+  function active(kind, account = profile().id) {
+    return supported() && Notification.permission === 'granted' && read(account)[kind]
   }
 
-  function irgendwasAktiv(konto = profil().id) {
-    return aktiv('nachrichten', konto) || aktiv('posteingang', konto)
+  function anyActive(account = profile().id) {
+    return active('nachrichten', account) || active('posteingang', account)
   }
 
-  function gesehenLesen(konto) {
+  function readSeen(account) {
     try {
-      const roh = localStorage.getItem(gesehenSchluessel(konto))
-      const werte = roh ? JSON.parse(roh) : null
+      const raw = localStorage.getItem(seenKey(account))
+      const values = raw ? JSON.parse(raw) : null
       return {
-        nachrichten: Array.isArray(werte?.nachrichten) ? werte.nachrichten : [],
-        posteingang: Array.isArray(werte?.posteingang) ? werte.posteingang : []
+        nachrichten: Array.isArray(values?.nachrichten) ? values.nachrichten : [],
+        posteingang: Array.isArray(values?.posteingang) ? values.posteingang : []
       }
     } catch {
       return {nachrichten: [], posteingang: []}
     }
   }
 
-  function gesehenSpeichern(konto, daten) {
+  function saveSeen(account, data) {
     try {
-      localStorage.setItem(gesehenSchluessel(konto), JSON.stringify({
-        nachrichten: daten.nachrichten.slice(-200),
-        posteingang: daten.posteingang.slice(-200)
+      localStorage.setItem(seenKey(account), JSON.stringify({
+        nachrichten: data.nachrichten.slice(-200),
+        posteingang: data.posteingang.slice(-200)
       }))
-    } catch { /* Speicher optional. */ }
+    } catch { /* Storage is optional. */ }
   }
 
-  function zwischenspeicherLeeren(konto) {
-    if (!konto) return
+  function clearCache(account) {
+    if (!account) return
     try {
-      localStorage.removeItem(gesehenSchluessel(konto))
-      localStorage.removeItem(abrufSchluessel(konto))
-    } catch { /* Der Browser sperrt den Speicher. */ }
+      localStorage.removeItem(seenKey(account))
+      localStorage.removeItem(retrievalKey(account))
+    } catch { /* The browser blocks storage. */ }
   }
 
-  // Der Anfangsbestand gehört nur diesem Tab. Andere Tabs erfahren ausschließlich
-  // von tatsächlich angezeigten Meldungen oder einem aktiv gelesenen Ziel.
-  function melden({konto, version}, art, neu, gelesen, bauen) {
-    if ((!neu.length && !gelesen.length) || !aktiv(art, konto)) return
-    const stand = gesehenLesen(konto)
-    const bekannt = new Set([...stand[art], ...geteilt[art]])
-    const frisch = neu.filter(e => e.id && !bekannt.has(e.id))
-    const ids = new Set(gelesen.filter(id => id && !bekannt.has(id)))
-    if (frisch.length && zeigen(art, bauen(frisch), konto, version)) {
-      for (const e of frisch) ids.add(e.id)
+  // The initial set belongs to this tab only. Other tabs only learn about
+  // notifications actually shown or a target being actively read.
+  function report({konto: account, version}, kind, fresh, read, build) {
+    if ((!fresh.length && !read.length) || !active(kind, account)) return
+    const state = readSeen(account)
+    const known = new Set([...state[kind], ...divided[kind]])
+    const renewed = fresh.filter(e => e.id && !known.has(e.id))
+    const ids = new Set(read.filter(id => id && !known.has(id)))
+    if (renewed.length && show(kind, build(renewed), account, version)) {
+      for (const e of renewed) ids.add(e.id)
     }
     if (!ids.size) return
     for (const id of ids) {
-      geteilt[art].add(id)
-      stand[art].push(id)
+      divided[kind].add(id)
+      state[kind].push(id)
     }
-    gesehenSpeichern(konto, stand)
-    try { kanal?.postMessage({konto, [art]: [...ids]}) } catch {}
+    saveSeen(account, state)
+    try { channel?.postMessage({konto: account, [kind]: [...ids]}) } catch {}
   }
 
-  function gesichert(konto, arbeit) {
+  function secured(account, work) {
     if (navigator.locks?.request) {
-      void navigator.locks.request('mitte-systemhinweise-' + konto, arbeit).catch(() => {})
+      void navigator.locks.request('mitte-systemhinweise-' + account, work).catch(() => {})
     } else {
-      arbeit()
+      work()
     }
   }
 
-  function schliessen(art) {
-    if (!art || art === 'nachrichten') {
-      nachrichtMitteilung?.close()
-      nachrichtMitteilung = undefined
+  function closeEntry(kind) {
+    if (!kind || kind === 'nachrichten') {
+      messageNotice?.close()
+      messageNotice = undefined
     }
-    if (!art || art === 'posteingang') {
-      postMitteilung?.close()
-      postMitteilung = undefined
+    if (!kind || kind === 'posteingang') {
+      inboxMessage?.close()
+      inboxMessage = undefined
     }
   }
 
-  const geschuetzt = '#konto-formular[data-geaendert], #release-editor[open], #nachweis:not(:empty), #passkey-bestaetigung:not([hidden]), #aufgabenstart[open], .termin-dialog[open], [data-terminantwort][data-eingabe], .umfragedialog[open], .schreibfeld[aria-busy="true"]'
+  const guarded = '#konto-formular[data-geaendert], #release-editor[open], #nachweis:not(:empty), #passkey-bestaetigung:not([hidden]), #aufgabenstart[open], .termin-dialog[open], [data-terminantwort][data-eingabe], .umfragedialog[open], .schreibfeld[aria-busy="true"]'
 
-  function schutzHinweis() {
-    // Derselbe Bereich zeigt vor den Codes das Formular zur Bestätigung.
+  function guardNotice() {
+    // The same area shows the confirmation form before the codes.
     const codes = !!document.querySelector('#nachweis pre')
-    hinweis(codes
+    notice(codes
       ? 'Bitte sichere zuerst die angezeigten Codes. Das Ziel findest du danach im Posteingang oder in den Nachrichten.'
       : 'Bitte schließe zuerst deine Eingabe ab. Das Ziel findest du danach im Posteingang oder in den Nachrichten.')
   }
 
-  async function oeffnen(pfad, konto, mindestversion) {
-    const vorgang = ++oeffnenVorgang
-    sichtbarkeitAbbrechen?.()
+  async function openEntry(path, account, minVersion) {
+    const operation = ++openOperation
+    cancelVisibility?.()
     if (document.hidden) {
       await new Promise(resolve => {
-        const fertig = () => {
-          clearTimeout(frist)
-          document.removeEventListener('visibilitychange', pruefen)
-          if (sichtbarkeitAbbrechen === fertig) sichtbarkeitAbbrechen = undefined
+        const done = () => {
+          clearTimeout(deadline)
+          document.removeEventListener('visibilitychange', check)
+          if (cancelVisibility === done) cancelVisibility = undefined
           resolve()
         }
-        const pruefen = () => { if (!document.hidden) fertig() }
-        const frist = setTimeout(fertig, 5000)
-        sichtbarkeitAbbrechen = fertig
-        document.addEventListener('visibilitychange', pruefen)
+        const check = () => { if (!document.hidden) done() }
+        const deadline = setTimeout(done, 5000)
+        cancelVisibility = done
+        document.addEventListener('visibilitychange', check)
       })
     }
-    if (vorgang !== oeffnenVorgang || document.hidden || verlassen || (konto && profil().id !== konto)) return
-    if (document.querySelector(geschuetzt)) return schutzHinweis()
-    if (mindestversion > version) {
-      const ende = Date.now() + 3000
-      let versuche = 0
-      while (mindestversion > version && Date.now() < ende && versuche < 2) {
-        if (vorgang !== oeffnenVorgang || document.hidden || verlassen || (konto && profil().id !== konto)) return
-        if (document.querySelector(geschuetzt)) return schutzHinweis()
-        if (liest) {
-          await liest
+    if (operation !== openOperation || document.hidden || leave || (account && profile().id !== account)) return
+    if (document.querySelector(guarded)) return guardNotice()
+    if (minVersion > version) {
+      const end = Date.now() + 3000
+      let attempts = 0
+      while (minVersion > version && Date.now() < end && attempts < 2) {
+        if (operation !== openOperation || document.hidden || leave || (account && profile().id !== account)) return
+        if (document.querySelector(guarded)) return guardNotice()
+        if (reads) {
+          await reads
           continue
         }
-        if (ausstehend) {
+        if (pending) {
           await new Promise(resolve => setTimeout(resolve, 100))
           continue
         }
-        versuche++
-        const lauf = aktualisieren()
-        if (!lauf) break
-        await lauf
-        if (fehlerpause) break
+        attempts++
+        const run = refresh()
+        if (!run) break
+        await run
+        if (errorPause) break
       }
-      if (vorgang !== oeffnenVorgang || document.hidden || verlassen || (konto && profil().id !== konto)) return
-      if (document.querySelector(geschuetzt)) return schutzHinweis()
-      if (mindestversion > version) {
-        return hinweis('Das Ziel ist noch nicht geladen. Öffne es nach dem Abgleich im Posteingang oder in den Nachrichten.')
+      if (operation !== openOperation || document.hidden || leave || (account && profile().id !== account)) return
+      if (document.querySelector(guarded)) return guardNotice()
+      if (minVersion > version) {
+        return notice('Das Ziel ist noch nicht geladen. Öffne es nach dem Abgleich im Posteingang oder in den Nachrichten.')
       }
     }
-    navigieren(pfad)
+    navigate(path)
   }
 
-  function zeigen(art, meldung, konto, mindestversion) {
-    if (!meldung || !aktiv(art, konto)) return
-    const vorher = art === 'nachrichten' ? nachrichtMitteilung : postMitteilung
-    vorher?.close()
-    const symbol = document.querySelector('link[rel=icon]')?.href
+  function show(kind, statusMessage, account, minVersion) {
+    if (!statusMessage || !active(kind, account)) return
+    const before = kind === 'nachrichten' ? messageNotice : inboxMessage
+    before?.close()
+    const icon = document.querySelector('link[rel=icon]')?.href
     try {
-      const hinweis = new Notification('MITTE OS', {
-        body: meldung.text,
-        tag: 'mitte-' + art + '-' + konto,
-        ...(symbol ? {icon: symbol} : {})
+      const notice = new Notification('MITTE OS', {
+        body: statusMessage.text,
+        tag: 'mitte-' + kind + '-' + account,
+        ...(icon ? {icon: icon} : {})
       })
-      if (art === 'nachrichten') nachrichtMitteilung = hinweis
-      else postMitteilung = hinweis
-      hinweis.onclick = () => {
+      if (kind === 'nachrichten') messageNotice = notice
+      else inboxMessage = notice
+      notice.onclick = () => {
         window.focus()
-        hinweis.close()
-        return oeffnen(meldung.pfad, konto, mindestversion)
+        notice.close()
+        return openEntry(statusMessage.pfad, account, minVersion)
       }
-      hinweis.onclose = () => {
-        if (art === 'nachrichten' && nachrichtMitteilung === hinweis) nachrichtMitteilung = undefined
-        if (art === 'posteingang' && postMitteilung === hinweis) postMitteilung = undefined
+      notice.onclose = () => {
+        if (kind === 'nachrichten' && messageNotice === notice) messageNotice = undefined
+        if (kind === 'posteingang' && inboxMessage === notice) inboxMessage = undefined
       }
     } catch { return false }
     return true
   }
 
-  function abgleichen(stand, ausHintergrund = false) {
-    if (inDesktopApp() || verlassen) return
-    if (!stand?.konto) {
-      zuruecksetzen()
+  function sync(state, fromBackground = false) {
+    if (inDesktopApp() || leave) return
+    if (!state?.konto) {
+      reset()
       return
     }
-    if (aktuellesKonto && stand.konto !== aktuellesKonto) zuruecksetzen()
-    aktuellesKonto = stand.konto
-    const aktivJetzt = !document.hidden && document.hasFocus()
-    letzteNachrichten = (stand.post || []).length
-    letzteHinweise = (stand.hinweise || []).length
-    if (!letzteNachrichten && aktivJetzt) schliessen('nachrichten')
-    if (!letzteHinweise && aktivJetzt) schliessen('posteingang')
+    if (currentAccount && state.konto !== currentAccount) reset()
+    currentAccount = state.konto
+    const activeNow = !document.hidden && document.hasFocus()
+    latestMessages = (state.post || []).length
+    latestNotices = (state.hinweise || []).length
+    if (!latestMessages && activeNow) closeEntry('nachrichten')
+    if (!latestNotices && activeNow) closeEntry('posteingang')
 
-    const neueNachr = nachrichtenAbgleich(stand, aktivJetzt)
-    const neuePost = Array.isArray(stand.hinweise) ? postAbgleich(stand, aktivJetzt) : []
-    if (!irgendwasAktiv(stand.konto)) return hintergrundStoppen()
-    if (!ausHintergrund && !document.hidden) {
-      eigenerAbruf = Date.now()
-      try { localStorage.setItem(abrufSchluessel(stand.konto), String(eigenerAbruf)) } catch {}
+    const newMsgs = messagesSync(state, activeNow)
+    const newMail = Array.isArray(state.hinweise) ? inboxSync(state, activeNow) : []
+    if (!anyActive(state.konto)) return stopBackground()
+    if (!fromBackground && !document.hidden) {
+      ownRetrieval = Date.now()
+      try { localStorage.setItem(retrievalKey(state.konto), String(ownRetrieval)) } catch {}
     }
-    const gelesen = aktivJetzt && stand.offen?.id ? [stand.offen.id] : []
-    const gelesenPost = aktivJetzt && stand.thema ? (stand.hinweise || [])
-      .filter(h => nachrichtenregeln.postThema(h.ziel) === stand.thema).map(h => h.id) : []
-    gesichert(stand.konto, () => {
-      if (aktuellesKonto !== stand.konto) return
-      melden(stand, 'nachrichten', neueNachr, gelesen, nachrichtenregeln.nachrichtMeldung)
-      melden(stand, 'posteingang', neuePost, gelesenPost, nachrichtenregeln.hinweisMeldung)
+    const read = activeNow && state.offen?.id ? [state.offen.id] : []
+    const readMail = activeNow && state.thema ? (state.hinweise || [])
+      .filter(h => messageRules.inboxTopic(h.ziel) === state.thema).map(h => h.id) : []
+    secured(state.konto, () => {
+      if (currentAccount !== state.konto) return
+      report(state, 'nachrichten', newMsgs, read, messageRules.messageStatusMessage)
+      report(state, 'posteingang', newMail, readMail, messageRules.noticeStatusMessage)
     })
-    hintergrundPruefen()
+    checkBackground()
   }
 
-  function hintergrundStoppen() {
+  function stopBackground() {
     clearTimeout(timer)
     timer = undefined
-    anfrage?.abort()
-    anfrage = undefined
-    vergleich = ''
+    request?.abort()
+    request = undefined
+    comparison = ''
   }
 
-  async function hintergrundLaden() {
+  async function loadBackground() {
     timer = undefined
-    const konto = aktuellesKonto
-    if (!document.hidden || !konto || !irgendwasAktiv(konto)) return hintergrundStoppen()
-    // Mehrere Tabs teilen denselben Abruftakt. Der eigene Abgleich vor dem Ausblenden
-    // verzögert den ersten Abruf im Hintergrund nicht.
+    const account = currentAccount
+    if (!document.hidden || !account || !anyActive(account)) return stopBackground()
+    // Multiple tabs share the same polling interval. The tab's own sync before hiding
+    // does not delay the first background fetch.
     try {
-      const letzter = Number(localStorage.getItem(abrufSchluessel(konto)) || 0)
-      if (letzter !== eigenerAbruf && Date.now() - letzter < 10000) {
-        timer = setTimeout(hintergrundLaden, 15000)
+      const last = Number(localStorage.getItem(retrievalKey(account)) || 0)
+      if (last !== ownRetrieval && Date.now() - last < 10000) {
+        timer = setTimeout(loadBackground, 15000)
         return
       }
-      localStorage.setItem(abrufSchluessel(konto), String(Date.now()))
-    } catch { /* Ohne localStorage normal abfragen. */ }
-    const lauf = new AbortController()
-    anfrage = lauf
+      localStorage.setItem(retrievalKey(account), String(Date.now()))
+    } catch { /* Poll normally without localStorage. */ }
+    const run = new AbortController()
+    request = run
     try {
-      const zusatz = vergleich || (typeof version === 'number' && version
-        ? '&' + new URLSearchParams({seit: version, privat: profil().persoenlich?.stand || 0}) : '')
-      const antwort = await fetch('/api/stand?posteingang=1' + zusatz, {
+      const extra = comparison || (typeof version === 'number' && version
+        ? '&' + new URLSearchParams({seit: version, privat: profile().persoenlich?.stand || 0}) : '')
+      const reply = await fetch('/api/stand?posteingang=1' + extra, {
         credentials: 'include', redirect: 'error', cache: 'no-store',
-        headers: {'X-Mitte-Profil': String(konto)},
-        signal: AbortSignal.any([lauf.signal, AbortSignal.timeout(20000)])
+        headers: {'X-Mitte-Profil': String(account)},
+        signal: AbortSignal.any([run.signal, AbortSignal.timeout(20000)])
       })
-      if (lauf.signal.aborted) return
-      if (antwort.status === 401) {
-        zuruecksetzen()
+      if (run.signal.aborted) return
+      if (reply.status === 401) {
+        reset()
         return
       }
-      if (antwort.status === 200) {
-        const stand = await antwort.json()
-        if (lauf.signal.aborted || stand.konto !== konto) return
-        vergleich = '&' + new URLSearchParams({seit: stand.version, privat: stand.privat})
-        abgleichen(stand, true)
+      if (reply.status === 200) {
+        const state = await reply.json()
+        if (run.signal.aborted || state.konto !== account) return
+        comparison = '&' + new URLSearchParams({seit: state.version, privat: state.privat})
+        sync(state, true)
       }
     } catch {
-      // Bei Netzverlust im Hintergrund ruhig auf den nächsten Versuch warten.
+      // On network loss in the background, calmly wait for the next attempt.
     } finally {
-      if (anfrage === lauf) anfrage = undefined
-      if (!lauf.signal.aborted && document.hidden && irgendwasAktiv(konto)) {
-        timer = setTimeout(hintergrundLaden, 15000)
+      if (request === run) request = undefined
+      if (!run.signal.aborted && document.hidden && anyActive(account)) {
+        timer = setTimeout(loadBackground, 15000)
       }
     }
   }
 
-  function hintergrundPruefen() {
-    const konto = aktuellesKonto
-    if (document.hidden && konto && irgendwasAktiv(konto)) {
-      if (!timer && !anfrage) timer = setTimeout(hintergrundLaden, 5000)
+  function checkBackground() {
+    const account = currentAccount
+    if (document.hidden && account && anyActive(account)) {
+      if (!timer && !request) timer = setTimeout(loadBackground, 5000)
     } else {
-      hintergrundStoppen()
+      stopBackground()
     }
   }
 
-  function zuruecksetzen(teilen = true) {
-    ++oeffnenVorgang
-    sichtbarkeitAbbrechen?.()
-    if (teilen && aktuellesKonto) kanal?.postMessage({konto: aktuellesKonto, abgemeldet: true})
-    hintergrundStoppen()
-    zwischenspeicherLeeren(aktuellesKonto)
-    aktuellesKonto = undefined
-    letzteNachrichten = 0
-    letzteHinweise = 0
-    geteilt.nachrichten.clear()
-    geteilt.posteingang.clear()
-    nachrichtenAbgleich(null)
-    postAbgleich(null)
-    schliessen()
+  function reset(share = true) {
+    ++openOperation
+    cancelVisibility?.()
+    if (share && currentAccount) channel?.postMessage({konto: currentAccount, abgemeldet: true})
+    stopBackground()
+    clearCache(currentAccount)
+    currentAccount = undefined
+    latestMessages = 0
+    latestNotices = 0
+    divided.nachrichten.clear()
+    divided.posteingang.clear()
+    messagesSync(null)
+    inboxSync(null)
+    closeEntry()
   }
 
-  function auswahlHtml() {
+  function selectionHtml() {
     if (inDesktopApp()) {
-      const hinweis = document.documentElement.dataset.desktopPosteingang === '1'
+      const notice = document.documentElement.dataset.desktopPosteingang === '1'
         ? 'Im Menü „Mitte“ schaltest du Mitteilungen für Nachrichten und den Posteingang getrennt ein oder aus.'
         : 'Im Menü „Mitte“ kannst du Mitteilungen für Nachrichten ein- oder ausschalten. Für Mitteilungen zum Posteingang brauchst du ein Update der App.'
       return `<section class="mailwahl" id="systemhinweise"><h2>Systembenachrichtigungen</h2>
-        <p class="leise">${hinweis}</p></section>`
+        <p class="leise">${notice}</p></section>`
     }
-    if (!unterstuetzt()) {
+    if (!supported()) {
       return `<section class="mailwahl" id="systemhinweise"><h2>Systembenachrichtigungen im Browser</h2>
         <p class="leise">Dieser Browser unterstützt keine Systembenachrichtigungen.</p></section>`
     }
-    const konto = profil().id
-    const werte = lesen(konto)
-    const erlaubt = Notification.permission === 'granted'
-    const blockiert = Notification.permission === 'denied'
-    const hinweisText = blockiert
+    const account = profile().id
+    const values = read(account)
+    const allowed = Notification.permission === 'granted'
+    const blocked = Notification.permission === 'denied'
+    const noticeText = blocked
       ? 'Systembenachrichtigungen sind für diese Seite im Browser blockiert. Erlaube sie in den Browser-Einstellungen.'
       : ''
     return `<section class="mailwahl" id="systemhinweise"><h2>Systembenachrichtigungen im Browser</h2>
-      <label><input id="system-nachrichten" type="checkbox" data-system="nachrichten" ${erlaubt && werte.nachrichten ? 'checked' : ''}>Direkt- und Gruppennachrichten</label>
-      <label><input id="system-posteingang" type="checkbox" data-system="posteingang" ${erlaubt && werte.posteingang ? 'checked' : ''}>Posteingang (Erwähnungen, Antworten, Zuweisungen und weitere Hinweise)</label>
+      <label><input id="system-nachrichten" type="checkbox" data-system="nachrichten" ${allowed && values.nachrichten ? 'checked' : ''}>Direkt- und Gruppennachrichten</label>
+      <label><input id="system-posteingang" type="checkbox" data-system="posteingang" ${allowed && values.posteingang ? 'checked' : ''}>Posteingang (Erwähnungen, Antworten, Zuweisungen und weitere Hinweise)</label>
       <small>Gilt für diesen Browser, solange ein MITTE-OS-Tab geöffnet ist. Die Meldungen zeigen keine Nachrichtentexte.</small>
-      <small role="status" id="systemstatus">${hinweisText}</small></section>`
+      <small role="status" id="systemstatus">${noticeText}</small></section>`
   }
 
-  function schalterSynchronisieren() {
-    const bereich = $('#systemhinweise')
-    if (!bereich || !unterstuetzt()) return
-    const konto = profil().id
-    const werte = lesen(konto)
-    const erlaubt = Notification.permission === 'granted'
-    const nachr = $('#system-nachrichten')
-    const post = $('#system-posteingang')
-    if (nachr) nachr.checked = erlaubt && werte.nachrichten
-    if (post) post.checked = erlaubt && werte.posteingang
+  function synchronizeSwitch() {
+    const area = $('#systemhinweise')
+    if (!area || !supported()) return
+    const account = profile().id
+    const values = read(account)
+    const allowed = Notification.permission === 'granted'
+    const msg = $('#system-nachrichten')
+    const mails = $('#system-posteingang')
+    if (msg) msg.checked = allowed && values.nachrichten
+    if (mails) mails.checked = allowed && values.posteingang
   }
 
-  function verbinden() {
-    const bereich = $('#systemhinweise')
-    if (!bereich || !unterstuetzt()) return
-    const felder = [...bereich.querySelectorAll('input[data-system]')]
+  function connect() {
+    const area = $('#systemhinweise')
+    if (!area || !supported()) return
+    const fields = [...area.querySelectorAll('input[data-system]')]
     const info = $('#systemstatus')
-    for (const feld of felder) {
-      feld.onchange = async () => {
-        const konto = profil().id
-        const art = feld.dataset.system
-        const an = feld.checked
-        const form = feld.form
-        if (an && Notification.permission === 'denied') {
-          feld.checked = false
+    for (const field of fields) {
+      field.onchange = async () => {
+        const account = profile().id
+        const kind = field.dataset.system
+        const to = field.checked
+        const form = field.form
+        if (to && Notification.permission === 'denied') {
+          field.checked = false
           info.textContent = 'Systembenachrichtigungen sind im Browser blockiert. Erlaube sie in den Browser-Einstellungen.'
           return
         }
-        if (an && Notification.permission !== 'granted') {
-          for (const f of felder) f.disabled = true
+        if (to && Notification.permission !== 'granted') {
+          for (const f of fields) f.disabled = true
           form?.setAttribute('data-geaendert', '')
           info.textContent = 'Berechtigung wird im Browser angefragt …'
-          let ergebnis = 'default'
+          let result = 'default'
           try {
-            ergebnis = await Notification.requestPermission()
+            result = await Notification.requestPermission()
           } catch {
-            ergebnis = 'denied'
+            result = 'denied'
           } finally {
-            for (const f of felder) f.disabled = false
+            for (const f of fields) f.disabled = false
             form?.removeAttribute('data-geaendert')
           }
-          // Während der Abfrage kann die Sitzung enden oder das Konto wechseln.
-          if (verlassen || profil().id !== konto) return
-          if (ergebnis !== 'granted') {
-            feld.checked = false
-            info.textContent = ergebnis === 'denied'
+          // During the request, the session can end or the account can change.
+          if (leave || profile().id !== account) return
+          if (result !== 'granted') {
+            field.checked = false
+            info.textContent = result === 'denied'
               ? 'Systembenachrichtigungen wurden blockiert. Du kannst sie in den Browser-Einstellungen erlauben.'
               : 'Keine Berechtigung erteilt.'
             return
           }
         }
-        const neu = {...lesen(konto), [art]: an}
-        if (!speichern(konto, neu)) {
-          schalterSynchronisieren()
+        const fresh = {...read(account), [kind]: to}
+        if (!save(account, fresh)) {
+          synchronizeSwitch()
           info.textContent = 'Die Einstellung konnte nicht gespeichert werden. Prüfe den Website-Speicher im Browser und versuche es erneut.'
           return
         }
-        if (an) abgleichen(gemeinsam.lesestand())
+        if (to) sync(shared.lesestand())
         else {
-          schliessen(art)
-          geteilt[art].clear()
-          if (!irgendwasAktiv(konto)) zwischenspeicherLeeren(konto)
+          closeEntry(kind)
+          divided[kind].clear()
+          if (!anyActive(account)) clearCache(account)
           else {
-            const stand = gesehenLesen(konto)
-            if (stand[art].length) gesehenSpeichern(konto, {...stand, [art]: []})
+            const state = readSeen(account)
+            if (state[kind].length) saveSeen(account, {...state, [kind]: []})
           }
         }
-        hintergrundPruefen()
-        info.textContent = an ? 'Aktiviert' : 'Ausgeschaltet'
+        checkBackground()
+        info.textContent = to ? 'Aktiviert' : 'Ausgeschaltet'
       }
     }
   }
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && document.hasFocus()) {
-      if (!letzteNachrichten) schliessen('nachrichten')
-      if (!letzteHinweise) schliessen('posteingang')
+      if (!latestMessages) closeEntry('nachrichten')
+      if (!latestNotices) closeEntry('posteingang')
     }
-    hintergrundPruefen()
+    checkBackground()
   })
   window.addEventListener('focus', () => {
-    if (!letzteNachrichten) schliessen('nachrichten')
-    if (!letzteHinweise) schliessen('posteingang')
+    if (!latestMessages) closeEntry('nachrichten')
+    if (!latestNotices) closeEntry('posteingang')
   })
   window.addEventListener('storage', e => {
-    const konto = aktuellesKonto
-    if (!konto || e.key !== einstellungSchluessel(konto)) return
-    for (const art of Object.keys(geteilt)) {
-      if (aktiv(art, konto)) continue
-      schliessen(art)
-      geteilt[art].clear()
+    const account = currentAccount
+    if (!account || e.key !== settingKey(account)) return
+    for (const kind of Object.keys(divided)) {
+      if (active(kind, account)) continue
+      closeEntry(kind)
+      divided[kind].clear()
     }
-    schalterSynchronisieren()
-    hintergrundPruefen()
+    synchronizeSwitch()
+    checkBackground()
   })
 
-  return {auswahlHtml, verbinden, abgleichen, zuruecksetzen, oeffnen}
+  return {selectionHtml, verbinden: connect, sync, zuruecksetzen: reset, oeffnen: openEntry}
 })()
+
+// Installed desktop apps call these three names inside the page. They cannot be updated
+// together with the web version, so the former names have to stay available.
+const systemhinweise = systemNotices, gemeinsam = shared, navigieren = navigate

@@ -1,4 +1,4 @@
-// Erzeugt mit node apps/ios/werkzeuge/client.mjs aus dokumentation/api/ios-v1.yaml.
+// Generated with node apps/ios/tools/client.mjs from docs/api/ios-v1.yaml.
 import Foundation
 
 enum MobilAPI {

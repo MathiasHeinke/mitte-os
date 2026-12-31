@@ -1,4 +1,4 @@
-#requires -Version 7.0
+# requires -Version 7.0
 param([string]$Fingerabdruck)
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Für SimplySign Desktop wird hier Windows benötigt.' }
@@ -27,7 +27,7 @@ if (!$name -or ($env:MITTE_WINDOWS_HERAUSGEBER -and $env:MITTE_WINDOWS_HERAUSGEB
   throw 'Der Herausgeber fehlt oder weicht von dem in dieser Sitzung eingestellten Namen ab.'
 }
 
-# Nur für die aktuelle PowerShell und ihre Kindprozesse. Der Schlüssel bleibt bei SimplySign.
+# Only for the current PowerShell and its child processes. The key stays with SimplySign.
 $env:MITTE_WINDOWS_HERAUSGEBER = $name
 $env:MITTE_WINDOWS_ZERTIFIKAT = $zertifikat.Thumbprint
 Write-Host "Certum ausgewählt für $name. Gültig bis $($zertifikat.NotAfter.ToString('d'))."

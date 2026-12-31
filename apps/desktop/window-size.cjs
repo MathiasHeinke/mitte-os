@@ -1,12 +1,12 @@
-// Die Arbeitsfläche lässt Platz für Menüleiste und Dock, auch auf einem zweiten Bildschirm.
-function zentriert(platz, kompakt = false) {
-  const width = Math.min(platz.width, kompakt ? 820 : Math.max(720, Math.round(platz.width * .72)))
-  const height = Math.min(platz.height, kompakt ? 554 : Math.max(480, Math.round(platz.height * .86)))
+// The work area leaves room for the menu bar and Dock, even on a second screen.
+function centered(space, compact = false) {
+  const width = Math.min(space.width, compact ? 820 : Math.max(720, Math.round(space.width * .72)))
+  const height = Math.min(space.height, compact ? 554 : Math.max(480, Math.round(space.height * .86)))
   return {
-    x: platz.x + Math.round((platz.width - width) / 2),
-    y: platz.y + Math.round((platz.height - height) / 2),
+    x: space.x + Math.round((space.width - width) / 2),
+    y: space.y + Math.round((space.height - height) / 2),
     width, height
   }
 }
 
-module.exports = {zentriert}
+module.exports = {centered}

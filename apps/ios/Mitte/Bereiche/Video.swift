@@ -14,7 +14,7 @@ private struct Anruf: Identifiable {
     var pfad: String { "calls/" + id }
 }
 
-// Eingehende Anrufe werden nur in der geöffneten, entsperrten App signalisiert.
+// Incoming calls are only signaled in the open, unlocked app.
 struct AnrufEmpfang: ViewModifier {
     @EnvironmentObject private var modell: MitteModell
     @Environment(\.scenePhase) private var szene
@@ -98,7 +98,7 @@ struct AnrufKnopf: View {
 struct VideoRaum: View {
     let pfad: String
     let titel: String
-    // Nur der Zustimmungsdialog in TerminDetail öffnet einen Terminraum.
+    // Only the consent dialog in TerminDetail opens an event room.
     var istTermin = false
     @EnvironmentObject private var modell: MitteModell
     @Environment(\.dismiss) private var schliessen

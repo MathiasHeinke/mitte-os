@@ -17,7 +17,7 @@ npm test
 
 ```sh
 npm --prefix apps/expo run export:web
-MITTE_WEB=expo node tests/zusammenarbeit-vorschau.mjs 4328
+MITTE_WEB=expo node tests/collaboration-preview.mjs 4328
 ```
 
 Danach `http://127.0.0.1:4328/os/start` öffnen. `npm run test:expo` prüft den Export mit erfundenen Daten in Chrome.

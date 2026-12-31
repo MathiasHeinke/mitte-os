@@ -1,8 +1,8 @@
-import { betreff } from './benachrichtigungen.mjs'
-import { fusszeile, mailvorlage } from './mailvorlage.mjs'
+import { subject } from './notifications.mjs'
+import { footer, mailTemplate } from './mail-template.mjs'
 
-// Nur die Art und das Ziel der Benachrichtigung verlassen den Arbeitsbereich.
-const hinweise={
+// Only the type and target of the notification leave the workspace.
+const notices={
   direkt:['Neue Direktnachricht','Ein Mitglied hat dir geschrieben. Antworte direkt in MITTE OS.','Nachrichten öffnen'],
   erwaehnung:['Du wurdest erwähnt','Ein Mitglied hat dich in einem Beitrag auf MITTE OS erwähnt.','Beitrag öffnen'],
   zuweisung:['Neue Aufgabe für dich','In MITTE OS findest du die Beschreibung deiner neuen Aufgabe.','Aufgabe öffnen'],
@@ -15,27 +15,27 @@ const hinweise={
   artikel:['Neuer Kommentar','Ein Mitglied hat einen Artikel in der Dokumentation kommentiert.','Zum Kommentar']
 }
 
-export function benachrichtigungsmail(ursprung,art,pfad) {
-  const titel=betreff[art]
-  const [ueberschrift,einleitung,label]=hinweise[art]
-  const ziel=ursprung+'/os/'+pfad
-  const ende=fusszeile(ursprung,'Du erhältst diese Benachrichtigung als Mitglied von MITTE OS.')
-  const text=titel+'.\n\nIn MITTE öffnen\n'+ziel+'\n\n'+ende.text
-  const html=mailvorlage({
-    ursprung,titel,rubrik:'MITTE OS',ueberschrift,einleitung,aktion:{ziel,label},ende
+export function notificationMail(origin,kind,path) {
+  const title=subject[kind]
+  const [heading,introduction,label]=notices[kind]
+  const target=origin+'/os/'+path
+  const end=footer(origin,'Du erhältst diese Benachrichtigung als Mitglied von MITTE OS.')
+  const text=title+'.\n\nIn MITTE öffnen\n'+target+'\n\n'+end.text
+  const html=mailTemplate({
+    ursprung: origin,titel: title,rubrik:'MITTE OS',ueberschrift: heading,einleitung: introduction,aktion:{ziel: target,label},ende: end
   })
-  return {titel,text,html}
+  return {titel: title,text,html}
 }
 
-export function codemail(ursprung,zweck,code) {
-  const titel='Dein Bestätigungscode'
-  const registrierung=zweck==='registrieren'
-  const ueberschrift=registrierung?'E-Mail bestätigen':'Passwort zurücksetzen'
-  const einleitung='Gib diesen Code auf '+new URL(ursprung).host+' ein, um '+
-    (registrierung?'deine Registrierung fortzusetzen.':'ein neues Passwort festzulegen.')
-  const hinweis='Der Code gilt zehn Minuten. Gib ihn nicht weiter.'
-  const ende=fusszeile(ursprung,'Du hast keinen Code angefordert? Dann kannst du diese E-Mail ignorieren. Angeforderte Sicherheitscodes senden wir unabhängig von deinen Benachrichtigungseinstellungen.',null)
-  const text=[ueberschrift,einleitung,code,hinweis,ende.text].join('\n\n')
-  const html=mailvorlage({ursprung,titel,rubrik:'Dein Konto bei MITTE',ueberschrift,einleitung,code,hinweis,ende})
-  return {titel,text,html}
+export function codeMail(origin,purpose,code) {
+  const title='Dein Bestätigungscode'
+  const registration=purpose==='registrieren'
+  const heading=registration?'E-Mail bestätigen':'Passwort zurücksetzen'
+  const introduction='Gib diesen Code auf '+new URL(origin).host+' ein, um '+
+    (registration?'deine Registrierung fortzusetzen.':'ein neues Passwort festzulegen.')
+  const notice='Der Code gilt zehn Minuten. Gib ihn nicht weiter.'
+  const end=footer(origin,'Du hast keinen Code angefordert? Dann kannst du diese E-Mail ignorieren. Angeforderte Sicherheitscodes senden wir unabhängig von deinen Benachrichtigungseinstellungen.',null)
+  const text=[heading,introduction,code,notice,end.text].join('\n\n')
+  const html=mailTemplate({ursprung: origin,titel: title,rubrik:'Dein Konto bei MITTE',ueberschrift: heading,einleitung: introduction,code,hinweis: notice,ende: end})
+  return {titel: title,text,html}
 }

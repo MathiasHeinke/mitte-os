@@ -1,43 +1,44 @@
-// Nur veröffentlichte Inhaltsseiten. Anmeldung, Download, MCP und persönliche
-// Bestätigungslinks bleiben im Browser. Dieselbe Auswahl gilt für beide Systeme.
-const listen = ['termine', 'fragen', 'aufgaben', 'aufgaben/roadmap', 'wissen', 'nachrichten',
+// Only published content pages. Login, download, MCP, and personal confirmation
+// links stay in the browser. The same selection applies to both systems.
+const lists = ['termine', 'fragen', 'aufgaben', 'aufgaben/roadmap', 'wissen', 'nachrichten',
   'abstimmungen', 'projekte', 'teams', 'mitglieder', 'posteingang', 'entscheidungen', 'feedback']
-const inhalte = ['termine', 'konferenz', 'frage', 'aufgabe', 'wissen', 'projekt', 'teams',
+const contents = ['termine', 'konferenz', 'frage', 'aufgabe', 'wissen', 'projekt', 'teams',
   'mitglieder', 'entscheidung', 'feedback', 'aufgaben/roadmap']
-export const pfade = [...listen, ...inhalte.map(art => art + '/*')].map(teil => '/os/' + teil)
-// Bewerbungsentwürfe aus beiden MCP-Zugängen werden persönlich im Browser bestätigt.
-const bewerbungen = '/os/mitglieder/bewerbungen'
-export const browserpfade = [bewerbungen, bewerbungen + '/*']
+export const paths = [...lists, ...contents.map(kind => kind + '/*')].map(part => '/os/' + part)
+// Application drafts from both MCP connections are confirmed personally in the
+// browser.
+const applications = '/os/mitglieder/bewerbungen'
+export const browserPaths = [applications, applications + '/*']
 
 const id = '[a-zA-Z0-9_-]+'
-const einzelnerInhalt = new RegExp('^/os/(?:' + inhalte.join('|') + ')/' + id + '$')
-const raum = /^\/os\/konferenz\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
+const singleContent = new RegExp('^/os/(?:' + contents.join('|') + ')/' + id + '$')
+const room = /^\/os\/konferenz\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 
-// Bei ausdrücklicher Browserwahl darf das System den Raum nicht erneut an
-// die App übergeben. Lokale Testdienste haben keine Domainzuordnung.
-export function browserziel(adresse) {
-  const url = URL.parse(adresse)
-  if (url?.origin !== 'https://mitte.de' || !raum.test(url.pathname)) return adresse
+// When the browser is explicitly chosen, the system must not hand the
+// room back to the app. Local test services have no domain association.
+export function browserTarget(address) {
+  const url = URL.parse(address)
+  if (url?.origin !== 'https://mitte.de' || !room.test(url.pathname)) return address
   return url.origin + '/os/im-browser' + url.pathname.slice(3)
 }
 
-export function webziel(adresse, ort) {
-  if (typeof adresse !== 'string' || adresse.length > 4096 ||
-      !adresse.startsWith('https://mitte.de/os/') || /[\\\s\x00-\x1f]/.test(adresse)) return
-  const url = URL.parse(adresse)
-  if (!url || url.href !== adresse) return
-  const pfad = url.pathname
-  if (pfad === bewerbungen || pfad.startsWith(bewerbungen + '/')) return
-  if (pfad.startsWith('/os/konferenz/')) return raum.test(pfad) ? ort + pfad : undefined
-  if (!listen.includes(pfad.slice(4)) && !einzelnerInhalt.test(pfad) &&
-      !/^\/os\/wissen\/[\w-]+\/(?:kommentare|historie|v[1-9]\d*)$/.test(pfad)) return
-  // Nur bekannte Sprungziele mitnehmen. Keine fremden Parameter oder Anmeldedaten.
-  const ziel = new URL(pfad, ort)
-  for (const [name, wert] of url.searchParams) {
-    if ((name === 'kommentar' && /^[1-9]\d{0,8}$/.test(wert)) ||
-        (name === 'nachricht' && pfad === '/os/nachrichten' && /^[\w-]{1,80}$/.test(wert))) {
-      ziel.searchParams.set(name, wert)
+export function webTarget(address, place) {
+  if (typeof address !== 'string' || address.length > 4096 ||
+      !address.startsWith('https://mitte.de/os/') || /[\\\s\x00-\x1f]/.test(address)) return
+  const url = URL.parse(address)
+  if (!url || url.href !== address) return
+  const path = url.pathname
+  if (path === applications || path.startsWith(applications + '/')) return
+  if (path.startsWith('/os/konferenz/')) return room.test(path) ? place + path : undefined
+  if (!lists.includes(path.slice(4)) && !singleContent.test(path) &&
+      !/^\/os\/wissen\/[\w-]+\/(?:kommentare|historie|v[1-9]\d*)$/.test(path)) return
+  // Only carry over known jump targets. No foreign parameters or login data.
+  const target = new URL(path, place)
+  for (const [name, value] of url.searchParams) {
+    if ((name === 'kommentar' && /^[1-9]\d{0,8}$/.test(value)) ||
+        (name === 'nachricht' && path === '/os/nachrichten' && /^[\w-]{1,80}$/.test(value))) {
+      target.searchParams.set(name, value)
     }
   }
-  return ziel.href
+  return target.href
 }

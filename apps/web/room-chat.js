@@ -1,108 +1,109 @@
-// Nur die aktuelle Verbindung erhält den Verlauf. Absender liefert LiveKit, nie der Nachrichtentext.
-export function raumchat(raum,profile) {
-  const holen=id=>document.getElementById(id)
-  const verlauf=holen('verlauf'),eingabe=holen('nachricht'),senden=holen('senden')
-  const fehler=holen('chatfehler'),zaehler=holen('ungelesen')
-  const thema='lk.chat'
-  const uhr=new Intl.DateTimeFormat('de-DE',{timeStyle:'short'})
-  let anzahl=0,beendet=false,pause=false
-  function gelesen() {
-    anzahl=0
-    zaehler.hidden=true
-    zaehler.textContent=''
-    holen('chat').setAttribute('aria-label','Chat')
+// Only the current connection receives the history. LiveKit supplies the sender, never the message
+// text.
+export function roomChat(room,profiles) {
+  const fetchData=id=>document.getElementById(id)
+  const history=fetchData('verlauf'),input=fetchData('nachricht'),send=fetchData('senden')
+  const error=fetchData('chatfehler'),counter=fetchData('ungelesen')
+  const topic='lk.chat'
+  const clock=new Intl.DateTimeFormat('de-DE',{timeStyle:'short'})
+  let count=0,ended=false,pause=false
+  function read() {
+    count=0
+    counter.hidden=true
+    counter.textContent=''
+    fetchData('chat').setAttribute('aria-label','Chat')
   }
-  function nachricht(text) {
+  function message(text) {
     const p=document.createElement('p')
-    // Ausschließlich sichtbare Webadressen verlinken. Der übrige Inhalt bleibt reiner Text.
-    for (const teil of text.split(/(https?:\/\/[^\s<>"']+)/i)) {
-      if (!/^https?:\/\//i.test(teil) || !URL.canParse(teil)) {
-        p.append(teil)
+    // Link only visible web addresses. The rest of the content stays plain text.
+    for (const part of text.split(/(https?:\/\/[^\s<>"']+)/i)) {
+      if (!/^https?:\/\//i.test(part) || !URL.canParse(part)) {
+        p.append(part)
         continue
       }
       const link=document.createElement('a')
-      link.href=link.textContent=teil
+      link.href=link.textContent=part
       link.target='_blank'
       link.rel='noopener noreferrer'
       p.append(link)
     }
     return p
   }
-  function anzeigen(name,text,eigen=false) {
-    if (beendet || !text) return
-    const unten=verlauf.scrollHeight-verlauf.scrollTop-verlauf.clientHeight<32
-    const zeile=document.createElement('div')
-    const autor=document.createElement('b'),zeit=document.createElement('time')
-    autor.textContent=name
-    zeit.textContent=uhr.format(new Date())
-    zeile.append(autor,zeit,nachricht(text))
-    verlauf.append(zeile)
-    if (verlauf.childElementCount>500) verlauf.firstElementChild.remove()
-    if (!eigen && holen('raumchat').hidden) {
-      anzahl++
-      zaehler.hidden=false
-      zaehler.textContent=anzahl>99?'99+':String(anzahl)
-      holen('chat').setAttribute('aria-label','Chat · '+anzahl+' ungelesen')
-    } else if (unten || eigen) verlauf.scrollTop=verlauf.scrollHeight
+  function show(name,text,own=false) {
+    if (ended || !text) return
+    const bottom=history.scrollHeight-history.scrollTop-history.clientHeight<32
+    const line=document.createElement('div')
+    const author=document.createElement('b'),time=document.createElement('time')
+    author.textContent=name
+    time.textContent=clock.format(new Date())
+    line.append(author,time,message(text))
+    history.append(line)
+    if (history.childElementCount>500) history.firstElementChild.remove()
+    if (!own && fetchData('raumchat').hidden) {
+      count++
+      counter.hidden=false
+      counter.textContent=count>99?'99+':String(count)
+      fetchData('chat').setAttribute('aria-label','Chat · '+count+' ungelesen')
+    } else if (bottom || own) history.scrollTop=history.scrollHeight
   }
-  raum.registerTextStreamHandler(thema,async(leser,{identity})=>{
-    if (identity===raum.localParticipant.identity) return
-    const profil=/^mitglied-(\d+)$/.exec(identity)
-    // Nachträglich eingelassene Personen stehen nicht in der privaten Gästeliste.
-    const name=profil && (profile.get(Number(profil[1]))?.name || raum.remoteParticipants.get(identity)?.name)
+  room.registerTextStreamHandler(topic,async(reader,{identity})=>{
+    if (identity===room.localParticipant.identity) return
+    const profile=/^mitglied-(\d+)$/.exec(identity)
+    // People admitted afterward are not on the private guest list.
+    const name=profile && (profiles.get(Number(profile[1]))?.name || room.remoteParticipants.get(identity)?.name)
     if (!name) return
     let text=''
     try {
-      for await (const teil of leser) {
-        if (beendet || text.length+teil.length>eingabe.maxLength) return
-        text+=teil
+      for await (const part of reader) {
+        if (ended || text.length+part.length>input.maxLength) return
+        text+=part
       }
-      anzeigen(name,text.trim())
+      show(name,text.trim())
     } catch {
-      if (!beendet) fehler.textContent='Eine Nachricht kam nicht vollständig an.'
+      if (!ended) error.textContent='Eine Nachricht kam nicht vollständig an.'
     }
   })
-  eingabe.oninput=()=>{senden.disabled=pause || eingabe.readOnly || !eingabe.value.trim()}
-  eingabe.onkeydown=e=>{
+  input.oninput=()=>{send.disabled=pause || input.readOnly || !input.value.trim()}
+  input.onkeydown=e=>{
     if (e.key==='Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
-      if (!senden.disabled) holen('schreiben').requestSubmit()
+      if (!send.disabled) fetchData('schreiben').requestSubmit()
     }
   }
-  holen('schreiben').onsubmit=async e=>{
+  fetchData('schreiben').onsubmit=async e=>{
     e.preventDefault()
-    const text=eingabe.value.trim()
-    if (beendet || !text || senden.disabled) return
-    senden.disabled=eingabe.readOnly=true
-    fehler.textContent=''
-    eingabe.focus()
+    const text=input.value.trim()
+    if (ended || !text || send.disabled) return
+    send.disabled=input.readOnly=true
+    error.textContent=''
+    input.focus()
     try {
-      await raum.localParticipant.sendText(text,{topic:thema})
-      anzeigen('Du',text,true)
-      eingabe.value=''
+      await room.localParticipant.sendText(text,{topic:topic})
+      show('Du',text,true)
+      input.value=''
     } catch {
-      if (!beendet) fehler.textContent='Senden fehlgeschlagen. Versuche es erneut.'
+      if (!ended) error.textContent='Senden fehlgeschlagen. Versuche es erneut.'
     } finally {
-      eingabe.readOnly=false
-      eingabe.oninput()
+      input.readOnly=false
+      input.oninput()
     }
   }
   return {
-    pausieren(aktiv) {
-      pause=aktiv
-      eingabe.oninput()
+    pause(active) {
+      pause=active
+      input.oninput()
     },
     oeffnen() {
-      if (anzahl) verlauf.scrollTop=verlauf.scrollHeight
-      gelesen()
-      eingabe.focus()
+      if (count) history.scrollTop=history.scrollHeight
+      read()
+      input.focus()
     },
     beenden() {
-      beendet=true
-      raum.unregisterTextStreamHandler(thema)
-      gelesen()
-      verlauf.replaceChildren()
-      eingabe.value=fehler.textContent=''
+      ended=true
+      room.unregisterTextStreamHandler(topic)
+      read()
+      history.replaceChildren()
+      input.value=error.textContent=''
     }
   }
 }

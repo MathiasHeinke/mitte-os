@@ -1,186 +1,187 @@
-// Das Textfeld behält den Originaltext für Speichern, Entwürfe und ältere Clients.
-// Die sichtbaren Abschnitte merken sich ihre Grenzen darin, auch bei umbenannten @-Zielen.
-const schreibansicht = (() => {
-  const anhang=new RegExp('(?<!\\\\)'+dateiarten.verweis.source)
-  function abschnitte(quelle,markdown) {
-    const teile=[]
-    let von=0,position=0,zaun=''
-    function teil(bis,stil='',rand=0,titel,adresse) {
-      if (bis<=von) return
-      const inhalt=titel??quelle.slice(von+rand,bis-rand)
-      teile.push({von,bis,stil,rand,inhalt,adresse,start:position,ende:position+inhalt.length})
-      position+=inhalt.length
-      von=bis
+// The text field keeps the original text for saving, drafts and older clients. The visible
+// sections remember their boundaries within it, even with renamed @ targets.
+const writingView = (() => {
+  const attachment=new RegExp('(?<!\\\\)'+fileTypes.verweis.source)
+  function sections(source,markdown) {
+    const parts=[]
+    let from=0,position=0,fence=''
+    function part(until,style='',edge=0,title,address) {
+      if (until<=from) return
+      const content=title??source.slice(from+edge,until-edge)
+      parts.push({von: from,bis: until,stil: style,rand: edge,inhalt: content,adresse: address,start:position,ende:position+content.length})
+      position+=content.length
+      from=until
     }
-    const muster=new RegExp(anhang.source+/|(?<![\\!])\[((?:\\.|[^\]\\\n])+)\]\(((?:\\.|[^\s()\\]|\([^\s()]*\))+)\)|(?<!\\)(?<zeichen>\*\*|__|\*|_)(?!\s)([^*_\n]+?)(?<!\s)\k<zeichen>|`+[^`\n]*`+|https?:\/\/[^\s<>]+/.source,'g')
+    const pattern=new RegExp(attachment.source+/|(?<![\\!])\[((?:\\.|[^\]\\\n])+)\]\(((?:\\.|[^\s()\\]|\([^\s()]*\))+)\)|(?<!\\)(?<zeichen>\*\*|__|\*|_)(?!\s)([^*_\n]+?)(?<!\s)\k<zeichen>|`+[^`\n]*`+|https?:\/\/[^\s<>]+/.source,'g')
     let offset=0
-    for (const zeile of quelle.split('\n')) {
-      const anfang=offset
-      offset+=zeile.length+1
-      const marke=/^ {0,3}(`{3,}|~{3,})/.exec(zeile)?.[1]
-      if (zaun) {
-        if (marke?.startsWith(zaun)) zaun=''
+    for (const line of source.split('\n')) {
+      const startIndex=offset
+      offset+=line.length+1
+      const marker=/^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+      if (fence) {
+        if (marker?.startsWith(fence)) fence=''
         continue
       }
-      if (marke) { zaun=marke; continue }
-      if (/^(?: {4}|\t)/.test(zeile)) continue
-      const block=/^ {0,3}(#{1,6}|>) +(?=\S)/.exec(zeile)
+      if (marker) { fence=marker; continue }
+      if (/^(?: {4}|\t)/.test(line)) continue
+      const block=/^ {0,3}(#{1,6}|>) +(?=\S)/.exec(line)
       if (block) {
-        teil(anfang)
-        teil(anfang+block[0].length,'absatzmarke',0,'\u200b')
+        part(startIndex)
+        part(startIndex+block[0].length,'absatzmarke',0,'\u200b')
       }
-      const erster=teile.length
-      const liste=/^ {0,3}([-+*]|\d{1,9}[.)])(?= )/.exec(zeile)
-      if (liste) {
-        teil(anfang+liste[0].length-liste[1].length)
-        teil(anfang+liste[0].length,'punkt',0,liste[1].length===1?'•':liste[1])
+      const first=parts.length
+      const list=/^ {0,3}([-+*]|\d{1,9}[.)])(?= )/.exec(line)
+      if (list) {
+        part(startIndex+list[0].length-list[1].length)
+        part(startIndex+list[0].length,'punkt',0,list[1].length===1?'•':list[1])
       }
-      for (const fund of zeile.matchAll(muster)) {
-        const [ganz,beschreibung,medium,kennung,label,url,zeichen]=fund
-        const start=anfang+fund.index,ende=start+ganz.length
-        if (start<von) continue
-        if (ganz.startsWith('`')) {
-          const rand=ganz.match(/^`+/)[0].length
-          if (ganz.length<=rand*2 || !ganz.endsWith('`'.repeat(rand))) continue
-          teil(start)
-          teil(ende,'code',rand)
+      for (const finding of line.matchAll(pattern)) {
+        const [whole,description,medium,identifier,label,url,sign]=finding
+        const start=startIndex+finding.index,end=start+whole.length
+        if (start<from) continue
+        if (whole.startsWith('`')) {
+          const edge=whole.match(/^`+/)[0].length
+          if (whole.length<=edge*2 || !whole.endsWith('`'.repeat(edge))) continue
+          part(start)
+          part(end,'code',edge)
         } else if (medium) {
-          // Zwei unsichtbare Textstellen um das Objekt geben dem Browser echte
-          // Cursorpositionen. Im Markdown bleibt das Medium eine Einheit.
-          teil(start)
-          teil(ende,medium,0,'\u2060\ufffc\u2060',kennung)
-          teile.at(-1).beschreibung=beschreibung || dateiarten.arten[medium].titel
-        } else if (zeichen) {
-          if (zeichen.startsWith('_') && /\w/.test(zeile[fund.index-1]||'')) continue
-          teil(start)
-          teil(ende,zeichen.length===2?'strong':'em',zeichen.length)
+          // Two invisible text positions around the object give the browser
+          // real cursor positions. In Markdown the media item stays a single
+          // unit.
+          part(start)
+          part(end,medium,0,'\u2060\ufffc\u2060',identifier)
+          parts.at(-1).beschreibung=description || fileTypes.arten[medium].titel
+        } else if (sign) {
+          if (sign.startsWith('_') && /\w/.test(line[finding.index-1]||'')) continue
+          part(start)
+          part(end,sign.length===2?'strong':'em',sign.length)
         } else if (url && markdown.validateLink(url)) {
           const name=markdown.utils.unescapeAll(label)
-          const ziel=name.startsWith('@') && verweise.anzeige(url,name)
-          teil(start)
-          teil(ende,ziel?'erwaehnung':'link',1,ziel?.titel||name,url)
+          const target=name.startsWith('@') && references.display(url,name)
+          part(start)
+          part(end,target?'erwaehnung':'link',1,target?.titel||name,url)
         } else if (!url) {
-          teil(start)
-          teil(ende,'adresse')
+          part(start)
+          part(end,'adresse')
         }
       }
       if (block) {
-        teil(offset-1)
-        const klasse=block[1]==='>'?'schreibzitat':'titel'+block[1].length
-        for (let i=erster;i<teile.length;i++) teile[i].block=klasse
-        if (klasse==='schreibzitat') teile[erster-1].block='zitatbeginn'
+        part(offset-1)
+        const className=block[1]==='>'?'schreibzitat':'titel'+block[1].length
+        for (let i=first;i<parts.length;i++) parts[i].block=className
+        if (className==='schreibzitat') parts[first-1].block='zitatbeginn'
       }
     }
-    teil(quelle.length)
-    return teile
+    part(source.length)
+    return parts
   }
 
-  function verbinden(feld,markdown,bildAnzeigen) {
-    const ansicht=document.createElement('div')
-    ansicht.className='schreibansicht'
-    ansicht.setAttribute('contenteditable','plaintext-only')
-    ansicht.setAttribute('role','textbox')
-    ansicht.setAttribute('aria-multiline','true')
-    ansicht.setAttribute('aria-label',feld.getAttribute('aria-label')||feld.placeholder||'Text')
-    if (feld.required) ansicht.setAttribute('aria-required','true')
-    if (feld.hasAttribute('aria-describedby')) ansicht.setAttribute('aria-describedby',feld.getAttribute('aria-describedby'))
-    feld.after(ansicht)
-    const schalter=feld.closest('.schreibfeld').querySelector('[data-format=markdown]')
-    let teile=[],roh=false,vorher=feld.value,komposition=false,umbruch=false
-    const zurueck=[],vor=[]
-    let weiterschreiben
-    const aktiv=()=>!ansicht.hidden && !feld.hidden
+  function connect(field,markdown,showImage) {
+    const view=document.createElement('div')
+    view.className='schreibansicht'
+    view.setAttribute('contenteditable','plaintext-only')
+    view.setAttribute('role','textbox')
+    view.setAttribute('aria-multiline','true')
+    view.setAttribute('aria-label',field.getAttribute('aria-label')||field.placeholder||'Text')
+    if (field.required) view.setAttribute('aria-required','true')
+    if (field.hasAttribute('aria-describedby')) view.setAttribute('aria-describedby',field.getAttribute('aria-describedby'))
+    field.after(view)
+    const toggle=field.closest('.schreibfeld').querySelector('[data-format=markdown]')
+    let parts=[],raw=false,before=field.value,composition=false,lineBreak=false
+    const back=[],prior=[]
+    let continueWriting
+    const active=()=>!view.hidden && !field.hidden
 
-    function sichtposition(knoten,offset) {
+    function viewPosition(node,offset) {
       const r=document.createRange()
-      r.selectNodeContents(ansicht)
-      r.setEnd(knoten,offset)
+      r.selectNodeContents(view)
+      r.setEnd(node,offset)
       const pos=r.toString().length
-      const medium=teile.find(t=>t.beschreibung && t.start<pos && t.ende>pos)
+      const medium=parts.find(t=>t.beschreibung && t.start<pos && t.ende>pos)
       if (!medium) return pos
       return pos===medium.start+1?medium.start:medium.ende
     }
-    function auswahl() {
+    function selection() {
       const s=getSelection()
-      if (!ansicht.contains(s.anchorNode) || !ansicht.contains(s.focusNode)) return null
-      const a=sichtposition(s.anchorNode,s.anchorOffset),b=sichtposition(s.focusNode,s.focusOffset)
+      if (!view.contains(s.anchorNode) || !view.contains(s.focusNode)) return null
+      const a=viewPosition(s.anchorNode,s.anchorOffset),b=viewPosition(s.focusNode,s.focusOffset)
       return {start:Math.min(a,b),ende:Math.max(a,b),richtung:a>b?'backward':'forward'}
     }
-    function original(pos,seite) {
-      const t=teile.find(t=>t.ende>pos)
-      if (!t) return vorher.length
+    function original(pos,page) {
+      const t=parts.find(t=>t.ende>pos)
+      if (!t) return before.length
       if (t.beschreibung) return pos<=t.start+1?t.von:t.bis
       if (pos===t.start) return t.von
-      if (t.stil==='erwaehnung') return seite==='links'?t.von:t.bis
+      if (t.stil==='erwaehnung') return page==='links'?t.von:t.bis
       return t.von+t.rand+pos-t.start
     }
-    function mitMedium(s) {
-      return s && s.start<s.ende && teile.some(t=>t.beschreibung && t.start<s.ende && t.ende>s.start)
+    function withMedium(s) {
+      return s && s.start<s.ende && parts.some(t=>t.beschreibung && t.start<s.ende && t.ende>s.start)
     }
-    function merken() {
-      const s=aktiv() && auswahl()
+    function remember() {
+      const s=active() && selection()
       if (!s) return
       const a=original(s.start,'links')
-      feld.setSelectionRange(a,s.start===s.ende?a:original(s.ende,'rechts'),s.richtung)
+      field.setSelectionRange(a,s.start===s.ende?a:original(s.ende,'rechts'),s.richtung)
     }
-    function punkt(pos) {
-      const medium=teile.findIndex(t=>t.beschreibung && (pos===t.von || pos===t.bis))
+    function point(pos) {
+      const medium=parts.findIndex(t=>t.beschreibung && (pos===t.von || pos===t.bis))
       if (medium>=0) {
-        const rand=ansicht.childNodes[medium]
-        return pos===teile[medium].von?[rand.firstChild,0]:[rand.lastChild,1]
+        const edge=view.childNodes[medium]
+        return pos===parts[medium].von?[edge.firstChild,0]:[edge.lastChild,1]
       }
-      const i=teile.findIndex(t=>pos<=t.bis)
-      if (i<0) return [ansicht,ansicht.childNodes.length]
-      const t=teile[i],element=ansicht.childNodes[i]
+      const i=parts.findIndex(t=>pos<=t.bis)
+      if (i<0) return [view,view.childNodes.length]
+      const t=parts[i],element=view.childNodes[i]
       if (t.beschreibung) return [element.firstChild,0]
       if (pos===t.bis) return [element.firstChild,t.inhalt.length]
-      if (pos===t.von) return [ansicht,i]
+      if (pos===t.von) return [view,i]
       return [element.firstChild,Math.max(0,Math.min(t.inhalt.length,pos-t.von-t.rand))]
     }
-    // Eine leere Auswahl am Ende eines Abschnitts hat nicht immer eine messbare Position.
-    // Den Buchstaben selbst messen, ohne Auswahl oder Eingabefokus zu verändern.
-    function zeichenPosition(index) {
-      const i=teile.findIndex(t=>index<t.bis)
-      const knoten=ansicht.childNodes[i]?.firstChild
-      if (knoten?.nodeType!==Node.TEXT_NODE) return
-      const offset=index-teile[i].von-teile[i].rand
-      if (knoten.data[offset]!==feld.value[index]) return
-      const bereich=document.createRange()
-      bereich.setStart(knoten,offset)
-      bereich.setEnd(knoten,offset+1)
-      return bereich.getBoundingClientRect()
+    // An empty selection at the end of a section does not always have a measurable
+    // position. Measure the character itself without changing selection or input focus.
+    function charPosition(index) {
+      const i=parts.findIndex(t=>index<t.bis)
+      const node=view.childNodes[i]?.firstChild
+      if (node?.nodeType!==Node.TEXT_NODE) return
+      const offset=index-parts[i].von-parts[i].rand
+      if (node.data[offset]!==field.value[index]) return
+      const area=document.createRange()
+      area.setStart(node,offset)
+      area.setEnd(node,offset+1)
+      return area.getBoundingClientRect()
     }
-    function fokus(optionen) {
-      if (!aktiv()) return feld.focus(optionen)
-      const a=punkt(feld.selectionStart),b=punkt(feld.selectionEnd),rueckwaerts=feld.selectionDirection==='backward'
-      ansicht.focus(optionen)
+    function focus(options) {
+      if (!active()) return field.focus(options)
+      const a=point(field.selectionStart),b=point(field.selectionEnd),backwards=field.selectionDirection==='backward'
+      view.focus(options)
       const s=getSelection()
-      if (rueckwaerts) s.setBaseAndExtent(...b,...a)
+      if (backwards) s.setBaseAndExtent(...b,...a)
       else s.setBaseAndExtent(...a,...b)
       if (s.isCollapsed && s.rangeCount) {
-        if (feld.selectionEnd===feld.value.length && ansicht.lastChild?.nodeName==='BR') {
-          ansicht.scrollTop=ansicht.scrollHeight
+        if (field.selectionEnd===field.value.length && view.lastChild?.nodeName==='BR') {
+          view.scrollTop=view.scrollHeight
           return
         }
-        const ort=s.getRangeAt(0).getBoundingClientRect(),rahmen=ansicht.getBoundingClientRect()
-        if (ort.height && ort.bottom>rahmen.bottom) ansicht.scrollTop+=ort.bottom-rahmen.bottom+5
-        if (ort.height && ort.top<rahmen.top) ansicht.scrollTop-=rahmen.top-ort.top+5
+        const place=s.getRangeAt(0).getBoundingClientRect(),frame=view.getBoundingClientRect()
+        if (place.height && place.bottom>frame.bottom) view.scrollTop+=place.bottom-frame.bottom+5
+        if (place.height && place.top<frame.top) view.scrollTop-=frame.top-place.top+5
       }
     }
-    function zeichnen(fokussieren=false) {
-      const hatteFokus=fokussieren || [feld,ansicht].includes(document.activeElement)
-      teile=roh?[]:abschnitte(feld.value,markdown)
-      const sichtbar=teile.some(t=>t.stil)
-      feld.classList.toggle('mit-schreibansicht',sichtbar)
-      ansicht.hidden=!sichtbar || feld.hidden
-      schalter.setAttribute('aria-pressed',String(roh))
-      if (sichtbar) {
-        const inhalt=document.createDocumentFragment()
-        const medien=[...ansicht.querySelectorAll('.schreibmedium')]
-        for (const t of teile) {
+    function draw(focusValue=false) {
+      const hadFocus=focusValue || [field,view].includes(document.activeElement)
+      parts=raw?[]:sections(field.value,markdown)
+      const visible=parts.some(t=>t.stil)
+      field.classList.toggle('mit-schreibansicht',visible)
+      view.hidden=!visible || field.hidden
+      toggle.setAttribute('aria-pressed',String(raw))
+      if (visible) {
+        const content=document.createDocumentFragment()
+        const media=[...view.querySelectorAll('.schreibmedium')]
+        for (const t of parts) {
           if (t.beschreibung) {
-            const {titel:art,dokument}=dateiarten.arten[t.stil]
-            let el=medien.find(e=>e.dataset.medium===t.stil+':'+t.adresse && e.dataset.name===t.beschreibung)
+            const {titel:kind,dokument: doc}=fileTypes.arten[t.stil]
+            let el=media.find(e=>e.dataset.medium===t.stil+':'+t.adresse && e.dataset.name===t.beschreibung)
             if (!el) {
               el=document.createElement('span')
               el.className='schreibmedium'
@@ -188,49 +189,49 @@ const schreibansicht = (() => {
               el.dataset.name=t.beschreibung
               el.contentEditable='false'
               el.append(t.inhalt[1])
-              if (dokument) {
-                el.insertAdjacentHTML('beforeend',dokumentvorschau.block(t.stil,t.adresse,t.beschreibung))
-                bildAnzeigen(el.firstElementChild)
+              if (doc) {
+                el.insertAdjacentHTML('beforeend',documentPreview.block(t.stil,t.adresse,t.beschreibung))
+                showImage(el.firstElementChild)
               } else {
                 const video=t.stil==='video'
-                const bild=document.createElement(video?'video':'img')
-                bild.dataset.bild=t.adresse
-                bild.draggable=false
+                const image=document.createElement(video?'video':'img')
+                image.dataset.bild=t.adresse
+                image.draggable=false
                 if (video) {
-                  bild.controls=bild.playsInline=true
-                  bild.preload='metadata'
-                  bild.setAttribute('aria-label',t.beschreibung)
-                  el.append(bild)
+                  image.controls=image.playsInline=true
+                  image.preload='metadata'
+                  image.setAttribute('aria-label',t.beschreibung)
+                  el.append(image)
                 } else {
-                  const ansehen=document.createElement('button')
-                  ansehen.type='button'
-                  ansehen.dataset.ansehen=t.adresse
-                  ansehen.title='Bild vergrößern'
-                  ansehen.setAttribute('aria-label',ansehen.title+' · '+t.beschreibung)
-                  bild.alt=t.beschreibung
-                  ansehen.append(bild)
-                  el.append(ansehen)
+                  const view=document.createElement('button')
+                  view.type='button'
+                  view.dataset.ansehen=t.adresse
+                  view.title='Bild vergrößern'
+                  view.setAttribute('aria-label',view.title+' · '+t.beschreibung)
+                  image.alt=t.beschreibung
+                  view.append(image)
+                  el.append(view)
                 }
-                bild.addEventListener(video?'loadedmetadata':'load',()=>{
-                  if (document.activeElement===ansicht && ansicht.contains(bild) &&
-                      feld.selectionEnd===feld.value.length && feld.selectionStart===feld.selectionEnd) {
-                    ansicht.scrollTop=ansicht.scrollHeight
+                image.addEventListener(video?'loadedmetadata':'load',()=>{
+                  if (document.activeElement===view && view.contains(image) &&
+                      field.selectionEnd===field.value.length && field.selectionStart===field.selectionEnd) {
+                    view.scrollTop=view.scrollHeight
                   }
                 },{once:true})
-                bildAnzeigen(bild)
+                showImage(image)
               }
-              const entfernen=document.createElement('button')
-              entfernen.type='button'
-              entfernen.dataset.entfernen=t.adresse
-              entfernen.title=art+' entfernen'
-              entfernen.setAttribute('aria-label',entfernen.title+' · '+t.beschreibung)
-              entfernen.innerHTML=icon('schliessen',16)
-              el.append(entfernen)
-            } else medien.splice(medien.indexOf(el),1)
-            const rand=document.createElement('span')
-            rand.className='medienzeile'
-            rand.append(t.inhalt[0],el,t.inhalt[2])
-            inhalt.append(rand)
+              const remove=document.createElement('button')
+              remove.type='button'
+              remove.dataset.entfernen=t.adresse
+              remove.title=kind+' entfernen'
+              remove.setAttribute('aria-label',remove.title+' · '+t.beschreibung)
+              remove.innerHTML=icon('schliessen',16)
+              el.append(remove)
+            } else media.splice(media.indexOf(el),1)
+            const edge=document.createElement('span')
+            edge.className='medienzeile'
+            edge.append(t.inhalt[0],el,t.inhalt[2])
+            content.append(edge)
             continue
           }
           const el=document.createElement(['strong','em','code'].includes(t.stil)?t.stil:'span')
@@ -238,234 +239,236 @@ const schreibansicht = (() => {
           if (t.block) el.classList.add('schreibblock',t.block)
           if (t.adresse) el.title=t.adresse
           el.textContent=t.inhalt
-          inhalt.append(el)
+          content.append(el)
         }
-        // Die letzte Leerzeile braucht ein echtes Ziel für den Cursor. Das br
-        // ändert weder textContent noch die Zeichenpositionen im Markdown.
-        if (feld.value.endsWith('\n')) inhalt.append(document.createElement('br'))
-        ansicht.replaceChildren(inhalt)
-      } else ansicht.replaceChildren()
-      if (hatteFokus && !feld.hidden && (sichtbar || document.activeElement!==feld)) fokus({preventScroll:true})
+        // The last blank line needs a real target for the cursor. The br
+        // changes neither textContent nor the character positions in
+        // Markdown.
+        if (field.value.endsWith('\n')) content.append(document.createElement('br'))
+        view.replaceChildren(content)
+      } else view.replaceChildren()
+      if (hadFocus && !field.hidden && (visible || document.activeElement!==field)) focus({preventScroll:true})
     }
 
-    // Schneidet die Auswahl einen Link oder eine Hervorhebung an, braucht das
-    // verbleibende Stück weiterhin beide Markdown-Ränder. Leerraum bleibt außen.
-    function rest(t,inhalt) {
-      const kern=inhalt.trim()
-      if (!kern) return inhalt
-      const zeichen=vorher.slice(t.von,t.von+t.rand)
-      const markiert=t.stil==='link'
-        ? '['+kern.replace(/[\\[\]]/g,'\\$&')+']('+t.adresse+')'
-        : zeichen+kern+zeichen
-      return inhalt.replace(kern,()=>markiert)
+    // If the selection cuts into a link or emphasis, the remaining piece still
+    // needs both Markdown delimiters. Whitespace stays outside.
+    function remainder(t,content) {
+      const core=content.trim()
+      if (!core) return content
+      const sign=before.slice(t.von,t.von+t.rand)
+      const marked=t.stil==='link'
+        ? '['+core.replace(/[\\[\]]/g,'\\$&')+']('+t.adresse+')'
+        : sign+core+sign
+      return content.replace(core,()=>marked)
     }
 
-    // Nur den bearbeiteten Bereich ersetzen. Unbekannte Markdown-Syntax, Ziele und
-    // Anhänge außerhalb der Auswahl bleiben dabei Zeichen für Zeichen erhalten.
-    function ersetzen(start,ende,wert) {
-      let a=original(start,'links'),b=original(ende,'rechts'),position
-      const t=teile.find(t=>t.start<=start && t.ende>=ende && t.rand && t.stil!=='erwaehnung')
-      // Beim Überschreiben des Platzhalters bleiben weitere Buchstaben fett bzw. kursiv.
-      // Leerzeichen stehen bis zum nächsten Wort hinter den abschließenden Sternchen.
-      const innen=weiterschreiben
-      weiterschreiben=null
-      if (innen && start===ende && start===innen.stelle && wert && !wert.includes('\n')) {
-        const zusatz=innen.abstand+wert
-        const abstand=zusatz.match(/\s*$/)[0]
-        a=innen.position
-        const zeichen=vorher.slice(a,a+innen.rand)
-        b=a+zeichen.length+innen.abstand.length
-        wert=zusatz.trimEnd()+zeichen+abstand
-        weiterschreiben={...innen,position:a+zusatz.trimEnd().length,stelle:start+zusatz.length-innen.abstand.length,abstand}
-      } else if (t && start!==ende && (wert || start!==t.start || ende!==t.ende)) {
+    // Only replace the edited range. Unknown Markdown syntax, targets and
+    // attachments outside the selection are preserved character for character.
+    function replace(start,end,value) {
+      let a=original(start,'links'),b=original(end,'rechts'),position
+      const t=parts.find(t=>t.start<=start && t.ende>=end && t.rand && t.stil!=='erwaehnung')
+      // When typing over the placeholder, further letters stay bold or italic. Spaces go
+      // after the closing asterisks until the next word.
+      const inside=continueWriting
+      continueWriting=null
+      if (inside && start===end && start===inside.stelle && value && !value.includes('\n')) {
+        const extra=inside.abstand+value
+        const distance=extra.match(/\s*$/)[0]
+        a=inside.position
+        const sign=before.slice(a,a+inside.rand)
+        b=a+sign.length+inside.abstand.length
+        value=extra.trimEnd()+sign+distance
+        continueWriting={...inside,position:a+extra.trimEnd().length,stelle:start+extra.length-inside.abstand.length,abstand: distance}
+      } else if (t && start!==end && (value || start!==t.start || end!==t.ende)) {
         a=t.von+t.rand+start-t.start
-        b=t.von+t.rand+ende-t.start
-        if (wert && ende===t.ende && ['strong','em'].includes(t.stil) && !wert.includes('\n')) {
-          weiterschreiben={position:a+wert.length,stelle:start+wert.length,rand:t.rand,abstand:''}
+        b=t.von+t.rand+end-t.start
+        if (value && end===t.ende && ['strong','em'].includes(t.stil) && !value.includes('\n')) {
+          continueWriting={position:a+value.length,stelle:start+value.length,rand:t.rand,abstand:''}
         }
-      } else if (start===ende) b=a
+      } else if (start===end) b=a
       else if (!t) {
-        const rand=pos=>teile.find(t=>t.rand && t.stil!=='erwaehnung' && t.start<pos && pos<t.ende)
-        const links=rand(start),rechts=rand(ende)
+        const edge=pos=>parts.find(t=>t.rand && t.stil!=='erwaehnung' && t.start<pos && pos<t.ende)
+        const links=edge(start),right=edge(end)
         if (links) {
           a=links.von
-          wert=rest(links,links.inhalt.slice(0,start-links.start))+wert
+          value=remainder(links,links.inhalt.slice(0,start-links.start))+value
         }
-        if (rechts) {
-          position=a+wert.length
-          wert+=rest(rechts,rechts.inhalt.slice(ende-rechts.start))
-          b=rechts.bis
+        if (right) {
+          position=a+value.length
+          value+=remainder(right,right.inhalt.slice(end-right.start))
+          b=right.bis
         }
       }
-      feld.setRangeText(wert,a,b,'end')
-      if (position!==undefined) feld.setSelectionRange(position,position)
-      feld.dispatchEvent(new Event('input',{bubbles:true}))
+      field.setRangeText(value,a,b,'end')
+      if (position!==undefined) field.setSelectionRange(position,position)
+      field.dispatchEvent(new Event('input',{bubbles:true}))
     }
-    function veraenderung() {
-      const alt=teile.map(t=>t.inhalt).join(''),neu=ansicht.textContent
-      let a=0,b=alt.length,c=neu.length
-      const grenze=auswahl()?.ende??c
-      while (a<b && a<grenze && alt[a]===neu[a]) a++
-      while (b>a && c>a && alt[b-1]===neu[c-1]) {b--;c--}
-      if (a===b && a===c) return zeichnen()
-      ersetzen(a,b,neu.slice(a,c))
+    function alteration() {
+      const old=parts.map(t=>t.inhalt).join(''),fresh=view.textContent
+      let a=0,b=old.length,c=fresh.length
+      const limit=selection()?.ende??c
+      while (a<b && a<limit && old[a]===fresh[a]) a++
+      while (b>a && c>a && old[b-1]===fresh[c-1]) {b--;c--}
+      if (a===b && a===c) return draw()
+      replace(a,b,fresh.slice(a,c))
     }
-    function rueckgaengig(wiederholen) {
-      const stapel=wiederholen?vor:zurueck,eintrag=stapel.pop()
-      if (!eintrag) return
-      const ziel=wiederholen?zurueck:vor
-      ziel.push({wert:feld.value,position:feld.selectionEnd,mitMedien:teile.some(t=>t.beschreibung)})
-      weiterschreiben=null
-      vorher=feld.value=eintrag.wert
-      feld.setSelectionRange(eintrag.position,eintrag.position)
-      feld.dispatchEvent(new Event('input',{bubbles:true}))
+    function undo(repeat) {
+      const batch=repeat?prior:back,entry=batch.pop()
+      if (!entry) return
+      const target=repeat?back:prior
+      target.push({wert:field.value,position:field.selectionEnd,mitMedien:parts.some(t=>t.beschreibung)})
+      continueWriting=null
+      before=field.value=entry.wert
+      field.setSelectionRange(entry.position,entry.position)
+      field.dispatchEvent(new Event('input',{bubbles:true}))
     }
-    feld.addEventListener('keydown',e=>{
-      if (roh || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=='z') return
-      // Nach dem Entfernen des letzten Bildes kann wieder das einfache Textfeld aktiv sein.
-      if (e.shiftKey?vor.length:zurueck.at(-1)?.mitMedien) {
+    field.addEventListener('keydown',e=>{
+      if (raw || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=='z') return
+      // After removing the last image, the plain text field can be active again.
+      if (e.shiftKey?prior.length:back.at(-1)?.mitMedien) {
         e.preventDefault()
-        rueckgaengig(e.shiftKey)
+        undo(e.shiftKey)
       }
     })
-    ansicht.addEventListener('keydown',e=>{
+    view.addEventListener('keydown',e=>{
       if (e.isComposing) return
-      if (['Home','End','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) weiterschreiben=null
-      umbruch=e.shiftKey && e.key==='Enter'
-      merken()
-      if (e.target!==ansicht) return
+      if (['Home','End','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) continueWriting=null
+      lineBreak=e.shiftKey && e.key==='Enter'
+      remember()
+      if (e.target!==view) return
       if (!e.metaKey && !e.ctrlKey && !e.altKey && ['ArrowLeft','ArrowRight'].includes(e.key)) {
-        const s=auswahl()
+        const s=selection()
         if (s && (s.start===s.ende || e.shiftKey)) {
           const links=e.key==='ArrowLeft',pos=s.richtung==='backward'?s.start:s.ende
-          const t=teile.find(t=>t.beschreibung && (t.start===pos || t.ende===pos))
+          const t=parts.find(t=>t.beschreibung && (t.start===pos || t.ende===pos))
           if (t) {
-            // Über den Block in einem Schritt. Vom Block weg übernimmt der
-            // Browser den nächsten Buchstaben oder Zeilenumbruch.
-            const sprung=links?pos===t.ende:pos===t.start
-            if (sprung) e.preventDefault()
-            const ort=punkt(links?t.von:t.bis)
-            if (e.shiftKey) getSelection().extend(...ort)
-            else getSelection().collapse(...ort)
-            merken()
+            // Over the block in one step. Moving away from the block, the
+            // browser takes over the next letter or line break.
+            const jump=links?pos===t.ende:pos===t.start
+            if (jump) e.preventDefault()
+            const place=point(links?t.von:t.bis)
+            if (e.shiftKey) getSelection().extend(...place)
+            else getSelection().collapse(...place)
+            remember()
             return
           }
         }
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z') {
         e.preventDefault()
-        rueckgaengig(e.shiftKey)
+        undo(e.shiftKey)
       }
     })
-    ansicht.addEventListener('pointerdown',e=>{
-      weiterschreiben=null
+    view.addEventListener('pointerdown',e=>{
+      continueWriting=null
       const medium=e.target.closest('.schreibmedium')
       if (medium && !e.target.closest('video')) e.preventDefault()
       if (e.button!==0 || e.shiftKey || e.target.closest('button,video')) return
-      for (const el of ansicht.querySelectorAll('.schreibmedium')) {
-        const ort=el.getBoundingClientRect()
-        if (e.clientY<ort.top || e.clientY>ort.bottom) continue
-        if (e.clientX>ort.left+2 && e.clientX<ort.right-2) continue
-        if (e.clientX<ort.left-7 || e.clientX>ort.right+7) continue
-        const t=teile[[...ansicht.childNodes].indexOf(el.parentNode)]
-        const pos=e.clientX<=ort.left+2?t.von:t.bis
+      for (const el of view.querySelectorAll('.schreibmedium')) {
+        const place=el.getBoundingClientRect()
+        if (e.clientY<place.top || e.clientY>place.bottom) continue
+        if (e.clientX>place.left+2 && e.clientX<place.right-2) continue
+        if (e.clientX<place.left-7 || e.clientX>place.right+7) continue
+        const t=parts[[...view.childNodes].indexOf(el.parentNode)]
+        const pos=e.clientX<=place.left+2?t.von:t.bis
         e.preventDefault()
-        feld.setSelectionRange(pos,pos)
-        return fokus({preventScroll:true})
+        field.setSelectionRange(pos,pos)
+        return focus({preventScroll:true})
       }
     })
-    for (const art of ['keyup','pointerup','blur']) ansicht.addEventListener(art,merken)
-    ansicht.addEventListener('beforeinput',e=>{
+    for (const kind of ['keyup','pointerup','blur']) view.addEventListener(kind,remember)
+    view.addEventListener('beforeinput',e=>{
       if (e.isComposing || !e.cancelable) return
       if (['historyUndo','historyRedo'].includes(e.inputType)) {
         e.preventDefault()
-        return rueckgaengig(e.inputType==='historyRedo')
+        return undo(e.inputType==='historyRedo')
       }
-      const s=auswahl()
+      const s=selection()
       if (!s) return
-      if (e.inputType.startsWith('delete') && mitMedium(s)) {
+      if (e.inputType.startsWith('delete') && withMedium(s)) {
         e.preventDefault()
-        return ersetzen(s.start,s.ende,'')
+        return replace(s.start,s.ende,'')
       }
       if (s.start===s.ende && ['deleteContentBackward','deleteContentForward'].includes(e.inputType)) {
-        const rueckwaerts=e.inputType==='deleteContentBackward'
-        const medium=teile.find(t=>t.beschreibung && (rueckwaerts?t.ende:t.start)===s.start)
+        const backwards=e.inputType==='deleteContentBackward'
+        const medium=parts.find(t=>t.beschreibung && (backwards?t.ende:t.start)===s.start)
         if (medium) {
           e.preventDefault()
-          return ersetzen(medium.start,medium.ende,'')
+          return replace(medium.start,medium.ende,'')
         }
-        const rand=teile.find(t=>t.beschreibung && (rueckwaerts?t.start:t.ende)===s.start)
-        if (rand && vorher[rueckwaerts?rand.von-1:rand.bis]==='\n') {
-          const a=s.start-(rueckwaerts?1:0)
+        const edge=parts.find(t=>t.beschreibung && (backwards?t.start:t.ende)===s.start)
+        if (edge && before[backwards?edge.von-1:edge.bis]==='\n') {
+          const a=s.start-(backwards?1:0)
           e.preventDefault()
-          return ersetzen(a,a+1,'')
+          return replace(a,a+1,'')
         }
       }
       if (e.inputType==='insertLineBreak' || e.inputType==='insertParagraph') {
         e.preventDefault()
-        const text=vorher.slice(0,original(s.start,'links')).split('\n').pop()
-        const liste=/^( {0,3})([-*+]|\d+[.)]) (.*)$/.exec(text)
-        if (!liste || umbruch) return ersetzen(s.start,s.ende,'\n')
-        if (!liste[3]) return ersetzen(s.start-text.length,s.ende,'')
-        const marker=liste[2].length===1?liste[2]:(parseInt(liste[2],10)+1)+liste[2].at(-1)
-        return ersetzen(s.start,s.ende,'\n'+liste[1]+marker+' ')
+        const text=before.slice(0,original(s.start,'links')).split('\n').pop()
+        const list=/^( {0,3})([-*+]|\d+[.)]) (.*)$/.exec(text)
+        if (!list || lineBreak) return replace(s.start,s.ende,'\n')
+        if (!list[3]) return replace(s.start-text.length,s.ende,'')
+        const marker=list[2].length===1?list[2]:(parseInt(list[2],10)+1)+list[2].at(-1)
+        return replace(s.start,s.ende,'\n'+list[1]+marker+' ')
       }
       if (e.inputType==='insertText' && e.data!=null) {
         e.preventDefault()
-        ersetzen(s.start,s.ende,e.data)
+        replace(s.start,s.ende,e.data)
       }
     })
-    // Die Zwischenablage bekommt den echten Verweis. Damit lassen sich auch
-    // ganze Blöcke innerhalb des Beitrags ausschneiden und wieder einsetzen.
-    for (const art of ['copy','cut']) ansicht.addEventListener(art,e=>{
-      const s=auswahl()
-      if (!e.clipboardData || !mitMedium(s)) return
+    // The clipboard gets the real reference. This also allows cutting and
+    // pasting whole blocks within the post.
+    for (const kind of ['copy','cut']) view.addEventListener(kind,e=>{
+      const s=selection()
+      if (!e.clipboardData || !withMedium(s)) return
       e.preventDefault()
-      e.clipboardData.setData('text/plain',vorher.slice(original(s.start,'links'),original(s.ende,'rechts')))
-      if (art==='cut') ersetzen(s.start,s.ende,'')
+      e.clipboardData.setData('text/plain',before.slice(original(s.start,'links'),original(s.ende,'rechts')))
+      if (kind==='cut') replace(s.start,s.ende,'')
     })
-    ansicht.addEventListener('paste',e=>{
+    view.addEventListener('paste',e=>{
       e.preventDefault()
-      const s=auswahl()
-      if (s && !e.clipboardData.files.length) ersetzen(s.start,s.ende,e.clipboardData.getData('text/plain'))
+      const s=selection()
+      if (s && !e.clipboardData.files.length) replace(s.start,s.ende,e.clipboardData.getData('text/plain'))
     })
-    ansicht.addEventListener('compositionstart',()=>komposition=true)
-    ansicht.addEventListener('compositionend',()=>{komposition=false;veraenderung()})
-    ansicht.addEventListener('input',e=>{
+    view.addEventListener('compositionstart',()=>composition=true)
+    view.addEventListener('compositionend',()=>{composition=false;alteration()})
+    view.addEventListener('input',e=>{
       e.stopPropagation()
-      if (!komposition) veraenderung()
+      if (!composition) alteration()
     })
-    feld.addEventListener('input',()=>{
-      if (vorher!==feld.value) {
-        if (aktiv() || !roh) {
-          zurueck.push({wert:vorher,position:feld.selectionStart+vorher.length-feld.value.length,mitMedien:teile.some(t=>t.beschreibung)})
-          if (zurueck.length>80) zurueck.shift()
-          vor.length=0
+    field.addEventListener('input',()=>{
+      if (before!==field.value) {
+        if (active() || !raw) {
+          back.push({wert:before,position:field.selectionStart+before.length-field.value.length,mitMedien:parts.some(t=>t.beschreibung)})
+          if (back.length>80) back.shift()
+          prior.length=0
         }
-        vorher=feld.value
+        before=field.value
       }
-      zeichnen()
-      if (aktiv() && document.activeElement===ansicht) feld.dispatchEvent(new CustomEvent('verweissuche'))
+      draw()
+      if (active() && document.activeElement===view) field.dispatchEvent(new CustomEvent('verweissuche'))
     })
-    zeichnen()
-    function mediumEntfernen(taste) {
-      // Bei mehrmals eingebundenen Medien nur das gewählte Vorkommen ersetzen.
-      const element=taste.closest('.schreibmedium')
-      const teil=teile[[...ansicht.childNodes].indexOf(element.parentNode)]
-      if (!teil?.beschreibung || teil.adresse!==taste.dataset.entfernen) return
-      ersetzen(teil.start,teil.ende,'')
-      fokus()
+    draw()
+    function removeMedium(button) {
+      // For media embedded multiple times, only replace the selected
+      // occurrence.
+      const element=button.closest('.schreibmedium')
+      const part=parts[[...view.childNodes].indexOf(element.parentNode)]
+      if (!part?.beschreibung || part.adresse!==button.dataset.entfernen) return
+      replace(part.start,part.ende,'')
+      focus()
     }
-    function formatBeenden(name) {
-      const passt=weiterschreiben && name===(weiterschreiben.rand===2?'fett':'kursiv')
-      weiterschreiben=null
-      return passt
+    function endFormat(name) {
+      const matches=continueWriting && name===(continueWriting.rand===2?'fett':'kursiv')
+      continueWriting=null
+      return matches
     }
-    return {ansicht,fokus,zeichnen,zeichenPosition,formatBeenden,mediumEntfernen,wechsel(){roh=!roh;zeichnen(true)}}
+    return {ansicht: view,fokus: focus,draw,charPosition,endFormat,removeMedium,wechsel(){raw=!raw;draw(true)}}
   }
-  function fokussieren(feld,optionen) {
-    if (feld?.editor) feld.editor.fokus(optionen)
-    else feld?.focus(optionen)
+  function focus(field,options) {
+    if (field?.editor) field.editor.fokus(options)
+    else field?.focus(options)
   }
-  return {verbinden,fokussieren}
+  return {verbinden: connect,focus}
 })()

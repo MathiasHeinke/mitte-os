@@ -1,89 +1,89 @@
-// Steuerung der Suche auf der aktuellen Seite.
-// Trennt Anfragenummern, Trefferstand und Schließen vom Fensteraufbau.
-const maxBegriff = 500
+// Control of find on the current page. Separates request numbers,
+// match status, and closing from the window setup.
+const maxTerm = 500
 
-function position(breite, hoehe) {
-  const rand = 12
-  const oben = 6
-  const leiste = Math.min(352, Math.max(240, breite - 32))
-  const width = Math.min(breite, leiste + rand * 2)
-  const height = 42 + oben + rand
-  const x = Math.max(0, Math.min(breite - width, breite - leiste - 16 - rand))
-  const y = Math.max(0, Math.min(54, hoehe - height))
+function position(targetWidth, targetHeight) {
+  const edge = 12
+  const top = 6
+  const bar = Math.min(352, Math.max(240, targetWidth - 32))
+  const width = Math.min(targetWidth, bar + edge * 2)
+  const height = 42 + top + edge
+  const x = Math.max(0, Math.min(targetWidth - width, targetWidth - bar - 16 - edge))
+  const y = Math.max(0, Math.min(54, targetHeight - height))
   return {x, y, width, height}
 }
 
-function seitensuche(web, melden) {
-  let offen = false, begriff = '', anfrage = 0, aktiv = 0, treffer = 0, fertig = false
+function pageSearch(web, report) {
+  let isOpen = false, term = '', request = 0, active = 0, match = 0, done = false
 
-  function stand(fokus = false) {
-    return {offen, begriff, aktiv, treffer, fertig, fokus}
+  function state(focus = false) {
+    return {offen: isOpen, begriff: term, aktiv: active, treffer: match, fertig: done, fokus: focus}
   }
 
-  web.on('found-in-page', (_ereignis, ergebnis) => {
-    if (!offen || !begriff || !ergebnis || ergebnis.requestId !== anfrage) return
-    aktiv = ergebnis.activeMatchOrdinal || 0
-    treffer = ergebnis.matches || 0
-    fertig = !!ergebnis.finalUpdate
-    melden(stand())
+  web.on('found-in-page', (_event, result) => {
+    if (!isOpen || !term || !result || result.requestId !== request) return
+    active = result.activeMatchOrdinal || 0
+    match = result.matches || 0
+    done = !!result.finalUpdate
+    report(state())
   })
 
-  function starten(neu) {
-    aktiv = 0
-    treffer = 0
-    fertig = false
-    anfrage = web.findInPage(begriff, {forward: true, findNext: neu})
+  function launch(fresh) {
+    active = 0
+    match = 0
+    done = false
+    request = web.findInPage(term, {forward: true, findNext: fresh})
   }
 
-  function oeffnen() {
-    const warOffen = offen
-    offen = true
-    if (!warOffen && begriff) starten(true)
-    melden(stand(true))
+  function openEntry() {
+    const wasOpen = isOpen
+    isOpen = true
+    if (!wasOpen && term) launch(true)
+    report(state(true))
   }
 
-  function suchen(text) {
-    if (!offen || typeof text !== 'string') return
-    begriff = text.slice(0, maxBegriff)
-    if (!begriff) {
-      anfrage = 0
-      aktiv = 0
-      treffer = 0
-      fertig = false
+  function search(text) {
+    if (!isOpen || typeof text !== 'string') return
+    term = text.slice(0, maxTerm)
+    if (!term) {
+      request = 0
+      active = 0
+      match = 0
+      done = false
       web.stopFindInPage('clearSelection')
-      melden(stand())
+      report(state())
       return
     }
-    starten(true)
-    melden(stand())
+    launch(true)
+    report(state())
   }
 
-  function weiter(vorwaerts = true) {
-    if (!offen) return oeffnen()
-    if (!begriff) return melden(stand(true))
-    anfrage = web.findInPage(begriff, {forward: !!vorwaerts, findNext: false})
+  function next(forwards = true) {
+    if (!isOpen) return openEntry()
+    if (!term) return report(state(true))
+    request = web.findInPage(term, {forward: !!forwards, findNext: false})
   }
 
-  function schliessen(fokusZurueck = true) {
-    if (!offen) return
-    offen = false
-    anfrage = 0
-    aktiv = 0
-    treffer = 0
-    fertig = false
+  function closeEntry(focusBack = true) {
+    if (!isOpen) return
+    isOpen = false
+    request = 0
+    active = 0
+    match = 0
+    done = false
     web.stopFindInPage('clearSelection')
-    melden(stand())
-    if (fokusZurueck) web.focus()
+    report(state())
+    if (focusBack) web.focus()
   }
 
-  function zuruecksetzen() {
-    if (!offen && !begriff) return
-    begriff = ''
-    if (offen) schliessen(false)
-    else melden(stand())
+  function reset() {
+    if (!isOpen && !term) return
+    term = ''
+    if (isOpen) closeEntry(false)
+    else report(state())
   }
 
-  return {oeffnen, suchen, weiter, schliessen, zuruecksetzen, offen: () => offen}
+  return {oeffnen: openEntry, suchen: search, weiter: next, schliessen: closeEntry, zuruecksetzen: reset, offen: () => isOpen}
 }
 
-module.exports = {seitensuche, position}
+module.exports = {seitensuche: pageSearch, position}

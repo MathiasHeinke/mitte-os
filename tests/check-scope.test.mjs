@@ -1,76 +1,76 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {bestaetigt, nachweis, umfang} from '../.github/pruefumfang.mjs'
+import {confirmed, proof, scope} from '../.github/check-scope.mjs'
 
-const projekt = {full_name: 'christianreber/mitte-os'}
-const pr = {base: {ref: 'main', sha: 'a'}, head: {ref: 'staging', sha: 'b', repo: projekt}}
-const ziel = {quelle: 'b', art: 'push', beleg: 'Testzweig klein baum marken'}
+const project = {full_name: 'christianreber/mitte-os'}
+const pr = {base: {ref: 'main', sha: 'a'}, head: {ref: 'staging', sha: 'b', repo: project}}
+const target = {quelle: 'b', art: 'push', beleg: 'Testzweig klein baum marken'}
 
-test('Bekannte Pfade verkürzen nur gemeinsam den Prüfumfang', () => {
-  const schrift = ['AGENTS.md', 'CONTRIBUTING.md', 'apps/web/gestaltung.css', 'apps/web/releaseplanung.css', 'apps/web/termine.css', 'tests/browser.mjs']
-  assert.equal(umfang(schrift), 'klein')
-  assert.equal(umfang(['apps/web/medien/favicon.png']), 'klein')
-  for (const datei of ['apps/web/beitraege.js', 'apps/mcp/lesen.mjs', 'apps/web/arbeit.js', 'apps/web/termine.js',
-    'tests/termine-browser.mjs', 'tests/roadmap-vorschau.mjs']) {
-    assert.equal(umfang([...schrift, datei]), 'standard')
+test('Known paths only reduce the check scope together', () => {
+  const font = ['AGENTS.md', 'CONTRIBUTING.md', 'apps/web/base.css', 'apps/web/release-planning.css', 'apps/web/events.css', 'tests/browser.mjs']
+  assert.equal(scope(font), 'klein')
+  assert.equal(scope(['apps/web/media/favicon.png']), 'klein')
+  for (const file of ['apps/web/posts.js', 'apps/mcp/read.mjs', 'apps/web/work.js', 'apps/web/events.js',
+    'tests/events-browser.mjs', 'tests/roadmap-preview.mjs']) {
+    assert.equal(scope([...font, file]), 'standard')
   }
-  assert.equal(umfang([]), 'voll')
-  for (const datei of ['apps/web/passkey.js', 'apps/desktop/menue.cjs', 'apps/staging/schema.sql', 'apps/mcp/anmeldung.mjs',
-    'apps/staging/migrationen/004.sql', 'package-lock.json', '.github/workflows/pruefen.yml', 'quellen/mitte.de',
-    'apps/web/neuerungen.js', 'apps/web/konto.css', 'apps/staging/dienst.mjs', 'apps/api/dienst.mjs',
-    'tests/schutz.test.mjs', 'anders/neu.css', 'thema\nREADME.md']) {
-    assert.equal(umfang(['apps/web/arbeit.js', datei, ...schrift]), 'voll', datei)
-  }
-})
-
-test('Nur die genaue Übernahme zwischen den vorgesehenen Zweigen darf einen Nachweis suchen', () => {
-  const vorschlag = antrag => nachweis('pull_request', '', {pull_request: antrag}, ['a', 'b'], 'klein baum marken')
-  assert.deepEqual(vorschlag(pr), ziel)
-  for (const abweichung of [{ref: 'anderer'}, {sha: 'c'}, {repo: {full_name: 'fremd/mitte-os'}}]) {
-    assert.equal(vorschlag({...pr, head: {...pr.head, ...abweichung}}), undefined)
-  }
-  const zielzweig = (ref, eltern, before = 'a') => nachweis('push', 'refs/heads/' + ref, {before}, eltern, 'klein baum marken')
-  assert.deepEqual(zielzweig('main', ['a', 'b']), ziel)
-  assert.deepEqual(zielzweig('staging', ['a', 'b']), {art: 'pull_request', quelle: 'b', beleg: 'Prüfvorschlag a klein baum marken'})
-  assert.equal(zielzweig('staging', ['a', 'b'], 'anderer'), undefined)
-  assert.equal(zielzweig('main', ['a']), undefined)
-  assert.equal(zielzweig('windows-testversion', ['a', 'b']), undefined)
-  for (const art of ['schedule', 'workflow_dispatch', 'release']) {
-    assert.equal(nachweis(art, 'refs/heads/main', {before: 'a'}, ['a', 'b'], 'baum'), undefined)
+  assert.equal(scope([]), 'voll')
+  for (const file of ['apps/web/passkey.js', 'apps/desktop/menu.cjs', 'apps/staging/schema.sql', 'apps/mcp/sign-in.mjs',
+    'apps/staging/migrations/004.sql', 'package-lock.json', '.github/workflows/pruefen.yml', 'quellen/mitte.de',
+    'apps/web/release-notes.js', 'apps/web/account.css', 'apps/staging/service.mjs', 'apps/api/service.mjs',
+    'tests/protection.test.mjs', 'anders/neu.css', 'thema\nREADME.md']) {
+    assert.equal(scope(['apps/web/work.js', file, ...font]), 'voll', file)
   }
 })
 
-const namen = ['Programm, Datenbank und Browser', 'Mac-App mit dem nächsten Web und Dienst (macos-15)',
+test('Only the exact promotion between the intended branches may look for proof', () => {
+  const suggestion = application => proof('pull_request', '', {pull_request: application}, ['a', 'b'], 'klein baum marken')
+  assert.deepEqual(suggestion(pr), target)
+  for (const deviation of [{ref: 'anderer'}, {sha: 'c'}, {repo: {full_name: 'fremd/mitte-os'}}]) {
+    assert.equal(suggestion({...pr, head: {...pr.head, ...deviation}}), undefined)
+  }
+  const targetBranch = (ref, parent, before = 'a') => proof('push', 'refs/heads/' + ref, {before}, parent, 'klein baum marken')
+  assert.deepEqual(targetBranch('main', ['a', 'b']), target)
+  assert.deepEqual(targetBranch('staging', ['a', 'b']), {art: 'pull_request', quelle: 'b', beleg: 'Prüfvorschlag a klein baum marken'})
+  assert.equal(targetBranch('staging', ['a', 'b'], 'anderer'), undefined)
+  assert.equal(targetBranch('main', ['a']), undefined)
+  assert.equal(targetBranch('windows-testversion', ['a', 'b']), undefined)
+  for (const kind of ['schedule', 'workflow_dispatch', 'release']) {
+    assert.equal(proof(kind, 'refs/heads/main', {before: 'a'}, ['a', 'b'], 'baum'), undefined)
+  }
+})
+
+const names = ['Programm, Datenbank und Browser', 'Mac-App mit dem nächsten Web und Dienst (macos-15)',
   'Mac-App mit dem nächsten Web und Dienst (macos-15-intel)', 'Windows-App und Installation auf windows-2025',
   'Windows-App und Installation auf windows-11-arm', 'Testversion veröffentlichen und vergleichen']
 
-test('Nur ein aktueller Erfolg aller Pflichtprüfungen für den genauen Stand zählt', async () => {
-  const lauf = {id: 42, event: 'push', path: '.github/workflows/pruefen.yml', head_sha: 'b', head_repository: projekt,
+test('Only a current success of all required checks for the exact state counts', async () => {
+  const run = {id: 42, event: 'push', path: '.github/workflows/pruefen.yml', head_sha: 'b', head_repository: project,
     status: 'completed', conclusion: 'success', created_at: new Date().toISOString(), head_branch: 'staging'}
-  const jobs = namen.map(name => ({name, conclusion: 'success'}))
-  const pruefen = (anders = {}, liste = jobs, beleg = ziel.beleg, vorgabe = ziel) =>
-    bestaetigt(vorgabe, pfad => pfad.startsWith('workflows/') ? {workflow_runs: [{...lauf, ...anders}]} :
-      {jobs: [...liste, {name: 'Prüfumfang bestimmen', conclusion: 'success', steps: [{name: beleg, conclusion: 'success'}]}]})
-  assert.equal(await pruefen(), 42)
-  for (const anders of [{head_repository: null}, {head_branch: 'main'}, {head_sha: 'c'}, {path: 'anderer'},
+  const jobs = names.map(name => ({name, conclusion: 'success'}))
+  const check = (different = {}, list = jobs, receipt = target.beleg, preset = target) =>
+    confirmed(preset, path => path.startsWith('workflows/') ? {workflow_runs: [{...run, ...different}]} :
+      {jobs: [...list, {name: 'Prüfumfang bestimmen', conclusion: 'success', steps: [{name: receipt, conclusion: 'success'}]}]})
+  assert.equal(await check(), 42)
+  for (const different of [{head_repository: null}, {head_branch: 'main'}, {head_sha: 'c'}, {path: 'anderer'},
     {event: 'pull_request'}, {conclusion: 'failure'}, {status: 'in_progress'}, {created_at: '2001-01-01'}]) {
-    assert.equal(await pruefen(anders), undefined)
+    assert.equal(await check(different), undefined)
   }
   for (const job of jobs) {
-    assert.equal(await pruefen({}, jobs.filter(eintrag => eintrag !== job)), undefined)
-    assert.equal(await pruefen({}, jobs.map(eintrag => eintrag === job ? {...job, conclusion: 'skipped'} : eintrag)), undefined)
+    assert.equal(await check({}, jobs.filter(entry => entry !== job)), undefined)
+    assert.equal(await check({}, jobs.map(entry => entry === job ? {...job, conclusion: 'skipped'} : entry)), undefined)
   }
-  for (const falsch of ['Testzweig voll baum marken', 'Testzweig klein anders marken', 'Testzweig klein baum neu']) {
-    assert.equal(await pruefen({}, jobs, falsch), undefined)
+  for (const wrong of ['Testzweig voll baum marken', 'Testzweig klein anders marken', 'Testzweig klein baum neu']) {
+    assert.equal(await check({}, jobs, wrong), undefined)
   }
-  const vorlage = nachweis('push', 'refs/heads/staging', {before: 'a'}, ['a', 'b'], 'klein baum marken')
-  assert.equal(await pruefen({event: 'pull_request', head_branch: 'arbeit'}, jobs.slice(0, 5), vorlage.beleg, vorlage), 42)
-  assert.equal(await pruefen({event: 'workflow_dispatch', head_branch: 'main'}, jobs.slice(0, 5),
+  const template = proof('push', 'refs/heads/staging', {before: 'a'}, ['a', 'b'], 'klein baum marken')
+  assert.equal(await check({event: 'pull_request', head_branch: 'arbeit'}, jobs.slice(0, 5), template.beleg, template), 42)
+  assert.equal(await check({event: 'workflow_dispatch', head_branch: 'main'}, jobs.slice(0, 5),
     'Freigabe baum marken', {quelle: 'b', art: 'workflow_dispatch', beleg: 'Freigabe baum marken'}), 42)
 })
 
-test('Nachtlauf und manuelle Prüfung sind eingerichtet, beide Installationsschritte bleiben gekoppelt', () => {
+test('Nightly run and manual check are set up, both installation steps stay coupled', () => {
   const text = readFileSync(new URL('../.github/workflows/pruefen.yml', import.meta.url), 'utf8')
   assert.match(text, /schedule:\s+- cron: '\d+ \d+ \* \* \*'/)
   assert.match(text, /workflow_dispatch:/)

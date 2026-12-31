@@ -2,7 +2,7 @@
 
 [Zur Architektur](../README.md) · [Beta betreiben](staging.md)
 
-Diese Übersicht beschreibt die Rechte in dieser Fassung. Maßgeblich sind die [Regeln auf dem Server](../apps/staging/regeln.mjs). Der [lokale Dienst](../apps/api/README.md) setzt sie noch nicht durch.
+Diese Übersicht beschreibt die Rechte in dieser Fassung. Maßgeblich sind die [Regeln auf dem Server](../apps/staging/rules.mjs). Der [lokale Dienst](../apps/api/README.md) setzt sie noch nicht durch.
 
 ## Rollen
 
@@ -20,7 +20,7 @@ MITTE OS kennt zwei Rollen:
 | Mitglieder einladen | Ja. Eigene offene Einladungen auch erneut | Ja. Offene Einladungen anderer auch erneut |
 | Konten sperren und wieder freigeben | Nein | Ja, außer dem eigenen |
 | [Eigenes Konto löschen](#eigenes-konto-löschen) | Ja, auf mitte.de | Nein |
-| [Bewerbungen](../apps/staging/bewerbungen.mjs) einsehen, bearbeiten und löschen | Nein | Ja |
+| [Bewerbungen](../apps/staging/applications.mjs) einsehen, bearbeiten und löschen | Nein | Ja |
 | [Passkeys](passkeys.md) einrichten, umbenennen und entfernen | Nur eigene | Nur eigene |
 | Team ändern | Nur im eigenen Team | Ja |
 | Projekt mit Team bearbeiten | Nur im Team | Ja |
@@ -41,9 +41,9 @@ MITTE OS kennt zwei Rollen:
 
 Vorstellungen lassen sich nicht abschließen. Eine festgehaltene Entscheidung lässt sich nur ändern, indem die Verwaltung sie wieder öffnet und neu festhält. Der bisherige Stand bleibt im Verlauf.
 
-Beim Löschen entfallen Text, Umfrage, Stimmen und Verweise auf Anhänge. Die Stelle im Verlauf bleibt mit einem Hinweis stehen, damit Links auf spätere Beiträge stimmen. Löscht die Verwaltung einen fremden Kommentar, hält das interne Protokoll Zeitpunkt, Konto und Stelle fest, aber keinen Inhalt. Für Startbeiträge, Aufgaben, Artikel und Nachrichten gibt es keine solche Löschfunktion. Der [Entwurf zum Melden von Inhalten](inhaltsschutz.md) sieht eine eigene vorläufige Sperre und eine begründete Entscheidung der Verwaltung vor. Wer selbst gemeldet oder den Inhalt verfasst hat, kann den Fall nicht entscheiden.
+Beim Löschen entfallen Text, Umfrage, Stimmen und Verweise auf Anhänge. Die Stelle im Verlauf bleibt mit einem Hinweis stehen, damit Links auf spätere Beiträge stimmen. Löscht die Verwaltung einen fremden Kommentar, hält das interne Protokoll Zeitpunkt, Konto und Stelle fest, aber keinen Inhalt. Für Startbeiträge, Aufgaben, Artikel und Nachrichten gibt es keine solche Löschfunktion. Der [Entwurf zum Melden von Inhalten](content-protection.md) sieht eine eigene vorläufige Sperre und eine begründete Entscheidung der Verwaltung vor. Wer selbst gemeldet oder den Inhalt verfasst hat, kann den Fall nicht entscheiden.
 
-Einladungen und Sperren prüft der [Zugang](../apps/staging/zugang.mjs). Für Bewerbungen und Passkeys gelten die oben verlinkten Regeln. Auf dem gemeinsamen Testdienst sind Bewerbungen gesperrt. Dort kann man sich mit bestehenden Passkeys anmelden. Die übrigen Rechte für gemeinsame Inhalte stehen in den [Regeln](../apps/staging/regeln.mjs).
+Einladungen und Sperren prüft der [Zugang](../apps/staging/access.mjs). Für Bewerbungen und Passkeys gelten die oben verlinkten Regeln. Auf dem gemeinsamen Testdienst sind Bewerbungen gesperrt. Dort kann man sich mit bestehenden Passkeys anmelden. Die übrigen Rechte für gemeinsame Inhalte stehen in den [Regeln](../apps/staging/rules.mjs).
 
 ## Welche Rechte haben verbundene KI-Apps?
 
@@ -77,7 +77,7 @@ Unter [MCP-Verbindungen](https://mitte.de/os/verbindungen) kannst du jede App ei
 
 ## Eigenes Konto löschen
 
-Mitglieder löschen ihr Konto unter [Sicherheit](https://mitte.de/os/konto/sicherheit). Dafür brauchen sie Passwort und App-Code oder einen Passkey. Der [Dienst](../apps/staging/kontoloeschung.mjs) führt den Vorgang sofort aus. Er lässt sich nicht rückgängig machen.
+Mitglieder löschen ihr Konto unter [Sicherheit](https://mitte.de/os/konto/sicherheit). Dafür brauchen sie Passwort und App-Code oder einen Passkey. Der [Dienst](../apps/staging/account-deletion.mjs) führt den Vorgang sofort aus. Er lässt sich nicht rückgängig machen.
 
 | Bereich | Was geschieht? |
 | --- | --- |
@@ -88,7 +88,7 @@ Mitglieder löschen ihr Konto unter [Sicherheit](https://mitte.de/os/konto/siche
 | Projekte und Aufgaben | Die Zuständigkeit bleibt ohne Namen stehen und lässt sich wie bei gesperrten Konten übertragen. |
 | Termine | Eigene kommende Termine werden abgesagt. Wer dazu eine Kalendereinladung per E-Mail hat, erhält auch die Absage. Aus anderen kommenden Terminen scheidet das Mitglied aus. Vergangene bleiben unverändert. |
 | Aufnahmen | Wer die Aufnahme gestartet hat oder als letzte Person löschen kann, muss vor der Kontolöschung das Ende der Aufnahme und der Verarbeitung abwarten. Wenn kein anderes aktives Mitglied mit Löschrecht bleibt, fragt MITTE zusätzlich nach. Ohne diese Bestätigung bleiben Konto und Aufnahmen erhalten. Mit Bestätigung sind die betroffenen Videos sofort gesperrt. Der Aufnahmedienst entfernt die Dateien beim nächsten Abgleich. Heruntergeladene Kopien bleiben bestehen. |
-| Protokoll und Sicherungen | Das interne Protokoll behält die Kontonummer. In [Sicherungen](datensicherung.md) können die Angaben noch rund 31 Tage stehen. |
+| Protokoll und Sicherungen | Das interne Protokoll behält die Kontonummer. In [Sicherungen](data-backup.md) können die Angaben noch rund 31 Tage stehen. |
 
 In Diskussionen ersetzt MITTE auch automatisch erzeugte Namen über Zitaten, wenn sich der Name und die Quelle dem Konto zuordnen lassen. Frei geschriebene Namen, Codebeispiele und der zitierte Wortlaut bleiben erhalten.
 

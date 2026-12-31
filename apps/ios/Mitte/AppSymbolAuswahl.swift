@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// Dieselben Motive und dieselbe Reihenfolge wie in der Desktop-App.
+// The same artwork and the same order as in the desktop app.
 private enum AppMotiv: String, CaseIterable {
     case gipfelMitSchrift = "GipfelMitSchrift"
     case abendrot = "Abendrot"
@@ -10,7 +10,7 @@ private enum AppMotiv: String, CaseIterable {
     case aussicht = "Aussicht"
 
     var titel: String { self == .gipfelMitSchrift ? "Gipfel mit Schrift" : rawValue }
-    // nil stellt das Standardsymbol aus AppIcon wieder her.
+    // nil restores the default icon from AppIcon.
     var alternative: String? { self == .aussicht ? nil : rawValue }
 
     var bild: some View {

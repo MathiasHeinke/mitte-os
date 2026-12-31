@@ -2,75 +2,75 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import sharp from 'sharp'
-import {besucher,protokoll,wartezeiten} from '../apps/staging/anfrageschutz.mjs'
-import {bekanntesPasswort} from '../apps/staging/passwortschutz.mjs'
-import {bereinigen} from '../apps/staging/bildschutz.mjs'
-import {zeitVergeben,bisherigeZeiten} from '../apps/staging/zeitangaben.mjs'
+import {visitor,log as protocolLog,waitTimes} from '../apps/staging/rate-limit.mjs'
+import {knownPassword} from '../apps/staging/password-protection.mjs'
+import {purge} from '../apps/staging/image-protection.mjs'
+import {assignTime,previousTimes} from '../apps/staging/time-labels.mjs'
 
-test('Nur der bestätigte Dienst darf die Besucheradresse übergeben',()=>{
-  const intern='x'.repeat(36),req={headers:{'x-mitte-besucher':'192.0.2.1'},socket:{remoteAddress:'127.0.0.1'}}
-  assert.equal(besucher(req),'127.0.0.1')
-  assert.throws(()=>besucher(req,intern),{status:403})
-  req.headers['x-mitte-herkunft']=intern
-  assert.equal(besucher(req,intern),'192.0.2.1')
+test('Only the verified service may pass the visitor address',()=>{
+  const internal='x'.repeat(36),req={headers:{'x-mitte-besucher':'192.0.2.1'},socket:{remoteAddress:'127.0.0.1'}}
+  assert.equal(visitor(req),'127.0.0.1')
+  assert.throws(()=>visitor(req,internal),{status:403})
+  req.headers['x-mitte-herkunft']=internal
+  assert.equal(visitor(req,internal),'192.0.2.1')
   req.headers['x-mitte-besucher']='keine Adresse'
-  assert.equal(besucher(req,intern),'127.0.0.1')
+  assert.equal(visitor(req,internal),'127.0.0.1')
 })
 
-test('Fehlerprotokoll enthält weder Adresse noch Nachricht oder beliebige Klassennamen',t=>{
+test('The error log contains neither address nor message nor arbitrary class names',t=>{
   const log=t.mock.method(console,'error',()=>{})
-  const referenz=protokoll({url:'/api/stand?privat=ja',method:'PUT'},{name:'privat',message:'privat'},false)
-  assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]),{referenz,umgebung:'Produktion',vorgang:'Speichern',art:'Fehler',status:503})
+  const reference=protocolLog({url:'/api/stand?privat=ja',method:'PUT'},{name:'privat',message:'privat'},false)
+  assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]),{referenz: reference,umgebung:'Produktion',vorgang:'Speichern',art:'Fehler',status:503})
 })
 
-test('Fehlversuche betreffen nur das jeweilige Paar aus Besucher und Adresse',async t=>{
-  const login=wartezeiten(),fehler=async()=>{throw Object.assign(new Error(),{status:401})}
-  let zeit=100000
-  t.mock.method(Date,'now',()=>zeit)
-  for(let i=0;i<3;i++) await assert.rejects(login('a',fehler),{status:401})
-  await assert.rejects(login('a',fehler),{status:429,sekunden:2})
+test('Failed attempts affect only the respective pair of visitor and address',async t=>{
+  const login=waitTimes(),error=async()=>{throw Object.assign(new Error(),{status:401})}
+  let time=100000
+  t.mock.method(Date,'now',()=>time)
+  for(let i=0;i<3;i++) await assert.rejects(login('a',error),{status:401})
+  await assert.rejects(login('a',error),{status:429,sekunden:2})
   assert.equal(await login('b',async()=>true),true)
-  zeit+=2000
-  await assert.rejects(login('a',fehler),{status:401})
-  await assert.rejects(login('a',fehler),{status:429,sekunden:4})
-  zeit+=4000
+  time+=2000
+  await assert.rejects(login('a',error),{status:401})
+  await assert.rejects(login('a',error),{status:429,sekunden:4})
+  time+=4000
   assert.equal(await login('a',async()=>true),true)
 })
 
-test('Die Datenleckprüfung sendet nur einen Präfix und ignoriert Füllwerte',async()=>{
-  const wort='erfundene Testeingabe'
-  const wert=createHash('sha1').update(wort).digest('hex').toUpperCase()
+test('The data breach check sends only a prefix and ignores padding values',async()=>{
+  const word='erfundene Testeingabe'
+  const value=createHash('sha1').update(word).digest('hex').toUpperCase()
   for (const n of [0,1]) {
-    const treffer=await bekanntesPasswort(wort,async(url,o)=>{
-      assert.equal(url,'https://api.pwnedpasswords.com/range/'+wert.slice(0,5))
+    const match=await knownPassword(word,async(url,o)=>{
+      assert.equal(url,'https://api.pwnedpasswords.com/range/'+value.slice(0,5))
       assert.equal(o.headers['Add-Padding'],'true')
       assert.equal(o.body,undefined)
-      return new Response(wert.slice(5)+':'+n+'\r\n')
+      return new Response(value.slice(5)+':'+n+'\r\n')
     })
-    assert.equal(treffer,!!n)
+    assert.equal(match,!!n)
   }
-  await assert.rejects(bekanntesPasswort(wort,async()=>new Response('unbekannt')))
+  await assert.rejects(knownPassword(word,async()=>new Response('unbekannt')))
 })
 
-test('Erstellungszeit kommt vom Server, Textkorrekturen behalten ihr Datum',()=>{
-  const alt={zeit:20,beitraege:[{zeit:20}]}
-  const neu={zeit:100,beitraege:[{zeit:1},{zeit:300}]}
-  bisherigeZeiten(neu,alt)
-  zeitVergeben(neu,alt,900)
-  assert.deepEqual(neu,{zeit:900,beitraege:[{zeit:20},{zeit:900}]})
+test('Creation time comes from the server, text corrections keep their date',()=>{
+  const old={zeit:20,beitraege:[{zeit:20}]}
+  const fresh={zeit:100,beitraege:[{zeit:1},{zeit:300}]}
+  previousTimes(fresh,old)
+  assignTime(fresh,old,900)
+  assert.deepEqual(fresh,{zeit:900,beitraege:[{zeit:20},{zeit:900}]})
   const m={zeit:Date.UTC(2090,1)}
-  zeitVergeben(m,undefined,900)
+  assignTime(m,undefined,900)
   assert.equal(m.zeit,900)
 })
 
-test('Bildmetadaten werden entfernt und die Ausrichtung wird erhalten',async()=>{
-  const bild=await sharp({create:{width:10,height:20,channels:3,background:'red'}})
+test('Image metadata is removed and orientation is preserved',async()=>{
+  const image=await sharp({create:{width:10,height:20,channels:3,background:'red'}})
     .withMetadata({orientation:6}).jpeg().toBuffer()
-  const m=await sharp(await bereinigen(bild,'image/jpeg')).metadata()
+  const m=await sharp(await purge(image,'image/jpeg')).metadata()
   assert.deepEqual([m.width,m.height,m.exif,m.iptc,m.xmp],[20,10,undefined,undefined,undefined])
 })
 
-test('PNG mit Farbverläufen bleibt nach der Bereinigung klein und pixelgleich',async()=>{
+test('A PNG with gradients stays small and pixel-identical after cleanup',async()=>{
   const raw={width:512,height:512,channels:3}
   const pixel=Buffer.alloc(raw.width*raw.height*3)
   for (let i=0;i<pixel.length;i+=3) {
@@ -78,8 +78,8 @@ test('PNG mit Farbverläufen bleibt nach der Bereinigung klein und pixelgleich',
     pixel[i+1]=Math.floor(i/3/raw.width)
     pixel[i+2]=pixel[i]+pixel[i+1]
   }
-  const bild=await sharp(pixel,{raw}).png({adaptiveFiltering:true}).toBuffer()
-  const sauber=await bereinigen(bild,'image/png')
-  assert.ok(sauber.length<=bild.length*1.1)
-  assert.deepEqual(await sharp(sauber).raw().toBuffer(),pixel)
+  const image=await sharp(pixel,{raw}).png({adaptiveFiltering:true}).toBuffer()
+  const clean=await purge(image,'image/png')
+  assert.ok(clean.length<=image.length*1.1)
+  assert.deepEqual(await sharp(clean).raw().toBuffer(),pixel)
 })

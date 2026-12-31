@@ -4,7 +4,7 @@ Diese Regeln gelten für das gesamte Repository. Lies vor einer Änderung die [A
 
 ## Änderung vorbereiten
 
-- Schreibe eigene Texte, Kommentare, Dateinamen und Commit-Nachrichten auf Deutsch. Behalte Eigennamen und technisch vorgegebene Bezeichner bei.
+- Schreibe Code auf Englisch: Bezeichner, Kommentare, Testnamen, Datei- und Ordnernamen. Oberflächentexte, Dokumentation und Commit-Nachrichten bleiben deutsch. Bestehende Datenbankfelder, API-Pfade und gespeicherte Schlüssel behalten ihren deutschen Namen, bis es dafür eine Migration gibt. Behalte Eigennamen und technisch vorgegebene Bezeichner bei.
 - Kläre das beobachtbare Ziel. Nenne die Aufgabe, falls es eine gibt. Reproduziere Fehler mit erfundenen Daten und ergänze eine Prüfung, die den Fehler erkennt.
 - Arbeite in kleinen Schritten. Verwende die vorhandenen Komponenten, Eingabehilfen und [Auswahlfelder](README.md#gestaltung-von-auswahlfeldern). Prüfe auf dem Server, wer lesen und ändern darf.
 - Zeige vor einem Versand oder einer Freigabe, wer was erhält. Kennzeichne interne Notizen. Behalte Eingaben bei Fehlern und mache den nächsten Schritt verständlich.
@@ -38,5 +38,5 @@ Diese Regeln gelten für das gesamte Repository. Lies vor einer Änderung die [A
 ## Dokumentation und Betrieb
 
 - Vor jedem Pull Request README, Handbuch, öffentliche Anleitung und betroffene Artikel in MITTE OS prüfen. Im Pull Request den Stand oder die fehlende Auswirkung nennen.
-- Datenbankänderungen als fortlaufende Dateien unter `apps/staging/migrationen/` anlegen. Bestehende Dateien nach der Freigabe unverändert lassen. Alten und neuen Stand mit erfundenen Daten testen.
+- Datenbankänderungen als fortlaufende Dateien unter `apps/staging/migrations/` anlegen. Bestehende Dateien nach der Freigabe unverändert lassen. Alten und neuen Stand mit erfundenen Daten testen.
 - Ein Merge auf Staging gibt keine Änderung der gemeinsamen Datenbank frei. Vor dem Einspielen die separate Freigabe, eine aktuelle Sicherung und den Wiederherstellungsweg prüfen.

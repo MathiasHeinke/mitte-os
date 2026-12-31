@@ -1,4 +1,4 @@
-/* Die Hauptnavigation übernimmt die Textfarbe. Projekte und Teams behalten ihre Farben. */
+/* The main navigation takes on the text color. Projects and teams keep their colors. */
 :root {
   --kobalt:#3266c0;
   --jade:#09805a;

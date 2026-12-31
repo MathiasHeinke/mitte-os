@@ -1,34 +1,37 @@
-// Die Zuordnung folgt dem ursprünglichen Beitrag auf GitHub, auch bei späterer Übernahme.
-const mitwirkende={
+// The attribution follows the original contribution on GitHub, even if it is taken over
+// later.
+const contributors={
   christianreber:{name:'Christian Reber'},
   arthurliebhardt:{name:'Arthur Liebhardt',nurInitiale:true},
   peerrich:{name:'Peer Richelsen',profilname:'Peer',gitNameAnzeigen:true},
   shayansal:{name:'Schayan Salehi',profilname:'Shayan Salehi'}
 }
 
-// Nur veröffentlichte Videos eintragen.
-const versionsfilme=new Map([
+// Add only published videos.
+const versionFilms=new Map([
   ['0.4',{id:'1PHm21A-qi4',titel:'Videocalls, Termine, Umfragen und vieles mehr'}],
   ['0.3',{id:'Vm3iKtfdOWU',titel:'Windows & Mac Apps, MCP & mehr'}],
   ['0.2',{id:'OHd31crdyTs',titel:'5 neue Features für eine agentische Zukunft'}],
   ['0.1',{id:'zm8bHanrgQ0',titel:'Das Betriebssystem für moderne Demokratie'}]
 ])
 
-// Die Freigabe für die Website gilt unabhängig von der Versionsmeldung im OS.
-const aktuelleVersion='0.4'
-const versionsfolge=[
-  // Nachträge im Changelog verschieben weder Veröffentlichung noch Wochenbrief.
+// The approval for the website applies independently of the version
+// announcement in the OS.
+const currentVersion='0.4'
+const versionSequence=[
+  // Later additions to the changelog move neither the release nor the weekly
+  // letter.
   {nummer:'0.4',veroeffentlicht:'2026-12-27',oeffentlich:true,auswahl:['diskussion','team','rechner']},
   {nummer:'0.3',oeffentlich:true,auswahl:['rechner','schloss','code']},
   {nummer:'0.2',oeffentlich:true,auswahl:['start','team','lesezeichen']},
   {nummer:'0.1',oeffentlich:true,auswahl:['aufgaben','person','diskussion']}
 ]
-const anleitungMcp='tree/main/apps/mcp#lokal-mit-codex-oder-claude-code-einrichten'
+const guideMcp='tree/main/apps/mcp#lokal-mit-codex-oder-claude-code-einrichten'
 
-// Im Morgenüberblick erscheinen nur Gruppen mit Datum und Kurzfassung.
-// Pro Zeile stehen Text, Commit(s), GitHub-Name und optional Verweise oder Symbol.
-function versionsbeitraege() {
-  const ersteFassung02=['e99b409ec1841648fa650ca8c19eccc351c84578','christianreber']
+// Only groups with date and summary appear in the morning overview. Each line has
+// text, commit(s), GitHub name, and optionally references or an icon.
+function versionPosts() {
+  const firstRevision02=['e99b409ec1841648fa650ca8c19eccc351c84578','christianreber']
   return [
     {version:'0.4',tag:'2026-12-29',kurz:'Aufnahmen von Videoterminen, ein gemeinsamer Editor und Markdown-Dateien',eintraege:[
       ['Bei einem Videotermin könnt ihr das Gespräch mit Bildschirmfreigabe aufnehmen. Alle aktuell Eingeladenen können die Aufnahme im Termin ansehen und als MP4 herunterladen.','c5d50d8425b83a54b638709d90c726d187542a19','christianreber',{pr:83}],
@@ -75,15 +78,15 @@ function versionsbeitraege() {
       ['Die Mac-App zeigt ungelesene Nachrichten im Dock und meldet neue Nachrichten.',['3b52dd03867028d8b21ba801282d51941759bdf5','498b495cb08001776dc07b44c4a6db25cddfc7b1'],'christianreber'],
     ]},
     {version:'0.2',tag:'2026-12-23',kurz:'Gruppenchat, Startseite, Vorstellungsrunde und Mithelfen',eintraege:[
-      ['Deine Aufgaben und ungelesenen Hinweise stehen auf der Startseite.',...ersteFassung02,{symbol:'start'}],
-      ['Die Diskussionsliste zeigt, wer zuletzt geantwortet hat. Ein Klick führt zur ersten ungelesenen Antwort.',...ersteFassung02],
-      ['Diskussionen speichern und abonnieren.',...ersteFassung02,{symbol:'lesezeichen'}],
-      ['Eigene Kommentare nachträglich bearbeiten.',...ersteFassung02],
-      ['Gruppenchats mit mehreren Mitgliedern starten.',...ersteFassung02,{symbol:'team'}],
-      ['Neue Vorstellungsrunde mit Fragen zum Einstieg.',...ersteFassung02],
-      ['„Mithelfen“ zeigt offene Aufgaben mit Zeitaufwand und Ansprechperson.',...ersteFassung02],
-      ['Tages- und Wochenrückblick per E-Mail. Die Einstellungen sind in jeder Mail verlinkt.',...ersteFassung02],
-      ['Rote Hinweise für ungelesene Nachrichten und neue Versionen.',...ersteFassung02],
+      ['Deine Aufgaben und ungelesenen Hinweise stehen auf der Startseite.',...firstRevision02,{symbol:'start'}],
+      ['Die Diskussionsliste zeigt, wer zuletzt geantwortet hat. Ein Klick führt zur ersten ungelesenen Antwort.',...firstRevision02],
+      ['Diskussionen speichern und abonnieren.',...firstRevision02,{symbol:'lesezeichen'}],
+      ['Eigene Kommentare nachträglich bearbeiten.',...firstRevision02],
+      ['Gruppenchats mit mehreren Mitgliedern starten.',...firstRevision02,{symbol:'team'}],
+      ['Neue Vorstellungsrunde mit Fragen zum Einstieg.',...firstRevision02],
+      ['„Mithelfen“ zeigt offene Aufgaben mit Zeitaufwand und Ansprechperson.',...firstRevision02],
+      ['Tages- und Wochenrückblick per E-Mail. Die Einstellungen sind in jeder Mail verlinkt.',...firstRevision02],
+      ['Rote Hinweise für ungelesene Nachrichten und neue Versionen.',...firstRevision02],
     ]},
     {version:'0.1',eintraege:[
       ['Andere Geräte unter „Sicherheit“ abmelden.','5791b8617f434d62cda3cb1c879a878b25b8cf67','christianreber'],
@@ -100,24 +103,25 @@ function versionsbeitraege() {
     ]}
   ]
 }
-// Nur öffentliche Angaben übernehmen. Konten, Profilfotos und interne Aktionen bleiben im OS.
-function oeffentlicheUpdates() {
-  const namen={}
-  const gruppen=versionsbeitraege()
-  const versionen=versionsfolge.filter(v=>v.oeffentlich===true).map(({nummer,veroeffentlicht,vorschau=false,auswahl})=>{
-    const teile=gruppen.filter(g=>g.version===nummer)
-    const eintraege=teile.flatMap(g=>g.eintraege).map(([text,commit,konto,{pr,zusatz,symbol}={}])=>{
-      namen[konto]=mitwirkende[konto].name
-      const quellen=[]
-      if (zusatz==='anleitung') quellen.push(anleitungMcp)
-      if (pr) quellen.push('pull/'+pr)
-      for (const id of [commit].flat()) if (id) quellen.push('commit/'+id)
-      return {text,konto,quellen,symbol}
+// Take over only public information. Accounts, profile photos, and internal actions stay in
+// the OS.
+function publicUpdates() {
+  const names={}
+  const groups=versionPosts()
+  const versions=versionSequence.filter(v=>v.oeffentlich===true).map(({nummer: number,veroeffentlicht: published,vorschau: preview=false,auswahl: selection})=>{
+    const parts=groups.filter(g=>g.version===number)
+    const entries=parts.flatMap(g=>g.eintraege).map(([text,commit,account,{pr,zusatz: extra,symbol: icon}={}])=>{
+      names[account]=contributors[account].name
+      const sources=[]
+      if (extra==='anleitung') sources.push(guideMcp)
+      if (pr) sources.push('pull/'+pr)
+      for (const id of [commit].flat()) if (id) sources.push('commit/'+id)
+      return {text,konto: account,quellen: sources,symbol: icon}
     })
-    return {nummer,aktuell:nummer===aktuelleVersion,vorschau,auswahl,eintraege,
-      tag:veroeffentlicht??teile.map(t=>t.tag).filter(Boolean).sort().at(-1),film:versionsfilme.get(nummer)}
+    return {nummer: number,aktuell:number===currentVersion,vorschau: preview,auswahl: selection,eintraege: entries,
+      tag:published??parts.map(t=>t.tag).filter(Boolean).sort().at(-1),film:versionFilms.get(number)}
   })
-  return {versionen,namen}
+  return {versionen: versions,namen: names}
 }
 
-if (typeof module!=='undefined') module.exports={versionsbeitraege,oeffentlicheUpdates,mitwirkende}
+if (typeof module!=='undefined') module.exports={versionPosts,publicUpdates,mitwirkende: contributors}

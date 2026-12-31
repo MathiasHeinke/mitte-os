@@ -1,6 +1,6 @@
 @font-face {
   font-family: Geist;
-  src: url("medien/geist.woff2") format("woff2");
+  src: url("media/geist.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
@@ -36,7 +36,7 @@
   --oben: 52px;
   font: 400 13px/20px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   letter-spacing: normal;
-  /* Chrome soll die Systemschrift auf dem Mac nicht künstlich verdicken. */
+  /* Chrome should not artificially embolden the system font on the Mac. */
   font-synthesis-weight: none;
   -webkit-font-smoothing: antialiased;
   background: var(--rechts);
@@ -61,7 +61,7 @@ button:active:not(:disabled, .planinhalt):not(#navigation button) {transform:sca
 button:disabled {opacity:.42;cursor:default}
 :focus-visible {outline:2px solid var(--fokus);outline-offset:2px}
 svg, img {flex:none;display:block}
-/* Listentitel in Aufgaben, Roadmap und Posteingang gemeinsam steuern. Siehe CONTRIBUTING.md. */
+/* Control list titles in tasks, roadmap, and inbox together. See CONTRIBUTING.md. */
 strong {font-weight:460}
 h1,h2,h3 {font-weight:550;line-height:1.2; text-wrap:pretty}
 h1 {font-size:26px}
@@ -93,7 +93,7 @@ a.profilverweis:is(:hover,:focus-visible) .anzeigename {text-decoration:underlin
 .beschreibung strong {font-size:1rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.38}
 .reihe>svg:last-child {color:var(--leise);opacity:.72}
 .anzahl {display:flex;align-items:center;gap:7px;color:var(--leise);font-size:1rem;font-variant-numeric:tabular-nums}
-/* Der Link und die Stimmknöpfe bleiben getrennt bedienbar. */
+/* The link and the vote buttons remain separately operable. */
 .fragenzeile {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 20px}
 .fragentitel,.fragenleiste,.fragenleiste a {display:flex;align-items:center}
 .fragentitel {gap:9px}
@@ -131,7 +131,7 @@ details {margin-top:14px}
 details small {margin-top:8px}
 .beschluss h3 {display:flex;align-items:center;gap:8px;font-size:1rem;color:var(--gruen);margin-top:0}
 summary {cursor:pointer}
-/* Formulare */
+/* Forms */
 label {display:block;font-weight:460;font-size:12px;margin:14px 0}
 input:not([type=checkbox]),textarea {display:block;background:var(--feld);padding:10px;border-radius:8px;min-width:0;width:100%;font-size:1rem;font-weight:450}
 textarea {resize:vertical}
@@ -151,7 +151,7 @@ input[type=checkbox] {width:18px;height:18px}
 
 
 
-/* Seitenleiste und Arbeitsbereich */
+/* Sidebar and workspace */
 #navigation {
   display:flex;flex-direction:column;grid-area:1/1/3/2;background:var(--links);
   border-right:1px solid var(--linie);min-width:0;padding:0 9px;
@@ -220,7 +220,7 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
 .pfad {gap:9px;min-width:0;flex:1}
 .pfad [aria-current],header button:hover,.pfad a:hover {color:var(--schrift)}
 .pfad a:first-of-type {flex:none;max-width:min(38vw,45%)}
-/* Bei langen Titeln bleibt der Bereich nach „Start“ lesbar. */
+/* With long titles, the area after "Start" stays readable. */
 .pfad a[href="/os/start"]~a:nth-of-type(2) {flex:none;max-width:55%}
 .pfad a {font-weight:425}
 .pfad>svg {opacity:.7}
@@ -238,7 +238,7 @@ header {grid-area:1/2/2/3;padding:0 23px;gap:8px;color:var(--leise);font-size:13
   #anwesend .person,#anwesend .weitere {width:23px;height:23px}
   #anwesend .weitere {width:auto}
 }
-/* Auch neben dem Staging-Hinweis bleiben Seitenname und Suche erreichbar. */
+/* Page name and search stay reachable even next to the Staging notice. */
 @container kopfzeile (max-width:380px) {
   #anwesend :is(.person,.weitere) {display:none}
   #anwesend .onlinetext {gap:5px;margin-left:0}
@@ -273,7 +273,7 @@ main {grid-area:2/2/3/3;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar
 .z2 svg {stroke-dasharray:4 4}
 .z3 {color:var(--blau)}
 .z4 {color:var(--leise)}
-/* Die Projekte erscheinen in der Reihenfolge ihrer Bearbeitung. */
+/* Projects appear in the order in which they are worked on. */
 .spalten {display:grid;grid-template-columns:30fr 17fr 15fr 21fr 17fr;gap:14px;align-items:center;padding:0 14px;min-height:53px;font-size:13px;border-bottom:1px solid var(--linie);font-weight:440}
 .spalten>span {min-width:0;gap:8px}
 .spalten>span:first-child {gap:12px}
@@ -291,7 +291,7 @@ progress::-webkit-progress-value {background:var(--blau);border-radius:10px}
 progress::-moz-progress-bar {background:var(--blau);border-radius:10px}
 .spalten .fortschritt {display:grid;grid-template-columns:auto 34px;text-align:right}
 ::placeholder {color:var(--leise);opacity:1}
-/* Aufgaben und Projektdetails */
+/* Tasks and project details */
 .reiter {display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--linie);margin:20px 0 8px;font-size:13px;overflow:auto;scrollbar-width:thin}
 .reiter a {position:relative;white-space:nowrap;padding:11px 0;color:var(--leise);border-bottom:2px solid transparent}
 .reiter .zahl.aufgaben {display:inline-block;margin-left:6px;vertical-align:top}
@@ -395,7 +395,7 @@ progress::-moz-progress-bar {background:var(--blau);border-radius:10px}
   .abschnitt {margin-top:24px}
 }
 
-/* Die Seiten zum Anlegen und Bearbeiten verwenden die Breite des fertigen Inhalts. */
+/* The pages for creating and editing use the width of the finished content. */
 body:is([data-seite=aufgabe],[data-seite=frage],[data-seite=beschluss],[data-seite=entscheidung],[data-seite=nachrichten]) #seite {
   max-width:calc(clamp(640px,60vw,720px) + 2 * var(--rand))
 }
@@ -442,7 +442,7 @@ body[data-seite=aufgabe] .autor strong {color:var(--schrift)}
 .vorgang .person.frei {background:none;border:1px dashed var(--linie);color:var(--leise)}
 .vorgang>a:hover .person.frei {border-color:var(--leise)}
 
-/* Am Desktop stehen die Aktionen gegenüber der Bewertung. */
+/* On desktop, the actions are opposite the rating. */
 .autor.fragenkopf {flex-wrap:nowrap;justify-content:space-between}
 .urheber {display:flex;align-items:center;min-width:0;gap:3px;flex-wrap:wrap;overflow-wrap:anywhere}
 .fragenaktionen {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -472,7 +472,7 @@ a.zitat:hover {background:var(--aktiv)}
 .zum-antworttext:hover {text-decoration:underline}
 .beitragszeile {--einzug:35px;padding:8px 0 8px var(--einzug)}
 .beitragszeile .person {width:25px;height:25px;font-size:11px}
-/* Das Bild bleibt neben dem Text, die ganze Kopfzeile bis zum Namen ist anklickbar. */
+/* The image stays next to the text, the whole header up to the name is clickable. */
 :is(.beitragskopf,.nachricht) .profilverweis {margin-left:calc(-1 * var(--einzug));gap:10px;margin-block:-2px}
 .beitragszeile.fortsetzung {padding-top:0;margin-top:-5px}
 .beitragszeile .lesefassung {font-size:1rem;line-height:20px;font-weight:400;max-width:82ch}
@@ -630,7 +630,7 @@ body.gast :is(header,#navigation) {display:none}
 #nachweis p,#sicherheitsinfo:not(:empty) {margin-top:8px;font-size:13px}
 #nachweis pre {font-size:clamp(10px,2.8vw,14px);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
 
-/* Die kleine Flagge behält eine gut erreichbare Fläche für Tastatur und Touch. */
+/* The small flag keeps an easily reachable area for keyboard and touch. */
 button.meldeflagge {color:var(--leise);vertical-align:middle;flex:none}
 button.meldeflagge,.beitragskopf .symbol {min-width:32px;min-height:32px}
 button.meldeflagge:is(:hover,:focus-visible) {color:var(--orange)}
@@ -648,7 +648,7 @@ button.meldeflagge:is(:hover,:focus-visible) {color:var(--orange)}
 .meldehinweis .textlink {color:inherit}
 .meldepruefung {background:var(--eingabe);border:1px solid #e8bbb0;color:var(--schrift);padding:0 16px 16px}
 .meldepruefung:focus:not(:focus-visible) {outline:none}
-/* Das Antwortfeld darf die Entscheidung beim Prüfen nicht überlagern. */
+/* The reply field must not cover the decision while reviewing. */
 .austausch:has(.meldepruefung) > form {position:static}
 .meldepruefung .meldestatus {color:#952f23;background:#faeae4;margin:0 -16px 12px;padding:10px 16px;border-radius:8px 8px 0 0}
 .meldepruefung blockquote {margin:0 0 12px;white-space:pre-wrap;line-height:1.55}

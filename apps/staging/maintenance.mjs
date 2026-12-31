@@ -1,60 +1,61 @@
-// Vom Anwendungsstart getrennt. Nur --anwenden darf die Datenbank ändern.
+// Separate from application startup. Only --anwenden may change the
+// database.
 import pg from 'pg'
-import {migrationen} from './migrationen.mjs'
+import {migrations} from './migrations.mjs'
 
-export async function verbindung(env, abrufen = fetch) {
-  const {MITTE_STAGING_PROJEKT: projekt, MITTE_WARTUNG_TOKEN: token,
-    MITTE_WARTUNG_POOLER: host, MITTE_WARTUNG_DATENBANK: lokal} = env
-  if (!/^[a-z0-9]{20}$/.test(projekt) || (token && lokal)) throw new Error('Zieldatenbank prüfen.')
+export async function connection(env, retrieve = fetch) {
+  const {MITTE_STAGING_PROJEKT: project, MITTE_WARTUNG_TOKEN: token,
+    MITTE_WARTUNG_POOLER: host, MITTE_WARTUNG_DATENBANK: local} = env
+  if (!/^[a-z0-9]{20}$/.test(project) || (token && local)) throw new Error('Zieldatenbank prüfen.')
   const ssl = {rejectUnauthorized:true, ...(env.MITTE_STAGING_CA ? {ca:env.MITTE_STAGING_CA.replaceAll('\\n','\n')} : {})}
-  const basis = {max:1, connectionTimeoutMillis:10000, ssl}
+  const base = {max:1, connectionTimeoutMillis:10000, ssl}
   if (!token) {
-    if (!URL.canParse(lokal)) throw new Error('Wartungszugang fehlt.')
-    const adresse = new URL(lokal)
-    if (!['postgresql:','postgres:'].includes(adresse.protocol) ||
-        adresse.search || adresse.hash || adresse.pathname!=='/postgres' ||
-        !(adresse.hostname==='db.'+projekt+'.supabase.co' ||
-          (adresse.hostname.endsWith('.pooler.supabase.com') && adresse.username.endsWith('.'+projekt)))) {
+    if (!URL.canParse(local)) throw new Error('Wartungszugang fehlt.')
+    const address = new URL(local)
+    if (!['postgresql:','postgres:'].includes(address.protocol) ||
+        address.search || address.hash || address.pathname!=='/postgres' ||
+        !(address.hostname==='db.'+project+'.supabase.co' ||
+          (address.hostname.endsWith('.pooler.supabase.com') && address.username.endsWith('.'+project)))) {
       throw new Error('Zieldatenbank prüfen.')
     }
-    return {...basis, connectionString:adresse.href}
+    return {...base, connectionString:address.href}
   }
 
-  // Supabase stellt wie bei der CLI ein kurzlebiges Passwort für eine eigene Rolle aus.
-  // Nur der fest vorgegebene API-Endpunkt erhält den Projektschlüssel.
+  // As with the CLI, Supabase issues a short-lived password for a dedicated role. Only
+  // the fixed API endpoint receives the project key.
   if (!/^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/.test(host)) throw new Error('Session Pooler prüfen.')
-  const antwort = await abrufen('https://api.supabase.com/v1/projects/'+projekt+'/cli/login-role', {
+  const reply = await retrieve('https://api.supabase.com/v1/projects/'+project+'/cli/login-role', {
     method:'POST', redirect:'error', signal:AbortSignal.timeout(15000),
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify({read_only:false})
   })
-  if (!antwort.ok) throw new Error('Supabase verweigert den Wartungszugang. Rechte und Ablaufdatum prüfen.')
-  const {role,password,ttl_seconds} = await antwort.json()
+  if (!reply.ok) throw new Error('Supabase verweigert den Wartungszugang. Rechte und Ablaufdatum prüfen.')
+  const {role,password,ttl_seconds} = await reply.json()
   if (role!=='cli_login_postgres' || typeof password!=='string' || !password ||
       !Number.isSafeInteger(ttl_seconds) || ttl_seconds<=0) throw new Error('Unerwartete Wartungsrolle.')
-  return {...basis, host, port:5432, database:'postgres', user:role+'.'+projekt, password,
-    // Neue Objekte müssen wie bisher dem Eigentümer des Schemas gehören.
+  return {...base, host, port:5432, database:'postgres', user:role+'.'+project, password,
+    // As before, new objects must belong to the owner of the schema.
     onConnect: client => client.query('SET ROLE postgres')}
 }
 
-export async function wartung(pool, env, anwenden) {
-  const offen = await migrationen(pool)
-  console.log('Ausstehende Migrationen',offen)
-  if (anwenden && offen.length) {
+export async function maintenance(pool, env, apply) {
+  const isOpen = await migrations(pool)
+  console.log('Ausstehende Migrationen',isOpen)
+  if (apply && isOpen.length) {
     const {rowCount} = await pool.query("SELECT 1 FROM mitte.sicherung WHERE tag=$1 AND abgeschlossen>now()-interval '36 hours'",[env.MITTE_SICHERUNG_TAG])
-    if (!rowCount || env.MITTE_FREIGABE!==offen.join(',')) throw new Error('Sicherung oder Freigabe fehlt.')
-    await migrationen(pool,{anwenden:true,erwartet:offen})
-    console.log('Verbleibende Migrationen',await migrationen(pool))
+    if (!rowCount || env.MITTE_FREIGABE!==isOpen.join(',')) throw new Error('Sicherung oder Freigabe fehlt.')
+    await migrations(pool,{anwenden:true,erwartet:isOpen})
+    console.log('Verbleibende Migrationen',await migrations(pool))
   }
 }
 
 if (import.meta.main) {
   let pool
   try {
-    pool = new pg.Pool(await verbindung(process.env))
-    await wartung(pool, process.env, process.argv[2]==='--anwenden')
+    pool = new pg.Pool(await connection(process.env))
+    await maintenance(pool, process.env, process.argv[2]==='--anwenden')
   } catch {
-    // Weder fremde Fehlertexte noch Verbindungsdaten ins Protokoll schreiben.
+    // Write neither external error texts nor connection data to the log.
     console.error('Wartung abgebrochen. Zugang, Ablaufdatum, Freigabe, Datenbankstand und Sicherung prüfen.')
     process.exitCode = 1
   } finally { await pool?.end() }

@@ -166,8 +166,8 @@ struct Wiederholen: View {
     }
 }
 
-// Solange der Pfad gleich bleibt, behalten Formulare und Detailansichten ihren Zustand.
-// Bei einem Rechteentzug dürfen auch zuvor sichtbare Inhalte nicht stehen bleiben.
+// As long as the path stays the same, forms and detail views keep their state. When
+// permissions are revoked, previously visible content must not remain either.
 struct DienstAnsicht<Inhalt: View>: View {
     @EnvironmentObject private var modell: MitteModell
     @Environment(\.scenePhase) private var phase
@@ -213,8 +213,8 @@ struct DienstAnsicht<Inhalt: View>: View {
         }
         .task(id: pfad + ":" + String(verfolgen ? modell.aktualisierung : 0)) {
             await holen()
-            // Auch nach einer Meldung im Web geöffnete Details neu prüfen.
-            // Die bereits geladenen Listenseiten und Entwürfe bleiben erhalten.
+            // Also recheck open details after a notification on the web. The
+            // already loaded list pages and drafts are preserved.
             guard verfolgen, !seiten,
                   ["tasks/", "discussions/", "events/"].contains(where: { pfad.hasPrefix($0) }) else { return }
             while !Task.isCancelled {
@@ -256,7 +256,7 @@ struct DienstAnsicht<Inhalt: View>: View {
 }
 
 extension MitteModell {
-    // Auswahlfelder müssen auch Personen und Projekte jenseits der ersten Seite anbieten.
+    // Select fields must also offer people and projects beyond the first page.
     func auswahl(_ pfad: String) async throws -> [JSON] {
         let konto = ich.id
         var alle = [JSON]()
@@ -275,7 +275,7 @@ extension MitteModell {
     }
 }
 
-// Ein Abbruch der Antwort nach erfolgreichem Schreiben darf nichts doppelt versenden.
+// A response cut off after a successful write must not send anything twice.
 @MainActor final class Schreibauftrag: ObservableObject {
     @Published var aktiv = false
     @Published var fehler: String?

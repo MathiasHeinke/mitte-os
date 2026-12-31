@@ -1,98 +1,98 @@
 import Markdown from '../web/markdown-it/markdown-it.umd.min.js'
 
-// Im Auszug nur lesbaren Text übernehmen. Dateikennungen, Linkziele und
-// eingebettete Medien bleiben im Arbeitsbereich.
+// Only take readable text into the excerpt. File IDs, link targets, and
+// embedded media stay in the workspace.
 const markdown=Markdown({html:false})
 
-// Nur sichtbaren Fließtext und ausdrücklich verlinkte Profile für Benachrichtigungen auswerten.
-// Zitate, Code, Bildbeschreibungen sowie Titel und Ziele von Seitenlinks bleiben außen vor.
-export function erwaehnungsquellen(inhalt) {
-  const nummern=new Set()
-  const texte=[]
-  let zitate=0
-  for (const block of markdown.parse(inhalt,{})) {
-    if (block.tag==='blockquote') zitate+=block.nesting
-    if (zitate || block.type!=='inline') continue
-    let imLink=false
-    for (const [i,teil] of block.children.entries()) {
-      if (teil.type==='link_open') {
-        imLink=true
-        const id=/^\/os\/mitglieder\/([1-9]\d*)$/.exec(teil.attrGet('href'))?.[1]
-        const titel=block.children[i+1]
-        if (id && titel?.type==='text' && titel.content.startsWith('@')) nummern.add(Number(id))
-      } else if (teil.type==='link_close') imLink=false
-      else if (!imLink && teil.type==='text') texte.push(teil.content)
+// Only evaluate visible body text and explicitly linked profiles for notifications. Quotes,
+// code, image descriptions, and titles and targets of page links are left out.
+export function mentionSources(content) {
+  const numbers=new Set()
+  const texts=[]
+  let quotes=0
+  for (const block of markdown.parse(content,{})) {
+    if (block.tag==='blockquote') quotes+=block.nesting
+    if (quotes || block.type!=='inline') continue
+    let inLink=false
+    for (const [i,part] of block.children.entries()) {
+      if (part.type==='link_open') {
+        inLink=true
+        const id=/^\/os\/mitglieder\/([1-9]\d*)$/.exec(part.attrGet('href'))?.[1]
+        const title=block.children[i+1]
+        if (id && title?.type==='text' && title.content.startsWith('@')) numbers.add(Number(id))
+      } else if (part.type==='link_close') inLink=false
+      else if (!inLink && part.type==='text') texts.push(part.content)
     }
   }
-  return {nummern,text:texte.join('\n').toLowerCase()}
+  return {nummern: numbers,text:texts.join('\n').toLowerCase()}
 }
 
-const kompakt=text=>String(text??'').replace(/[\s\p{Cc}]+/gu,' ').trim()
-export function auszug(inhalt,name) {
-  let bilder=0,videos=0,pdfs=0,texte=0
-  const teile=[]
-  for (const block of markdown.parse(inhalt||'',{})) {
+const compact=text=>String(text??'').replace(/[\s\p{Cc}]+/gu,' ').trim()
+export function excerpt(content,name) {
+  let images=0,videos=0,pdfs=0,texts=0
+  const parts=[]
+  for (const block of markdown.parse(content||'',{})) {
     if (block.type==='inline') {
-      let zeile='',seite=false
-      for (const teil of block.children) {
-        if (teil.type==='image') {
-          if (teil.attrGet('src')?.startsWith('video:')) videos++
-          else if (teil.attrGet('src')?.startsWith('pdf:')) pdfs++
-          else if (teil.attrGet('src')?.startsWith('md:')) texte++
-          else bilder++
-        } else if (['text','code_inline'].includes(teil.type)) {
-          // Das @ kennzeichnet einen Seitenverweis nur im Markdown. In der Mail steht der Titel allein.
-          zeile+=seite?teil.content.replace(/^@/,''):teil.content
-          seite=false
-        } else if (teil.type==='link_open') seite=/^\/os\/(?!mitglieder\/)/.test(teil.attrGet('href'))
-        else if (teil.type==='link_close') seite=false
-        else if (teil.type.endsWith('break')) zeile+=' '
+      let line='',page=false
+      for (const part of block.children) {
+        if (part.type==='image') {
+          if (part.attrGet('src')?.startsWith('video:')) videos++
+          else if (part.attrGet('src')?.startsWith('pdf:')) pdfs++
+          else if (part.attrGet('src')?.startsWith('md:')) texts++
+          else images++
+        } else if (['text','code_inline'].includes(part.type)) {
+          // The @ marks a page reference only in Markdown. In the mail the title stands alone.
+          line+=page?part.content.replace(/^@/,''):part.content
+          page=false
+        } else if (part.type==='link_open') page=/^\/os\/(?!mitglieder\/)/.test(part.attrGet('href'))
+        else if (part.type==='link_close') page=false
+        else if (part.type.endsWith('break')) line+=' '
       }
-      teile.push(zeile)
-    } else if (['fence','code_block'].includes(block.type)) teile.push(block.content)
+      parts.push(line)
+    } else if (['fence','code_block'].includes(block.type)) parts.push(block.content)
   }
-  const anhang=[bilder && bilder+(bilder===1?' Bild':' Bilder'),videos && videos+(videos===1?' Video':' Videos'),pdfs && pdfs+(pdfs===1?' PDF':' PDFs'),texte && texte+(texte===1?' Markdown-Datei':' Markdown-Dateien')].filter(Boolean).join(' · ')
-  let text=kompakt(teile.join(' '))
-  // Bei langen Beiträgen den Satz um die Erwähnung mitnehmen.
+  const attachment=[images && images+(images===1?' Bild':' Bilder'),videos && videos+(videos===1?' Video':' Videos'),pdfs && pdfs+(pdfs===1?' PDF':' PDFs'),texts && texts+(texts===1?' Markdown-Datei':' Markdown-Dateien')].filter(Boolean).join(' · ')
+  let text=compact(parts.join(' '))
+  // For long posts, include the sentence around the mention.
   if (text.length>500 && name) {
-    const stelle=text.toLowerCase().indexOf('@'+name.toLowerCase())
-    if (stelle>400 && Array.from(text).length>500) {
-      const davor=Array.from(text.slice(0,stelle)).slice(-180).join('')
-      text='… '+davor.replace(/^\S{1,40}\s/u,'')+text.slice(stelle)
+    const place=text.toLowerCase().indexOf('@'+name.toLowerCase())
+    if (place>400 && Array.from(text).length>500) {
+      const before=Array.from(text.slice(0,place)).slice(-180).join('')
+      text='… '+before.replace(/^\S{1,40}\s/u,'')+text.slice(place)
     }
   }
-  const zeichen=Array.from(text)
-  if (zeichen.length>500) text=zeichen.slice(0,499).join('').replace(/\s+\S{0,30}$/u,'')+'…'
-  return {text,anhang}
+  const sign=Array.from(text)
+  if (sign.length>500) text=sign.slice(0,499).join('').replace(/\s+\S{0,30}$/u,'')+'…'
+  return {text,anhang: attachment}
 }
 
 const status={offen:'Offen',arbeit:'In Arbeit',fertig:'Erledigt',abgelehnt:'Abgelehnt'}
-const prioritaeten={hoch:'Hoch',normal:'Normal',niedrig:'Niedrig'}
-const phasen=['In Arbeit','Als Nächstes','Später','Abgeschlossen','Geplant']
+const priorities={hoch:'Hoch',normal:'Normal',niedrig:'Niedrig'}
+const phases=['In Arbeit','Als Nächstes','Später','Abgeschlossen','Geplant']
 
-export function aenderungen(alt,neu,projekte,teams) {
-  if (!alt) return []
-  const liste=[]
-  function feld(key,label,wert=v=>v) {
-    if (alt[key]===neu[key]) return
-    liste.push([label,kompakt(wert(alt[key])),kompakt(wert(neu[key]))])
+export function changes(old,fresh,projects,teams) {
+  if (!old) return []
+  const list=[]
+  function field(key,label,value=v=>v) {
+    if (old[key]===fresh[key]) return
+    list.push([label,compact(value(old[key])),compact(value(fresh[key]))])
   }
-  feld('status','Status',v=>status[v])
-  feld('phase','Status',v=>phasen[v])
-  feld('person',neu.nummer?'Zuständig':'Projektleitung',v=>v||'Noch offen')
-  feld('prioritaet','Priorität',v=>prioritaeten[v])
-  feld('projekt','Projekt',id=>projekte.get(id)?.titel||'Ohne Projekt')
-  feld('team','Team',id=>teams.get(id)?.name||'Noch offen')
-  feld('titel','Titel')
-  if (alt.inhalt!==neu.inhalt || alt.ziel!==neu.ziel) liste.push(['Beschreibung aktualisiert'])
-  return liste
+  field('status','Status',v=>status[v])
+  field('phase','Status',v=>phases[v])
+  field('person',fresh.nummer?'Zuständig':'Projektleitung',v=>v||'Noch offen')
+  field('prioritaet','Priorität',v=>priorities[v])
+  field('projekt','Projekt',id=>projects.get(id)?.titel||'Ohne Projekt')
+  field('team','Team',id=>teams.get(id)?.name||'Noch offen')
+  field('titel','Titel')
+  if (old.inhalt!==fresh.inhalt || old.ziel!==fresh.ziel) list.push(['Beschreibung aktualisiert'])
+  return list
 }
 
-export function aufgabendetails(a) {
-  return {objekt:'Aufgabe MIT-'+String(a.nummer).padStart(2,'0'),titel:kompakt(a.titel),
-    angaben:[['Status',status[a.status]],['Priorität',prioritaeten[a.prioritaet]]]}
+export function taskDetails(a) {
+  return {objekt:'Aufgabe MIT-'+String(a.nummer).padStart(2,'0'),titel:compact(a.titel),
+    angaben:[['Status',status[a.status]],['Priorität',priorities[a.prioritaet]]]}
 }
 
-export function projektbezug(projekt) {
-  if (projekt) return {id:projekt.id,titel:kompakt(projekt.titel)}
+export function projectReference(project) {
+  if (project) return {id:project.id,titel:compact(project.titel)}
 }

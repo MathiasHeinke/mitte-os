@@ -3,7 +3,7 @@ import PDFKit
 import AVKit
 import UniformTypeIdentifiers
 
-// Das eigene Verzeichnis lässt sich auch nach einem abgebrochenen App-Lauf leeren.
+// The own directory can be emptied even after an aborted app run.
 enum Medienablage {
     private static let ordner = FileManager.default.temporaryDirectory.appendingPathComponent("MITTE-Vorschau", isDirectory: true)
 
@@ -67,7 +67,7 @@ private struct Bestandteile {
     var datei: Anhang?
 
     static func aufteilen(_ text: String) -> [Bestandteile] {
-        // Wie in apps/web/dateiarten.js sind optionale Markdown-Titel erlaubt.
+        // As in apps/web/file-types.js, optional Markdown titles are allowed.
         let titel = #"(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\))"#
         let muster = #"!\[([^\]\n]*)\]\(\s*<?(bild|pdf|video|md):([a-f0-9]{16})>?(?:\s+\#(titel))?\s*\)"#
         guard let regex = try? NSRegularExpression(pattern: muster) else { return [Bestandteile(text: text)] }

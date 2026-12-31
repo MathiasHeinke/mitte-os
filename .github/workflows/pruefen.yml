@@ -39,7 +39,7 @@ jobs:
         id: auswahl
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/pruefumfang.mjs
+        run: node .github/check-scope.mjs
       - name: Prüfvorschlag ${{ github.event.pull_request.base.sha }} ${{ steps.auswahl.outputs.stufe }} ${{ steps.auswahl.outputs.stand }}
         if: github.event_name == 'pull_request' && github.base_ref == 'staging' && github.event.pull_request.head.repo.full_name == github.repository
         run: echo "Prüfnachweis für die Übernahme auf Staging."
@@ -159,7 +159,7 @@ jobs:
           cd apps/desktop
           npm ci --ignore-scripts
           ./node_modules/.bin/install-electron
-          # Auf Intel gibt es für diese Version kein vorgefertigtes Homebrew-Paket mehr.
+          # On Intel there is no longer a prebuilt Homebrew package for this version.
           paket="$RUNNER_TEMP/Postgres-2.9.7-17.dmg"
           laufwerk="$(mktemp -d)"
           test -f "$paket" || curl -fsSL --retry 3 'https://github.com/PostgresApp/PostgresApp/releases/download/v2.9.7/Postgres-2.9.7-17.dmg' -o "$paket"
@@ -210,14 +210,14 @@ jobs:
           npm ci --ignore-scripts
           node node_modules/electron/install.js
           npm run test:windows-update
-          # Derselbe lokale PostgreSQL-Dienst auf beiden Rechnern. Die App läuft jeweils nativ.
+          # The same local PostgreSQL service on both machines. The app runs natively on each.
           ordner="$(mktemp -d)"
           paket="$(cygpath -u "$RUNNER_TEMP")/postgres-17.12.0-beta.19.tgz"
           test -f "$paket" || curl -fsSL --retry 3 'https://registry.npmjs.org/@embedded-postgres/windows-x64/-/windows-x64-17.12.0-beta.19.tgz' -o "$paket"
           echo "7abb702ed3b9b82fe2807e48938f53638ee61f91f9f79454895c28b9205b956a  $paket" | sha256sum -c -
           tar -xzf "$paket" -C "$ordner"
           export PATH="$ordner/package/native/bin:$PATH"
-          bash tests/kompatibilitaet.sh
+          bash tests/compatibility.sh
       - name: Beide Installationspakete prüfen
         if: needs.umfang.outputs.plan == 'voll'
         shell: bash
@@ -230,7 +230,7 @@ jobs:
       - name: Installation und Deinstallation prüfen
         if: needs.umfang.outputs.plan == 'voll'
         shell: pwsh
-        run: ./apps/windows/installation-pruefen.ps1
+        run: ./apps/windows/installation-check.ps1
 
   staging:
     name: Testversion veröffentlichen und vergleichen
@@ -285,5 +285,5 @@ jobs:
         run: |
           version=$(curl -fsS --max-time 20 https://staging.mitte.de/gesundheit/version)
           if [[ "$version" == "$GITHUB_SHA" ]]; then
-            node tests/beitragsbilder.mjs
+            node tests/post-images.mjs
           fi

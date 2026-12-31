@@ -1,6 +1,6 @@
 @font-face {
   font-family: Geist;
-  src: url("/os/medien/geist.woff2") format("woff2");
+  src: url("/os/media/geist.woff2") format("woff2");
   font-weight: 100 900;
 }
 header .aktionen {display:flex;align-items:center;gap:clamp(12px,1.8vw,26px);white-space:nowrap}
@@ -97,7 +97,7 @@ header .aktionen form {margin:0}
 .zugang small {display:block;border-top:1px solid #e5dfd4;margin-top:30px;padding:16px 0 0;color:#706b64;font-size:13px}
 @media(max-height:740px) {.zugang main {margin-top:16px}.zugang header {height:60px}}
 
-/* Profil bei der Registrierung */
+/* Profile at registration */
 .zugang main:has(.profilfelder) {margin-top:clamp(8px,3vh,44px)}
 .zugang .profilfelder span,.zugang .profilfelder p {font-size:13px;font-weight:420;color:#625e59}
 .zugang .profilfelder p {margin:7px 0 22px}

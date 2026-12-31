@@ -1,4 +1,4 @@
-/* Schwebende Suche auf der aktuellen Seite, abgestimmt auf die Desktop-Suchleiste. */
+/* Floating search on the current page, matched to the desktop search bar. */
 #seitensuche {
   position: fixed;
   top: 8px;
@@ -80,8 +80,7 @@
   width: 15px;
   height: 15px;
 }
-/* In mehrzeilig gekürzten Titeln zeichnet Safari keine Suchmarkierungen.
-   Während der Suche bleiben auch Treffer jenseits der letzten Zeile sichtbar. */
+/* Safari draws no search highlights in titles truncated over multiple lines. During a search, matches beyond the last line stay visible too. */
 body:has(> #seitensuche:not([hidden]) > #seitensuche-feld:not(:placeholder-shown)) #seite .beschreibung strong {
   display: block;
 }

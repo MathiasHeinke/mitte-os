@@ -1,9 +1,9 @@
-import { empfaenger } from './nachrichten.mjs'
-import { aenderungen, aufgabendetails, auszug, erwaehnungsquellen, projektbezug } from './mailinhalt.mjs'
+import { recipient } from './messages.mjs'
+import { changes, taskDetails, excerpt, mentionSources, projectReference } from './mail-content.mjs'
 
-// Ein Ereignis kann mehrere Gründe für dieselbe Benachrichtigung haben.
-// Die persönlichste Variante gewinnt. Zwei neue Beiträge bleiben zwei Ereignisse.
-export const betreff = {
+// One event can have several reasons for the same notification. The most personal
+// variant wins. Two new posts remain two events.
+export const subject = {
   feedback:'Neues Feedback zu MITTE OS',
   artikel:'Neuer Kommentar zu einem Artikel',
   direkt:'Du hast eine neue Direktnachricht',
@@ -16,165 +16,165 @@ export const betreff = {
   projekt:'Es gibt Neuigkeiten im Projekt'
 }
 
-function erwaehnungen(inhalt,konten,namen,personen) {
-  const treffer=new Set()
-  if (typeof inhalt!=='string' || !inhalt.includes('@')) return treffer
-  const {nummern,text}=erwaehnungsquellen(inhalt)
-  for (const id of nummern) if (personen.has(id)) treffer.add(id)
-  // „Antworten“ setzt den vollständigen Anzeigenamen hinter das @.
-  for (const fund of text.matchAll(/(?<![\p{L}\p{N}_.+%\/@-])@/gu)) {
-    const anfang=fund.index+1
-    for (const name of namen) {
-      const wert=name.toLowerCase()
-      if (!text.startsWith(wert,anfang)) continue
-      const rest=text.slice(anfang+wert.length)
-      if (/^[\p{L}\p{N}_@-]|^\.[\p{L}\p{N}]/u.test(rest)) continue
-      treffer.add(konten.get(name))
+function mentions(content,accounts,names,people) {
+  const match=new Set()
+  if (typeof content!=='string' || !content.includes('@')) return match
+  const {nummern: numbers,text}=mentionSources(content)
+  for (const id of numbers) if (people.has(id)) match.add(id)
+  // "Antworten" puts the full display name after the @.
+  for (const finding of text.matchAll(/(?<![\p{L}\p{N}_.+%\/@-])@/gu)) {
+    const start=finding.index+1
+    for (const name of names) {
+      const value=name.toLowerCase()
+      if (!text.startsWith(value,start)) continue
+      const remainder=text.slice(start+value.length)
+      if (/^[\p{L}\p{N}_@-]|^\.[\p{L}\p{N}]/u.test(remainder)) continue
+      match.add(accounts.get(name))
       break
     }
   }
-  return treffer
+  return match
 }
 
-const index = liste => new Map(liste.map(e=>[e.id,e]))
-const veraendert = (alt,neu,felder) => !alt || felder.some(f=>alt[f]!==neu[f])
+const index = list => new Map(list.map(e=>[e.id,e]))
+const altered = (old,fresh,fields) => !old || fields.some(f=>old[f]!==fresh[f])
 
-export function benachrichtigungen(vorher,jetzt,profil,mitglieder) {
-  // Beim ersten Öffnen legt der Browser Beispiele an.
-  if (!vorher || mitglieder.length<2) return []
-  const ergebnis=[]
-  const konten=new Map(mitglieder.map(k=>[k.name,k.konto]))
-  const namen=[...konten.keys()]
-  const personen=new Map(mitglieder.map(k=>[k.konto,k.name]))
-  const langeZuerst=namen.toSorted((a,b)=>b.length-a.length)
-  const teams=index(jetzt.teams)
-  const projekte=index(jetzt.projekte)
-  function projektgruppe(id) {
-    const p=projekte.get(id)
+export function notifications(before,now,profile,members) {
+  // On first open, the browser creates examples.
+  if (!before || members.length<2) return []
+  const result=[]
+  const accounts=new Map(members.map(k=>[k.name,k.konto]))
+  const names=[...accounts.keys()]
+  const people=new Map(members.map(k=>[k.konto,k.name]))
+  const longFirst=names.toSorted((a,b)=>b.length-a.length)
+  const teams=index(now.teams)
+  const projects=index(now.projekte)
+  function projectGroup(id) {
+    const p=projects.get(id)
     if (!p) return []
-    const liste=teams.get(p.team)?.mitglieder
-    return [p.person,...(Array.isArray(liste)?liste:[])]
+    const list=teams.get(p.team)?.mitglieder
+    return [p.person,...(Array.isArray(list)?list:[])]
   }
-  function ereignis(ziel,gruppen,details,inhalt='',alt='') {
-    const adressaten=new Map()
-    for (const [art,gruppe] of gruppen) {
-      for (const name of gruppe) {
-        const konto=konten.get(name)
-        if (konto && konto!==profil.id) adressaten.set(konto,art)
+  function event(target,groups,details,content='',old='') {
+    const addressees=new Map()
+    for (const [kind,group] of groups) {
+      for (const name of group) {
+        const account=accounts.get(name)
+        if (account && account!==profile.id) addressees.set(account,kind)
       }
     }
-    const bisher=erwaehnungen(alt,konten,langeZuerst,personen)
-    for (const konto of erwaehnungen(inhalt,konten,langeZuerst,personen)) {
-      if (konto!==profil.id && !bisher.has(konto) && adressaten.get(konto)!=='zuweisung') {
-        adressaten.set(konto,'erwaehnung')
+    const previous=mentions(old,accounts,longFirst,people)
+    for (const account of mentions(content,accounts,longFirst,people)) {
+      if (account!==profile.id && !previous.has(account) && addressees.get(account)!=='zuweisung') {
+        addressees.set(account,'erwaehnung')
       }
     }
-    if (!adressaten.size) return
-    const {beschreibung,...daten}=details
-    const vorschau=beschreibung?auszug(beschreibung):{}
-    for (const [konto,art] of adressaten) {
-      const ausschnitt=art==='erwaehnung'?auszug(beschreibung||inhalt,personen.get(konto)):vorschau
-      const kontext={...daten,...ausschnitt,autor:profil.id}
-      ergebnis.push({konto,art,ziel,kontext})
+    if (!addressees.size) return
+    const {beschreibung: description,...data}=details
+    const preview=description?excerpt(description):{}
+    for (const [account,kind] of addressees) {
+      const clip=kind==='erwaehnung'?excerpt(description||content,people.get(account)):preview
+      const context={...data,...clip,autor:profile.id}
+      result.push({konto: account,art: kind,ziel: target,kontext: context})
     }
   }
 
-  // Bei einer Korrektur benachrichtigen wir ausschließlich neu erwähnte Personen.
-  function kommentare(ziel,bisher=[],jetzt=[],gruppen,details) {
-    for (const [i,k] of jetzt.entries()) {
-      if (k?.person!==profil.name) continue
-      const alt=bisher[i]
-      if (alt && k.inhalt===alt.inhalt) continue
-      ereignis(ziel+'?kommentar='+(i+1),alt?[]:gruppen,{...details,beschreibung:k.inhalt},k.inhalt,alt?.inhalt)
+  // On a correction, we only notify newly mentioned people.
+  function comments(target,previous=[],now=[],groups,details) {
+    for (const [i,k] of now.entries()) {
+      if (k?.person!==profile.name) continue
+      const old=previous[i]
+      if (old && k.inhalt===old.inhalt) continue
+      event(target+'?kommentar='+(i+1),old?[]:groups,{...details,beschreibung:k.inhalt},k.inhalt,old?.inhalt)
     }
   }
 
-  // Lesebestätigungen verändern vorhandene Einträge. Nur Anhänge an den Verlauf zählen.
-  for (const m of jetzt.nachrichten.slice(vorher.nachrichten.length)) {
-    if (m?.von===profil.name) ereignis(m.id?'nachrichten?nachricht='+m.id:'nachrichten',[['direkt',empfaenger(m)]],{nachricht:m.id})
+  // Read receipts change existing entries. Only appends to the history count.
+  for (const m of now.nachrichten.slice(before.nachrichten.length)) {
+    if (m?.von===profile.name) event(m.id?'nachrichten?nachricht='+m.id:'nachrichten',[['direkt',recipient(m)]],{nachricht:m.id})
   }
 
-  const alteProjekte=index(vorher.projekte)
-  for (const p of jetzt.projekte) {
-    const alt=alteProjekte.get(p.id)
-    if (veraendert(alt,p,['titel','ziel','team','person','phase'])) {
-      ereignis('projekt/'+p.id,[['projekt',projektgruppe(p.id)]],{
-        typ:alt?'projekt':'projektNeu',objekt:'Projekt',titel:p.titel,wechsel:aenderungen(alt,p,projekte,teams),
-        beschreibung:!alt||alt.ziel!==p.ziel?p.ziel:''
-      },p.titel+'\n'+p.ziel,alt?alt.titel+'\n'+alt.ziel:'')
+  const oldProjects=index(before.projekte)
+  for (const p of now.projekte) {
+    const old=oldProjects.get(p.id)
+    if (altered(old,p,['titel','ziel','team','person','phase'])) {
+      event('projekt/'+p.id,[['projekt',projectGroup(p.id)]],{
+        typ:old?'projekt':'projektNeu',objekt:'Projekt',titel:p.titel,wechsel:changes(old,p,projects,teams),
+        beschreibung:!old||old.ziel!==p.ziel?p.ziel:''
+      },p.titel+'\n'+p.ziel,old?old.titel+'\n'+old.ziel:'')
     }
   }
 
-  const alteAufgaben=index(vorher.aufgaben)
-  for (const a of jetzt.aufgaben) {
-    const alt=alteAufgaben.get(a.id)
-    const ziel='aufgabe/'+a.id
-    const gruppe=projektgruppe(a.projekt)
-    const details={...aufgabendetails(a),projekt:projektbezug(projekte.get(a.projekt))}
-    const beteiligt=[a.erstelltVon,alt?.person,...(alt?.kommentare||[]).map(k=>k?.person)]
-    if (veraendert(alt,a,['titel','inhalt','person','status','prioritaet','projekt'])) {
-      const zuweisung=a.person!==alt?.person?[a.person]:[]
-      ereignis(ziel,[['projekt',gruppe],['aufgabe',[...beteiligt,a.person]],['zuweisung',zuweisung]],{
-        ...details,typ:alt?'aufgabe':'aufgabeNeu',wechsel:aenderungen(alt,a,projekte,teams),
-        beschreibung:!alt||alt.inhalt!==a.inhalt||zuweisung.length?a.inhalt:''
-      },a.titel+'\n'+a.inhalt,alt?alt.titel+'\n'+alt.inhalt:'')
+  const oldTasks=index(before.aufgaben)
+  for (const a of now.aufgaben) {
+    const old=oldTasks.get(a.id)
+    const target='aufgabe/'+a.id
+    const group=projectGroup(a.projekt)
+    const details={...taskDetails(a),projekt:projectReference(projects.get(a.projekt))}
+    const involved=[a.erstelltVon,old?.person,...(old?.kommentare||[]).map(k=>k?.person)]
+    if (altered(old,a,['titel','inhalt','person','status','prioritaet','projekt'])) {
+      const assignment=a.person!==old?.person?[a.person]:[]
+      event(target,[['projekt',group],['aufgabe',[...involved,a.person]],['zuweisung',assignment]],{
+        ...details,typ:old?'aufgabe':'aufgabeNeu',wechsel:changes(old,a,projects,teams),
+        beschreibung:!old||old.inhalt!==a.inhalt||assignment.length?a.inhalt:''
+      },a.titel+'\n'+a.inhalt,old?old.titel+'\n'+old.inhalt:'')
     }
-    kommentare(ziel,alt?.kommentare,a.kommentare,[['projekt',gruppe],['aufgabe',[a.person]],['antwort',beteiligt]],
+    comments(target,old?.kommentare,a.kommentare,[['projekt',group],['aufgabe',[a.person]],['antwort',involved]],
       {...details,typ:'kommentar'})
   }
 
-  const bekannteArtikel=index(vorher.dokumente||[])
-  for (const artikel of jetzt.dokumente||[]) {
-    const alt=bekannteArtikel.get(artikel.id)
-    const fassung=artikel.fassungen.at(-1)
-    if (fassung.person===profil.name && artikel.fassungen.length>(alt?.fassungen.length||0)) {
-      ereignis('wissen/'+artikel.id,[],{
-        typ:'erwaehnung',objekt:'Dokumentation',titel:fassung.titel,beschreibung:fassung.inhalt
-      },fassung.inhalt,alt?.fassungen.at(-1)?.inhalt)
+  const knownArticles=index(before.dokumente||[])
+  for (const article of now.dokumente||[]) {
+    const old=knownArticles.get(article.id)
+    const revision=article.fassungen.at(-1)
+    if (revision.person===profile.name && article.fassungen.length>(old?.fassungen.length||0)) {
+      event('wissen/'+article.id,[],{
+        typ:'erwaehnung',objekt:'Dokumentation',titel:revision.titel,beschreibung:revision.inhalt
+      },revision.inhalt,old?.fassungen.at(-1)?.inhalt)
     }
-    const bisher=alt?.kommentare||[]
-    const beteiligt=[artikel.fassungen[0].person,artikel.fassungen.at(-1).person,...bisher.map(k=>k.person)]
-    kommentare('wissen/'+artikel.id+'/kommentare',bisher,artikel.kommentare,[['artikel',beteiligt]],
-      {typ:'kommentar',objekt:'Dokumentation',titel:fassung.titel})
+    const previous=old?.kommentare||[]
+    const involved=[article.fassungen[0].person,article.fassungen.at(-1).person,...previous.map(k=>k.person)]
+    comments('wissen/'+article.id+'/kommentare',previous,article.kommentare,[['artikel',involved]],
+      {typ:'kommentar',objekt:'Dokumentation',titel:revision.titel})
   }
 
-  const bekannteTickets=index(vorher.feedback||[])
-  const verwaltung=mitglieder.filter(k=>k.verwaltung).map(k=>k.name)
-  for (const ticket of jetzt.feedback||[]) {
-    const alt=bekannteTickets.get(ticket.id)
-    const ziel='feedback/'+ticket.id
+  const knownTickets=index(before.feedback||[])
+  const administration=members.filter(k=>k.verwaltung).map(k=>k.name)
+  for (const ticket of now.feedback||[]) {
+    const old=knownTickets.get(ticket.id)
+    const target='feedback/'+ticket.id
     const details={objekt:ticket.art==='fehler'?'Feedback · Fehler':'Feedback · Wunsch',titel:ticket.titel}
-    if (!alt) ereignis(ziel,[['feedback',verwaltung]],{...details,typ:'feedback',beschreibung:ticket.inhalt},ticket.titel+'\n'+ticket.inhalt)
-    kommentare(ziel,alt?.kommentare,ticket.kommentare,
-      [['antwort',[ticket.person,...(alt?.kommentare||[]).map(b=>b.person),...verwaltung]]],
+    if (!old) event(target,[['feedback',administration]],{...details,typ:'feedback',beschreibung:ticket.inhalt},ticket.titel+'\n'+ticket.inhalt)
+    comments(target,old?.kommentare,ticket.kommentare,
+      [['antwort',[ticket.person,...(old?.kommentare||[]).map(b=>b.person),...administration]]],
       {...details,typ:'antwort'})
   }
 
-  const alteFragen=index(vorher.fragen)
-  for (const f of jetzt.fragen) {
-    const alt=alteFragen.get(f.id)
-    const ziel='frage/'+f.id
-    const gruppe=f.projekt && f.projekt!=='allgemein'?projektgruppe(f.projekt):namen
-    const neueAntwort=f.beitraege.length>(alt?.beitraege.length||0)
-    const neuerSchritt=f.verlauf.length>(alt?.verlauf.length||0)
-    let empfang=[]
-    if (neueAntwort || neuerSchritt) {
-      const beteiligt=new Set([f.person,...(alt?.beitraege||[]).map(b=>b?.person)])
-      empfang=mitglieder.filter(k=>!k.stumm?.includes(f.id) && (beteiligt.has(k.name) || k.abos?.includes(f.id))).map(k=>k.name)
+  const oldQuestions=index(before.fragen)
+  for (const f of now.fragen) {
+    const old=oldQuestions.get(f.id)
+    const target='frage/'+f.id
+    const group=f.projekt && f.projekt!=='allgemein'?projectGroup(f.projekt):names
+    const newReply=f.beitraege.length>(old?.beitraege.length||0)
+    const newStep=f.verlauf.length>(old?.verlauf.length||0)
+    let receiver=[]
+    if (newReply || newStep) {
+      const involved=new Set([f.person,...(old?.beitraege||[]).map(b=>b?.person)])
+      receiver=members.filter(k=>!k.stumm?.includes(f.id) && (involved.has(k.name) || k.abos?.includes(f.id))).map(k=>k.name)
     }
-    const details={objekt:f.vorstellung?'Vorstellung':'Diskussion',titel:f.titel,projekt:projektbezug(projekte.get(f.projekt))}
-    if (f.person===profil.name && veraendert(alt,f,['titel','grund'])) ereignis(ziel,alt?[]:[['diskussion',gruppe]],
-      {...details,typ:'diskussion',beschreibung:f.grund,...(f.vorstellung?{vorstellung:true}:{})},f.titel+'\n'+f.grund,alt?alt.titel+'\n'+alt.grund:'')
-    kommentare(ziel,alt?.beitraege,f.beitraege,[['antwort',empfang]],{...details,typ:'antwort'})
-    for (const eintrag of f.verlauf.slice(alt?.verlauf.length||0)) {
-      if (eintrag?.ergebnis && profil.verwaltung) {
-        ereignis('entscheidung/'+f.id,[['entscheidung',namen]],{
-          ...details,typ:'entscheidung',objekt:'Entscheidung',ergebnis:eintrag.ergebnis,beschreibung:eintrag.grund})
+    const details={objekt:f.vorstellung?'Vorstellung':'Diskussion',titel:f.titel,projekt:projectReference(projects.get(f.projekt))}
+    if (f.person===profile.name && altered(old,f,['titel','grund'])) event(target,old?[]:[['diskussion',group]],
+      {...details,typ:'diskussion',beschreibung:f.grund,...(f.vorstellung?{vorstellung:true}:{})},f.titel+'\n'+f.grund,old?old.titel+'\n'+old.grund:'')
+    comments(target,old?.beitraege,f.beitraege,[['antwort',receiver]],{...details,typ:'antwort'})
+    for (const entry of f.verlauf.slice(old?.verlauf.length||0)) {
+      if (entry?.ergebnis && profile.verwaltung) {
+        event('entscheidung/'+f.id,[['entscheidung',names]],{
+          ...details,typ:'entscheidung',objekt:'Entscheidung',ergebnis:entry.ergebnis,beschreibung:entry.grund})
       } else if (f.projekt) {
-        ereignis(ziel,[['projekt',gruppe],['antwort',empfang]],{
-          ...details,typ:eintrag.abgeschlossen?'geschlossen':'geoeffnet'})
+        event(target,[['projekt',group],['antwort',receiver]],{
+          ...details,typ:entry.abgeschlossen?'geschlossen':'geoeffnet'})
       }
     }
   }
-  return ergebnis
+  return result
 }

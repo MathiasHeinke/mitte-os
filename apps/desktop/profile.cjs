@@ -1,24 +1,24 @@
 const {rmSync, lstatSync} = require('node:fs')
 const {join} = require('node:path')
 
-async function zuruecksetzen({sitzung, profil, ordnerliste = [profil], standardSymbol}) {
-  await sitzung.closeAllConnections()
-  await sitzung.clearData()
-  await sitzung.clearAuthCache()
-  await sitzung.clearCache()
-  await sitzung.cookies.flushStore()
-  for (const ordner of ordnerliste) {
-    if (!lstatSync(ordner, {throwIfNoEntry: false})?.isDirectory()) continue
+async function reset({sitzung: session, profil: profile, ordnerliste: folderList = [profile], defaultIcon}) {
+  await session.closeAllConnections()
+  await session.clearData()
+  await session.clearAuthCache()
+  await session.clearCache()
+  await session.cookies.flushStore()
+  for (const folder of folderList) {
+    if (!lstatSync(folder, {throwIfNoEntry: false})?.isDirectory()) continue
     for (const name of ['einstellungen.json', 'einstellungen.json.neu', 'symbol-auswaehlen']) {
-      rmSync(join(ordner, name), {force: true})
+      rmSync(join(folder, name), {force: true})
     }
-    // Nur die unbenutzte Partition darf auf Dateiebene entfernt werden.
-    const partitionen = join(ordner, 'Partitions')
-    if (ordner !== profil && lstatSync(partitionen, {throwIfNoEntry: false})?.isDirectory()) {
-      rmSync(join(partitionen, 'mitte-os'), {recursive: true, force: true})
+    // Only the unused partition may be removed at file level.
+    const partitions = join(folder, 'Partitions')
+    if (folder !== profile && lstatSync(partitions, {throwIfNoEntry: false})?.isDirectory()) {
+      rmSync(join(partitions, 'mitte-os'), {recursive: true, force: true})
     }
   }
-  await standardSymbol()
+  await defaultIcon()
 }
 
-module.exports = {zuruecksetzen}
+module.exports = {zuruecksetzen: reset}

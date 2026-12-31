@@ -3,7 +3,7 @@
   "info": {
     "title": "MITTE OS für iPhone",
     "version": "1.0.0",
-    "description": "Daten- und Tokenaufrufe der App. Zeitangaben in Millisekunden ab 1970, Termine dauern Minuten. Browseranmeldung und HTTPS-Rücksprung sind in iphone-zugang.md beschrieben. Beispiele sind erfunden."
+    "description": "Daten- und Tokenaufrufe der App. Zeitangaben in Millisekunden ab 1970, Termine dauern Minuten. Browseranmeldung und HTTPS-Rücksprung sind in iphone-access.md beschrieben. Beispiele sind erfunden."
   },
   "servers": [{"url":"https://mitte.de/api/v1"}],
   "security": [{"Sitzung":[]}],

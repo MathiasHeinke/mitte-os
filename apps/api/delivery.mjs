@@ -2,75 +2,75 @@ import { randomUUID } from 'node:crypto'
 import { SESv2Client, SendEmailCommand, GetAccountCommand } from '@aws-sdk/client-sesv2'
 import { z } from 'zod'
 import MailComposer from 'nodemailer/lib/mail-composer'
-import { vorschauquelle, wortmarke } from './wortmarke.mjs'
+import { previewSource, wordmark } from './wordmark.mjs'
 
-// Die Kalendereinladung ist auch ein eigener Teil der Nachricht, damit Kalenderprogramme direkt antworten können.
-export function kalendermail(mail,betreff,text,html,kalender,antwort,absender='MITTE <updates@mitte.de>') {
+// The calendar invitation is also a separate part of the message so that calendar programs can reply directly.
+export function calendarMail(mail,subject,text,html,calendar,reply,sender='MITTE <updates@mitte.de>') {
   return new MailComposer({
-    disableFileAccess:true,disableUrlAccess:true,from:absender,to:mail,replyTo:antwort,subject:betreff,text,
+    disableFileAccess:true,disableUrlAccess:true,from:sender,to:mail,replyTo:reply,subject:subject,text,
     html,
-    icalEvent:{method:kalender.includes('\r\nMETHOD:CANCEL\r\n')?'CANCEL':'REQUEST',filename:'mitte.ics',content:kalender}
+    icalEvent:{method:calendar.includes('\r\nMETHOD:CANCEL\r\n')?'CANCEL':'REQUEST',filename:'mitte.ics',content:calendar}
   }).compile().build()
 }
 
-// Die Freigabe gilt sowohl für Bestätigungscodes als auch für Benachrichtigungen.
-export function sesVersand(umgebung,clientErstellen=optionen=>new SESv2Client(optionen)) {
-  const {MITTE_SES_ID:accessKeyId,MITTE_SES_SCHLUESSEL:secretAccessKey,MITTE_SES_TESTADRESSEN:liste}=umgebung
-  const ziele=new Set((liste||'').split(',').map(mail=>mail.trim().toLowerCase()))
-  if (!accessKeyId || !secretAccessKey || [...ziele].some(mail=>!z.email().safeParse(mail).success)) {
+// The approval applies to both confirmation codes and notifications.
+export function sesDelivery(environment,createClient=options=>new SESv2Client(options)) {
+  const {MITTE_SES_ID:accessKeyId,MITTE_SES_SCHLUESSEL:secretAccessKey,MITTE_SES_TESTADRESSEN:list}=environment
+  const targets=new Set((list||'').split(',').map(mail=>mail.trim().toLowerCase()))
+  if (!accessKeyId || !secretAccessKey || [...targets].some(mail=>!z.email().safeParse(mail).success)) {
     throw new Error('Für den SES-Test fehlen die Zugangsdaten oder gültige Testadressen.')
   }
-  const client=clientErstellen({
+  const client=createClient({
     region:'eu-central-1',credentials:{accessKeyId,secretAccessKey},maxAttempts:1,
     requestHandler:{connectionTimeout:5000,requestTimeout:15000,throwOnRequestTimeout:true}
   })
-  // Die Empfängerliste bleibt aktiv, bis SES den Betrieb in Frankfurt ausdrücklich freigibt.
-  const automatisch=umgebung.MITTE_SES_MODUS==='automatisch'
-  let produktivBis=0
-  const produktiv=()=>Date.now()<produktivBis
-  const erlaubt=mail=>z.email().safeParse(mail).success && (produktiv() || ziele.has(mail))
-  async function pruefen() {
-    if (!automatisch) return
+  // The recipient list stays active until SES explicitly approves production in Frankfurt.
+  const automatic=environment.MITTE_SES_MODUS==='automatisch'
+  let productiveUntil=0
+  const productive=()=>Date.now()<productiveUntil
+  const allowed=mail=>z.email().safeParse(mail).success && (productive() || targets.has(mail))
+  async function check() {
+    if (!automatic) return
     try {
-      const konto=await client.send(new GetAccountCommand({}))
-      const sperren=konto.SuppressionAttributes?.SuppressedReasons||[]
-      const bereit=konto.ProductionAccessEnabled && konto.SendingEnabled &&
-        sperren.includes('BOUNCE') && sperren.includes('COMPLAINT')
-      produktivBis=bereit?Date.now()+15*60*1000:0
-      console.log(bereit?'SES für Kontomails bereit':'SES bleibt auf Testadressen beschränkt')
+      const account=await client.send(new GetAccountCommand({}))
+      const lock=account.SuppressionAttributes?.SuppressedReasons||[]
+      const ready=account.ProductionAccessEnabled && account.SendingEnabled &&
+        lock.includes('BOUNCE') && lock.includes('COMPLAINT')
+      productiveUntil=ready?Date.now()+15*60*1000:0
+      console.log(ready?'SES für Kontomails bereit':'SES bleibt auf Testadressen beschränkt')
     } catch {
       console.error('SES-Freigabe konnte nicht geprüft werden.')
     }
   }
-  const inhalt=Data=>({Data,Charset:'UTF-8'})
-  async function senden(mail,betreff,text,html,{hinweis=false,foto,fotos=[],antwort,kalender}={}) {
-    if (antwort && !(kalender?/^[tl]-[a-f0-9]{48}@antwort\.mitte\.de$/:/^b-[a-f0-9]{48}@antwort\.mitte\.de$/).test(antwort)) throw new Error('Ungültige Antwortadresse.')
-    if (!erlaubt(mail)) throw new Error('Diese Adresse ist für den Versandtest nicht freigegeben.')
-    const titel=(umgebung.MITTE_TESTVERSAND==='aktiv'?'[MITTE Staging] ':produktiv()?'':'[MITTE Test] ')+betreff
-    const adresse=antwort??(hinweis?'nicht-antworten@mitte.de':'christian@mitte.de')
-    const kopf={FromEmailAddress:'MITTE <updates@mitte.de>',ReplyToAddresses:[adresse],Destination:{ToAddresses:[mail]}}
-    if (kalender) {
-      const Data=await kalendermail(mail,titel,text,html,kalender,adresse)
-      await client.send(new SendEmailCommand({...kopf,Content:{Raw:{Data}}}))
+  const content=Data=>({Data,Charset:'UTF-8'})
+  async function send(mail,subject,text,html,{hinweis: notice=false,foto: photo,fotos: photos=[],antwort: reply,kalender: calendar}={}) {
+    if (reply && !(calendar?/^[tl]-[a-f0-9]{48}@antwort\.mitte\.de$/:/^b-[a-f0-9]{48}@antwort\.mitte\.de$/).test(reply)) throw new Error('Ungültige Antwortadresse.')
+    if (!allowed(mail)) throw new Error('Diese Adresse ist für den Versandtest nicht freigegeben.')
+    const title=(environment.MITTE_TESTVERSAND==='aktiv'?'[MITTE Staging] ':productive()?'':'[MITTE Test] ')+subject
+    const address=reply??(notice?'nicht-antworten@mitte.de':'christian@mitte.de')
+    const header={FromEmailAddress:'MITTE <updates@mitte.de>',ReplyToAddresses:[address],Destination:{ToAddresses:[mail]}}
+    if (calendar) {
+      const Data=await calendarMail(mail,title,text,html,calendar,address)
+      await client.send(new SendEmailCommand({...header,Content:{Raw:{Data}}}))
       return
     }
-    const bilder=[]
-    // Manche Mailprogramme lösen Bildverweise über mehrere Nachrichten hinweg auf.
-    // Jede Content-ID gilt deshalb genau für ein Bild in einer versandten Mail.
-    function einbetten(id,typ,daten,quelle='cid:'+id+'@mitte.de') {
-      const platzhalter=`src="${quelle}"`
-      if (!html?.includes(platzhalter)) return
-      const kennung=id+'-'+randomUUID()+'@mitte.de'
-      html=html.replaceAll(platzhalter,`src="cid:${kennung}"`)
-      bilder.push({FileName:id+(typ==='image/png'?'.png':'.jpg'),ContentType:typ,RawContent:daten,
-        ContentDisposition:'INLINE',ContentId:kennung,ContentTransferEncoding:'BASE64'})
+    const images=[]
+    // Some mail programs resolve image references across several messages. Each
+    // Content-ID therefore applies to exactly one image in one sent mail.
+    function embed(id,type,data,source='cid:'+id+'@mitte.de') {
+      const placeholder=`src="${source}"`
+      if (!html?.includes(placeholder)) return
+      const identifier=id+'-'+randomUUID()+'@mitte.de'
+      html=html.replaceAll(placeholder,`src="cid:${identifier}"`)
+      images.push({FileName:id+(type==='image/png'?'.png':'.jpg'),ContentType:type,RawContent:data,
+        ContentDisposition:'INLINE',ContentId:identifier,ContentTransferEncoding:'BASE64'})
     }
-    einbetten('wortmarke','image/png',wortmarke,vorschauquelle)
-    if (foto) einbetten('profil','image/jpeg',foto)
-    else fotos.forEach((bild,i)=>einbetten('profil-'+(i+1),'image/jpeg',bild))
-    const brief={Subject:inhalt(titel),Body:{Text:inhalt(text),...(html?{Html:inhalt(html)}:{})}}
-    if (bilder.length) brief.Attachments=bilder
-    await client.send(new SendEmailCommand({...kopf,Content:{Simple:brief}}))
+    embed('wortmarke','image/png',wordmark,previewSource)
+    if (photo) embed('profil','image/jpeg',photo)
+    else photos.forEach((image,i)=>embed('profil-'+(i+1),'image/jpeg',image))
+    const letter={Subject:content(title),Body:{Text:content(text),...(html?{Html:content(html)}:{})}}
+    if (images.length) letter.Attachments=images
+    await client.send(new SendEmailCommand({...header,Content:{Simple:letter}}))
   }
-  return {erlaubt,senden,pruefen,produktiv}
+  return {erlaubt: allowed,senden: send,pruefen: check,productive}
 }

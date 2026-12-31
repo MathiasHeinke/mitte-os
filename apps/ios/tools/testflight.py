@@ -53,7 +53,7 @@ def signatur_pruefen(archiv, team):
 
 
 def zugang(ordner):
-    # Lokal kann Xcode das angemeldete Apple-Konto verwenden.
+    # Locally, Xcode can use the signed-in Apple account.
     privat = os.environ.pop("ASC_PRIVATE_KEY", "")
     if not privat and not os.getenv("CI") and not os.getenv("GITHUB_ACTIONS"):
         return ["-allowProvisioningUpdates"]

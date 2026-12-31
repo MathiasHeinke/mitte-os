@@ -1,112 +1,112 @@
-const umfrageanhaenge=(()=>{
-  // Entwürfe bleiben im Tab, getrennt nach Konto, Gespräch und Formular.
-  const anhaenge=new Map()
-  const schluessel=form=>form.dataset.umfrageEntwurf
-  function holen(form) {
-    return anhaenge.get(schluessel(form))?.umfrage
+const pollAttachments=(()=>{
+  // Drafts stay in the tab, separated by account, conversation and form.
+  const attachments=new Map()
+  const accessKey=form=>form.dataset.umfrageEntwurf
+  function fetchData(form) {
+    return attachments.get(accessKey(form))?.umfrage
   }
-  function entfernen(form) {
-    if (form) anhaenge.delete(schluessel(form))
+  function remove(form) {
+    if (form) attachments.delete(accessKey(form))
   }
 
-  function dialogOeffnen(form,aktualisieren) {
-    const key=schluessel(form)
-    const alt=anhaenge.get(key)
-    const fenster=document.createElement('dialog')
-    fenster.className='umfragedialog'
-    fenster.setAttribute('aria-labelledby','umfrage-kopf')
-    fenster.innerHTML=`<form>
-      <h2 id="umfrage-kopf">${alt?'Umfrage bearbeiten':'Umfrage hinzufügen'}</h2>
+  function openDialog(form,refresh) {
+    const key=accessKey(form)
+    const old=attachments.get(key)
+    const view=document.createElement('dialog')
+    view.className='umfragedialog'
+    view.setAttribute('aria-labelledby','umfrage-kopf')
+    view.innerHTML=`<form>
+      <h2 id="umfrage-kopf">${old?'Umfrage bearbeiten':'Umfrage hinzufügen'}</h2>
       <label>Frage<input name="titel" type="text" required autofocus autocomplete="off" data-grenze="160"
-         value="${text(alt?.titel??'')}" placeholder="Was möchtest du wissen?"></label>
-      ${umfragen.editor({...alt,mitUmfrage:true},true)}
+         value="${text(old?.titel??'')}" placeholder="Was möchtest du wissen?"></label>
+      ${polls.editor({...old,mitUmfrage:true},true)}
       <p class="umfragefehler" role="alert"></p>
       <div class="aktionen">
         <button type="button" class="weiter">Abbrechen</button>
-        <button type="submit" class="primaer">${alt?'Übernehmen':'Hinzufügen'}</button>
+        <button type="submit" class="primaer">${old?'Übernehmen':'Hinzufügen'}</button>
       </div>
     </form>`
-    document.body.append(fenster)
-    const editor=fenster.querySelector('form')
-    const fehler=meldung=>{editor.querySelector('.umfragefehler').textContent=meldung}
-    umfragen.verbinden(editor)
-    eingabenPruefen(editor)
-    editor.querySelector('.weiter').onclick=()=>fenster.close()
+    document.body.append(view)
+    const editor=view.querySelector('form')
+    const error=statusMessage=>{editor.querySelector('.umfragefehler').textContent=statusMessage}
+    polls.verbinden(editor)
+    checkInputs(editor)
+    editor.querySelector('.weiter').onclick=()=>view.close()
     editor.onsubmit=e=>{
       e.preventDefault()
-      const titel=editor.elements.titel.value.trim()
-      if (!titel) {
+      const title=editor.elements.titel.value.trim()
+      if (!title) {
         editor.elements.titel.focus()
-        return fehler('Bitte gib eine Frage ein.')
+        return error('Bitte gib eine Frage ein.')
       }
-      const f={titel}
-      umfragen.entwurf(editor,f)
-      const u=umfragen.vorgabe(f,fehler)
+      const f={titel: title}
+      polls.entwurf(editor,f)
+      const u=polls.vorgabe(f,error)
       if (!u || !form.isConnected) return
-      anhaenge.set(key,{...f,umfrage:{...u,titel}})
-      fenster.close()
-      aktualisieren()
+      attachments.set(key,{...f,umfrage:{...u,titel: title}})
+      view.close()
+      refresh()
     }
-    fenster.onclose=()=>fenster.remove()
-    fenster.showModal()
+    view.onclose=()=>view.remove()
+    view.showModal()
   }
 
-  // Ergänzt das gemeinsame Plus-Menü des Editors um Umfrage und Termin.
-  function verbinden(rahmen,feld,menue) {
-    const form=feld.form
+  // Adds poll and event to the editor's shared plus menu.
+  function connect(frame,field,menu) {
+    const form=field.form
     if (!form) return
-    const frage=form.querySelector('#umfrage-schalter')
-    const aufgabe=form.id==='aufgaben-editor'
-    const antwort=form.id==='beitrag' && !findeFrage(id)?.vorstellung
-    const kommentar=form.id==='kommentar' && seite==='aufgabe'
-    const nachricht=form.id==='direktnachricht'
-    const termin=termine.ausKommentar(form)
-    const mitUmfrage=frage || aufgabe || antwort || kommentar || nachricht
-    if (!mitUmfrage && !termin) return
-    if (aufgabe && aufgaben.find(a=>a.id===id)?.umfrage) return
-    const ort=aufgabe?entwurfSchluessel():nachricht?form.dataset.ziel:id
-    form.dataset.umfrageEntwurf=JSON.stringify([profil().id,form.id,ort])
-    menue.insertAdjacentHTML('beforeend',`${mitUmfrage?`<button type="button" data-umfrage-wahl>${icon('vergleich',16)} Umfrage hinzufügen</button>`:''}
-      ${termin?`<button type="button" data-termin-wahl>${icon('kalender',16)} Termin planen</button>`:''}`)
-    const zeile=document.createElement('div')
-    zeile.className='umfrageanhang'
-    if (!frage) rahmen.prepend(zeile)
-    function aktualisieren(gewaehlt=true) {
-      const u=holen(form)
-      zeile.innerHTML=u?`<button type="button" data-bearbeiten title="Umfrage bearbeiten">${icon('vergleich',16)} <span>${text(u.titel)}</span>${icon('stift',14)}</button>
+    const question=form.querySelector('#umfrage-schalter')
+    const task=form.id==='aufgaben-editor'
+    const reply=form.id==='beitrag' && !findQuestion(id)?.vorstellung
+    const comment=form.id==='kommentar' && page==='aufgabe'
+    const message=form.id==='direktnachricht'
+    const event=events.ausKommentar(form)
+    const withPoll=question || task || reply || comment || message
+    if (!withPoll && !event) return
+    if (task && tasks.find(a=>a.id===id)?.umfrage) return
+    const place=task?draftKey():message?form.dataset.ziel:id
+    form.dataset.umfrageEntwurf=JSON.stringify([profile().id,form.id,place])
+    menu.insertAdjacentHTML('beforeend',`${withPoll?`<button type="button" data-umfrage-wahl>${icon('vergleich',16)} Umfrage hinzufügen</button>`:''}
+      ${event?`<button type="button" data-termin-wahl>${icon('kalender',16)} Termin planen</button>`:''}`)
+    const line=document.createElement('div')
+    line.className='umfrageanhang'
+    if (!question) frame.prepend(line)
+    function refresh(chosen=true) {
+      const u=fetchData(form)
+      line.innerHTML=u?`<button type="button" data-bearbeiten title="Umfrage bearbeiten">${icon('vergleich',16)} <span>${text(u.titel)}</span>${icon('stift',14)}</button>
         <button type="button" data-loeschen aria-label="Umfrage entfernen">${icon('schliessen',16)}</button>`:''
-      if (antwort || kommentar || nachricht) feld.required=!u
-      if (gewaehlt || u) feld.dispatchEvent(new Event('input',{bubbles:true}))
-      if (gewaehlt) feld.focus()
+      if (reply || comment || message) field.required=!u
+      if (chosen || u) field.dispatchEvent(new Event('input',{bubbles:true}))
+      if (chosen) field.focus()
     }
-    if (!frage) aktualisieren(false)
-    zeile.onclick=e=>{
-      if (e.target.closest('[data-bearbeiten]')) dialogOeffnen(form,aktualisieren)
+    if (!question) refresh(false)
+    line.onclick=e=>{
+      if (e.target.closest('[data-bearbeiten]')) openDialog(form,refresh)
       if (e.target.closest('[data-loeschen]')) {
-        entfernen(form)
-        aktualisieren()
+        remove(form)
+        refresh()
       }
     }
-    if (mitUmfrage) menue.addEventListener('beforetoggle',e=>{
-      if (e.newState==='open') menue.querySelector('[data-umfrage-wahl]').lastChild.textContent=holen(form) || frage?.getAttribute('aria-expanded')==='true'?' Umfrage bearbeiten':' Umfrage hinzufügen'
+    if (withPoll) menu.addEventListener('beforetoggle',e=>{
+      if (e.newState==='open') menu.querySelector('[data-umfrage-wahl]').lastChild.textContent=fetchData(form) || question?.getAttribute('aria-expanded')==='true'?' Umfrage bearbeiten':' Umfrage hinzufügen'
     })
-    menue.onclick=e=>{
-      const taste=e.target.closest('button')
-      if (!taste) return
-      if (taste.hasAttribute('data-termin-wahl')) return termin()
-      if (!taste.hasAttribute('data-umfrage-wahl')) return
-      if (!frage) return dialogOeffnen(form,aktualisieren)
-      if (frage.getAttribute('aria-expanded')!=='true') frage.click()
+    menu.onclick=e=>{
+      const button=e.target.closest('button')
+      if (!button) return
+      if (button.hasAttribute('data-termin-wahl')) return event()
+      if (!button.hasAttribute('data-umfrage-wahl')) return
+      if (!question) return openDialog(form,refresh)
+      if (question.getAttribute('aria-expanded')!=='true') question.click()
       else form.querySelector('[name=antwortoption]').focus()
     }
   }
 
-  function pruefen(form) {
-    const u=holen(form)
+  function check(form) {
+    const u=fetchData(form)
     if (!u?.frist || u.frist>Date.now()) return true
-    hinweis('Die Frist ist abgelaufen. Bitte bearbeite die Umfrage.')
+    notice('Die Frist ist abgelaufen. Bitte bearbeite die Umfrage.')
     form.querySelector('[data-bearbeiten]')?.focus()
     return false
   }
-  return {verbinden,holen,entfernen,pruefen,hatEntwurf:()=>anhaenge.size>0}
+  return {verbinden: connect,holen: fetchData,entfernen: remove,pruefen: check,hasDraft:()=>attachments.size>0}
 })()

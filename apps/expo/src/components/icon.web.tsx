@@ -11,7 +11,7 @@ export function Icon({ name, size = 18, color = colors.text }: IconProps) {
       aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color}
       strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="icon"
     >
-      {'path' in icon ? <path d={icon.path} /> : <use href={`/os/bildzeichen/hugeicons.svg#${icon.web}`} />}
+      {'path' in icon ? <path d={icon.path} /> : <use href={`/os/icons/hugeicons.svg#${icon.web}`} />}
     </svg>
   )
 }

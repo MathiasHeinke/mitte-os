@@ -1,85 +1,85 @@
 const {productName} = require('./package.json')
-const basis = 'https://github.com/christianreber/mitte-os/releases/download'
+const base = 'https://github.com/christianreber/mitte-os/releases/download'
 
-function kanal(architektur) {
-  if (!['arm64', 'x64'].includes(architektur)) throw new Error('Unbekannter Mac-Prozessor')
-  return 'mitte-mac-' + architektur + '.json'
+function channel(architecture) {
+  if (!['arm64', 'x64'].includes(architecture)) throw new Error('Unbekannter Mac-Prozessor')
+  return 'mitte-mac-' + architecture + '.json'
 }
 
-function paketname(version, architektur) {
-  kanal(architektur)
+function packageName(version, architecture) {
+  channel(architecture)
   if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(version)) throw new Error('Ungültige Versionsnummer')
-  return productName + '-' + version + '-' + architektur
+  return productName + '-' + version + '-' + architecture
 }
 
-// Der native Updater vergleicht die dreiteilige macOS-Version. Der Name ist die öffentliche Version.
-function verzeichnis(version, architektur, sha256, size, name = version) {
-  const datei = paketname(name, architektur) + '.zip'
-  const url = basis + '/mac-v' + name + '/' + datei
+// The native updater compares the three-part macOS version. The name is the public version.
+function directory(version, architecture, sha256, size, name = version) {
+  const file = packageName(name, architecture) + '.zip'
+  const url = base + '/mac-v' + name + '/' + file
   const updateTo = {version, name, url, sha256, size, pub_date: new Date().toISOString()}
   return {currentRelease: version, releases: [{version, updateTo}]}
 }
 
-// Erst das native Ereignis nach Download und Signaturprüfung erlaubt einen Neustart.
-function aktualisierung(dienst, anzeigen, aktiv, windows = false) {
-  let phase = 'ruht', manuell = false, zuletzt, version = ''
-  const melden = (zustand, text = '', installationsfehler = false) => {
-    phase = zustand
-    anzeigen({bereit: phase === 'bereit', version, text, installationsfehler})
+// Only the native event after download and signature verification allows a restart.
+function update(service, show, active, windows = false) {
+  let phase = 'ruht', manual = false, last, version = ''
+  const report = (status, text = '', installationError = false) => {
+    phase = status
+    show({bereit: phase === 'bereit', version, text, installationsfehler: installationError})
   }
-  const fehler = () => {
-    const sichtbar = manuell || phase === 'neustart'
+  const error = () => {
+    const visible = manual || phase === 'neustart'
     version = ''
-    melden('ruht', sichtbar ? 'Update fehlgeschlagen. Bitte später erneut versuchen.' : '', phase === 'neustart')
+    report('ruht', visible ? 'Update fehlgeschlagen. Bitte später erneut versuchen.' : '', phase === 'neustart')
   }
-  dienst.on('error', fehler)
-  dienst.on('update-not-available', () => melden('ruht', manuell ? 'Mitte ist aktuell.' : ''))
-  dienst.on('update-available', () => melden('laden', manuell ? 'Update wird geladen …' : ''))
-  dienst.on('update-downloaded', (ereignis, _notizen, name) => {
-    version = (windows ? ereignis?.releaseName || ereignis?.version || name : name) || ''
-    melden('bereit')
+  service.on('error', error)
+  service.on('update-not-available', () => report('ruht', manual ? 'Mitte ist aktuell.' : ''))
+  service.on('update-available', () => report('laden', manual ? 'Update wird geladen …' : ''))
+  service.on('update-downloaded', (event, _notes, name) => {
+    version = (windows ? event?.releaseName || event?.version || name : name) || ''
+    report('bereit')
   })
 
-  function pruefen(vonHand = false, abstand = 120 * 60 * 1000) {
-    if (!aktiv) {
-      const hinweis = windows ? 'Diese Windows-Testversion erhält noch keine automatischen Updates.'
+  function check(fromHand = false, distance = 120 * 60 * 1000) {
+    if (!active) {
+      const notice = windows ? 'Diese Windows-Testversion erhält noch keine automatischen Updates.'
         : 'Updates sind nur in der installierten App verfügbar.'
-      return melden('ruht', vonHand ? hinweis : '')
+      return report('ruht', fromHand ? notice : '')
     }
     if (phase === 'bereit' || phase === 'neustart') return
     if (phase !== 'ruht') {
-      if (vonHand) {
-        manuell = true
-        melden(phase, phase === 'laden' ? 'Update wird geladen …' : 'Suche nach Updates …')
+      if (fromHand) {
+        manual = true
+        report(phase, phase === 'laden' ? 'Update wird geladen …' : 'Suche nach Updates …')
       }
       return
     }
-    const jetzt = Date.now()
-    if (!vonHand && zuletzt !== undefined && jetzt >= zuletzt && jetzt - zuletzt < abstand) return
-    zuletzt = jetzt
-    manuell = vonHand
-    melden('suche', manuell ? 'Suche nach Updates …' : '')
+    const now = Date.now()
+    if (!fromHand && last !== undefined && now >= last && now - last < distance) return
+    last = now
+    manual = fromHand
+    report('suche', manual ? 'Suche nach Updates …' : '')
     try {
-      if (!windows) dienst.setFeedURL({url: basis + '/mac-aktuell/' + kanal(process.arch), serverType: 'json'})
-      // Der Windows-Dienst meldet Fehler sowohl als Ereignis als auch über sein Ergebnis.
-      dienst.checkForUpdates()?.catch(() => { if (phase !== 'ruht') fehler() })
-    } catch { fehler() }
+      if (!windows) service.setFeedURL({url: base + '/mac-aktuell/' + channel(process.arch), serverType: 'json'})
+      // The Windows service reports errors both as an event and through its result.
+      service.checkForUpdates()?.catch(() => { if (phase !== 'ruht') error() })
+    } catch { error() }
   }
 
   return {
-    pruefen,
-    // Beim Aufwachen können mehrere Signale und der Zeitgeber zusammenfallen.
-    aufwachen: () => pruefen(false, 30 * 1000),
+    pruefen: check,
+    // On wake, several signals and the timer can coincide.
+    wakeUp: () => check(false, 30 * 1000),
     get bereit() { return phase === 'bereit' },
     installieren() {
       if (phase !== 'bereit') return
-      melden('neustart', 'Mitte startet neu …')
+      report('neustart', 'Mitte startet neu …')
       try {
-        if (windows) dienst.quitAndInstall(true, true)
-        else dienst.quitAndInstall()
-      } catch { fehler() }
+        if (windows) service.quitAndInstall(true, true)
+        else service.quitAndInstall()
+      } catch { error() }
     }
   }
 }
 
-module.exports = {aktualisierung, kanal, paketname, verzeichnis}
+module.exports = {aktualisierung: update, kanal: channel, packageName, directory}

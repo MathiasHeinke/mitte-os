@@ -1,112 +1,113 @@
-import { registrierung } from './profil.mjs'
-import { fassung } from '../apps/staging/teilnahme.mjs'
-import {migrationen} from '../apps/staging/migrationen.mjs'
+import { registration } from './profile.mjs'
+import { revision } from '../apps/staging/participation.mjs'
+import {migrations} from '../apps/staging/migrations.mjs'
 import pg from 'pg'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
-import { dienst } from '../apps/staging/dienst.mjs'
+import { service } from '../apps/staging/service.mjs'
 
-export async function pruefumgebung(t,port=0,geschlossen=false,testbetrieb=false,rechner='127.0.0.1',postschluessel,video,testversand=false,lokaleVorschau=false,liveTermine=false,aufnahme,ios,weiterleitung) {
+export async function testEnvironment(t,port=0,closed=false,testMode=false,machine='127.0.0.1',mailKey,video,testDelivery=false,localPreview=false,liveEvents=false,recording,ios,redirect) {
   const host=process.env.MITTE_TEST_SOCKET
   const windows=process.platform==='win32'
   const portTest=Number(process.env.MITTE_TEST_PORT||5432)
-  // Windows hat keinen PostgreSQL-Socket. Nur die eigens gestartete lokale Instanz verwenden.
+  // Windows has no PostgreSQL socket. Use only the dedicated local instance that was started.
   if (windows ? host!=='127.0.0.1' || portTest!==55892 || !process.env.MITTE_TEST_PASSWORT : !host?.startsWith('/')) {
     throw new Error('Eine isolierte lokale PostgreSQL-Testinstanz ist erforderlich.')
   }
   const name='mitte_test_'+randomUUID().replaceAll('-','')
-  const verbindung={host,port:portTest,...(windows?
+  const connection={host,port:portTest,...(windows?
     {user:'mitte_test',password:process.env.MITTE_TEST_PASSWORT}:{user:process.env.USER})}
-  const instanz=new pg.Client({...verbindung,database:'postgres'})
-  await instanz.connect()
-  await instanz.query('CREATE DATABASE '+name)
-  const pool=new pg.Pool({...verbindung,database:name})
+  const instance=new pg.Client({...connection,database:'postgres'})
+  await instance.connect()
+  await instance.query('CREATE DATABASE '+name)
+  const pool=new pg.Pool({...connection,database:name})
   let server
   t.after(async()=>{
     await server?.postausgang.warten()
     await server?.aufnahmen?.warten()
     await pool.end()
-    await instanz.query('DROP DATABASE '+name)
-    await instanz.end()
+    await instance.query('DROP DATABASE '+name)
+    await instance.end()
   })
   const schema=await readFile(new URL('../apps/staging/schema.sql',import.meta.url),'utf8')
   await pool.query(schema)
   await pool.query(schema)
-  await migrationen(pool,{anwenden:true})
-  const post=[],konten=new Map(),dateien=new Map(),faktoren=new Set()
-  const speicher={
-    // Nur die lokale Prüfdatenbank. Keine Datei geht an externe Dienste.
+  await migrations(pool,{anwenden:true})
+  const mails=[],accounts=new Map(),files=new Map(),factors=new Set()
+  const storage={
+    // Only the local check database. No file goes to external services.
     async pruefen(){return 'NO_THREATS_FOUND'},
-    async schreiben(b){dateien.set(b.pfad,b.puffer)},
-    async lesen(pfad){return dateien.get(pfad)},
-    async entfernen(pfad){dateien.delete(pfad)}
+    async schreiben(b){files.set(b.pfad,b.puffer)},
+    async lesen(path){return files.get(path)},
+    async entfernen(path){files.delete(path)}
   }
-  const versand={
+  const delivery={
     erlaubt:mail=>mail.endsWith('@example.org'),
-    async senden(mail,titel,text,html,optionen){post.push({mail,titel,text,html,optionen})}
+    async senden(mail,title,text,html,options){mails.push({mail,titel: title,text,html,optionen: options})}
   }
-  const anbieter={
+  const provider={
     async registrieren(mail,pw) {
       const uid=randomUUID()
-      konten.set(uid,pw)
+      accounts.set(uid,pw)
       return uid
     },
-    async entfernen(uid){konten.delete(uid)},
-    async passwort(uid,pw){konten.set(uid,pw)},
+    async entfernen(uid){accounts.delete(uid)},
+    async passwort(uid,pw){accounts.set(uid,pw)},
     async anmelden(k,pw) {
-      if (konten.get(k.uid)!==pw) throw Object.assign(new Error(),{status:401})
-      // Für Konten in `faktoren` gilt die App wie bei Supabase als eingerichtet.
-      return {uri:faktoren.has(k.uid)||k.wechsel?undefined:'otpauth://totp/Test?secret=TESTWERT',
+      if (accounts.get(k.uid)!==pw) throw Object.assign(new Error(),{status:401})
+      // For accounts in `faktoren`, the app counts as set up, as with Supabase.
+      return {uri:factors.has(k.uid)||k.wechsel?undefined:'otpauth://totp/Test?secret=TESTWERT',
         bestaetigen:async code=>!k.wechsel && code==='123456',
         async wechsel(code) {
           if (code && code!=='123456') throw Object.assign(new Error(),{status:403})
-          return {uri:'otpauth://totp/Test?secret=TESTWERT',bestaetigen:async wert=>wert==='123456'}
+          return {uri:'otpauth://totp/Test?secret=TESTWERT',bestaetigen:async value=>value==='123456'}
         }}
     }
   }
-  const ursprung='http://'+rechner+':'+port
-  // Wie im Betrieb unterscheidet sich die Adresse im Browser von der des Dienstes.
-  const passkeys=port && !ios?undefined:{ursprung:testbetrieb?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}
-  const terminschluessel=testversand?randomUUID():undefined
-  if (testversand) versand.produktiv=()=>true
-  if (lokaleVorschau && testversand) {
-    const {terminpostfach}=await import('./terminpostfach.mjs')
-    versand.testpost=terminpostfach(post,terminschluessel,()=>ort)
+  const sourceOrigin='http://'+machine+':'+port
+  // As in production, the address in the browser differs from the service's
+  // address.
+  const passkeys=port && !ios?undefined:{ursprung:testMode?'https://staging.mitte.de':'https://mitte.de',domain:'mitte.de'}
+  const eventKey=testDelivery?randomUUID():undefined
+  if (testDelivery) delivery.productive=()=>true
+  if (localPreview && testDelivery) {
+    const {eventMailbox}=await import('./event-mailbox.mjs')
+    delivery.testpost=eventMailbox(mails,eventKey,()=>place)
   }
-  server=dienst({ios,weiterleitung,aufnahme,liveTermine,lokaleVorschau,terminschluessel,postschluessel,video,testversand,pool,anbieter:geschlossen?null:anbieter,speicher,versand,ursprung,testbetrieb,passkeys})
+  server=service({ios,weiterleitung: redirect,aufnahme: recording,liveTermine: liveEvents,lokaleVorschau: localPreview,terminschluessel: eventKey,postschluessel: mailKey,video,testversand: testDelivery,pool,anbieter:closed?null:provider,speicher: storage,versand: delivery,ursprung: sourceOrigin,testbetrieb: testMode,passkeys})
   server.listen(port,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>server.close(resolve)))
-  const ort='http://'+rechner+':'+server.address().port
+  const place='http://'+machine+':'+server.address().port
   function browser() {
     const cookies=new Map()
-    return async (weg,felder,profil,origin=ursprung)=>{
+    return async (route,fields,profile,origin=sourceOrigin)=>{
       const headers={cookie:[...cookies].map(([k,v])=>k+'='+v).join('; '),origin}
       let method='GET',body
-      if (profil) {
-        method=['/api/termine','/api/einladung','/api/einladungslink'].includes(weg)?'POST':'PUT'
+      if (profile) {
+        method=['/api/termine','/api/einladung','/api/einladungslink'].includes(route)?'POST':'PUT'
         headers['content-type']='application/json'
-        headers['x-mitte-profil']=String(profil)
-        if (felder instanceof FormData) {
+        headers['x-mitte-profil']=String(profile)
+        if (fields instanceof FormData) {
           delete headers['content-type']
-          body=felder
-        } else if (method==='POST' && weg!=='/api/termine') {
+          body=fields
+        } else if (method==='POST' && route!=='/api/termine') {
           delete headers['content-type']
-          body=new URLSearchParams(felder)
-        } else body=JSON.stringify(felder)
-      } else if (felder) {
+          body=new URLSearchParams(fields)
+        } else body=JSON.stringify(fields)
+      } else if (fields) {
         method='POST'
-        // Mit null lässt sich im Test ein leeres Kästchen simulieren.
-        body=weg==='/einladung/abschliessen'?registrierung({regeln:fassung,meinungen:fassung,...felder}):new URLSearchParams(felder)
+        // With null, an empty box can be simulated in the test.
+        body=route==='/einladung/abschliessen'?registration({regeln:revision,meinungen:revision,...fields}):new URLSearchParams(fields)
       }
-      const r=await fetch(ort+weg,{method,headers,body,redirect:'manual'})
-      for (const keks of r.headers.getSetCookie()) {
-        const [name,wert]=keks.split(';')[0].split('=')
-        cookies.set(name,wert)
+      const r=await fetch(place+route,{method,headers,body,redirect:'manual'})
+      for (const cookie of r.headers.getSetCookie()) {
+        const [name,value]=cookie.split(';')[0].split('=')
+        cookies.set(name,value)
       }
       return r
     }
   }
-  return {pool,ort,versand,post,terminschluessel,speicher,dateien,browser,ursprung,anbieter,name,faktoren,ausgang:server.postausgang,aufnahmen:server.aufnahmen,konten}
+  return {pool,ort: place,versand: delivery,post: mails,terminschluessel: eventKey,speicher: storage,dateien: files,browser,ursprung: sourceOrigin,anbieter: provider,name,faktoren: factors,ausgang:server.postausgang,aufnahmen:server.aufnahmen,konten: accounts}
 }

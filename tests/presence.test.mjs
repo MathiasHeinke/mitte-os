@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { anwesenheit } from '../apps/api/anwesenheit.mjs'
+import { presence } from '../apps/api/presence.mjs'
 
-test('Nur Aktivität verlängert die Sichtbarkeit, mehrere Fenster teilen sich einen Eintrag',t=>{
+test('Only activity extends visibility, multiple windows share one entry',t=>{
   t.mock.timers.enable({apis:['setTimeout']})
-  const online=anwesenheit()
+  const online=presence()
   online.melden(1)
   online.melden(2)
   t.mock.timers.tick(299999)

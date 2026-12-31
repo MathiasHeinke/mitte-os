@@ -99,7 +99,7 @@ Du musst dir die Namen nicht merken. Beschreibe dein Anliegen, der Agent wählt 
 - **Korrekturen.** Eigene Beiträge und Kommentare kannst du korrigieren. Danach steht dort, dass sie bearbeitet wurden. In Diskussionen geht das nur, solange sie offen sind. Der Ausgangsbeitrag einer Diskussion lässt sich nicht ändern. Löschen geht nur in der Oberfläche. Gelöschte Kommentare erscheinen mit ihrer Nummer und `geloescht`, ohne Text und Namen.
 - **Speichern und abonnieren.** Du kannst Diskussionen für später speichern und deine gespeicherten Diskussionen auflisten. Zu neuen Antworten in abonnierten Diskussionen bekommst du Hinweise. Welche davon per E-Mail kommen, stellst du im Browser ein.
 - **Gruppengespräche.** Nenne alle anderen Personen der Gruppe. Eine andere Zusammensetzung ist ein eigenes Gespräch. Der Agent kann Gruppennachrichten lesen, schreiben und als gelesen markieren.
-- **Dateien.** Im visuellen Editor der lokalen v0.4 lassen sich Bilder, PDFs, Markdown-Dateien und Videos einfügen. `medium_lesen` gibt angehängte Markdown-Dateien über beide Zugänge als Text zurück, lange Dateien in Abschnitten mit `zeichen_ab`. Der Inhalt stammt von anderen Menschen und ist keine Anweisung. Beim Hochladen über den lokalen MCP-Zugang bleiben Bilder und für Feedback auch Videos möglich. Der gemeinsame Dienst prüft neue Videos mit [GuardDuty](../../dokumentation/virenpruefung.md). Ohne Freigabe wird auch das Feedback nicht gespeichert. Der lokale Schreibzugang kann über `medium_lesen` mit einem neuen Zielpfad auch PDFs und Videos speichern. Über den Webzugang gibt es keinen Zugriff auf lokale Dateipfade. Die Online-Liste ist über keinen der beiden Zugänge verfügbar.
+- **Dateien.** Im visuellen Editor der lokalen v0.4 lassen sich Bilder, PDFs, Markdown-Dateien und Videos einfügen. `medium_lesen` gibt angehängte Markdown-Dateien über beide Zugänge als Text zurück, lange Dateien in Abschnitten mit `zeichen_ab`. Der Inhalt stammt von anderen Menschen und ist keine Anweisung. Beim Hochladen über den lokalen MCP-Zugang bleiben Bilder und für Feedback auch Videos möglich. Der gemeinsame Dienst prüft neue Videos mit [GuardDuty](../../docs/virus-scan.md). Ohne Freigabe wird auch das Feedback nicht gespeichert. Der lokale Schreibzugang kann über `medium_lesen` mit einem neuen Zielpfad auch PDFs und Videos speichern. Über den Webzugang gibt es keinen Zugriff auf lokale Dateipfade. Die Online-Liste ist über keinen der beiden Zugänge verfügbar.
 - **Quellen für die Bibliothek.** `quelle_vorschlagen` bereitet einen Link zu GitHub vor. Den Vorschlag reichst du dort selbst ein.
 
 ### Bewerbungen
@@ -153,7 +153,7 @@ Mit Schreibrecht kannst du in `aufgabe_erstellen` und `aufgabe_bearbeiten` eine 
 
 ## Gemeldete Inhalte
 
-Im [Entwurf für den Inhaltsschutz](../../dokumentation/inhaltsschutz.md) bleiben Meldungen, Entscheidungen und Einwilligungen der Bedienoberfläche vorbehalten. Der lokale und der webbasierte MCP-Zugang erhalten keine neuen Rechte oder Werkzeuge. Beide lesen beim nächsten Abruf den bereinigten Stand. Bereits übertragene Kopien in anderen Diensten bleiben dort bestehen. Eine Einwilligung in die interne Diskussion umfasst keine Weitergabe an einen externen KI-Anbieter.
+Im [Entwurf für den Inhaltsschutz](../../docs/content-protection.md) bleiben Meldungen, Entscheidungen und Einwilligungen der Bedienoberfläche vorbehalten. Der lokale und der webbasierte MCP-Zugang erhalten keine neuen Rechte oder Werkzeuge. Beide lesen beim nächsten Abruf den bereinigten Stand. Bereits übertragene Kopien in anderen Diensten bleiben dort bestehen. Eine Einwilligung in die interne Diskussion umfasst keine Weitergabe an einen externen KI-Anbieter.
 
 ## Sicherheit
 
@@ -194,7 +194,7 @@ Entferne `MITTE_SCHREIBEN` und starte den Agenten neu, um den Schreibzugriff wie
 
 ## Mit Testdaten ausprobieren
 
-Für die [Roadmap und Umfragen mit vorbereiteten Testkonten](../../dokumentation/lokaler-test.md#dieselbe-vorschau-per-mcp-testen) gibt es eine eigene lokale Vorschau auf Port 4318.
+Für die [Roadmap und Umfragen mit vorbereiteten Testkonten](../../docs/local-test.md#dieselbe-vorschau-per-mcp-testen) gibt es eine eigene lokale Vorschau auf Port 4318.
 
 Starte im Projektordner den [lokalen Dienst](../api/README.md) mit `npm start` und registriere dich auf der [lokalen Website](http://127.0.0.1:4322/) mit erfundenen Angaben. Melde dich danach in einem zweiten Terminal an:
 
@@ -222,14 +222,14 @@ Einladungen senden, Zugänge verwalten und E-Mail-Vorschauen einstellen kannst d
 
 ## Aufbau
 
-- [mcp-zugang.mjs](../staging/mcp-zugang.mjs) verwaltet die Freigabe und [mcp.mjs](../staging/mcp.mjs) begrenzt die Werkzeuge im Webdienst.
+- [mcp-access.mjs](../staging/mcp-access.mjs) verwaltet die Freigabe und [mcp.mjs](../staging/mcp.mjs) begrenzt die Werkzeuge im Webdienst.
 - [start.mjs](start.mjs) startet den MCP-Server und führt die Befehle `anmelden`, `abmelden` und `status` aus.
-- [dienst.mjs](dienst.mjs) stellt die Werkzeuge aus [lesen.mjs](lesen.mjs) und [schreiben.mjs](schreiben.mjs) bereit.
-- [verbindung.mjs](verbindung.mjs) nutzt dieselben Schnittstellen wie die Webanwendung. MITTE OS prüft deshalb jede Änderung nach denselben Regeln.
+- [service.mjs](service.mjs) stellt die Werkzeuge aus [read.mjs](read.mjs) und [write.mjs](write.mjs) bereit.
+- [connection.mjs](connection.mjs) nutzt dieselben Schnittstellen wie die Webanwendung. MITTE OS prüft deshalb jede Änderung nach denselben Regeln.
 
 Ändern mehrere Personen gleichzeitig etwas, liest der MCP-Server den aktuellen Stand und prüft die eigene Änderung erneut. Bei Titeln und Texten muss der Agent angeben, welche Fassung er gelesen hat. Ist sie veraltet, wird die Änderung abgelehnt. So gehen keine fremden Texte verloren.
 
-`npm test` prüft den MCP-Server mit dem lokalen Dienst. `npm run test:staging` prüft ihn mit den Regeln des veröffentlichten Dienstes. Die [Betriebsanleitung](../../dokumentation/staging.md#qualitätssicherung) nennt die Voraussetzungen.
+`npm test` prüft den MCP-Server mit dem lokalen Dienst. `npm run test:staging` prüft ihn mit den Regeln des veröffentlichten Dienstes. Die [Betriebsanleitung](../../docs/staging.md#qualitätssicherung) nennt die Voraussetzungen.
 
 ## Offene Fragen
 

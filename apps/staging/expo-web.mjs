@@ -25,8 +25,8 @@ export function isPorted(path,search='',userAgent='') {
   return ported.test(path)
 }
 
-// React Native Web and Reanimated create an empty <style> element and fill it through
-// the CSSOM. The policy has to allow exactly this empty element, inline styles stay blocked.
+// React Native Web and Reanimated create an empty <style> element and fill it through the
+// CSSOM. The policy has to allow exactly this empty element, inline styles stay blocked.
 const emptyStyle=`'sha256-${createHash('sha256').update('').digest('base64')}'`
 export const allowEmptyStyle=policy=>policy.replace(/style-src 'self'/,`style-src 'self' ${emptyStyle}`)
 

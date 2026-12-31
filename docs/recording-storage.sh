@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Richtet den privaten S3-Speicher für Aufnahmen von MITTE OS ein und prüft die Rechte.
-# In der AWS CloudShell im geklonten Repo ausführen, für jeden Dienst einmal:
-#   bash dokumentation/aufnahmespeicher.sh staging
-#   bash dokumentation/aufnahmespeicher.sh mitte
-# Legt je Aufruf einen Speicher und zwei Zugänge an. Bestehende Speicher, Nutzer und Schlüssel bleiben unberührt.
-# Die Schlüssel erscheinen nur am Ende in diesem Fenster. Nicht weitergeben und nicht in einen Chat kopieren.
+# Sets up the private S3 storage for MITTE OS recordings and checks the permissions. Run in AWS CloudShell in the
+# cloned repo, once per service: bash docs/recording-storage.sh staging bash
+# docs/recording-storage.sh mitte Each run creates one storage and two access credentials. Existing
+# storages, users and keys stay untouched. The keys only appear at the end in this window. Do not share them and
+# do not copy them into a chat.
 set -euo pipefail
 umask 077
 export AWS_PAGER='' AWS_REGION=eu-central-1 AWS_DEFAULT_REGION=eu-central-1
@@ -12,14 +11,14 @@ export AWS_PAGER='' AWS_REGION=eu-central-1 AWS_DEFAULT_REGION=eu-central-1
 case "${1:-}" in
   staging) dienst=mitte-os-testbetrieb-4ghk ;;
   mitte) dienst=mitte-os-produktion-4ghk ;;
-  *) echo 'Aufruf: bash dokumentation/aufnahmespeicher.sh staging|mitte'; exit 1 ;;
+  *) echo 'Aufruf: bash docs/recording-storage.sh staging|mitte'; exit 1 ;;
 esac
 stack="mitte-aufnahmen-$1"
 ordner=$(mktemp -d)
 trap 'rm -rf "$ordner"' EXIT
 
 echo "1/3 Speicher und Zugänge anlegen ($stack)"
-aws cloudformation deploy --stack-name "$stack" --template-file "$(dirname "$0")/aufnahmespeicher.yaml" \
+aws cloudformation deploy --stack-name "$stack" --template-file "$(dirname "$0")/recording-storage.yaml" \
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset
 ausgabe() { aws cloudformation describe-stacks --stack-name "$stack" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 speicher=$(ausgabe Speicher)
@@ -45,7 +44,8 @@ echo '3/3 Rechte prüfen (neue Schlüssel brauchen einige Sekunden)'
 als_dienst() { env -u AWS_SESSION_TOKEN AWS_ACCESS_KEY_ID="$id" AWS_SECRET_ACCESS_KEY="$schluessel" aws s3api "$@" 2>&1; }
 als_livekit() { env -u AWS_SESSION_TOKEN AWS_ACCESS_KEY_ID="$schreib_id" AWS_SECRET_ACCESS_KEY="$schreib_schluessel" aws s3api "$@" 2>&1; }
 fehler=0
-# Erwartet „ok“ oder den Fehlercode von S3. Neue Schlüssel gelten nicht sofort überall.
+# Expects "ok" or the S3 error code. New keys do not take effect everywhere
+# immediately.
 erwarte() {
   local was=$1 soll=$2 ist
   shift 2

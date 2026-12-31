@@ -17,18 +17,18 @@
 | Bewerbungen | Bewerbungen und ihr Verlauf. Gelöschte Bewerbungen bleiben in älteren Tagesständen, bis diese ablaufen. |
 | Benachrichtigungen | Der Import sperrt offene Aufträge in `mitte.hinweis`. Für Kalenderpost gilt eine [eigene Prüfung vor dem Wiederanlauf](#kalenderpost-vor-dem-wiederanlauf-prüfen). |
 
-Ab Erweiterung 010 entfernt die nächste erfolgreiche Tagessicherung abgeschlossene Fälle, deren Entscheidung mehr als sechs Monate zurückliegt, aus der Datenbank. Ältere Sicherungen bleiben bis zu ihrem Ablauf geschützt. Vor dem Wiederanlauf spätere Meldungen, Entscheidungen und Widerrufe abgleichen. Ein Stand vor Erweiterung 010 enthält keine Fälle oder Einwilligungen. Bei unklarer Zuordnung die betroffenen Inhalte gesperrt lassen und die [Verwaltung hinzuziehen](inhaltsschutz.md).
+Ab Erweiterung 010 entfernt die nächste erfolgreiche Tagessicherung abgeschlossene Fälle, deren Entscheidung mehr als sechs Monate zurückliegt, aus der Datenbank. Ältere Sicherungen bleiben bis zu ihrem Ablauf geschützt. Vor dem Wiederanlauf spätere Meldungen, Entscheidungen und Widerrufe abgleichen. Ein Stand vor Erweiterung 010 enthält keine Fälle oder Einwilligungen. Bei unklarer Zuordnung die betroffenen Inhalte gesperrt lassen und die [Verwaltung hinzuziehen](content-protection.md).
 
 ### Was fehlt nach einer Wiederherstellung?
 
 - **Anmeldung und Freigaben.** Passwörter, zweite Faktoren, Passkeys, Einmalcodes, Sitzungen, Einladungslinks und MCP-Verbindungen fehlen im Export. Die Kontodaten enthalten die Zuordnung zum bisherigen Anmeldedienst. Geht auch dieser verloren, müssen Mitglieder nach Identitätsprüfung einen neuen Zugang und einen neuen zweiten Faktor erhalten. [Passkeys](passkeys.md) und Verbindungen zu KI-Apps neu einrichten.
-- **Vorübergehende Daten.** Online-Anzeige, Einlassanfragen, direkte Anrufe, Ton, Bild und Chat aus Videoanrufen, befristete Bewerbungsentwürfe aus KI-Apps, eingegangene Originalmails mit Kalenderantworten und [Prüfkopien von Uploads](virenpruefung.md) sind vom Export ausgenommen. Verpasste Anrufe stehen als private Nachricht in der Datenbank. Bereits verarbeitete Kalenderantworten bleiben im Termin erhalten.
+- **Vorübergehende Daten.** Online-Anzeige, Einlassanfragen, direkte Anrufe, Ton, Bild und Chat aus Videoanrufen, befristete Bewerbungsentwürfe aus KI-Apps, eingegangene Originalmails mit Kalenderantworten und [Prüfkopien von Uploads](virus-scan.md) sind vom Export ausgenommen. Verpasste Anrufe stehen als private Nachricht in der Datenbank. Bereits verarbeitete Kalenderantworten bleiben im Termin erhalten.
 - **Aufnahmen von Terminen.** Videos und Angaben zur Aufnahme aus `mitte.aufnahme` sind bewusst ausgenommen. Fertige Videos bleiben bis zur Löschung im [privaten Aufnahmespeicher](staging.md#aufnahmen-von-terminen). Die tägliche Sicherung enthält keine Kopie. Nach einer Wiederherstellung fehlen daher die Zuordnungen zu den Terminen. Den Zugriff auf den Speicher gesperrt lassen, den Bestand der Dateien mit den noch verfügbaren Einträgen abgleichen und die Entfernung verwaister Dateien nach Freigabe prüfen. Bereits heruntergeladene Kopien liegen außerhalb von MITTE.
 - **Betrieb.** Betriebsprotokolle, E-Mail-Postfächer und die öffentliche Aufrufstatistik sind nicht enthalten. Konfiguration und Zugangsdaten gesondert im freigegebenen Passwortmanager verwalten. Der Quellcode liegt in den beiden Git-Repositories.
 
 ## Ablauf und Kontrolle
 
-1. Der [Sicherungslauf](../apps/staging/sicherung.mjs) prüft beim Start und alle 30 Minuten, ob für den Berliner Kalendertag bereits ein erfolgreicher Stand vorliegt. Zusätzlich zur Datenbanksperre reserviert er den Tag vor dem ersten Upload. Erst nach vollständiger Übertragung wird dieser Eintrag sichtbar. Bei einem Fehler gibt die Datenbank den Tag wieder frei. So kann auch bei zwei zeitgleichen Starts nur ein Lauf den Stand hochladen.
+1. Der [Sicherungslauf](../apps/staging/backup.mjs) prüft beim Start und alle 30 Minuten, ob für den Berliner Kalendertag bereits ein erfolgreicher Stand vorliegt. Zusätzlich zur Datenbanksperre reserviert er den Tag vor dem ersten Upload. Erst nach vollständiger Übertragung wird dieser Eintrag sichtbar. Bei einem Fehler gibt die Datenbank den Tag wieder frei. So kann auch bei zwei zeitgleichen Starts nur ein Lauf den Stand hochladen.
 2. Er schreibt Dateien einzeln, dann die komprimierte Datei `stand.json.gz` in einen eigenen Ordner unter `mitte/JJJJ-MM-TT/`. S3 bestätigt die SHA-256-Prüfsumme jeder Übertragung. Erst anschließend wird der Eintrag in `mitte.sicherung` für andere sichtbar. Fehlt ein Anhang, schreibt der Dienst die übrigen Daten mit der Kennzeichnung `unvollstaendig.json.gz`. Das zählt als Fehler. Bei einem Abbruch ignorieren wir den Teilstand und starten beim nächsten Lauf neu.
 3. [GitHub prüft zweimal pro Tag](../.github/workflows/sicherung.yml) um 03:17 und 09:17 Uhr Weltzeit über die Weiterleitung von mitte.de den [Tagesstand](https://mitte.de/gesundheit/sicherung). Der Aufruf weckt bei Bedarf den Dienst. Die Antwort enthält keine Daten. Bei einer fehlgeschlagenen Prüfung die Meldung in GitHub Actions beachten, die Render-Protokolle auf „Datensicherung fehlgeschlagen“ prüfen, Datenbankzugriff, Dateispeicher und Schreibrechte kontrollieren und den Lauf durch Neustart erneut anstoßen. Danach den Tagesstand nochmals prüfen. Benachrichtigungen für fehlgeschlagene Läufe in GitHub aktivieren.
 4. Ziel ist ein Stand je Tag. Änderungen seit dem letzten erfolgreichen Lauf können verloren gehen. Zeitpläne können sich verzögern. Vor kritischen Umbauten einen gesonderten bestätigten Stand einplanen.
@@ -37,7 +37,7 @@ Ab Erweiterung 010 entfernt die nächste erfolgreiche Tagessicherung abgeschloss
 
 S3 in Frankfurt mit gesperrtem öffentlichem Zugriff, verschlüsselter Übertragung, serverseitiger Verschlüsselung, Versionierung und Ablauf nach 30 Tagen einrichten. Alte Versionen nach einem weiteren Tag entfernen. Die tatsächliche Löschung erfolgt asynchron. Unvollständige Übertragungen nach einem Tag abbrechen. Der Dienst darf unter `mitte/*` nur neue Objekte [mit Schreibbedingung](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html) anlegen. Er hat weder Lese- noch Löschzugriff. Den getrennten Lesezugriff für den Notfall regelmäßig prüfen.
 
-Bei Render `MITTE_SICHERUNG_SPEICHER`, `MITTE_SICHERUNG_ID` und `MITTE_SICHERUNG_SCHLUESSEL` hinterlegen. Schema und Rollen sind in [schema.sql](../apps/staging/schema.sql) und [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql) beschrieben. Ohne diese Einstellungen bleibt die Tagesprüfung ohne Erfolg.
+Bei Render `MITTE_SICHERUNG_SPEICHER`, `MITTE_SICHERUNG_ID` und `MITTE_SICHERUNG_SCHLUESSEL` hinterlegen. Schema und Rollen sind in [schema.sql](../apps/staging/schema.sql) und [access-rights.sql](../apps/staging/access-rights.sql) beschrieben. Ohne diese Einstellungen bleibt die Tagesprüfung ohne Erfolg.
 
 ## Probe und Ernstfall
 
@@ -49,18 +49,18 @@ Bei Render `MITTE_SICHERUNG_SPEICHER`, `MITTE_SICHERUNG_ID` und `MITTE_SICHERUNG
 MITTE_TEST_SOCKET=/pfad/zum/socket MITTE_TEST_PORT=5432 npm run sicherung:pruefen -- /pfad/zum/tagesordner
 ```
 
-Die [Probe](../apps/staging/wiederherstellen.mjs) legt eine leere Datenbank mit Präfix `mitte_probe_` und ein eigenes Verzeichnis unter `daten/` an. Sie prüft die Prüfsummen der Dateien und deaktiviert die importierten Konten. Es läuft dabei kein Maildienst. Bei einem Fehler den Versuch abbrechen und die Ursache untersuchen. Auch nach einem Fehler können lokale Kopien vorhanden sein.
+Die [Probe](../apps/staging/restore.mjs) legt eine leere Datenbank mit Präfix `mitte_probe_` und ein eigenes Verzeichnis unter `daten/` an. Sie prüft die Prüfsummen der Dateien und deaktiviert die importierten Konten. Es läuft dabei kein Maildienst. Bei einem Fehler den Versuch abbrechen und die Ursache untersuchen. Auch nach einem Fehler können lokale Kopien vorhanden sein.
 
 4. Anzahl der Konten, Einträge und Dateien mit dem gewählten Tagesstand vergleichen. Der Kurzbericht enthält keine eigenen Zahlen für Termine und Bewerbungen. Ein erfolgreicher Import reicht als Nachweis nicht aus. Fehlen in älteren Ständen die Listen für Termine, Bewerbungen oder den Bewerbungsverlauf, legt der Import sie leer an.
 5. Zwei Fassungen eines Artikels, eine Umfrage mit Stimmen, eine Bewerbung mit Verlauf und je ein vorhandenes Bild, PDF und Video prüfen. Termine beider Dienste getrennt mit dem Tagesstand abgleichen. Bei Abweichungen die Ursache klären und bei Bedarf einen älteren Stand in einer weiteren leeren Umgebung prüfen.
 
 ### Gelöschte Konten erneut löschen
 
-Ein älterer Stand enthält auch Mitglieder, die ihr [Konto](rechte.md#eigenes-konto-löschen) danach gelöscht haben. Diese Konten vor dem Wiederanlauf erneut löschen. In der bisherigen Datenbank stehen ihre Nummern in `mitte.protokoll` unter der Aktion `konto-geloescht`. Das Protokoll gehört nicht zum Tagesstand. Ist auch die bisherige Datenbank verloren, zeigen neuere Tagesstände die Löschung in `mitte.konto` an einer `mail` mit dem Anfang `geloescht:` oder `loeschung-offen:`.
+Ein älterer Stand enthält auch Mitglieder, die ihr [Konto](permissions.md#eigenes-konto-löschen) danach gelöscht haben. Diese Konten vor dem Wiederanlauf erneut löschen. In der bisherigen Datenbank stehen ihre Nummern in `mitte.protokoll` unter der Aktion `konto-geloescht`. Das Protokoll gehört nicht zum Tagesstand. Ist auch die bisherige Datenbank verloren, zeigen neuere Tagesstände die Löschung in `mitte.konto` an einer `mail` mit dem Anfang `geloescht:` oder `loeschung-offen:`.
 
 ### Kalenderpost vor dem Wiederanlauf prüfen
 
-**Den Mailversand beider Dienste gesperrt lassen.** Der Import sperrt offene Benachrichtigungen in `mitte.hinweis`, lässt [Versandaufträge im Termin](../apps/staging/terminpost.mjs) aber unverändert. Eine Einladung oder Absage kann seit dem Tagesstand bereits versandt worden sein. Auch eine vorgemerkte Aktualisierung für die Organisation könnte erneut ausgelöst werden.
+**Den Mailversand beider Dienste gesperrt lassen.** Der Import sperrt offene Benachrichtigungen in `mitte.hinweis`, lässt [Versandaufträge im Termin](../apps/staging/event-mail.mjs) aber unverändert. Eine Einladung oder Absage kann seit dem Tagesstand bereits versandt worden sein. Auch eine vorgemerkte Aktualisierung für die Organisation könnte erneut ausgelöst werden.
 
 Diese Abfrage in der lokalen Prüfdatenbank zählt Termine je Dienst. Sie gibt weder Namen noch Adressen aus.
 
@@ -92,7 +92,7 @@ Für eine rein automatische Prüfung ohne anschließenden Datenabgleich die loka
 
 ## Bestehende Bilder prüfen (MIT-63)
 
-Erst nach erfolgreicher Wiederherstellungsprobe den [Bestandsabgleich](../apps/staging/bildbestand.mjs) mit dem entpackten Tagesstand und einem befristeten Wartungszugang aufrufen. Die Vorschau ohne Freigabe schreibt keine Dateien. Sie vergleicht alle aktuellen Bilder mit der Sicherung und prüft, ob sie sich bereinigen lassen. PDFs, Videos und separat aufbereitete Profilfotos bleiben außen vor.
+Erst nach erfolgreicher Wiederherstellungsprobe den [Bestandsabgleich](../apps/staging/image-inventory.mjs) mit dem entpackten Tagesstand und einem befristeten Wartungszugang aufrufen. Die Vorschau ohne Freigabe schreibt keine Dateien. Sie vergleicht alle aktuellen Bilder mit der Sicherung und prüft, ob sie sich bereinigen lassen. PDFs, Videos und separat aufbereitete Profilfotos bleiben außen vor.
 
 Fehlt ein Bild, hat sich seine Zuordnung geändert oder stimmt eine Prüfsumme nicht, stoppt die Vorprüfung vor dem ersten Austausch. Dann eine aktuelle Sicherung abwarten und erneut prüfen. Der Wert `abweichend` zählt Bilder, deren Dateidaten sich beim erneuten Kodieren ändern. Das allein belegt keine persönlichen Metadaten.
 

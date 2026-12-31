@@ -1,12 +1,12 @@
-// Suche auf der aktuellen Seite im Arbeitsbereich (nur in #seite, ohne Seitenleiste).
-// Nutzt CSS.highlights ohne das DOM zu verändern, sodass Entwürfe und Fokus geschützt bleiben.
-const seitensuche = (() => {
-  const maxBegriff = 500
-  const bloecke = new Set(['ADDRESS','ARTICLE','ASIDE','BLOCKQUOTE','BR','DD','DETAILS','DIALOG','DIV','DL','DT',
+// Search on the current page in the workspace (only in #seite, without the sidebar). Uses
+// CSS.highlights without changing the DOM, so drafts and focus stay protected.
+const pageSearch = (() => {
+  const maxTerm = 500
+  const blocks = new Set(['ADDRESS','ARTICLE','ASIDE','BLOCKQUOTE','BR','DD','DETAILS','DIALOG','DIV','DL','DT',
     'FIELDSET','FIGCAPTION','FIGURE','FOOTER','FORM','H1','H2','H3','H4','H5','H6','HEADER','HR','LI','MAIN',
     'NAV','OL','P','PRE','SECTION','SUMMARY','TABLE','TBODY','TD','TFOOT','TH','THEAD','TR','UL'])
 
-  function sichtbar(el, cache) {
+  function visible(el, cache) {
     if (!el) return false
     if (cache.has(el)) return cache.get(el)
     let ok = true
@@ -16,179 +16,179 @@ const seitensuche = (() => {
     return ok
   }
 
-  function abschnitte(wurzel) {
-    const gruppen = []
+  function sections(root) {
+    const groups = []
     const cache = new Map()
-    let aktuell = [], block = null
-    const abschliessen = () => {
-      if (aktuell.length) {
-        gruppen.push(aktuell)
-        aktuell = []
+    let current = [], block = null
+    const complete = () => {
+      if (current.length) {
+        groups.push(current)
+        current = []
       }
     }
-    const blockVon = el => {
-      let knoten = el
-      while (knoten && knoten !== wurzel) {
-        if (bloecke.has(knoten.tagName)) return knoten
-        knoten = knoten.parentElement
+    const blockFrom = el => {
+      let node = el
+      while (node && node !== root) {
+        if (blocks.has(node.tagName)) return node
+        node = node.parentElement
       }
-      return wurzel
+      return root
     }
-    const laeufer = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    const runner = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
       acceptNode(k) {
         if (k.nodeType === Node.ELEMENT_NODE) {
           if (k.tagName === 'BR') return NodeFilter.FILTER_ACCEPT
-          // Textknoten in Eingabefeldern enthalten Vorgaben, etwa den alten Entwurf.
-          // Die formatierte Schreibansicht gehört ebenfalls zum Entwurf.
+          // Text nodes in input fields contain defaults, such as the old draft. The
+          // formatted writing view is also part of the draft.
           if (k.matches('[hidden], .nur-vorlesen, script, style, noscript, template, svg, textarea, input, select, [contenteditable]')) return NodeFilter.FILTER_REJECT
           return NodeFilter.FILTER_SKIP
         }
         return k.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
       }
     })
-    let knoten
-    while ((knoten = laeufer.nextNode())) {
-      if (knoten.nodeType === Node.ELEMENT_NODE) {
-        abschliessen()
+    let node
+    while ((node = runner.nextNode())) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        complete()
         block = null
         continue
       }
-      const el = knoten.parentElement
-      if (!sichtbar(el, cache)) continue
-      const b = blockVon(el)
+      const el = node.parentElement
+      if (!visible(el, cache)) continue
+      const b = blockFrom(el)
       if (b !== block) {
-        abschliessen()
+        complete()
         block = b
       }
-      aktuell.push(knoten)
+      current.push(node)
     }
-    abschliessen()
-    return gruppen
+    complete()
+    return groups
   }
 
-  function stellenFinden(wurzel, begriff) {
-    if (!begriff || !wurzel) return []
-    // Im Original suchen. Beim Kleinschreiben kann ein Zeichen wie İ länger
-    // werden und alle folgenden Positionen im Textknoten verschieben.
-    const suche = new RegExp(begriff.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
-    const ergebnisse = []
-    for (const gruppe of abschnitte(wurzel)) {
-      let gesamt = ''
-      const teile = []
-      for (const knoten of gruppe) {
-        const start = gesamt.length
-        gesamt += knoten.nodeValue
-        teile.push({knoten, start, ende: gesamt.length})
+  function findPlaces(root, term) {
+    if (!term || !root) return []
+    // Search in the original. When lowercasing, a character such as İ can
+    // get longer and shift all following positions in the text node.
+    const search = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+    const results = []
+    for (const group of sections(root)) {
+      let total = ''
+      const parts = []
+      for (const node of group) {
+        const start = total.length
+        total += node.nodeValue
+        parts.push({knoten: node, start, ende: total.length})
       }
-      for (const fund of gesamt.matchAll(suche)) {
-        const pos = fund.index
-        const endePos = pos + fund[0].length
-        const startTeil = teile.find(t => pos >= t.start && pos < t.ende)
-        const endeTeil = teile.find(t => endePos > t.start && endePos <= t.ende)
-        if (startTeil && endeTeil) {
+      for (const finding of total.matchAll(search)) {
+        const pos = finding.index
+        const endPos = pos + finding[0].length
+        const startPart = parts.find(t => pos >= t.start && pos < t.ende)
+        const endPart = parts.find(t => endPos > t.start && endPos <= t.ende)
+        if (startPart && endPart) {
           const range = document.createRange()
-          range.setStart(startTeil.knoten, pos - startTeil.start)
-          range.setEnd(endeTeil.knoten, endePos - endeTeil.start)
-          ergebnisse.push(range)
+          range.setStart(startPart.knoten, pos - startPart.start)
+          range.setEnd(endPart.knoten, endPos - endPart.start)
+          results.push(range)
         }
       }
     }
-    return ergebnisse
+    return results
   }
 
   function scrollContainer(el) {
-    let aktuell = el
-    while (aktuell && aktuell !== document.body) {
-      const stil = getComputedStyle(aktuell)
-      if (/(auto|scroll)/.test(stil.overflowY) && aktuell.scrollHeight > aktuell.clientHeight + 1) return aktuell
-      aktuell = aktuell.parentElement
+    let current = el
+    while (current && current !== document.body) {
+      const style = getComputedStyle(current)
+      if (/(auto|scroll)/.test(style.overflowY) && current.scrollHeight > current.clientHeight + 1) return current
+      current = current.parentElement
     }
     return document.querySelector('main')
   }
 
-  function inSichtBringen(range) {
+  function bringInView(range) {
     const el = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer : range.startContainer.parentElement
     if (!el) return
     const rect = range.getBoundingClientRect()
     if (!rect.width && !rect.height) return el.scrollIntoView({block: 'center'})
-    const rahmen = scrollContainer(el)
-    if (!rahmen) return el.scrollIntoView({block: 'center'})
-    const grenzen = rahmen.getBoundingClientRect()
-    // Oben Platz für die schwebende Suchleiste lassen.
-    if (rect.top >= grenzen.top + 68 && rect.bottom <= grenzen.bottom - 24) return
-    rahmen.scrollTop += rect.top - grenzen.top - Math.max(84, rahmen.clientHeight * 0.35)
+    const frame = scrollContainer(el)
+    if (!frame) return el.scrollIntoView({block: 'center'})
+    const limits = frame.getBoundingClientRect()
+    // Leave room at the top for the floating search bar.
+    if (rect.top >= limits.top + 68 && rect.bottom <= limits.bottom - 24) return
+    frame.scrollTop += rect.top - limits.top - Math.max(84, frame.clientHeight * 0.35)
   }
 
-  const desktopAktiv = () => document.documentElement.dataset.desktopSuche === '1'
-  // Filter und Sortierung können Zeilen ohne vollständigen Seitenaufbau ersetzen.
-  const aenderungen = new MutationObserver(aktualisieren)
-  let kasten, feld, stand, ansage, zurueck, weiter
-  let offen = false, begriff = '', treffer = [], index = -1, rueckfokus = null
+  const desktopActive = () => document.documentElement.dataset.desktopSuche === '1'
+  // Filtering and sorting can replace rows without a full page render.
+  const changes = new MutationObserver(refresh)
+  let box, field, state, announcement, back, next
+  let isOpen = false, term = '', match = [], index = -1, returnFocus = null
 
-  function markieren() {
+  function mark() {
     if (typeof CSS === 'undefined' || !CSS.highlights || typeof Highlight === 'undefined') return
-    if (!offen || !treffer.length) {
+    if (!isOpen || !match.length) {
       CSS.highlights.delete('mitte-suche')
       CSS.highlights.delete('mitte-suche-aktiv')
       return
     }
-    const aktuell = treffer[index]
-    const uebrige = aktuell ? treffer.filter((_, i) => i !== index) : treffer
-    if (uebrige.length) CSS.highlights.set('mitte-suche', new Highlight(...uebrige))
+    const current = match[index]
+    const remaining = current ? match.filter((_, i) => i !== index) : match
+    if (remaining.length) CSS.highlights.set('mitte-suche', new Highlight(...remaining))
     else CSS.highlights.delete('mitte-suche')
-    if (aktuell) {
-      const aktiv = new Highlight(aktuell)
-      aktiv.priority = 1
-      CSS.highlights.set('mitte-suche-aktiv', aktiv)
+    if (current) {
+      const active = new Highlight(current)
+      active.priority = 1
+      CSS.highlights.set('mitte-suche-aktiv', active)
     } else CSS.highlights.delete('mitte-suche-aktiv')
   }
 
-  function anzeigeAktualisieren() {
-    if (!kasten) return
-    if (!begriff) {
-      stand.textContent = ''
-      ansage.textContent = ''
-      kasten.classList.remove('leer')
-      zurueck.disabled = weiter.disabled = true
-    } else if (treffer.length) {
+  function refreshDisplay() {
+    if (!box) return
+    if (!term) {
+      state.textContent = ''
+      announcement.textContent = ''
+      box.classList.remove('leer')
+      back.disabled = next.disabled = true
+    } else if (match.length) {
       const nr = index + 1
-      stand.textContent = nr + ' / ' + treffer.length
-      ansage.textContent = treffer.length === 1 ? '1 Treffer' : nr + ' von ' + treffer.length + ' Treffern'
-      kasten.classList.remove('leer')
-      zurueck.disabled = weiter.disabled = false
+      state.textContent = nr + ' / ' + match.length
+      announcement.textContent = match.length === 1 ? '1 Treffer' : nr + ' von ' + match.length + ' Treffern'
+      box.classList.remove('leer')
+      back.disabled = next.disabled = false
     } else {
-      stand.textContent = '0 / 0'
-      ansage.textContent = 'Keine Treffer'
-      kasten.classList.add('leer')
-      zurueck.disabled = weiter.disabled = true
+      state.textContent = '0 / 0'
+      announcement.textContent = 'Keine Treffer'
+      box.classList.add('leer')
+      back.disabled = next.disabled = true
     }
   }
 
-  function suchen(behalteIndex = false, scrollen = true) {
-    if (!offen) return
-    const seite = $('#seite')
-    aenderungen.disconnect()
-    treffer = stellenFinden(seite, begriff)
-    if (begriff && seite) aenderungen.observe(seite, {
+  function search(keepIndex = false, scrollen = true) {
+    if (!isOpen) return
+    const page = $('#seite')
+    changes.disconnect()
+    match = findPlaces(page, term)
+    if (term && page) changes.observe(page, {
       childList: true, characterData: true, subtree: true, attributeFilter: ['hidden', 'open']
     })
-    if (!treffer.length) index = -1
-    else if (behalteIndex && index >= 0) index = Math.min(index, treffer.length - 1)
+    if (!match.length) index = -1
+    else if (keepIndex && index >= 0) index = Math.min(index, match.length - 1)
     else index = 0
-    markieren()
-    anzeigeAktualisieren()
-    if (scrollen && index >= 0) inSichtBringen(treffer[index])
+    mark()
+    refreshDisplay()
+    if (scrollen && index >= 0) bringInView(match[index])
   }
 
-  function vorbereiten() {
-    if (kasten) return
-    kasten = document.createElement('div')
-    kasten.id = 'seitensuche'
-    kasten.setAttribute('role', 'search')
-    kasten.setAttribute('aria-label', 'Auf Seite suchen')
-    kasten.hidden = true
-    kasten.innerHTML = `<svg class="lupe" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.2 3.2"/></svg>
-      <input id="seitensuche-feld" type="text" maxlength="${maxBegriff}" aria-label="Suchbegriff" placeholder="Auf Seite suchen …" autocomplete="off" spellcheck="false">
+  function prepare() {
+    if (box) return
+    box = document.createElement('div')
+    box.id = 'seitensuche'
+    box.setAttribute('role', 'search')
+    box.setAttribute('aria-label', 'Auf Seite suchen')
+    box.hidden = true
+    box.innerHTML = `<svg class="lupe" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.2 3.2"/></svg>
+      <input id="seitensuche-feld" type="text" maxlength="${maxTerm}" aria-label="Suchbegriff" placeholder="Auf Seite suchen …" autocomplete="off" spellcheck="false">
       <span id="seitensuche-stand" aria-hidden="true"></span>
       <span id="seitensuche-ansage" class="nur-vorlesen" role="status" aria-live="polite"></span>
       <span class="trenner" aria-hidden="true"></span>
@@ -201,113 +201,113 @@ const seitensuche = (() => {
       <button type="button" data-suche="schliessen" aria-label="Suche schließen" title="Schließen (Esc)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.3 4.3 7.4 7.4m0-7.4-7.4 7.4"/></svg>
       </button>`
-    document.body.append(kasten)
-    feld = kasten.querySelector('#seitensuche-feld')
-    stand = kasten.querySelector('#seitensuche-stand')
-    ansage = kasten.querySelector('#seitensuche-ansage')
-    zurueck = kasten.querySelector('[data-suche=zurueck]')
-    weiter = kasten.querySelector('[data-suche=weiter]')
-    feld.addEventListener('input', () => {
-      begriff = feld.value.slice(0, maxBegriff)
-      suchen(false, true)
+    document.body.append(box)
+    field = box.querySelector('#seitensuche-feld')
+    state = box.querySelector('#seitensuche-stand')
+    announcement = box.querySelector('#seitensuche-ansage')
+    back = box.querySelector('[data-suche=zurueck]')
+    next = box.querySelector('[data-suche=weiter]')
+    field.addEventListener('input', () => {
+      term = field.value.slice(0, maxTerm)
+      search(false, true)
     })
-    zurueck.addEventListener('click', () => springen(false))
-    weiter.addEventListener('click', () => springen(true))
-    kasten.querySelector('[data-suche=schliessen]').addEventListener('click', () => schliessen(true))
-    kasten.addEventListener('keydown', e => {
+    back.addEventListener('click', () => jump(false))
+    next.addEventListener('click', () => jump(true))
+    box.querySelector('[data-suche=schliessen]').addEventListener('click', () => closeEntry(true))
+    box.addEventListener('keydown', e => {
       if (e.isComposing) return
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        schliessen(true)
-      } else if (e.key === 'Enter' && e.target === feld) {
+        closeEntry(true)
+      } else if (e.key === 'Enter' && e.target === field) {
         e.preventDefault()
-        springen(!e.shiftKey)
+        jump(!e.shiftKey)
       }
     })
   }
 
-  function oeffnen() {
-    if (desktopAktiv()) return
-    vorbereiten()
-    if (!offen) {
-      rueckfokus = fokusMerken(document.activeElement)
-      offen = true
-      kasten.hidden = false
-      if (feld.value !== begriff) feld.value = begriff
-      suchen(false, true)
+  function openEntry() {
+    if (desktopActive()) return
+    prepare()
+    if (!isOpen) {
+      returnFocus = rememberFocus(document.activeElement)
+      isOpen = true
+      box.hidden = false
+      if (field.value !== term) field.value = term
+      search(false, true)
     }
-    feld.focus({preventScroll: true})
-    feld.select()
+    field.focus({preventScroll: true})
+    field.select()
   }
 
-  function springen(vorwaerts = true) {
-    if (desktopAktiv()) return
-    if (!offen) return oeffnen()
-    if (!begriff) {
-      feld.focus({preventScroll: true})
+  function jump(forwards = true) {
+    if (desktopActive()) return
+    if (!isOpen) return openEntry()
+    if (!term) {
+      field.focus({preventScroll: true})
       return
     }
-    if (!treffer.length) {
-      suchen(false, true)
+    if (!match.length) {
+      search(false, true)
       return
     }
-    index = (index + (vorwaerts ? 1 : -1) + treffer.length) % treffer.length
-    markieren()
-    anzeigeAktualisieren()
-    inSichtBringen(treffer[index])
+    index = (index + (forwards ? 1 : -1) + match.length) % match.length
+    mark()
+    refreshDisplay()
+    bringInView(match[index])
   }
 
-  function schliessen(fokusZurueck = true) {
-    if (!offen) return
-    offen = false
-    aenderungen.disconnect()
-    treffer = []
+  function closeEntry(focusBack = true) {
+    if (!isOpen) return
+    isOpen = false
+    changes.disconnect()
+    match = []
     index = -1
-    if (kasten) kasten.hidden = true
-    markieren()
-    const wiederherstellen = rueckfokus
-    rueckfokus = null
-    if (fokusZurueck && !wiederherstellen()) document.querySelector('main')?.focus({preventScroll: true})
+    if (box) box.hidden = true
+    mark()
+    const restore = returnFocus
+    returnFocus = null
+    if (focusBack && !restore()) document.querySelector('main')?.focus({preventScroll: true})
   }
 
-  function aktualisieren() {
-    if (!offen) return
-    suchen(true, false)
+  function refresh() {
+    if (!isOpen) return
+    search(true, false)
   }
 
-  function zuruecksetzen() {
-    begriff = ''
-    if (feld) feld.value = ''
-    schliessen(false)
+  function reset() {
+    term = ''
+    if (field) field.value = ''
+    closeEntry(false)
   }
 
-  function taste(e) {
-    if (desktopAktiv() || e.isComposing) return false
-    const befehl = (e.metaKey || e.ctrlKey) && !e.altKey
-    const zeichen = e.key.toLowerCase()
-    if (befehl && zeichen === 'f') {
+  function button(e) {
+    if (desktopActive() || e.isComposing) return false
+    const command = (e.metaKey || e.ctrlKey) && !e.altKey
+    const sign = e.key.toLowerCase()
+    if (command && sign === 'f') {
       e.preventDefault()
-      oeffnen()
+      openEntry()
       return true
     }
-    if ((befehl && zeichen === 'g') || (e.key === 'F3' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
-      if (!offen && !begriff) {
+    if ((command && sign === 'g') || (e.key === 'F3' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+      if (!isOpen && !term) {
         e.preventDefault()
-        oeffnen()
+        openEntry()
         return true
       }
       e.preventDefault()
-      springen(!e.shiftKey)
+      jump(!e.shiftKey)
       return true
     }
-    if (e.key === 'Escape' && offen) {
+    if (e.key === 'Escape' && isOpen) {
       e.preventDefault()
-      schliessen(true)
+      closeEntry(true)
       return true
     }
     return false
   }
 
-  return {oeffnen, springen, schliessen, aktualisieren, zuruecksetzen, taste, offen: () => offen}
+  return {oeffnen: openEntry, jump, schliessen: closeEntry, aktualisieren: refresh, zuruecksetzen: reset, taste: button, offen: () => isOpen}
 })()

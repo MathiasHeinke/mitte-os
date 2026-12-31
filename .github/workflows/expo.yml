@@ -6,7 +6,7 @@ on:
       - 'apps/api/**'
       - 'apps/staging/**'
       - 'tests/expo-*.mjs'
-      - 'tests/zusammenarbeit-vorschau.mjs'
+      - 'tests/collaboration-preview.mjs'
       - 'package-lock.json'
       - '.github/workflows/expo.yml'
   workflow_dispatch:

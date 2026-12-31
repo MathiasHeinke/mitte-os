@@ -6,51 +6,51 @@ const {getMakeNsisPath} = require('app-builder-lib/out/toolsets/windows')
 const {mitteVersion} = require('../windows/package.json')
 const nsisVersion = '1.2.1'
 
-async function werkzeugEinrichten() {
-  const werkzeug = await getMakeNsisPath(nsisVersion)
-  if (process.platform !== 'win32' || !werkzeug.path.endsWith('.cmd')) return werkzeug
-  // Das CMD-Skript verändert Anführungszeichen in den Versionsangaben.
-  // Für beide Pakete und den Starter direkt das mitgelieferte Programm verwenden.
-  process.env.ELECTRON_BUILDER_NSIS_DIR = join(dirname(werkzeug.path), 'windows')
-  const direkt = await getMakeNsisPath(nsisVersion)
-  if (!direkt.path.endsWith('.exe')) throw new Error('Das Windows-Installationswerkzeug fehlt.')
-  return direkt
+async function setUpTool() {
+  const tool = await getMakeNsisPath(nsisVersion)
+  if (process.platform !== 'win32' || !tool.path.endsWith('.cmd')) return tool
+  // The CMD script alters quotation marks in the version fields. Use the bundled
+  // program directly for both packages and the launcher.
+  process.env.ELECTRON_BUILDER_NSIS_DIR = join(dirname(tool.path), 'windows')
+  const direct = await getMakeNsisPath(nsisVersion)
+  if (!direct.path.endsWith('.exe')) throw new Error('Das Windows-Installationswerkzeug fehlt.')
+  return direct
 }
 
-// Die kleine Startdatei kennt beide unveränderlichen Prüfsummen. Eine Testversion
-// verwendet ausschließlich lokale Pakete. Nur signierte Fassungen laden von GitHub.
-async function starter(ordner, signieren) {
-  const {path, env} = await werkzeugEinrichten()
-  if (signieren) {
-    mkdirSync(join(ordner, 'symbole'), {recursive: true})
-    copyFileSync(join(ordner, '../symbole/6.ico'), join(ordner, 'symbole/6.ico'))
+// The small launcher file knows both immutable checksums. A test version uses only
+// local packages. Only signed revisions download from GitHub.
+async function launcher(folder, sign) {
+  const {path, env} = await setUpTool()
+  if (sign) {
+    mkdirSync(join(folder, 'symbole'), {recursive: true})
+    copyFileSync(join(folder, '../symbole/6.ico'), join(folder, 'symbole/6.ico'))
   }
-  const kopf = ['!include "StdUtils.nsh"', '!define VERSION "' + mitteVersion.split('.').concat('0').slice(0, 4).join('.') + '"']
-  const vorlage = join(dirname(require.resolve('app-builder-lib/package.json')), 'templates/nsis/include/StdUtils.nsh')
-  copyFileSync(vorlage, join(ordner, 'StdUtils.nsh'))
+  const header = ['!include "StdUtils.nsh"', '!define VERSION "' + mitteVersion.split('.').concat('0').slice(0, 4).join('.') + '"']
+  const template = join(dirname(require.resolve('app-builder-lib/package.json')), 'templates/nsis/include/StdUtils.nsh')
+  copyFileSync(template, join(folder, 'StdUtils.nsh'))
   for (const chip of ['x64', 'arm64']) {
     const name = 'Mitte-' + mitteVersion + '-' + chip + '.exe'
-    const hash = createHash('sha512').update(readFileSync(join(ordner, chip, name))).digest('hex')
-    kopf.push('!define DATEI_' + chip.toUpperCase() + ' "' + name + '"',
+    const hash = createHash('sha512').update(readFileSync(join(folder, chip, name))).digest('hex')
+    header.push('!define DATEI_' + chip.toUpperCase() + ' "' + name + '"',
       '!define HASH_' + chip.toUpperCase() + ' "' + hash + '"')
   }
-  if (signieren) kopf.push('!define QUELLE "https://github.com/christianreber/mitte-os/releases/download/windows-v' + mitteVersion + '"')
-  const eingabe = kopf.join('\n') + '\n' + readFileSync(join(__dirname, '../windows/starter.nsi'), 'utf8')
+  if (sign) header.push('!define QUELLE "https://github.com/christianreber/mitte-os/releases/download/windows-v' + mitteVersion + '"')
+  const input = header.join('\n') + '\n' + readFileSync(join(__dirname, '../windows/launcher.nsi'), 'utf8')
   execFileSync(path, ['-V2', '-INPUTCHARSET', 'UTF8', '-'], {
-    env: {...process.env, ...env}, cwd: ordner, input: eingabe
+    env: {...process.env, ...env}, cwd: folder, input: input
   })
-  const datei = join(ordner, 'Mitte-Installieren.exe')
-  if (signieren) {
-    if (!await signieren(datei)) throw new Error('Der Windows-Starter wurde nicht signiert.')
+  const file = join(folder, 'Mitte-Installieren.exe')
+  if (sign) {
+    if (!await sign(file)) throw new Error('Der Windows-Starter wurde nicht signiert.')
     return
   }
-  const ziel = join(ordner, 'Testpaket')
-  mkdirSync(ziel, {recursive: true})
+  const target = join(folder, 'Testpaket')
+  mkdirSync(target, {recursive: true})
   for (const chip of ['x64', 'arm64']) {
     const name = 'Mitte-' + mitteVersion + '-' + chip + '.exe'
-    copyFileSync(join(ordner, chip, name), join(ziel, name))
+    copyFileSync(join(folder, chip, name), join(target, name))
   }
-  copyFileSync(datei, join(ziel, 'Mitte-Installieren.exe'))
-  copyFileSync(join(__dirname, '../windows/Testen.txt'), join(ziel, 'Testen.txt'))
+  copyFileSync(file, join(target, 'Mitte-Installieren.exe'))
+  copyFileSync(join(__dirname, '../windows/Testen.txt'), join(target, 'Testen.txt'))
 }
-module.exports = {starter, werkzeugEinrichten, nsisVersion}
+module.exports = {starter: launcher, setUpTool, nsisVersion}

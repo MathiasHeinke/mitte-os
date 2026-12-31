@@ -51,7 +51,7 @@ Passwortwechsel und Kontosperre löschen alle Passkeys. Andernfalls könnte ein 
 
 ### App wechseln oder ersetzen
 
-Die [Kontowiederherstellung](../apps/staging/rueckweg.mjs) orientiert sich an [OWASP zum Wechsel von Anmeldefaktoren](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#resetting-mfa) und [NIST zur Kontowiederherstellung](https://pages.nist.gov/800-63-4/sp800-63b.html#recovery).
+Die [Kontowiederherstellung](../apps/staging/return-path.mjs) orientiert sich an [OWASP zum Wechsel von Anmeldefaktoren](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#resetting-mfa) und [NIST zur Kontowiederherstellung](https://pages.nist.gov/800-63-4/sp800-63b.html#recovery).
 
 1. Im Konto lassen sich nach erneuter Bestätigung acht Wiederherstellungscodes erstellen. Speichere sie getrennt vom Handy. Der Dienst legt nur Prüfwerte ab. Jeder Code funktioniert einmal. Neue Codes ersetzen den gesamten bisherigen Satz.
 2. Beim geplanten Wechsel bestätigst du Passwort und bisherigen App-Code. Erst nach gültigem Code aus der neuen App wird die alte entfernt. Du kannst bis dahin abbrechen.
@@ -60,7 +60,7 @@ Die [Kontowiederherstellung](../apps/staging/rueckweg.mjs) orientiert sich an [O
 5. Die Verwaltung muss sich vor der Entscheidung erneut bestätigen. Die Anfrage gilt 24 Stunden. Erst nach der letzten Freigabe geht ein einmaliger Code für 15 Minuten an die bisherige E-Mail-Adresse. Die Verwaltung erhält diesen Code nie. Ein Direktnachrichtenverlauf gibt keinen Zugang frei.
 6. Den neuen App-Code bestätigen und erneut anmelden. Frühere Sitzungen und Wiederherstellungscodes sind ungültig. Bei Ersatz über einen Wiederherstellungs- oder Freigabecode werden zusätzlich die Passkeys entfernt. Wer die bisherige App oder den Passkey selbst bestätigt hat, behält die Passkeys. Anschließend neue Codes erstellen. Das Protokoll enthält Vorgänge und Beteiligte, keine Codes.
 
-Die [Prüfungen zum Kontozugang](../tests/rueckweg.staging.mjs) umfassen gleichzeitiges Einlösen, Abbruch, Ablehnung, Rollen und Fristen. Bei Dienstunterbrechung kann eine neue Anmeldung erforderlich sein. Die Hinweise per E-Mail sind kein Ersatz für die Kontrolle der Geräte im Konto.
+Die [Prüfungen zum Kontozugang](../tests/return-path.staging.mjs) umfassen gleichzeitiges Einlösen, Abbruch, Ablehnung, Rollen und Fristen. Bei Dienstunterbrechung kann eine neue Anmeldung erforderlich sein. Die Hinweise per E-Mail sind kein Ersatz für die Kontrolle der Geräte im Konto.
 
 ## So prüft der Dienst
 
@@ -89,13 +89,13 @@ ALTER TABLE mitte.sitzung
   ADD COLUMN IF NOT EXISTS passkey_abfrage jsonb;
 ```
 
-1. **Tabelle anlegen.** Vor dem ersten Start die Ergänzungen zu `mitte.passkey` und `mitte.rueckweg` aus [schema.sql](../apps/staging/schema.sql) einspielen, danach die Rechte und die Richtlinie aus [zugriffsrechte.sql](../apps/staging/zugriffsrechte.sql). Ohne die Tabelle startet der Dienst nicht.
+1. **Tabelle anlegen.** Vor dem ersten Start die Ergänzungen zu `mitte.passkey` und `mitte.rueckweg` aus [schema.sql](../apps/staging/schema.sql) einspielen, danach die Rechte und die Richtlinie aus [access-rights.sql](../apps/staging/access-rights.sql). Ohne die Tabelle startet der Dienst nicht.
 2. **Beide Dienste aktualisieren.** Die Testversion nimmt Passkeys zur Anmeldung an. Einrichten, Umbenennen und Entfernen geht nur auf mitte.de.
 3. **Mit einem eigenen Konto prüfen.** Einrichten, Anmelden und Entfernen auf den Geräten unten ausprobieren.
 
 **Rückkehr zu einer älteren Fassung** erfordert zuerst einen Abgleich mit dem Anmeldedienst. Solange eine Ersatzeinrichtung offen ist, dürfen ältere Dienste ohne Sperrprüfung keine Anmeldung annehmen. Anmeldewege erst nach Prüfung der bestätigten Faktoren und widerrufenen Passkeys wieder öffnen.
 
-Die [Datensicherung](datensicherung.md) enthält weder Passkeys noch Ersatzcodes oder Freigaben. Nach einer Wiederherstellung sind die Konten gesperrt. Vor der Freigabe die bestätigten Faktoren mit Supabase abgleichen. Mitglieder richten Passkeys und Codes neu ein.
+Die [Datensicherung](data-backup.md) enthält weder Passkeys noch Ersatzcodes oder Freigaben. Nach einer Wiederherstellung sind die Konten gesperrt. Vor der Freigabe die bestätigten Faktoren mit Supabase abgleichen. Mitglieder richten Passkeys und Codes neu ein.
 
 ## Geprüft und nicht geprüft
 

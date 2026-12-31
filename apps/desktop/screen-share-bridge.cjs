@@ -1,8 +1,8 @@
 const {contextBridge, ipcRenderer} = require('electron')
 
 contextBridge.exposeInMainWorld('freigabe', {
-  bereit(empfangen) {
-    ipcRenderer.on('quellen', (_ereignis, quellen) => empfangen(quellen))
+  bereit(receive) {
+    ipcRenderer.on('quellen', (_event, sources) => receive(sources))
     ipcRenderer.send('freigabe', 'bereit')
   },
   teilen: id => ipcRenderer.send('freigabe', 'teilen', id),

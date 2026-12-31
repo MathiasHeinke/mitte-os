@@ -1,14 +1,14 @@
-// Ausschließlich die noch aktiven Konten dieses Dienstes, kein Verlauf.
-export function anwesenheit() {
-  const aktiv=new Map()
-  function entfernen(konto) {
-    clearTimeout(aktiv.get(konto))
-    aktiv.delete(konto)
+// Only the still active accounts of this service, no history.
+export function presence() {
+  const active=new Map()
+  function remove(account) {
+    clearTimeout(active.get(account))
+    active.delete(account)
   }
-  function melden(konto) {
-    entfernen(konto)
-    const ablauf=setTimeout(()=>aktiv.delete(konto),5*60*1000)
-    aktiv.set(konto,ablauf.unref())
+  function report(account) {
+    remove(account)
+    const expiry=setTimeout(()=>active.delete(account),5*60*1000)
+    active.set(account,expiry.unref())
   }
-  return {melden,entfernen,liste:()=>[...aktiv.keys()].sort((a,b)=>a-b)}
+  return {melden: report,entfernen: remove,liste:()=>[...active.keys()].sort((a,b)=>a-b)}
 }

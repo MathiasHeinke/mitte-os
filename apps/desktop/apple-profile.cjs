@@ -8,68 +8,68 @@ const appId = 'de.mitte.os'
 const app = 'com.apple.application-identifier'
 const team = 'com.apple.developer.team-identifier'
 const domains = 'com.apple.developer.associated-domains'
-const zuordnungen = ['webcredentials:mitte.de', 'applinks:mitte.de']
+const associations = ['webcredentials:mitte.de', 'applinks:mitte.de']
 
-function geeignet(profil) {
-  const rechte = profil.Entitlements
-  const erlaubt = rechte?.[domains]
-  return Array.isArray(profil.Platform) && profil.Platform.includes('OSX') && profil.ProvisionsAllDevices === true &&
-    profil.ExpirationDate > new Date() && /^[A-Z0-9]{10}$/.test(rechte?.[team]) &&
-    rechte[app] === rechte[team] + '.' + appId &&
-    (erlaubt === '*' || (Array.isArray(erlaubt) && (erlaubt.includes('*') || zuordnungen.every(w => erlaubt.includes(w)))))
+function suitable(profile) {
+  const permissions = profile.Entitlements
+  const allowed = permissions?.[domains]
+  return Array.isArray(profile.Platform) && profile.Platform.includes('OSX') && profile.ProvisionsAllDevices === true &&
+    profile.ExpirationDate > new Date() && /^[A-Z0-9]{10}$/.test(permissions?.[team]) &&
+    permissions[app] === permissions[team] + '.' + appId &&
+    (allowed === '*' || (Array.isArray(allowed) && (allowed.includes('*') || associations.every(w => allowed.includes(w)))))
 }
 
-function lesen(datei) {
-  const inhalt = execFileSync('/usr/bin/security', ['cms', '-D', '-i', datei], {stdio: 'pipe'})
-  return plist.parse(inhalt.toString())
+function read(file) {
+  const content = execFileSync('/usr/bin/security', ['cms', '-D', '-i', file], {stdio: 'pipe'})
+  return plist.parse(content.toString())
 }
 
-function auswaehlen() {
+function select() {
   if (process.env.MITTE_MAC_PROFIL) {
-    const datei = resolve(process.env.MITTE_MAC_PROFIL)
-    const profil = lesen(datei)
-    if (geeignet(profil)) return {datei, profil}
+    const file = resolve(process.env.MITTE_MAC_PROFIL)
+    const profile = read(file)
+    if (suitable(profile)) return {datei: file, profil: profile}
     throw new Error('MITTE_MAC_PROFIL muss auf ein gültiges Developer-ID-Profil für Mitte mit Domainfreigabe zeigen.')
   }
-  const passend = []
-  for (const ort of ['Developer/Xcode/UserData', 'MobileDevice']) {
-    const ordner = join(homedir(), 'Library', ort, 'Provisioning Profiles')
-    if (!existsSync(ordner)) continue
-    for (const name of readdirSync(ordner).filter(name => name.endsWith('.provisionprofile'))) {
-      const datei = join(ordner, name)
-      let profil
-      try { profil = lesen(datei) } catch { continue }
-      if (geeignet(profil)) passend.push({datei, profil})
+  const matching = []
+  for (const place of ['Developer/Xcode/UserData', 'MobileDevice']) {
+    const folder = join(homedir(), 'Library', place, 'Provisioning Profiles')
+    if (!existsSync(folder)) continue
+    for (const name of readdirSync(folder).filter(name => name.endsWith('.provisionprofile'))) {
+      const file = join(folder, name)
+      let profile
+      try { profile = read(file) } catch { continue }
+      if (suitable(profile)) matching.push({datei: file, profil: profile})
     }
   }
-  if (!passend.length) throw new Error('Apple-Profil für Mitte fehlt. Bitte MITTE_MAC_PROFIL wie in apps/macos/README.md beschrieben setzen.')
-  return passend.sort((a, b) => b.profil.ExpirationDate - a.profil.ExpirationDate)[0]
+  if (!matching.length) throw new Error('Apple-Profil für Mitte fehlt. Bitte MITTE_MAC_PROFIL wie in apps/macos/README.md beschrieben setzen.')
+  return matching.sort((a, b) => b.profil.ExpirationDate - a.profil.ExpirationDate)[0]
 }
 
-function einbinden(auftrag, ausgabe) {
-  const {datei, profil} = auswaehlen()
-  const mac = auftrag.config.mac
+function include(job, output) {
+  const {datei: file, profil: profile} = select()
+  const mac = job.config.mac
   mac.extendInfo.NSUserActivityTypes = ['NSUserActivityTypeBrowsingWeb']
-  const rechte = plist.parse(readFileSync(mac.entitlements, 'utf8'))
-  rechte[app] = profil.Entitlements[app]
-  rechte[team] = profil.Entitlements[team]
-  rechte[domains] = zuordnungen
-  mkdirSync(join(ausgabe, 'Werkzeug'), {recursive: true})
-  mac.entitlements = join(ausgabe, 'Werkzeug', 'Mitte.plist')
-  writeFileSync(mac.entitlements, plist.build(rechte))
-  mac.provisioningProfile = datei
+  const permissions = plist.parse(readFileSync(mac.entitlements, 'utf8'))
+  permissions[app] = profile.Entitlements[app]
+  permissions[team] = profile.Entitlements[team]
+  permissions[domains] = associations
+  mkdirSync(join(output, 'Werkzeug'), {recursive: true})
+  mac.entitlements = join(output, 'Werkzeug', 'Mitte.plist')
+  writeFileSync(mac.entitlements, plist.build(permissions))
+  mac.provisioningProfile = file
 }
 
-function pruefen(programm) {
-  const profil = lesen(join(programm, 'Contents', 'embedded.provisionprofile'))
-  const signatur = execFileSync('/usr/bin/codesign', ['-d', '--entitlements', ':-', programm], {stdio: 'pipe'})
-  const rechte = plist.parse(signatur.toString())
-  if (!geeignet(profil) || rechte[app] !== profil.Entitlements[app] || rechte[team] !== profil.Entitlements[team] ||
-      !Array.isArray(rechte[domains]) || rechte[domains].length !== zuordnungen.length ||
-      !zuordnungen.every(w => rechte[domains].includes(w))) {
+function check(program) {
+  const profile = read(join(program, 'Contents', 'embedded.provisionprofile'))
+  const signature = execFileSync('/usr/bin/codesign', ['-d', '--entitlements', ':-', program], {stdio: 'pipe'})
+  const permissions = plist.parse(signature.toString())
+  if (!suitable(profile) || permissions[app] !== profile.Entitlements[app] || permissions[team] !== profile.Entitlements[team] ||
+      !Array.isArray(permissions[domains]) || permissions[domains].length !== associations.length ||
+      !associations.every(w => permissions[domains].includes(w))) {
     throw new Error('Apple-Profil, Signatur und Domains für Passkeys und Links stimmen nicht überein.')
   }
-  return rechte[app]
+  return permissions[app]
 }
 
-module.exports = {appId, geeignet, einbinden, pruefen}
+module.exports = {appId, geeignet: suitable, include, pruefen: check}

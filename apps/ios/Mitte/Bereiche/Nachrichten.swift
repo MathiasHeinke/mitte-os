@@ -50,8 +50,8 @@ struct Nachrichten: View {
         }
         .task { await laden() }
         .onChange(of: modell.aktualisierung) {
-            // Der Lesestand wird je Gespräch gemeinsam nachgeführt. Er darf den
-            // eigenen Ladevorgang nicht nach jeder Nachricht abbrechen.
+            // The read state is updated jointly per conversation. It must not
+            // cancel its own loading after every message.
             if !laeuft { Task { await laden() } }
         }
         .task(id: phase) {
@@ -164,7 +164,8 @@ struct Nachrichten: View {
                 let antwort = try await modell.senden("messages/\(n.id)/read", ["fassung": n["fassung"]], methode: "PUT")
                 guard !Task.isCancelled, durchlauf == lauf else { return }
                 if n["an"].liste.count > 1 {
-                    // Der Server setzt für Gruppen den Lesestand bis zum jüngsten Eingang.
+                    // For groups, the server sets the read state up to the latest incoming
+                    // message.
                     let ids = Set(neu.map(\.id))
                     for i in nachrichten.indices where ids.contains(nachrichten[i].id) { nachrichten[i]["gelesen"] = true }
                     break

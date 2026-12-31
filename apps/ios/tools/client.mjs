@@ -1,21 +1,21 @@
-// Ohne externe Abhängigkeiten. Der Vertrag verwendet die JSON-Schreibweise von YAML 1.2.
+// Without external dependencies. The contract uses the JSON notation of YAML 1.2.
 import {readFileSync,writeFileSync} from 'node:fs'
 
-const quelle=new URL('../../../dokumentation/api/ios-v1.yaml',import.meta.url)
-const ziel=new URL('../Mitte/MobilAPI.swift',import.meta.url)
-const vertrag=JSON.parse(readFileSync(quelle,'utf8'))
-const basis=new URL(vertrag.servers[0].url)
+const source=new URL('../../../docs/api/ios-v1.yaml',import.meta.url)
+const target=new URL('../Mitte/MobilAPI.swift',import.meta.url)
+const contract=JSON.parse(readFileSync(source,'utf8'))
+const base=new URL(contract.servers[0].url)
 const routen=[]
-for (const [pfad,methoden] of Object.entries(vertrag.paths)) {
-  for (const [methode,operation] of Object.entries(methoden)) {
-    const sitzung=(operation.security??vertrag.security).length>0
-    const schluessel=operation.parameters.some(p=>p.$ref==='#/components/parameters/Vorgang')
-    const name=methode.toUpperCase()+' '+pfad.slice(1)
+for (const [path,methods] of Object.entries(contract.paths)) {
+  for (const [method,operation] of Object.entries(methods)) {
+    const session=(operation.security??contract.security).length>0
+    const key=operation.parameters.some(p=>p.$ref==='#/components/parameters/Vorgang')
+    const name=method.toUpperCase()+' '+path.slice(1)
     if (!/^(GET|POST|PUT) [a-z0-9/{}-]+$/.test(name)) throw new Error(name)
-    routen.push('        "'+name+'": Regel(sitzung: '+sitzung+', daten: '+!!operation.requestBody+', schluessel: '+schluessel+'),')
+    routen.push('        "'+name+'": Regel(sitzung: '+session+', daten: '+!!operation.requestBody+', schluessel: '+key+'),')
   }
 }
-const swift=String.raw`// Erzeugt mit node apps/ios/werkzeuge/client.mjs aus dokumentation/api/ios-v1.yaml.
+const swift=String.raw`// Generated with node apps/ios/tools/client.mjs from docs/api/ios-v1.yaml.
 import Foundation
 
 enum MobilAPI {
@@ -40,7 +40,7 @@ ${routen.sort().join("\n")}
         guard build > 0, !pfad.contains("#"), !weg.contains("{"),
               let regel = routen[methode + " " + muster],
               regel.sitzung == (token != nil), regel.daten == (daten != nil),
-              let url = URL(string: Dienstziel.ursprung + "${basis.pathname}/" + pfad),
+              let url = URL(string: Dienstziel.ursprung + "${base.pathname}/" + pfad),
               url.host == Dienstziel.host else { throw fehler }
         var anfrage = URLRequest(url: url)
         anfrage.httpMethod = methode
@@ -65,5 +65,5 @@ ${routen.sort().join("\n")}
 }
 `
 if (process.argv.includes('--pruefen')) {
-  if (readFileSync(ziel,'utf8')!==swift) throw new Error('Bitte den iPhone-Client mit node apps/ios/werkzeuge/client.mjs neu erzeugen.')
-} else writeFileSync(ziel,swift)
+  if (readFileSync(target,'utf8')!==swift) throw new Error('Bitte den iPhone-Client mit node apps/ios/tools/client.mjs neu erzeugen.')
+} else writeFileSync(target,swift)

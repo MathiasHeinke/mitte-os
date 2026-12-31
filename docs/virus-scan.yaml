@@ -22,7 +22,8 @@ Resources:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
-      # Kein Versionsverlauf. Nur nach einem Abbruch bleiben Kopien bis zur Löschregel liegen.
+      # No version history. Only after an abort do copies remain until the deletion rule
+      # applies.
       LifecycleConfiguration:
         Rules:
           - Id: PruefkopienLoeschen
@@ -114,7 +115,8 @@ Resources:
         Tagging:
           Status: ENABLED
 
-  # Erst nach der Funktionsprüfung einem eigenen Dienstzugang zuweisen.
+  # Only assign to a dedicated service access after the functional
+  # check.
   Webdienst:
     Type: AWS::IAM::ManagedPolicy
     Properties:

@@ -9,7 +9,7 @@ Rules:
 Resources:
   Aufnahmen:
     Type: AWS::S3::Bucket
-    # Beim Entfernen des Stacks bleiben die Videos erhalten.
+    # The videos are kept when the stack is removed.
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -25,7 +25,7 @@ Resources:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
-      # Keine Versionierung, sonst bleiben gelöschte Aufnahmen erhalten. Fertige Videos laufen nicht ab.
+      # No versioning, otherwise deleted recordings are kept. Finished videos do not expire.
       LifecycleConfiguration:
         Rules:
           - Id: UnvollstaendigeUploadsAbbrechen
@@ -48,7 +48,7 @@ Resources:
               Bool:
                 aws:SecureTransport: 'false'
 
-  # Spielt ab, prüft und löscht. Ohne s3:ListBucket meldet S3 eine fehlende Datei als gesperrt.
+  # Plays, checks and deletes. Without s3:ListBucket, S3 reports a missing file as denied.
   Webdienst:
     Type: AWS::IAM::User
     Properties:
@@ -64,7 +64,7 @@ Resources:
                 Action: s3:ListBucket
                 Resource: !GetAtt Aufnahmen.Arn
 
-  # Dieser Zugang geht bei jedem Start an LiveKit und darf nur schreiben.
+  # This access goes to LiveKit on every start and may only write.
   LiveKit:
     Type: AWS::IAM::User
     Properties:

@@ -1,72 +1,72 @@
-// Der markierte Wortlaut bleibt als Markdown im Beitrag. Der Link zeigt auf
-// die aktuelle Fassung der Quelle, auch wenn sie später korrigiert wird.
-const zitieren=(()=>{
-  let auswahl,taste
-  function schliessen() {
-    taste?.remove()
-    taste=auswahl=null
+// The selected wording stays in the post as Markdown. The link points to
+// the current revision of the source, even if it is corrected later.
+const quote=(()=>{
+  let selection,button
+  function closeEntry() {
+    button?.remove()
+    button=selection=null
   }
-  function uebernehmen() {
-    const feld=document.querySelector('#beitrag textarea')
-    if (!feld || !auswahl || auswahl.id!==id || istAbgeschlossen(frage)) return schliessen()
-    const {nummer,person,wortlaut}=auswahl
-    const quelle='/os/frage/'+id+(nummer?'?kommentar='+nummer:'')
+  function adopt() {
+    const field=document.querySelector('#beitrag textarea')
+    if (!field || !selection || selection.id!==id || isCompleted(question)) return closeEntry()
+    const {nummer: number,person,wortlaut: wording}=selection
+    const source='/os/frage/'+id+(number?'?kommentar='+number:'')
     const name=person.replace(/[\[\]\\]/g,'\\$&')
-    // Keine Formatierung, Links oder neuen Medien aus dem kopierten Wortlaut erzeugen.
-    const zitat=wortlaut.replace(/[\\*`_~\[\]<>#|]/g,'\\$&').replace(/\n/g,'\n> ')
-    const block='> ['+name+']('+quelle+')\n> '+zitat+'\n\n'
-    schliessen()
-    if (feld.hidden) document.querySelector('#beitrag [data-format=vorschau]').click()
-    if (block.length+feld.value.length>100000) return hinweis('Bitte wähle eine kürzere Textstelle.')
-    const position=feld.selectionEnd
-    feld.setRangeText(block,0,0,'start')
-    feld.setSelectionRange(position+block.length,position+block.length)
-    feld.dispatchEvent(new Event('input',{bubbles:true}))
-    feld.editor.fokus()
-    feld.closest('form').scrollIntoView({block:'nearest'})
+    // Do not create formatting, links or new media from the copied wording.
+    const quote=wording.replace(/[\\*`_~\[\]<>#|]/g,'\\$&').replace(/\n/g,'\n> ')
+    const block='> ['+name+']('+source+')\n> '+quote+'\n\n'
+    closeEntry()
+    if (field.hidden) document.querySelector('#beitrag [data-format=vorschau]').click()
+    if (block.length+field.value.length>100000) return notice('Bitte wähle eine kürzere Textstelle.')
+    const position=field.selectionEnd
+    field.setRangeText(block,0,0,'start')
+    field.setSelectionRange(position+block.length,position+block.length)
+    field.dispatchEvent(new Event('input',{bubbles:true}))
+    field.editor.fokus()
+    field.closest('form').scrollIntoView({block:'nearest'})
   }
-  function anbieten() {
-    if (taste && document.activeElement===taste) return
+  function offer() {
+    if (button && document.activeElement===button) return
     const s=getSelection()
-    if (seite!=='frage' || !frage || !document.querySelector('#beitrag') || s.isCollapsed || !s.rangeCount) return schliessen()
-    const bereich=s.getRangeAt(0)
-    const knoten=bereich.commonAncestorContainer
-    const abschnitt=(knoten.nodeType===1?knoten:knoten.parentElement)?.closest('#seite>.lesefassung,.beitragszeile>.wortlaut>.lesefassung')
-    if (!abschnitt || abschnitt.closest('form')) return schliessen()
-    const wortlaut=s.toString().trim()
-    if (!wortlaut) return schliessen()
-    const zeile=abschnitt.closest('.beitragszeile')
-    const nummer=zeile?Number(zeile.dataset.leseziel.slice(8))+1:0
-    const person=nummer?frage.beitraege[nummer-1]?.person:frage.person
-    if (!person) return schliessen()
-    auswahl={id,nummer,person,wortlaut}
-    if (!taste) {
-      taste=document.createElement('button')
-      taste.type='button'
-      taste.className='primaer zitieren'
-      taste.textContent='Zitieren'
-      taste.setAttribute('aria-keyshortcuts','Alt+Q')
-      taste.onpointerdown=e=>e.preventDefault()
-      taste.onclick=uebernehmen
-      document.body.append(taste)
+    if (page!=='frage' || !question || !document.querySelector('#beitrag') || s.isCollapsed || !s.rangeCount) return closeEntry()
+    const area=s.getRangeAt(0)
+    const node=area.commonAncestorContainer
+    const section=(node.nodeType===1?node:node.parentElement)?.closest('#seite>.lesefassung,.beitragszeile>.wortlaut>.lesefassung')
+    if (!section || section.closest('form')) return closeEntry()
+    const wording=s.toString().trim()
+    if (!wording) return closeEntry()
+    const line=section.closest('.beitragszeile')
+    const number=line?Number(line.dataset.leseziel.slice(8))+1:0
+    const person=number?question.beitraege[number-1]?.person:question.person
+    if (!person) return closeEntry()
+    selection={id,nummer: number,person,wortlaut: wording}
+    if (!button) {
+      button=document.createElement('button')
+      button.type='button'
+      button.className='primaer zitieren'
+      button.textContent='Zitieren'
+      button.setAttribute('aria-keyshortcuts','Alt+Q')
+      button.onpointerdown=e=>e.preventDefault()
+      button.onclick=adopt
+      document.body.append(button)
     }
-    const ort=bereich.getBoundingClientRect()
-    taste.style.left=Math.max(8,Math.min(innerWidth-taste.offsetWidth-8,ort.left+(ort.width-taste.offsetWidth)/2))+'px'
-    taste.style.top=Math.max(8,Math.min(innerHeight-taste.offsetHeight-8,ort.top>56?ort.top-taste.offsetHeight-8:ort.bottom+8))+'px'
+    const place=area.getBoundingClientRect()
+    button.style.left=Math.max(8,Math.min(innerWidth-button.offsetWidth-8,place.left+(place.width-button.offsetWidth)/2))+'px'
+    button.style.top=Math.max(8,Math.min(innerHeight-button.offsetHeight-8,place.top>56?place.top-button.offsetHeight-8:place.bottom+8))+'px'
   }
-  document.addEventListener('selectionchange',anbieten)
+  document.addEventListener('selectionchange',offer)
   document.addEventListener('keydown',e=>{
-    if (!taste || e.isComposing) return
-    if (e.key==='Escape') schliessen()
-    else if (e.key==='Tab' && document.activeElement!==taste) {
+    if (!button || e.isComposing) return
+    if (e.key==='Escape') closeEntry()
+    else if (e.key==='Tab' && document.activeElement!==button) {
       e.preventDefault()
-      taste.focus({preventScroll:true})
+      button.focus({preventScroll:true})
     } else if (e.altKey && e.code==='KeyQ') {
       e.preventDefault()
-      uebernehmen()
+      adopt()
     }
   })
-  document.addEventListener('scroll',schliessen,true)
-  window.addEventListener('resize',schliessen)
-  return {schliessen}
+  document.addEventListener('scroll',closeEntry,true)
+  window.addEventListener('resize',closeEntry)
+  return {schliessen: closeEntry}
 })()

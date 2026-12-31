@@ -1,25 +1,25 @@
 import { z } from 'zod'
-import { sitzungPruefen, transaktion } from './daten.mjs'
-import { pruefe } from './regeln.mjs'
-import { vorschlag } from '../mcp/bewerbungen.mjs'
-import { adresse } from './zugang.mjs'
+import { checkSession, transaction } from './data.mjs'
+import { assertThat } from './rules.mjs'
+import { suggestion } from '../mcp/applications.mjs'
+import { address } from './access.mjs'
 
-// Die einzige Stelle, die festlegt, wer Bewerbungen sehen und bearbeiten darf.
-function berechtigt(profil) { pruefe(profil.verwaltung,403) }
+// The only place that determines who may see and edit applications.
+function authorized(profile) { assertThat(profile.verwaltung,403) }
 
 const id=z.number().int().positive().max(2147483647)
-const mehrzeilig=grenze=>z.string().trim().max(grenze)
-const notiz=mehrzeilig(5000)
-const heute=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Berlin'})
-const befehl=z.discriminatedUnion('aktion',[
-  z.strictObject({aktion:z.literal('eingang'),name:z.string().trim().min(1).max(100),mail:adresse,
-    inhalt:mehrzeilig(20000).min(1),eingang:z.iso.date().refine(tag=>tag<=heute())}),
-  z.strictObject({aktion:z.enum(['rueckfrage','antwort']),id,notiz:notiz.min(1)}),
-  z.strictObject({aktion:z.enum(['zusage','absage']),id,notiz:notiz.default('')}),
+const multiline=limit=>z.string().trim().max(limit)
+const note=multiline(5000)
+const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Berlin'})
+const command=z.discriminatedUnion('aktion',[
+  z.strictObject({aktion:z.literal('eingang'),name:z.string().trim().min(1).max(100),mail:address,
+    inhalt:multiline(20000).min(1),eingang:z.iso.date().refine(day=>day<=today())}),
+  z.strictObject({aktion:z.enum(['rueckfrage','antwort']),id,notiz:note.min(1)}),
+  z.strictObject({aktion:z.enum(['zusage','absage']),id,notiz:note.default('')}),
   z.strictObject({aktion:z.enum(['pruefung','oeffnen','einladung','loeschen']),id})
 ])
-// Jeder Wechsel ist eine Handlung der Verwaltung. Kriterien kennt der Dienst nicht.
-const wechsel={
+// Every change is an action by the admins. The service knows no criteria.
+const change={
   pruefung:{von:['eingegangen'],nach:'pruefung'},
   rueckfrage:{von:['pruefung'],nach:'rueckfrage'},
   antwort:{von:['rueckfrage'],nach:'pruefung'},
@@ -28,143 +28,144 @@ const wechsel={
   oeffnen:{von:['zugesagt','abgesagt'],nach:'pruefung'}
 }
 
-// Als Text, sonst verschiebt die Zeitzone das Eingangsdatum um einen Tag.
-const felder=`b.id,b.name,b.mail,b.eingang::text AS eingang,b.zustand,
+// As text, otherwise the time zone shifts the received date by one day.
+const fields=`b.id,b.name,b.mail,b.eingang::text AS eingang,b.zustand,
   b.konto IS NOT NULL AS eingeladen,k.uid IS NOT NULL AS beigetreten`
 
-export function bewerbungen(pool,einladen,post) {
-  const festhalten=(db,profil,bewerbung,aktion,notiz='')=>db.query(
-    'INSERT INTO mitte.bewerbungsverlauf(bewerbung,konto,aktion,notiz) VALUES($1,$2,$3,$4)',[bewerbung,profil.id,aktion,notiz])
+export function applications(pool,invite,mails) {
+  const hold=(db,profile,application,action,note='')=>db.query(
+    'INSERT INTO mitte.bewerbungsverlauf(bewerbung,konto,aktion,notiz) VALUES($1,$2,$3,$4)',[application,profile.id,action,note])
 
-  async function liste(profil,db=pool) {
-    berechtigt(profil)
-    return (await db.query(`SELECT ${felder} FROM mitte.bewerbung b LEFT JOIN mitte.konto k ON k.id=b.konto
+  async function list(profile,db=pool) {
+    authorized(profile)
+    return (await db.query(`SELECT ${fields} FROM mitte.bewerbung b LEFT JOIN mitte.konto k ON k.id=b.konto
       ORDER BY b.eingang DESC,b.id DESC`)).rows
   }
-  async function mitVerlauf(db,profil,wert) {
-    berechtigt(profil)
-    const nummer=id.parse(Number(wert))
-    const {rows:[bewerbung]}=await db.query(`SELECT ${felder},b.inhalt,b.profil,
+  async function withHistory(db,profile,value) {
+    authorized(profile)
+    const number=id.parse(Number(value))
+    const {rows:[application]}=await db.query(`SELECT ${fields},b.inhalt,b.profil,
       to_regclass('mitte.bewerbungsentwurf') IS NOT NULL AS entwuerfe FROM mitte.bewerbung b
-      LEFT JOIN mitte.konto k ON k.id=b.konto WHERE b.id=$1`,[nummer])
-    pruefe(bewerbung,404)
+      LEFT JOIN mitte.konto k ON k.id=b.konto WHERE b.id=$1`,[number])
+    assertThat(application,404)
     const {rows}=await db.query(`SELECT v.zeit,v.aktion,v.notiz,k.name AS person FROM mitte.bewerbungsverlauf v
-      LEFT JOIN mitte.konto k ON k.id=v.konto WHERE v.bewerbung=$1 ORDER BY v.id`,[nummer])
-    return {...bewerbung,verlauf:rows.map(v=>({...v,person:v.person??bewerbung.name}))}
+      LEFT JOIN mitte.konto k ON k.id=v.konto WHERE v.bewerbung=$1 ORDER BY v.id`,[number])
+    return {...application,verlauf:rows.map(v=>({...v,person:v.person??application.name}))}
   }
 
-  async function einzeln(profil,wert) {
-    const {entwuerfe,...bewerbung}=await mitVerlauf(pool,profil,wert)
-    const ergebnis={...bewerbung,direkt:post.direkt}
-    // Vor der separaten Freigabe der Migration bleibt die manuelle Bearbeitung verfügbar.
-    if (!entwuerfe) return ergebnis
-    const {rows:[entwurf]}=await pool.query(`SELECT e.id,e.art,e.nachricht,e.app,e.bis FROM mitte.bewerbungsentwurf e
+  async function single(profile,value) {
+    const {entwuerfe: drafts,...application}=await withHistory(pool,profile,value)
+    const result={...application,direkt:mails.direkt}
+    // Before the separate approval of the migration, manual editing remains available.
+    if (!drafts) return result
+    const {rows:[draft]}=await pool.query(`SELECT e.id,e.art,e.nachricht,e.app,e.bis FROM mitte.bewerbungsentwurf e
       LEFT JOIN mitte.sitzung s ON s.kennung=e.sitzung LEFT JOIN mitte.mcp_verbindung v ON v.id=e.freigabe
       WHERE e.bewerbung=$1 AND e.konto=$2 AND e.stand=$3 AND e.mail=$4 AND e.bis>now()
       AND (e.sitzung IS NULL OR (s.konto=e.konto AND s.bis>now()))
       AND (e.freigabe IS NULL OR (v.konto=e.konto AND v.generation=$5 AND v.gueltig>now() AND v.bis>now()
         AND v.rechte @> ARRAY['mitte.bewerbungen','mitte.schreiben']))`,
-      [bewerbung.id,profil.id,bewerbung.verlauf.length,bewerbung.mail,profil.generation])
-    return {...ergebnis,entwurf}
+      [application.id,profile.id,application.verlauf.length,application.mail,profile.generation])
+    return {...result,entwurf: draft}
   }
 
-  async function mcp(p,nummer,daten,lokal) {
-    berechtigt(p)
+  async function mcp(p,number,data,local) {
+    authorized(p)
     const web=!!p.freigabe
-    pruefe(web?p.rechte.includes('mitte.bewerbungen'):!!lokal,403)
-    const app=web?new URL(p.ziel).host:'Lokal · '+z.string().trim().min(1).max(80).regex(/^[^\p{C}]+$/u).parse(lokal)
-    return transaktion(pool,async db=>{
-      await sitzungPruefen(db,p)
-      const protokoll=(aktion,ziel)=>db.query('INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,$2,$3)',
-        [p.id,aktion,JSON.stringify({app,freigabe:p.freigabe,...ziel})])
-      if (daten===undefined) {
-        if (!nummer) {
-          await protokoll('bewerbung-mcp-lesen',{})
-          return (await liste(p,db)).map(({id,name,eingang,zustand})=>({id,name,eingang,zustand}))
+    assertThat(web?p.rechte.includes('mitte.bewerbungen'):!!local,403)
+    const app=web?new URL(p.ziel).host:'Lokal · '+z.string().trim().min(1).max(80).regex(/^[^\p{C}]+$/u).parse(local)
+    return transaction(pool,async db=>{
+      await checkSession(db,p)
+      const log=(action,target)=>db.query('INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,$2,$3)',
+        [p.id,action,JSON.stringify({app,freigabe:p.freigabe,...target})])
+      if (data===undefined) {
+        if (!number) {
+          await log('bewerbung-mcp-lesen',{})
+          return (await list(p,db)).map(({id,name,eingang: inbox,zustand: status})=>({id,name,eingang: inbox,zustand: status}))
         }
-        // Nur diese Angaben gehen an die App. Entwurf, Bestätigungskennung und Foto bleiben lokal.
-        const {id,name,mail,eingang,zustand,inhalt,verlauf}=await mitVerlauf(db,p,nummer)
-        await protokoll('bewerbung-mcp-lesen',{id})
-        return {id,name,mail,eingang,zustand,inhalt,verlauf,stand:verlauf.length}
+        // Only these details go to the app. Draft, confirmation ID, and photo stay local.
+        const {id,name,mail,eingang: inbox,zustand: status,inhalt: content,verlauf: history}=await withHistory(db,p,number)
+        await log('bewerbung-mcp-lesen',{id})
+        return {id,name,mail,eingang: inbox,zustand: status,inhalt: content,verlauf: history,stand:history.length}
       }
-      pruefe(!web || p.rechte.includes('mitte.schreiben'),403)
-      const f=vorschlag.parse(daten)
+      assertThat(!web || p.rechte.includes('mitte.schreiben'),403)
+      const f=suggestion.parse(data)
       const {rows:[b]}=await db.query('SELECT mail,zustand FROM mitte.bewerbung WHERE id=$1 FOR UPDATE',[f.id])
-      pruefe(b,404)
-      pruefe(['pruefung','rueckfrage'].includes(b.zustand),409)
-      const {rows:[stand]}=await db.query('SELECT count(*)::int AS zahl FROM mitte.bewerbungsverlauf WHERE bewerbung=$1',[f.id])
-      pruefe(stand.zahl===f.stand,409)
+      assertThat(b,404)
+      assertThat(['pruefung','rueckfrage'].includes(b.zustand),409)
+      const {rows:[state]}=await db.query('SELECT count(*)::int AS zahl FROM mitte.bewerbungsverlauf WHERE bewerbung=$1',[f.id])
+      assertThat(state.zahl===f.stand,409)
       await db.query('DELETE FROM mitte.bewerbungsentwurf WHERE bis<=now() OR (bewerbung=$1 AND konto=$2)',[f.id,p.id])
       const {rows:[e]}=await db.query(`INSERT INTO mitte.bewerbungsentwurf(bewerbung,konto,sitzung,freigabe,app,stand,mail,art,nachricht)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,bis`,[f.id,p.id,p.kennung,p.freigabe,app,f.stand,b.mail,f.art,f.nachricht])
-      await protokoll('bewerbung-mcp-entwurf',{id:f.id,art:f.art,entwurf:e.id})
+      await log('bewerbung-mcp-entwurf',{id:f.id,art:f.art,entwurf:e.id})
       return {id:f.id,art:f.art,bis:e.bis}
     })
   }
 
-  async function bestaetigen(db,p,f) {
+  async function confirm(db,p,f) {
     const {rows:[e]}=await db.query(`DELETE FROM mitte.bewerbungsentwurf WHERE id=$1 AND konto=$2 AND bewerbung=$3
       AND bis>clock_timestamp() RETURNING *`,[f.entwurf,p.id,f.id])
-    pruefe(e,409)
+    assertThat(e,409)
     if (f.aktion==='verwerfen') return
     try {
-      await sitzungPruefen(db,{...p,kennung:e.sitzung,freigabe:e.freigabe,rechte:['mitte.bewerbungen','mitte.schreiben']})
-    } catch (fehler) {
-      // Nur die Sitzung der App kann hier abgelaufen sein. Die Browseranmeldung bleibt gültig.
-      if (fehler.status===401) pruefe(false,409)
-      throw fehler
+      await checkSession(db,{...p,kennung:e.sitzung,freigabe:e.freigabe,rechte:['mitte.bewerbungen','mitte.schreiben']})
+    } catch (error) {
+      // Only the app's session can have expired here. The browser login remains valid.
+      if (error.status===401) assertThat(false,409)
+      throw error
     }
     return e
   }
 
-  async function einladungSenden(profil,nummer) {
-    const {rows:[bewerbung]}=await pool.query('SELECT mail,zustand FROM mitte.bewerbung WHERE id=$1',[nummer])
-    pruefe(bewerbung,404)
-    pruefe(bewerbung.zustand==='zugesagt',409)
-    // Einladung und Verlauf gelten gemeinsam. Scheitert der Versand, bleibt beides aus.
-    await einladen(profil,bewerbung.mail,async (db,konto)=>{
-      const r=await db.query("UPDATE mitte.bewerbung SET konto=$2 WHERE id=$1 AND zustand='zugesagt'",[nummer,konto])
-      pruefe(r.rowCount,409)
-      await festhalten(db,profil,nummer,'einladung')
-      if (post.direkt) return post.weg(db,nummer)
+  async function sendInvitation(profile,number) {
+    const {rows:[application]}=await pool.query('SELECT mail,zustand FROM mitte.bewerbung WHERE id=$1',[number])
+    assertThat(application,404)
+    assertThat(application.zustand==='zugesagt',409)
+    // Invitation and history apply together. If sending fails, neither happens.
+    await invite(profile,application.mail,async (db,account)=>{
+      const r=await db.query("UPDATE mitte.bewerbung SET konto=$2 WHERE id=$1 AND zustand='zugesagt'",[number,account])
+      assertThat(r.rowCount,409)
+      await hold(db,profile,number,'einladung')
+      if (mails.direkt) return mails.weg(db,number)
     })
   }
 
-  async function ausfuehren(profil,wert) {
-    berechtigt(profil)
-    if (['bestaetigen','verwerfen'].includes(wert?.aktion)) {
-      const f=z.strictObject({aktion:z.enum(['bestaetigen','verwerfen']),id,entwurf:z.uuid()}).parse(wert)
-      return post.entwurf(profil,f,db=>bestaetigen(db,profil,f))
+  async function run(profile,value) {
+    authorized(profile)
+    if (['bestaetigen','verwerfen'].includes(value?.aktion)) {
+      const f=z.strictObject({aktion:z.enum(['bestaetigen','verwerfen']),id,entwurf:z.uuid()}).parse(value)
+      return mails.entwurf(profile,f,db=>confirm(db,profile,f))
     }
-    if (wert?.aktion==='senden') return post.senden(profil,wert)
-    const b=befehl.parse(wert)
+    if (value?.aktion==='senden') return mails.senden(profile,value)
+    const b=command.parse(value)
     if (b.aktion==='einladung') {
-      await einladungSenden(profil,b.id)
+      await sendInvitation(profile,b.id)
       return {id:b.id}
     }
-    return transaktion(pool,async db=>{
-      await sitzungPruefen(db,profil)
+    return transaction(pool,async db=>{
+      await checkSession(db,profile)
       if (b.aktion==='eingang') {
-        const {rows:[neu]}=await db.query(`INSERT INTO mitte.bewerbung(name,mail,inhalt,eingang) VALUES($1,$2,$3,$4)
+        const {rows:[fresh]}=await db.query(`INSERT INTO mitte.bewerbung(name,mail,inhalt,eingang) VALUES($1,$2,$3,$4)
           RETURNING id`,[b.name,b.mail,b.inhalt,b.eingang])
-        await festhalten(db,profil,neu.id,'eingang')
-        return neu
+        await hold(db,profile,fresh.id,'eingang')
+        return fresh
       }
       if (b.aktion==='loeschen') {
-        pruefe((await db.query('DELETE FROM mitte.bewerbung WHERE id=$1',[b.id])).rowCount,404)
-        // Nur die Nummer bleibt als Nachweis, keine Angaben zur Person.
-        await db.query("INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,'bewerbung-loeschen',$2)",[profil.id,String(b.id)])
+        assertThat((await db.query('DELETE FROM mitte.bewerbung WHERE id=$1',[b.id])).rowCount,404)
+        // Only the number remains as a record, no details about the
+        // person.
+        await db.query("INSERT INTO mitte.protokoll(konto,aktion,ziel) VALUES($1,'bewerbung-loeschen',$2)",[profile.id,String(b.id)])
         return {id:b.id}
       }
-      const {rows:[alt]}=await db.query('SELECT zustand,konto FROM mitte.bewerbung WHERE id=$1 FOR UPDATE',[b.id])
-      pruefe(alt,404)
-      const {von,nach}=wechsel[b.aktion]
-      // Nach dem Versand der Einladung steht die Entscheidung fest.
-      pruefe(von.includes(alt.zustand) && !alt.konto,409)
-      await db.query('UPDATE mitte.bewerbung SET zustand=$2 WHERE id=$1',[b.id,nach])
-      await festhalten(db,profil,b.id,b.aktion,b.notiz)
+      const {rows:[old]}=await db.query('SELECT zustand,konto FROM mitte.bewerbung WHERE id=$1 FOR UPDATE',[b.id])
+      assertThat(old,404)
+      const {von: from,nach: after}=change[b.aktion]
+      // After the invitation is sent, the decision is final.
+      assertThat(from.includes(old.zustand) && !old.konto,409)
+      await db.query('UPDATE mitte.bewerbung SET zustand=$2 WHERE id=$1',[b.id,after])
+      await hold(db,profile,b.id,b.aktion,b.notiz)
       return {id:b.id}
     })
   }
-  return {liste,einzeln,ausfuehren,mcp}
+  return {liste: list,single,run,mcp}
 }

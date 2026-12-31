@@ -1,6 +1,6 @@
 import Foundation
 
-/// Nur Ganzzahlen für IDs, Fassungen und Zeiten. Es gibt keine implizite Rundung.
+/// Only integers for IDs, revisions, and times. There is no implicit rounding.
 enum JSON: Codable, Equatable, Sendable, ExpressibleByStringLiteral, ExpressibleByIntegerLiteral,
            ExpressibleByBooleanLiteral, ExpressibleByDictionaryLiteral, ExpressibleByArrayLiteral {
     case null, string(String), int(Int), bool(Bool), array([JSON]), object([String:JSON])
@@ -168,8 +168,8 @@ extension Ziel {
     }
 }
 
-/// Beide Darstellungen verwenden denselben Pfad. Ein Wechsel der Fenstergröße
-/// ändert nur den Ort der Trennung, nie die ausgewählten Einträge.
+/// Both layouts use the same path. Changing the window size only changes
+/// where the split is, never the selected entries.
 struct Spaltenplan {
     let breit: Bool
     let geteilt: Bool
@@ -185,7 +185,7 @@ struct Spaltenplan {
         let grenze = breit ? weg.firstIndex(where: { $0.istEintrag }) ?? weg.count : weg.count
         liste = Array(weg.prefix(grenze))
         detail = Array(weg.dropFirst(grenze))
-        // Die Startseite nutzt die freie Fläche für einen zweispaltigen Überblick.
+        // The home page uses the free space for a two-column overview.
         let uebersicht = liste.last?.bereich ?? bereich
         geteilt = breit && (uebersicht != .start || !detail.isEmpty)
         let ideal = min((breite * 0.41).rounded(), 420 * faktor)

@@ -1,4 +1,4 @@
-const hinweisBetreff = {
+const noticeSubject = {
   feedback: 'Neues Feedback zu MITTE OS',
   artikel: 'Neuer Kommentar zu einem Artikel',
   erwaehnung: 'Du wurdest erwähnt',
@@ -10,108 +10,109 @@ const hinweisBetreff = {
   projekt: 'Es gibt Neuigkeiten im Projekt'
 }
 
-const postThema = ziel => String(ziel || '').split('?')[0].split('/').slice(0, 2).join('/')
+const inboxTopic = target => String(target || '').split('?')[0].split('/').slice(0, 2).join('/')
 
-// Nur Kennungen für diese Sitzung merken. Derselbe Eingang kann sowohl im
-// Hintergrund als auch kurz danach beim Einblenden der App gemeldet werden.
-function neueNachrichten() {
-  const bekannt = new Set()
-  let konto, offen
-  return function abgleichen(stand, aktiv) {
-    const neu = []
-    const wechsel = !stand || stand.konto !== konto
-    if (wechsel) bekannt.clear()
-    konto = stand?.konto
-    for (const m of stand?.post || []) {
-      if (!wechsel && !bekannt.has(m.id) && !(aktiv && stand.offen?.ziel === m.ziel)) neu.push(m)
-      bekannt.add(m.id)
+// Only remember IDs for this session. The same incoming item can be
+// reported both in the background and shortly afterwards when the app is
+// shown.
+function newMessages() {
+  const known = new Set()
+  let account, isOpen
+  return function sync(state, active) {
+    const fresh = []
+    const change = !state || state.konto !== account
+    if (change) known.clear()
+    account = state?.konto
+    for (const m of state?.post || []) {
+      if (!change && !known.has(m.id) && !(active && state.offen?.ziel === m.ziel)) fresh.push(m)
+      known.add(m.id)
     }
-    // Ein sichtbares Gespräch wird von der Website auch dann als gelesen behandelt,
-    // wenn gerade eine andere App im Vordergrund ist.
-    const jetzt = stand?.offen
-    if (jetzt?.id) {
-      if (!wechsel && !aktiv && offen?.ziel === jetzt.ziel && !bekannt.has(jetzt.id)) neu.push(jetzt)
-      bekannt.add(jetzt.id)
+    // The website treats a visible conversation as read even when another app is in
+    // the foreground.
+    const now = state?.offen
+    if (now?.id) {
+      if (!change && !active && isOpen?.ziel === now.ziel && !known.has(now.id)) fresh.push(now)
+      known.add(now.id)
     }
-    offen = jetzt
-    return neu
+    isOpen = now
+    return fresh
   }
 }
 
-function neueHinweise() {
-  const bekannt = new Set()
-  let konto
-  return function abgleichen(stand, aktiv) {
-    const neu = []
-    const wechsel = !stand || stand.konto !== konto
-    if (wechsel) bekannt.clear()
-    konto = stand?.konto
-    for (const h of stand?.hinweise || []) {
-      if (!wechsel && !bekannt.has(h.id) && !(aktiv && stand.thema && postThema(h.ziel) === stand.thema)) neu.push(h)
-      bekannt.add(h.id)
+function newNotices() {
+  const known = new Set()
+  let account
+  return function sync(state, active) {
+    const fresh = []
+    const change = !state || state.konto !== account
+    if (change) known.clear()
+    account = state?.konto
+    for (const h of state?.hinweise || []) {
+      if (!change && !known.has(h.id) && !(active && state.thema && inboxTopic(h.ziel) === state.thema)) fresh.push(h)
+      known.add(h.id)
     }
-    return neu
+    return fresh
   }
 }
 
-function nachrichtMeldung(neu) {
-  if (!neu.length) return null
-  const gespraech = neu[0]?.ziel
-  const pfad = gespraech && neu.every(m => m.ziel === gespraech) ? gespraech : 'nachrichten'
+function messageStatusMessage(fresh) {
+  if (!fresh.length) return null
+  const conversation = fresh[0]?.ziel
+  const path = conversation && fresh.every(m => m.ziel === conversation) ? conversation : 'nachrichten'
   return {
-    text: neu.length === 1 ? 'Eine neue Nachricht' : neu.length + ' neue Nachrichten',
-    pfad
+    text: fresh.length === 1 ? 'Eine neue Nachricht' : fresh.length + ' neue Nachrichten',
+    pfad: path
   }
 }
 
-function hinweisMeldung(neu) {
-  if (!neu.length) return null
-  const thema = postThema(neu[0]?.ziel)
-  const gleichesThema = thema && neu.every(h => postThema(h.ziel) === thema)
-  const pfad = neu.length === 1
-    ? neu[0].ziel
-    : gleichesThema ? (neu.find(h => h.art === 'erwaehnung')?.ziel || neu[0].ziel) : 'start'
+function noticeStatusMessage(fresh) {
+  if (!fresh.length) return null
+  const topic = inboxTopic(fresh[0]?.ziel)
+  const sameTopic = topic && fresh.every(h => inboxTopic(h.ziel) === topic)
+  const path = fresh.length === 1
+    ? fresh[0].ziel
+    : sameTopic ? (fresh.find(h => h.art === 'erwaehnung')?.ziel || fresh[0].ziel) : 'start'
   return {
-    text: neu.length === 1
-      ? hinweisBetreff[neu[0].art] || 'Neuer Eintrag im Posteingang'
-      : neu.length + ' neue Hinweise im Posteingang',
-    pfad
+    text: fresh.length === 1
+      ? noticeSubject[fresh[0].art] || 'Neuer Eintrag im Posteingang'
+      : fresh.length + ' neue Hinweise im Posteingang',
+    pfad: path
   }
 }
 
-function hintergrund(sitzung, ort, melden, eintrag, hinweisEintrag) {
-  let timer, anfrage, vergleich = ''
-  async function laden() {
-    const lauf = new AbortController()
-    anfrage = lauf
+function background(session, place, report, entry, noticeEntry) {
+  let timer, request, comparison = ''
+  async function load() {
+    const run = new AbortController()
+    request = run
     try {
-      const antwort = await sitzung.fetch(ort + '/api/stand?posteingang=1' + vergleich, {
+      const reply = await session.fetch(place + '/api/stand?posteingang=1' + comparison, {
         credentials: 'include', redirect: 'error', cache: 'no-store',
-        signal: AbortSignal.any([lauf.signal, AbortSignal.timeout(20000)])
+        signal: AbortSignal.any([run.signal, AbortSignal.timeout(20000)])
       })
-      if (lauf.signal.aborted) return
-      if (antwort.status === 401) {
-        stoppen()
-        melden(null)
-      } else if (antwort.status === 200) {
-        const stand = await antwort.json()
-        if (lauf.signal.aborted || !stand.konto || !Array.isArray(stand.post) || !stand.post.every(eintrag) ||
-            (stand.hinweise !== undefined && (!Array.isArray(stand.hinweise) || (hinweisEintrag && !stand.hinweise.every(hinweisEintrag))))) return
-        vergleich = '&' + new URLSearchParams({seit: stand.version, privat: stand.privat})
-        melden(stand.post.length, stand)
+      if (run.signal.aborted) return
+      if (reply.status === 401) {
+        stop()
+        report(null)
+      } else if (reply.status === 200) {
+        const state = await reply.json()
+        if (run.signal.aborted || !state.konto || !Array.isArray(state.post) || !state.post.every(entry) ||
+            (state.hinweise !== undefined && (!Array.isArray(state.hinweise) || (noticeEntry && !state.hinweise.every(noticeEntry))))) return
+        comparison = '&' + new URLSearchParams({seit: state.version, privat: state.privat})
+        report(state.post.length, state)
       }
     } catch {
-      // Bei Netzverlust den letzten bekannten Zähler behalten.
+      // Keep the last known count on network loss.
     } finally {
-      if (!lauf.signal.aborted) timer = setTimeout(laden, 10000)
+      if (!run.signal.aborted) timer = setTimeout(load, 10000)
     }
   }
-  function stoppen() {
+  function stop() {
     clearTimeout(timer)
-    anfrage?.abort()
-    vergleich = ''
+    request?.abort()
+    comparison = ''
   }
-  return {starten() { stoppen(); timer = setTimeout(laden, 3000) }, stoppen}
+  return {starten() { stop(); timer = setTimeout(load, 3000) }, stoppen: stop}
 }
 
-module.exports = {hinweisBetreff, neueNachrichten, neueHinweise, nachrichtMeldung, hinweisMeldung, hintergrund}
+module.exports = {hinweisBetreff: noticeSubject, newMessages, newNotices, messageStatusMessage, noticeStatusMessage, hintergrund: background}

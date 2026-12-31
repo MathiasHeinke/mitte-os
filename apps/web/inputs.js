@@ -1,52 +1,52 @@
-// Längere Eingaben bleiben beim Tippen und Einfügen vollständig erhalten.
-let hinweisNummer=0
-function laengePruefen(feld,inhalt=feld.value,grenze=Number(feld.dataset.grenze)) {
-  const zuViel=inhalt.length-grenze
-  const anker=feld.closest('.schreibfeld, .kennwort, .projekttitel')||feld
-  const bisher=feld.getAttribute('aria-errormessage')
-  let hinweis=bisher && document.getElementById(bisher)
-  if (zuViel<=0) {
-    if (hinweis) {
-      hinweis.remove()
-      feld.removeAttribute('aria-errormessage')
-      feld.removeAttribute('aria-invalid')
-      feld.setCustomValidity('')
+// Longer inputs are fully preserved when typing and pasting.
+let noticeNumber=0
+function checkLength(field,content=field.value,limit=Number(field.dataset.grenze)) {
+  const tooMany=content.length-limit
+  const anchor=field.closest('.schreibfeld, .kennwort, .projekttitel')||field
+  const previous=field.getAttribute('aria-errormessage')
+  let notice=previous && document.getElementById(previous)
+  if (tooMany<=0) {
+    if (notice) {
+      notice.remove()
+      field.removeAttribute('aria-errormessage')
+      field.removeAttribute('aria-invalid')
+      field.setCustomValidity('')
     }
     return true
   }
-  if (!hinweis) {
-    hinweis=document.createElement('span')
-    hinweis.className='laengenhinweis'
-    hinweis.id='laenge-'+(++hinweisNummer)
-    hinweis.setAttribute('role','alert')
-    anker.after(hinweis)
-    feld.setAttribute('aria-errormessage',hinweis.id)
-    feld.setAttribute('aria-invalid','true')
+  if (!notice) {
+    notice=document.createElement('span')
+    notice.className='laengenhinweis'
+    notice.id='laenge-'+(++noticeNumber)
+    notice.setAttribute('role','alert')
+    anchor.after(notice)
+    field.setAttribute('aria-errormessage',notice.id)
+    field.setAttribute('aria-invalid','true')
   }
-  const meldung=`${zuViel.toLocaleString('de-DE')} Zeichen zu viel. Bitte kürze die Eingabe auf ${grenze.toLocaleString('de-DE')} Zeichen.`
-  hinweis.textContent=meldung
-  feld.setCustomValidity(meldung)
+  const statusMessage=`${tooMany.toLocaleString('de-DE')} Zeichen zu viel. Bitte kürze die Eingabe auf ${limit.toLocaleString('de-DE')} Zeichen.`
+  notice.textContent=statusMessage
+  field.setCustomValidity(statusMessage)
   return false
 }
 
-function eingabenPruefen(bereich) {
-  let erstes
-  for (const feld of bereich.querySelectorAll('[data-grenze]')) {
-    if (!laengePruefen(feld)) erstes??=feld
+function checkInputs(area) {
+  let first
+  for (const field of area.querySelectorAll('[data-grenze]')) {
+    if (!checkLength(field)) first??=field
   }
-  return erstes
+  return first
 }
 
-for (const ereignis of ['input','change']) {
-  document.addEventListener(ereignis,({target})=>{
-    if (target.matches?.('[data-grenze]')) laengePruefen(target)
+for (const event of ['input','change']) {
+  document.addEventListener(event,({target})=>{
+    if (target.matches?.('[data-grenze]')) checkLength(target)
   },true)
 }
 document.addEventListener('submit',e=>{
-  const feld=eingabenPruefen(e.target)
-  if (!feld) return
+  const field=checkInputs(e.target)
+  if (!field) return
   e.preventDefault()
   e.stopImmediatePropagation()
-  feld.focus()
+  field.focus()
 },true)
-eingabenPruefen(document)
+checkInputs(document)

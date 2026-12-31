@@ -1,35 +1,35 @@
 import ICAL from 'ical.js'
 
-// Eine Antwort bezieht sich genau auf einen Termin und die eigene Adresse.
-// Nachrichtentext, Betreff, Links und weitere Anhänge bleiben im Empfangsdienst.
-export function kalenderantwort(brief,ziel) {
-  const von=brief.from.address.toLowerCase()
-  const dateien=brief.attachments.filter(a=>a.mimeType==='text/calendar')
-  if (!dateien.length) dateien.push(...brief.attachments.filter(a=>a.mimeType==='application/ics'))
-  if (dateien.length!==1) return
-  const {content,method}=dateien[0]
+// A response refers to exactly one event and one's own address. Message text,
+// subject, links, and other attachments stay in the receiving service.
+export function calendarReply(letter,target) {
+  const from=letter.from.address.toLowerCase()
+  const files=letter.attachments.filter(a=>a.mimeType==='text/calendar')
+  if (!files.length) files.push(...letter.attachments.filter(a=>a.mimeType==='application/ics'))
+  if (files.length!==1) return
+  const {content,method}=files[0]
   if (content.byteLength>128*1024 || (method && method!=='REPLY')) return
   try {
-    const kalender=new ICAL.Component(ICAL.parse(new TextDecoder().decode(content)))
-    const einzeln=(teil,name)=>{
-      const felder=teil.getAllProperties(name)
-      if (felder.length!==1) throw Error('Kalenderfeld fehlt oder ist mehrdeutig.')
-      return felder[0]
+    const calendar=new ICAL.Component(ICAL.parse(new TextDecoder().decode(content)))
+    const single=(part,name)=>{
+      const fields=part.getAllProperties(name)
+      if (fields.length!==1) throw Error('Kalenderfeld fehlt oder ist mehrdeutig.')
+      return fields[0]
     }
-    if (kalender.name!=='vcalendar' || einzeln(kalender,'method').getFirstValue()!=='REPLY') return
-    const termine=kalender.getAllSubcomponents('vevent')
-    if (termine.length!==1 || termine[0].hasProperty('recurrence-id')) return
-    const t=termine[0],gast=einzeln(t,'attendee')
-    if (gast.getFirstValue().toLowerCase()!=='mailto:'+von ||
-        einzeln(t,'organizer').getFirstValue().toLowerCase()!=='mailto:'+ziel) return
-    const wahl=new Map([['ACCEPTED','ja'],['DECLINED','nein'],['TENTATIVE','vielleicht']]).get(gast.getParameter('partstat'))
-    const id=/^([a-f0-9-]{36})@mitte\.de$/.exec(einzeln(t,'uid').getFirstValue())?.[1]
-    const folge=t.hasProperty('sequence')?einzeln(t,'sequence').getFirstValue():0
-    const datum=einzeln(t,'dtstamp').getFirstValue()
-    if (!wahl || !id || !Number.isSafeInteger(folge) || folge<0 || !datum.toICALString().endsWith('Z')) return
-    return {art:'termin',id,folge,von,ziel,wahl,stand:datum.toJSDate().getTime()}
+    if (calendar.name!=='vcalendar' || single(calendar,'method').getFirstValue()!=='REPLY') return
+    const events=calendar.getAllSubcomponents('vevent')
+    if (events.length!==1 || events[0].hasProperty('recurrence-id')) return
+    const t=events[0],guest=single(t,'attendee')
+    if (guest.getFirstValue().toLowerCase()!=='mailto:'+from ||
+        single(t,'organizer').getFirstValue().toLowerCase()!=='mailto:'+target) return
+    const choice=new Map([['ACCEPTED','ja'],['DECLINED','nein'],['TENTATIVE','vielleicht']]).get(guest.getParameter('partstat'))
+    const id=/^([a-f0-9-]{36})@mitte\.de$/.exec(single(t,'uid').getFirstValue())?.[1]
+    const sequence=t.hasProperty('sequence')?single(t,'sequence').getFirstValue():0
+    const date=single(t,'dtstamp').getFirstValue()
+    if (!choice || !id || !Number.isSafeInteger(sequence) || sequence<0 || !date.toICALString().endsWith('Z')) return
+    return {art:'termin',id,folge: sequence,von: from,ziel: target,wahl: choice,stand:date.toJSDate().getTime()}
   } catch {
-    // Fremde oder beschädigte Einladungen verwerfen.
+    // Discard foreign or damaged invitations.
     return undefined
   }
 }

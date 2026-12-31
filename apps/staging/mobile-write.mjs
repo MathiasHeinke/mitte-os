@@ -1,152 +1,152 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {z} from 'zod'
-import {medienart} from '../api/medien.mjs'
-import {umfrage} from '../api/umfragen.mjs'
-import lesestand from '../web/lesestand.js'
-import {laden,persoenlichSpeichern,speichern} from './daten.mjs'
-import {paket,pruefe} from './regeln.mjs'
+import {mediaKind} from '../api/media.mjs'
+import {poll} from '../api/polls.mjs'
+import readState from '../web/read-state.js'
+import {load,savePersonal,save} from './data.mjs'
+import {pkg,assertThat} from './rules.mjs'
 
-const fassung=z.number().int().positive().max(2147483646)
-const inhalt=z.string().max(100000)
-const titel=z.string().trim().min(1).max(160)
-const fragebogen=umfrage.omit({titel:true,zentral:true}).extend({frist:umfrage.shape.frist.default(null)})
-const anhang=fragebogen.extend({titel}).optional()
-const bezug=z.union([z.uuid(),z.literal('')]).optional()
-const bilder=paket.shape.bilder.optional()
+const revision=z.number().int().positive().max(2147483646)
+const content=z.string().max(100000)
+const title=z.string().trim().min(1).max(160)
+const questionnaire=poll.omit({titel:true,zentral:true}).extend({frist:poll.shape.frist.default(null)})
+const attachment=questionnaire.extend({titel: title}).optional()
+const reference=z.union([z.uuid(),z.literal('')]).optional()
+const images=pkg.shape.bilder.optional()
 const status=z.enum(['offen','arbeit','fertig','abgelehnt'])
-const felder={titel,inhalt:inhalt.optional(),person:z.string().max(48).optional(),projekt:bezug,release:bezug,
-  prioritaet:z.enum(['hoch','normal','niedrig']).optional(),status:status.optional(),bilder,umfrage:anhang}
-const befehle={
+const fields={titel: title,inhalt:content.optional(),person:z.string().max(48).optional(),projekt:reference,release:reference,
+  prioritaet:z.enum(['hoch','normal','niedrig']).optional(),status:status.optional(),bilder: images,umfrage:attachment}
+const commands={
   tasks:{
-    neu:z.strictObject(felder),
-    aendern:z.strictObject({...felder,titel:titel.optional(),fassung}),
-    status:z.strictObject({fassung,status}),
-    comments:z.strictObject({fassung,inhalt,bilder,umfrage:anhang})
+    neu:z.strictObject(fields),
+    aendern:z.strictObject({...fields,titel:title.optional(),fassung: revision}),
+    status:z.strictObject({fassung: revision,status}),
+    comments:z.strictObject({fassung: revision,inhalt: content,bilder: images,umfrage:attachment})
   },
   discussions:{
-    neu:z.strictObject({titel,inhalt,projekt:bezug,bilder,umfrage:fragebogen.optional()}),
-    replies:z.strictObject({fassung,inhalt,bilder,umfrage:anhang,antwortAuf:z.number().int().positive().optional()}),
-    vote:z.strictObject({fassung,nummer:z.number().int().nonnegative(),stimme:z.number().int().min(-1).max(1)}),
+    neu:z.strictObject({titel: title,inhalt: content,projekt:reference,bilder: images,umfrage:questionnaire.optional()}),
+    replies:z.strictObject({fassung: revision,inhalt: content,bilder: images,umfrage:attachment,antwortAuf:z.number().int().positive().optional()}),
+    vote:z.strictObject({fassung: revision,nummer:z.number().int().nonnegative(),stimme:z.number().int().min(-1).max(1)}),
     preferences:z.union([
       z.strictObject({art:z.enum(['gemerkt','abos']),aktiv:z.boolean()}),
       z.strictObject({art:z.literal('gelesen'),anzahl:z.number().int().nonnegative()})
     ])
   },
   messages:{
-    neu:z.strictObject({an:z.array(z.string().min(1).max(48)).min(1).max(500),inhalt,bilder,umfrage:anhang}),
-    read:z.strictObject({fassung})
+    neu:z.strictObject({an:z.array(z.string().min(1).max(48)).min(1).max(500),inhalt: content,bilder: images,umfrage:attachment}),
+    read:z.strictObject({fassung: revision})
   }
 }
-const bereiche={tasks:'aufgaben',discussions:'fragen',messages:'nachrichten'}
+const areas={tasks:'aufgaben',discussions:'fragen',messages:'nachrichten'}
 
-// Nur streng geprüfte Befehle vergleichen. Die Reihenfolge von JSON-Schlüsseln ist unerheblich.
-function vorgang(pool,konto,schluessel,pfad,method,befehl) {
-  z.uuid().parse(schluessel)
-  const anfrage=createHash('sha256').update(JSON.stringify([method,pfad,befehl])).digest('hex')
-  async function suchen(db) {
-    const {rows:[alt]}=await db.query('SELECT id,fassung,anfrage FROM mitte.mobil_vorgang WHERE konto=$1 AND schluessel=$2',
-      [konto,schluessel])
-    if (alt) {
-      pruefe(alt.anfrage===anfrage,409)
-      return {id:alt.id,fassung:alt.fassung}
+// Compare only strictly validated commands. The order of JSON keys is irrelevant.
+function operation(pool,account,key,path,method,command) {
+  z.uuid().parse(key)
+  const request=createHash('sha256').update(JSON.stringify([method,path,command])).digest('hex')
+  async function search(db) {
+    const {rows:[old]}=await db.query('SELECT id,fassung,anfrage FROM mitte.mobil_vorgang WHERE konto=$1 AND schluessel=$2',
+      [account,key])
+    if (old) {
+      assertThat(old.anfrage===request,409)
+      return {id:old.id,fassung:old.fassung}
     }
   }
-  async function bestaetigen(db,{id,fassung}) {
+  async function confirm(db,{id,fassung: revision}) {
     await db.query("DELETE FROM mitte.mobil_vorgang WHERE angelegt < now() - interval '7 days'")
     const r=await db.query(`INSERT INTO mitte.mobil_vorgang(konto,schluessel,anfrage,id,fassung)
-      VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[konto,schluessel,anfrage,id,fassung])
-    // Die andere Verbindung hat erst nach der ersten Abfrage bestätigt.
-    // Zurückrollen entfernt auch etwaige doppelt hochgeladene Anhänge.
-    if (!r.rowCount) throw new Wiederholung(await suchen(db))
+      VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[account,key,request,id,revision])
+    // The other connection committed only after the first query.
+    // Rolling back also removes any attachments uploaded twice.
+    if (!r.rowCount) throw new Repetition(await search(db))
   }
-  return {suchen:()=>suchen(pool),bestaetigen}
+  return {suchen:()=>search(pool),bestaetigen: confirm}
 }
 
-class Wiederholung extends Error {
-  constructor(antwort) {
+class Repetition extends Error {
+  constructor(reply) {
     super('Bereits gespeichert')
-    this.antwort=antwort
+    this.antwort=reply
   }
 }
 
-function eintrag(bereich,id,alt,aktion,daten,ich) {
-  const zeit=Date.now()
-  if (bereich==='aufgaben') {
-    if (aktion==='comments') return {...alt,kommentare:[...alt.kommentare,{...daten,zeit,person:ich}]}
-    const neu={...(alt??{id,nummer:1,inhalt:'',erstelltVon:ich,person:'',projekt:'',prioritaet:'normal',status:'offen',kommentare:[]}),...daten}
-    if (alt?.release && neu.projekt!==alt.projekt && daten.release===undefined) neu.release=''
-    return {...neu,fertig:neu.status==='fertig'}
+function entry(area,id,old,action,data,me) {
+  const time=Date.now()
+  if (area==='aufgaben') {
+    if (action==='comments') return {...old,kommentare:[...old.kommentare,{...data,zeit: time,person:me}]}
+    const fresh={...(old??{id,nummer:1,inhalt:'',erstelltVon:me,person:'',projekt:'',prioritaet:'normal',status:'offen',kommentare:[]}),...data}
+    if (old?.release && fresh.projekt!==old.projekt && data.release===undefined) fresh.release=''
+    return {...fresh,fertig:fresh.status==='fertig'}
   }
-  if (bereich==='nachrichten') {
-    if (alt) return {...alt,gelesen:[ich]}
-    const {an,...inhalt}=daten
-    return {id,zeit,von:ich,an:an.length===1?an[0]:an,...inhalt,gelesen:[]}
+  if (area==='nachrichten') {
+    if (old) return {...old,gelesen:[me]}
+    const {an: to,...content}=data
+    return {id,zeit: time,von:me,an:to.length===1?to[0]:to,...content,gelesen:[]}
   }
-  if (!alt) {
-    const {inhalt,...rest}=daten
-    return {id,grund:inhalt,zeit,entwurf:'',projekt:'',person:ich,verlauf:[],beitraege:[],...rest}
+  if (!old) {
+    const {inhalt: content,...remainder}=data
+    return {id,grund:content,zeit: time,entwurf:'',projekt:'',person:me,verlauf:[],beitraege:[],...remainder}
   }
-  if (aktion==='replies') {
-    const antwort={...daten,person:ich,zeit,anzahl:0,zustimmung:[]}
-    return {...alt,zeit,beitraege:[...alt.beitraege,antwort]}
+  if (action==='replies') {
+    const reply={...data,person:me,zeit: time,anzahl:0,zustimmung:[]}
+    return {...old,zeit: time,beitraege:[...old.beitraege,reply]}
   }
-  const ziel=daten.nummer===0?alt:alt.beitraege[daten.nummer-1]
-  pruefe(ziel && !ziel.geloescht,404)
-  for (const [feld,stimme] of [['zustimmung',1],['ablehnung',-1]]) {
-    ziel[feld]=(ziel[feld]??[]).filter(n=>n!==ich)
-    if (daten.stimme===stimme) ziel[feld].push(ich)
+  const target=data.nummer===0?old:old.beitraege[data.nummer-1]
+  assertThat(target && !target.geloescht,404)
+  for (const [field,vote] of [['zustimmung',1],['ablehnung',-1]]) {
+    target[field]=(target[field]??[]).filter(n=>n!==me)
+    if (data.stimme===vote) target[field].push(me)
   }
-  return alt
+  return old
 }
 
-function gruppenstand({profil,daten},nachricht) {
-  pruefe(nachricht.von!==profil.name,403)
-  const raeume=lesestand.gespraeche(profil,daten.nachrichten,[])
-  const gruppe=raeume.find(g=>g.verlauf.includes(nachricht))
-  pruefe(gruppe,404)
-  const bis=gruppe.verlauf.indexOf(nachricht)+1
-  const anzahl=gruppe.verlauf.slice(0,bis).filter(m=>m.von!==profil.name).length
-  return {art:'gruppe',start:gruppe.start,anzahl}
+function groupState({profil: profile,daten: data},message) {
+  assertThat(message.von!==profile.name,403)
+  const rooms=readState.gespraeche(profile,data.nachrichten,[])
+  const group=rooms.find(g=>g.verlauf.includes(message))
+  assertThat(group,404)
+  const until=group.verlauf.indexOf(message)+1
+  const count=group.verlauf.slice(0,until).filter(m=>m.von!==profile.name).length
+  return {art:'gruppe',start:group.start,anzahl: count}
 }
 
-export async function aendern({pool,live,profil,versand,speicher,senden,konto,headers,pfad,method},route,id,teil,inhalt) {
-  const aktion=teil??(id?'aendern':'neu')
-  pruefe(Object.hasOwn(befehle[route],aktion) && (!teil || !['aendern','neu'].includes(teil)),404)
-  const schema=befehle[route][aktion]
-  pruefe(method===(['neu','comments','replies'].includes(aktion)?'POST':'PUT'),405)
-  const befehl=schema.parse(inhalt)
-  const empfang=vorgang(pool,profil.id,headers['idempotency-key'],pfad,method,befehl)
-  const vorhanden=await empfang.suchen()
-  if (vorhanden) return vorhanden
+export async function change({pool,live,profil: profile,versand: delivery,speicher: storage,senden: send,konto: account,headers,pfad: path,method},route,id,part,content) {
+  const action=part??(id?'aendern':'neu')
+  assertThat(Object.hasOwn(commands[route],action) && (!part || !['aendern','neu'].includes(part)),404)
+  const schema=commands[route][action]
+  assertThat(method===(['neu','comments','replies'].includes(action)?'POST':'PUT'),405)
+  const command=schema.parse(content)
+  const receiver=operation(pool,profile.id,headers['idempotency-key'],path,method,command)
+  const existing=await receiver.suchen()
+  if (existing) return existing
 
-  const bereich=bereiche[route]
-  const {fassung=0,bilder=[],...daten}=befehl
-  // Für Gruppen zählt der Eingang bis zur gelesenen Nachricht. Sonst genügt der einzelne Eintrag.
-  const auswahl={bereiche:[bereich],id:aktion==='read'?undefined:id}
-  const stand=id?await laden(pool,profil,null,versand,false,live,auswahl):null
-  const alt=stand?.daten[bereich].find(e=>e.id===id)
-  pruefe(!id || alt,404)
-  const persoenlich=aktion==='preferences' || (aktion==='read' && Array.isArray(alt.an))
-  const vorher=stand?.fassungen[bereich+'/'+id]??0
-  const antwort={id:id??randomUUID(),fassung:persoenlich?vorher:fassung+1}
-  async function vorAenderung(db) {
-    await empfang.bestaetigen(db,antwort)
-    // Auch eine im Voraus geratene Fassung darf keinen älteren Stand zurückschreiben.
-    if (aktion!=='preferences') pruefe(fassung===vorher,409)
+  const area=areas[route]
+  const {fassung: revision=0,bilder: images=[],...data}=command
+  // For groups, the inbox counts up to the read message. Otherwise the single entry is enough.
+  const selection={bereiche:[area],id:action==='read'?undefined:id}
+  const state=id?await load(pool,profile,null,delivery,false,live,selection):null
+  const old=state?.daten[area].find(e=>e.id===id)
+  assertThat(!id || old,404)
+  const personal=action==='preferences' || (action==='read' && Array.isArray(old.an))
+  const before=state?.fassungen[area+'/'+id]??0
+  const reply={id:id??randomUUID(),fassung:personal?before:revision+1}
+  async function beforeChange(db) {
+    await receiver.bestaetigen(db,reply)
+    // Even a revision guessed in advance must not write back an older state.
+    if (action!=='preferences') assertThat(revision===before,409)
   }
   try {
-    if (persoenlich) {
-      const wunsch=aktion==='preferences'?{...daten,id}:gruppenstand(stand,alt)
-      await persoenlichSpeichern(pool,profil,wunsch,vorAenderung)
+    if (personal) {
+      const wish=action==='preferences'?{...data,id}:groupState(state,old)
+      await savePersonal(pool,profile,wish,beforeChange)
     } else {
-      if (bilder.some(b=>['pdf','video','md'].includes(medienart(b.format)))) konto.begrenzen('dateipruefung:'+profil.id,60)
-      const wert=eintrag(bereich,antwort.id,alt,aktion,daten,profil.name)
-      await speichern(pool,profil,{aenderungen:[{bereich,wert,fassung}],bilder},speicher,versand,vorAenderung)
-      void senden?.()
+      if (images.some(b=>['pdf','video','md'].includes(mediaKind(b.format)))) account.limit('dateipruefung:'+profile.id,60)
+      const value=entry(area,reply.id,old,action,data,profile.name)
+      await save(pool,profile,{aenderungen:[{bereich: area,wert: value,fassung: revision}],bilder: images},storage,delivery,beforeChange)
+      void send?.()
     }
-    return antwort
-  } catch (fehler) {
-    if (fehler instanceof Wiederholung && fehler.antwort) return fehler.antwort
-    throw fehler
+    return reply
+  } catch (error) {
+    if (error instanceof Repetition && error.antwort) return error.antwort
+    throw error
   }
 }

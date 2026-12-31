@@ -1,74 +1,74 @@
-// Ausschließlich erfundene Daten in einer eigenen lokalen Prüfdatenbank. Alle Mails bleiben im Speicher.
-import {beiAnmeldung,fassung} from '../apps/staging/teilnahme.mjs'
+// Only made-up data in a dedicated local check database. All mails stay in memory.
+import {onSignIn,revision} from '../apps/staging/participation.mjs'
 import {randomUUID} from 'node:crypto'
-import {pruefumgebung} from './pruefumgebung.mjs'
-import {lokalePruefung} from './pruefkopien.mjs'
+import {testEnvironment} from './test-environment.mjs'
+import {localCheck} from './scan-copies.mjs'
 import assert from 'node:assert/strict'
 
-import {beispiele,beispieltermine} from './vorschaudaten.mjs'
-import {videoVorschau} from './video-vorschau.mjs'
+import {examples,exampleEvents} from './preview-data.mjs'
+import {videoPreview} from './video-preview.mjs'
 
-const {video,aufnahme}=videoVorschau(process.env,process.argv.includes('--aufnahme'))
-if (aufnahme) console.log('LiveKit Cloud aktiv. Bild und Ton verlassen den Rechner. Aufnahmen bleiben im privaten Testspeicher bis zur Löschung.')
-const ende=[]
-const u=await pruefumgebung({after:fn=>ende.push(fn)},Number(process.argv[2]||4328),false,false,'127.0.0.1',undefined,video,true,true,false,aufnahme)
-u.speicher.pruefen=lokalePruefung()
-const passwort='Mitte-Roadmap-2026!'
+const {video,aufnahme: recording}=videoPreview(process.env,process.argv.includes('--aufnahme'))
+if (recording) console.log('LiveKit Cloud aktiv. Bild und Ton verlassen den Rechner. Aufnahmen bleiben im privaten Testspeicher bis zur Löschung.')
+const end=[]
+const u=await testEnvironment({after:fn=>end.push(fn)},Number(process.argv[2]||4328),false,false,'127.0.0.1',undefined,video,true,true,false,recording)
+u.speicher.pruefen=localCheck()
+const password='Mitte-Roadmap-2026!'
 const id='04abcde0-1234-41bc-beef-001122334456'
-async function beenden() {
-  for (const fn of ende.reverse()) await fn()
+async function finish() {
+  for (const fn of end.reverse()) await fn()
 }
-process.once('SIGINT',beenden)
-process.once('SIGTERM',beenden)
+process.once('SIGINT',finish)
+process.once('SIGTERM',finish)
 
 for (const name of ['Kim','Max','Lea','Jonas']) {
   const uid=randomUUID()
-  u.konten.set(uid,passwort)
+  u.konten.set(uid,password)
   u.faktoren.add(uid)
   await u.pool.query('INSERT INTO mitte.konto(mail,name,uid,verwaltung,ort,teilnahme) VALUES($1,$2,$3,$4,$5,$6)',
-    [name.toLowerCase()+'@example.org',name+' Beispiel',uid,name==='Kim',{Kim:'Berlin',Max:'Bremen',Lea:'Hamburg',Jonas:'Köln'}[name],name==='Jonas'?null:beiAnmeldung({meinungen:fassung})])
+    [name.toLowerCase()+'@example.org',name+' Beispiel',uid,name==='Kim',{Kim:'Berlin',Max:'Bremen',Lea:'Hamburg',Jonas:'Köln'}[name],name==='Jonas'?null:onSignIn({meinungen:revision})])
 }
 
-const jetzt=Date.now()-60000
-const frage={id,titel:'Was brauchen wir für unser nächstes Treffen?',person:'Max Beispiel',zeit:jetzt,projekt:'',
+const now=Date.now()-60000
+const question={id,titel:'Was brauchen wir für unser nächstes Treffen?',person:'Max Beispiel',zeit:now,projekt:'',
   grund:'Wie können wir neue Mitglieder besser einbeziehen?',verlauf:[],entwurf:'',beitraege:[
-    {person:'Lea Beispiel',zeit:jetzt+1000,anzahl:0,zustimmung:[],inhalt:'Ich übernehme die Begrüßung und zeige den Arbeitsbereich.'},
-    {person:'Kim Beispiel',zeit:jetzt+2000,anzahl:0,zustimmung:[],inhalt:'**Unser Vorschlag** für das Treffen mit [@Lea Beispiel](/os/mitglieder/3)\n\n- Kurze Vorstellungsrunde\n- [Fragen sammeln](https://example.org)'}]}
-await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('fragen',$1,1,2,$2)",[id,frage])
+    {person:'Lea Beispiel',zeit:now+1000,anzahl:0,zustimmung:[],inhalt:'Ich übernehme die Begrüßung und zeige den Arbeitsbereich.'},
+    {person:'Kim Beispiel',zeit:now+2000,anzahl:0,zustimmung:[],inhalt:'**Unser Vorschlag** für das Treffen mit [@Lea Beispiel](/os/mitglieder/3)\n\n- Kurze Vorstellungsrunde\n- [Fragen sammeln](https://example.org)'}]}
+await u.pool.query("INSERT INTO mitte.eintrag(bereich,id,fassung,autor,inhalt) VALUES ('fragen',$1,1,2,$2)",[id,question])
 await u.pool.query('UPDATE mitte.stand SET version=version+1')
 
-const personen=[null]
+const people=[null]
 for (const mail of ['kim','max','lea','jonas']) {
   const person=u.browser()
-  await person('/anmelden',{mail:mail+'@example.org',passwort})
+  await person('/anmelden',{mail:mail+'@example.org',passwort: password})
   assert.equal((await person('/zweiter-faktor',{code:'123456'})).status,303)
-  personen.push(person)
+  people.push(person)
 }
-const b=personen[1]
-const frageId=randomUUID()
-const daten={teams:[{id:'technik',name:'Technik',mitglieder:['Kim Beispiel']}],projekte:[],fragen:[]}
-beispiele(daten,frageId,true,true)
-for (const team of daten.teams) {
+const b=people[1]
+const questionId=randomUUID()
+const data={teams:[{id:'technik',name:'Technik',mitglieder:['Kim Beispiel']}],projekte:[],fragen:[]}
+examples(data,questionId,true,true)
+for (const team of data.teams) {
   team.id=randomUUID()
-  if (team.name==='Technik') daten.projekte[0].team=team.id
+  if (team.name==='Technik') data.projekte[0].team=team.id
 }
-for (const bereich of ['teams','projekte','aufgaben','fragen']) {
-  const aenderungen=daten[bereich].map(wert=>({bereich,wert,fassung:0}))
-  const r=await b('/api/stand',{bilder:[],aenderungen},1)
-  assert.equal(r.status,200,bereich+' '+r.status+' '+await r.text())
+for (const area of ['teams','projekte','aufgaben','fragen']) {
+  const changes=data[area].map(value=>({bereich: area,wert: value,fassung:0}))
+  const r=await b('/api/stand',{bilder:[],aenderungen: changes},1)
+  assert.equal(r.status,200,area+' '+r.status+' '+await r.text())
 }
-for (const [konto,auswahl] of [[2,[0,1]],[3,[0,2]]]) {
-  assert.equal((await personen[konto]('/api/umfragen/'+frageId,{vorher:[],auswahl},konto)).status,200)
+for (const [account,selection] of [[2,[0,1]],[3,[0,2]]]) {
+  assert.equal((await people[account]('/api/umfragen/'+questionId,{vorher:[],auswahl: selection},account)).status,200)
 }
-const anlegen=async(pfad,konto,befehl)=>{
-  const r=await personen[konto]('/api/termine'+pfad,{...befehl,...(befehl.fest || befehl.aktion==='festlegen') && {perMail:true}},konto)
+const create=async(path,account,command)=>{
+  const r=await people[account]('/api/termine'+path,{...command,...(command.fest || command.aktion==='festlegen') && {perMail:true}},account)
   assert.ok(r.ok,'Termin '+r.status)
   return r.json()
 }
 if (!video) console.log('Kein Videodienst eingerichtet. Die Beispiele sind Treffen vor Ort. Für Cloud-Aufnahmen mit --aufnahme und Testzugängen starten.')
-const ort=video?{art:'livekit'}:{art:'adresse',wert:'Bürgerhaus · Raum 1'}
-for (const termin of await beispieltermine(anlegen,frageId,ort,{art:'frage',id})) console.log(u.ort+'/os/termine/'+termin)
-for (const [name,art,nachricht] of [
+const place=video?{art:'livekit'}:{art:'adresse',wert:'Bürgerhaus · Raum 1'}
+for (const event of await exampleEvents(create,questionId,place,{art:'frage',id})) console.log(u.ort+'/os/termine/'+event)
+for (const [name,kind,message] of [
   ['Nora','frage','Bei welchem Thema möchtest du als Erstes mitarbeiten?'],
   ['Luca','zusage','Wir freuen uns, dass du unser Team verstärkst. Die Einladung zur Registrierung folgt separat.'],
   ['Alex','absage','Vielen Dank für deine Bewerbung. Leider können wir dir dieses Mal keinen Platz anbieten.']
@@ -76,7 +76,7 @@ for (const [name,art,nachricht] of [
   const {id}=await (await b('/api/bewerbungen',{aktion:'eingang',name:name+' Muster',mail:name.toLowerCase()+'@example.org',
     inhalt:'Ich möchte den nächsten Bürgerdialog mitorganisieren.',eingang:'2026-01-15'},1)).json()
   assert.equal((await b('/api/bewerbungen',{aktion:'pruefung',id},1)).status,200)
-  const r=await b('/api/bewerbungen/mcp?app=Beispielassistent',{id,stand:2,art,nachricht},1)
+  const r=await b('/api/bewerbungen/mcp?app=Beispielassistent',{id,stand:2,art: kind,nachricht: message},1)
   assert.equal(r.status,200)
 }
 console.log(u.ort+'/os/frage/'+id)

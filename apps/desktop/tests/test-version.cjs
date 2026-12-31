@@ -1,9 +1,13 @@
 const {existsSync} = require('node:fs')
 const {join, resolve} = require('node:path')
 
-const pfad = resolve(process.env.MITTE_TEST_APP || join(__dirname, '..'))
-// Die ausgelieferten Windows-Betas 1 und 2 sowie ältere Macs öffnen direkt die Anmeldung.
-const symbolwahl = existsSync(join(pfad, 'profil.cjs')) ||
-  (process.platform === 'darwin' && existsSync(join(pfad, 'profil-mac.cjs')))
+const path = resolve(process.env.MITTE_TEST_APP || join(__dirname, '..'))
+// Versions released before the rename still carry the German file names.
+const contains = (...names) => names.some(name => existsSync(join(path, name)))
+// The shipped Windows betas 1 and 2 and older Macs open the login directly.
+const iconChoice = contains('profile.cjs', 'profil.cjs') ||
+  (process.platform === 'darwin' && contains('profile-mac.cjs', 'profil-mac.cjs'))
 
-module.exports = {pfad, symbolwahl}
+module.exports = {pfad: path, symbolwahl: iconChoice, contains,
+  windowPage: contains('window.html') ? '/window.html' : '/fenster.html',
+  searchPage: contains('search.html') ? '/search.html' : '/suche.html'}

@@ -1,215 +1,217 @@
-// Dasselbe Menüverhalten für @-Verweise und die Empfängersuche.
-function vorschlaegeAusrichten(liste,ort) {
-  // Auf dem Telefon verkleinert die Tastatur nur den sichtbaren Ausschnitt.
-  const sicht = window.visualViewport || {offsetLeft:0,offsetTop:0,width:innerWidth,height:innerHeight}
-  const abstand = 6, rand = 8
-  const darunter = sicht.offsetTop+sicht.height-rand-ort.unten-abstand
-  const darueber = ort.oben-abstand-sicht.offsetTop-rand
-  liste.style.maxHeight = ''
-  liste.style.maxWidth = sicht.width-2*rand+'px'
-  const hoehe = liste.offsetHeight
-  const nachUnten = darunter>=hoehe || darunter>=darueber
-  const platz = Math.max(0,Math.min(hoehe,nachUnten ? darunter : darueber))
-  liste.style.maxHeight = platz+'px'
-  liste.style.top = (nachUnten ? ort.unten+abstand : ort.oben-abstand-platz)+'px'
-  liste.style.left = Math.max(sicht.offsetLeft+rand,Math.min(ort.links,sicht.offsetLeft+sicht.width-rand-liste.offsetWidth))+'px'
+// The same menu behavior for @ references and the recipient
+// search.
+function alignSuggestions(list,place) {
+  // On the phone, the keyboard only shrinks the visible area.
+  const view = window.visualViewport || {offsetLeft:0,offsetTop:0,width:innerWidth,height:innerHeight}
+  const distance = 6, edge = 8
+  const below = view.offsetTop+view.height-edge-place.unten-distance
+  const above = place.oben-distance-view.offsetTop-edge
+  list.style.maxHeight = ''
+  list.style.maxWidth = view.width-2*edge+'px'
+  const height = list.offsetHeight
+  const toBottom = below>=height || below>=above
+  const space = Math.max(0,Math.min(height,toBottom ? below : above))
+  list.style.maxHeight = space+'px'
+  list.style.top = (toBottom ? place.unten+distance : place.oben-distance-space)+'px'
+  list.style.left = Math.max(view.offsetLeft+edge,Math.min(place.links,view.offsetLeft+view.width-edge-list.offsetWidth))+'px'
 }
 
-// Verweise auf Mitglieder und Seiten stehen als Markdown-Link im Text, zum Beispiel [@Kim](/os/mitglieder/1).
-// Das @ am Anfang des Linktexts kennzeichnet sie. Es gilt die Kennung in der Adresse, angezeigt wird der aktuelle Name oder Titel.
-const verweise = (() => {
-  const seitenarten = {
-    wissen:{liste:()=>daten.dokumente, titel:a=>a.fassungen.at(-1).titel, symbol:()=>'buch', art:()=>'Dokumentation'},
-    projekt:{liste:()=>projekte, titel:p=>p.titel, symbol:p=>projektmotiv(p), art:()=>'Projekt'},
-    aufgabe:{liste:()=>aufgaben, titel:a=>a.titel, symbol:()=>'aufgaben', art:a=>kuerzel(a)},
-    frage:{liste:()=>fragen, titel:f=>f.titel, symbol:()=>'diskussion', art:f=>istAbgeschlossen(f)?'Abgeschlossen':'Offene Frage'},
-    entscheidung:{liste:()=>fragen.filter(f=>beschluss(f)), titel:f=>f.titel, symbol:()=>'entscheidung', art:()=>'Entscheidung'},
-    feedback:{liste:()=>daten.feedback||[], titel:t=>t.titel, symbol:()=>'chat', art:()=>'Feedback'},
-    teams:{liste:()=>daten.teams, titel:t=>t.name, symbol:()=>'teams', art:()=>'Team'}
+// References to members and pages are stored in the text as Markdown links, for example [@Kim](/os/mitglieder/1). The @ at the
+// start of the link text marks them. The ID in the address counts, the current name or title is shown.
+const references = (() => {
+  const pageKinds = {
+    wissen:{liste:()=>data.dokumente, titel:a=>a.fassungen.at(-1).titel, symbol:()=>'buch', art:()=>'Dokumentation'},
+    projekt:{liste:()=>projects, titel:p=>p.titel, symbol:p=>projectMotif(p), art:()=>'Projekt'},
+    aufgabe:{liste:()=>tasks, titel:a=>a.titel, symbol:()=>'aufgaben', art:a=>shortcut(a)},
+    frage:{liste:()=>questions, titel:f=>f.titel, symbol:()=>'diskussion', art:f=>isCompleted(f)?'Abgeschlossen':'Offene Frage'},
+    entscheidung:{liste:()=>questions.filter(f=>resolution(f)), titel:f=>f.titel, symbol:()=>'entscheidung', art:()=>'Entscheidung'},
+    feedback:{liste:()=>data.feedback||[], titel:t=>t.titel, symbol:()=>'chat', art:()=>'Feedback'},
+    teams:{liste:()=>data.teams, titel:t=>t.name, symbol:()=>'teams', art:()=>'Team'}
   }
 
-  // Ein gelöschtes Ziel behält den Titel, der im Text steht.
-  function anzeige(adresse,linktext) {
-    const [,art,id] = /^\/os\/([a-z]+)\/([^/?#]+)$/.exec(adresse) || []
-    if (art==='mitglieder') {
-      const konto = daten.konten.find(k => String(k.konto)===id)
-      return {titel:konto ? '@'+konto.name : linktext}
+  // A deleted target keeps the title that is in the text.
+  function display(address,linktext) {
+    const [,kind,id] = /^\/os\/([a-z]+)\/([^/?#]+)$/.exec(address) || []
+    if (kind==='mitglieder') {
+      const account = data.konten.find(k => String(k.konto)===id)
+      return {titel:account ? '@'+account.name : linktext}
     }
-    if (!Object.hasOwn(seitenarten,art)) return null
-    const {liste,titel,symbol} = seitenarten[art]
-    const eintrag = liste().find(e => e.id===id)
-    return eintrag ? {titel:titel(eintrag), symbol:symbol(eintrag)} : {titel:linktext.slice(1)}
+    if (!Object.hasOwn(pageKinds,kind)) return null
+    const {liste: list,titel: title,symbol: icon} = pageKinds[kind]
+    const entry = list().find(e => e.id===id)
+    return entry ? {titel:title(entry), symbol:icon(entry)} : {titel:linktext.slice(1)}
   }
 
-  function treffer(wert) {
-    const suche = wert.toLowerCase()
-    const rang = titel => {
-      const name = titel.toLowerCase()
-      return name===suche ? 0 : name.startsWith(suche) ? 1 : name.includes(' '+suche) ? 2 : 3
+  function match(value) {
+    const search = value.toLowerCase()
+    const rank = title => {
+      const name = title.toLowerCase()
+      return name===search ? 0 : name.startsWith(search) ? 1 : name.includes(' '+search) ? 2 : 3
     }
-    const auswahl = (liste,anzahl) => liste.sort((a,b) => rang(a.titel)-rang(b.titel)).slice(0,anzahl)
+    const selection = (list,count) => list.sort((a,b) => rank(a.titel)-rank(b.titel)).slice(0,count)
       .map(e => ({...e, titel:e.titel.replace(/\s+/g,' ')}))
-    const mitglieder = daten.konten.filter(k => k.status==='aktiv' && k.konto && k.name.toLowerCase().includes(suche))
-      .map(k => ({gruppe:'Mitglieder', ziel:'mitglieder/'+k.konto, titel:k.name, motiv:bild(k.name), art:''}))
-    const seiten = Object.entries(seitenarten).flatMap(([bereich,{liste,titel,symbol,art}]) => liste()
-      // Eine entschiedene Frage erscheint einmal, und zwar als Entscheidung.
-      .filter(e => (bereich!=='frage' || !beschluss(e)) && (titel(e).toLowerCase().includes(suche) ||
-        bereich==='aufgabe' && /\d/.test(suche) && kuerzel(e).toLowerCase().startsWith(suche)))
-      .map(e => ({gruppe:'Seiten', ziel:bereich+'/'+e.id, titel:titel(e), motiv:icon(symbol(e),16), art:art(e)})))
-    return [...auswahl(mitglieder,5), ...auswahl(seiten,8)]
+    const members = data.konten.filter(k => k.status==='aktiv' && k.konto && k.name.toLowerCase().includes(search))
+      .map(k => ({gruppe:'Mitglieder', ziel:'mitglieder/'+k.konto, titel:k.name, motiv:image(k.name), art:''}))
+    const pages = Object.entries(pageKinds).flatMap(([area,{liste: list,titel: title,symbol: symbolIcon,art: kind}]) => list()
+      // A decided question appears once, namely as a decision.
+      .filter(e => (area!=='frage' || !resolution(e)) && (title(e).toLowerCase().includes(search) ||
+        area==='aufgabe' && /\d/.test(search) && shortcut(e).toLowerCase().startsWith(search)))
+      .map(e => ({gruppe:'Seiten', ziel:area+'/'+e.id, titel:title(e), motiv:icon(symbolIcon(e),16), art:kind(e)})))
+    return [...selection(members,5), ...selection(pages,8)]
   }
-  const alsMarkdown = ({ziel,titel}) => `[@${titel.replace(/[\\[\]*_`~<&]/g,'\\$&')}](/os/${ziel})`
+  const asMarkdown = ({ziel: target,titel: title}) => `[@${title.replace(/[\\[\]*_`~<&]/g,'\\$&')}](/os/${target})`
 
-  // Vor dem @ darf nichts stehen, was zu einer E-Mail-Adresse, einem Link oder einem fertigen Verweis gehört.
-  function eingabe(feld) {
-    const ende = feld.selectionStart
-    if (ende!==feld.selectionEnd) return null
-    const fund = /(?:^|[^\p{L}\p{N}_.+%/[-])@((?:[^\s@][^\n@]{0,79})?)$/u.exec(feld.value.slice(Math.max(0,ende-100),ende))
-    return fund && {anfang:ende-fund[1].length-1, ende, suche:fund[1]}
+  // Nothing that belongs to an email address, a link or a finished reference may precede the @.
+  function input(field) {
+    const end = field.selectionStart
+    if (end!==field.selectionEnd) return null
+    const finding = /(?:^|[^\p{L}\p{N}_.+%/[-])@((?:[^\s@][^\n@]{0,79})?)$/u.exec(field.value.slice(Math.max(0,end-100),end))
+    return finding && {anfang:end-finding[1].length-1, ende: end, suche:finding[1]}
   }
 
-  // Position eines Zeichens im Textfeld. Ein unsichtbares Abbild bricht die Zeilen an denselben Stellen um.
-  function stelle(feld,index) {
-    const flaeche=eingabeflaeche(feld)
-    if (flaeche!==feld) {
-      const rahmen=flaeche.getBoundingClientRect()
-      const zeichen=feld.editor.zeichenPosition(index)
-      // Auch während des Neuzeichnens nur die sichtbare Schreibfläche als Bezug verwenden.
-      const ort=zeichen?.height && zeichen.bottom>rahmen.top && zeichen.top<rahmen.bottom?zeichen:rahmen
-      return {oben:ort.top,unten:ort.bottom,links:ort.left}
+  // Position of a character in the text field. An invisible mirror wraps lines at the same places.
+  function place(field,index) {
+    const surface=inputArea(field)
+    if (surface!==field) {
+      const frame=surface.getBoundingClientRect()
+      const sign=field.editor.charPosition(index)
+      // Even during a re-render, only use the visible writing area as the reference.
+      const place=sign?.height && sign.bottom>frame.top && sign.top<frame.bottom?sign:frame
+      return {oben:place.top,unten:place.bottom,links:place.left}
     }
-    const stil = getComputedStyle(feld)
-    const abbild = document.createElement('div')
+    const style = getComputedStyle(field)
+    const image = document.createElement('div')
     for (const name of ['font','letterSpacing','wordSpacing','lineHeight','tabSize','textIndent','padding','borderWidth','borderStyle']) {
-      abbild.style[name] = stil[name]
+      image.style[name] = style[name]
     }
-    Object.assign(abbild.style,{position:'fixed',top:'0',left:'0',visibility:'hidden',boxSizing:'border-box',
-      width:feld.offsetWidth+'px',whiteSpace:'pre-wrap',overflowWrap:'break-word'})
-    const marke = document.createElement('span')
-    marke.textContent = feld.value.slice(index).split(/\s/,1)[0] || '@'
-    abbild.append(feld.value.slice(0,index),marke)
-    document.body.append(abbild)
-    const zeichen = marke.getClientRects()[0]
-    const aussen = abbild.getBoundingClientRect()
-    abbild.remove()
-    const rahmen = feld.getBoundingClientRect()
-    const oben = Math.min(Math.max(rahmen.top+zeichen.top-aussen.top-feld.scrollTop,rahmen.top),rahmen.bottom-zeichen.height)
-    return {links:rahmen.left+zeichen.left-aussen.left, oben, unten:oben+zeichen.height}
+    Object.assign(image.style,{position:'fixed',top:'0',left:'0',visibility:'hidden',boxSizing:'border-box',
+      width:field.offsetWidth+'px',whiteSpace:'pre-wrap',overflowWrap:'break-word'})
+    const marker = document.createElement('span')
+    marker.textContent = field.value.slice(index).split(/\s/,1)[0] || '@'
+    image.append(field.value.slice(0,index),marker)
+    document.body.append(image)
+    const sign = marker.getClientRects()[0]
+    const outside = image.getBoundingClientRect()
+    image.remove()
+    const frame = field.getBoundingClientRect()
+    const top = Math.min(Math.max(frame.top+sign.top-outside.top-field.scrollTop,frame.top),frame.bottom-sign.height)
+    return {links:frame.left+sign.left-outside.left, oben: top, unten:top+sign.height}
   }
 
-  // Höchstens eine Suche ist offen. Beim Neuzeichnen der Seite verschwindet die Liste mit ihrem Textfeld.
-  let suche = null
-  const eingabeflaeche=feld=>feld.editor && !feld.editor.ansicht.hidden?feld.editor.ansicht:feld
-  function schliessen() {
-    if (!suche) return
-    const {feld,liste,ende} = suche
-    suche = null
-    ende.abort()
-    liste.remove()
-    for (const el of [feld,feld.editor?.ansicht]) {
+  // At most one search is open. When the page re-renders, the list disappears along with its text field.
+  let search = null
+  const inputArea=field=>field.editor && !field.editor.ansicht.hidden?field.editor.ansicht:field
+  function closeEntry() {
+    if (!search) return
+    const {feld: field,liste: list,ende: end} = search
+    search = null
+    end.abort()
+    list.remove()
+    for (const el of [field,field.editor?.ansicht]) {
       for (const name of ['aria-controls','aria-activedescendant','aria-autocomplete']) el?.removeAttribute(name)
     }
   }
-  function ausrichten() {
-    if (!suche) return
-    const {feld,liste,anfang} = suche
-    if (!feld.isConnected) return schliessen()
-    vorschlaegeAusrichten(liste,stelle(feld,anfang))
+  function align() {
+    if (!search) return
+    const {feld: field,liste: list,anfang: start} = search
+    if (!field.isConnected) return closeEntry()
+    alignSuggestions(list,place(field,start))
   }
-  function markieren(index) {
-    const {feld,liste,eintraege} = suche
-    suche.marke = (index+eintraege.length)%eintraege.length
-    liste.querySelector('[aria-selected="true"]')?.setAttribute('aria-selected','false')
-    const eintrag = $('#verweis-'+suche.marke)
-    eintrag.setAttribute('aria-selected','true')
-    eingabeflaeche(feld).setAttribute('aria-activedescendant',eintrag.id)
-    eintrag.scrollIntoView({block:'nearest'})
+  function mark(index) {
+    const {feld: field,liste: list,eintraege: entries} = search
+    search.marke = (index+entries.length)%entries.length
+    list.querySelector('[aria-selected="true"]')?.setAttribute('aria-selected','false')
+    const entry = $('#verweis-'+search.marke)
+    entry.setAttribute('aria-selected','true')
+    inputArea(field).setAttribute('aria-activedescendant',entry.id)
+    entry.scrollIntoView({block:'nearest'})
   }
-  function uebernehmen(index) {
-    const {feld,einfuegen,anfang,position,eintraege} = suche
-    schliessen()
-    // Eine offene Texteingabe des Telefons würde den Suchtext sonst noch einmal einsetzen.
-    if (feld.dataset.eingabe) eingabeflaeche(feld).blur()
-    feld.setSelectionRange(anfang,position)
-    const abstand = /^[\s.,;:!?)]/.test(feld.value.slice(position)) ? '' : ' '
-    einfuegen(alsMarkdown(eintraege[index])+abstand)
+  function adopt(index) {
+    const {feld: field,einfuegen: insert,anfang: start,position,eintraege: entries} = search
+    closeEntry()
+    // Otherwise an open text composition on the phone would insert the search text again.
+    if (field.dataset.eingabe) inputArea(field).blur()
+    field.setSelectionRange(start,position)
+    const distance = /^[\s.,;:!?)]/.test(field.value.slice(position)) ? '' : ' '
+    insert(asMarkdown(entries[index])+distance)
   }
-  function oeffnen(feld,einfuegen,ziel) {
-    const fund = eingabe(feld)
-    if (fund?.anfang!==Number(feld.dataset.verworfen)) delete feld.dataset.verworfen
-    const eintraege = fund && !feld.dataset.verworfen ? treffer(fund.suche) : []
-    if (!eintraege.length) return schliessen()
-    if (suche?.feld!==feld) {
-      schliessen()
-      const liste = document.createElement('div')
-      liste.id = 'verweissuche'
-      liste.setAttribute('role','listbox')
-      liste.setAttribute('aria-label','Mitglieder und Seiten')
-      liste.setAttribute('popover','manual')
-      feld.closest('.schreibfeld').append(liste)
-      liste.showPopover?.()
-      // Der Fokus bleibt im Textfeld, auch wenn jemand einen Eintrag anklickt oder antippt.
-      liste.onmousedown = e => e.preventDefault()
-      liste.onpointermove = e => {
-        const nummer = e.target.closest('[role=option]')?.dataset.nummer
-        if (nummer && e.pointerType==='mouse' && Number(nummer)!==suche.marke) markieren(Number(nummer))
+  function openEntry(field,insert,target) {
+    const finding = input(field)
+    if (finding?.anfang!==Number(field.dataset.verworfen)) delete field.dataset.verworfen
+    const entries = finding && !field.dataset.verworfen ? match(finding.suche) : []
+    if (!entries.length) return closeEntry()
+    if (search?.feld!==field) {
+      closeEntry()
+      const list = document.createElement('div')
+      list.id = 'verweissuche'
+      list.setAttribute('role','listbox')
+      list.setAttribute('aria-label','Mitglieder und Seiten')
+      list.setAttribute('popover','manual')
+      field.closest('.schreibfeld').append(list)
+      list.showPopover?.()
+      // Focus stays in the text field, even when someone clicks or taps an entry.
+      list.onmousedown = e => e.preventDefault()
+      list.onpointermove = e => {
+        const number = e.target.closest('[role=option]')?.dataset.nummer
+        if (number && e.pointerType==='mouse' && Number(number)!==search.marke) mark(Number(number))
       }
-      liste.onclick = e => {
-        const eintrag = e.target.closest('[role=option]')
-        if (eintrag) uebernehmen(Number(eintrag.dataset.nummer))
+      list.onclick = e => {
+        const entry = e.target.closest('[role=option]')
+        if (entry) adopt(Number(entry.dataset.nummer))
       }
-      const ende = new AbortController()
-      const {signal} = ende
-      window.addEventListener('scroll',e => { if (e.target!==liste) ausrichten() },{capture:true,signal})
-      for (const ereignis of ['resize','scroll']) window.visualViewport?.addEventListener(ereignis,ausrichten,{signal})
-      suche = {feld,einfuegen,liste,ende}
-      eingabeflaeche(feld).setAttribute('aria-autocomplete','list')
-      eingabeflaeche(feld).setAttribute('aria-controls',liste.id)
+      const end = new AbortController()
+      const {signal} = end
+      window.addEventListener('scroll',e => { if (e.target!==list) align() },{capture:true,signal})
+      for (const event of ['resize','scroll']) window.visualViewport?.addEventListener(event,align,{signal})
+      search = {feld: field,einfuegen: insert,liste: list,ende: end}
+      inputArea(field).setAttribute('aria-autocomplete','list')
+      inputArea(field).setAttribute('aria-controls',list.id)
     }
-    Object.assign(suche,{anfang:fund.anfang, position:fund.ende, eintraege})
-    const nummern = new Map(eintraege.map((e,i) => [e,i]))
-    suche.liste.innerHTML = Object.entries(Object.groupBy(eintraege,e => e.gruppe)).map(([gruppe,liste]) =>
-      `<div role="group" aria-label="${gruppe}"><div class="verweisgruppe" aria-hidden="true">${gruppe}</div>${liste.map(e =>
-        `<div role="option" id="verweis-${nummern.get(e)}" data-nummer="${nummern.get(e)}" aria-selected="false">
+    Object.assign(search,{anfang:finding.anfang, position:finding.ende, eintraege: entries})
+    const numbers = new Map(entries.map((e,i) => [e,i]))
+    search.liste.innerHTML = Object.entries(Object.groupBy(entries,e => e.gruppe)).map(([group,list]) =>
+      `<div role="group" aria-label="${group}"><div class="verweisgruppe" aria-hidden="true">${group}</div>${list.map(e =>
+        `<div role="option" id="verweis-${numbers.get(e)}" data-nummer="${numbers.get(e)}" aria-selected="false">
           <span class="verweismotiv" aria-hidden="true">${e.motiv}</span><span class="verweistitel">${text(e.titel)}</span>${e.art?`<small>${text(e.art)}</small>`:''}
         </div>`).join('')}</div>`).join('')
-    ausrichten()
-    markieren(Math.max(0,eintraege.findIndex(e => e.ziel===ziel)))
+    align()
+    mark(Math.max(0,entries.findIndex(e => e.ziel===target)))
   }
 
-  function verbinden(feld,einfuegen,ansicht) {
-    for (const ziel of [feld,ansicht].filter(Boolean)) {
-      ziel.addEventListener('compositionstart',() => feld.dataset.eingabe='offen')
-      ziel.addEventListener('compositionend',() => delete feld.dataset.eingabe)
-      // Telefone melden fast jeden Buchstaben als laufende Texteingabe. Deshalb zählt hier auch isComposing.
-      ziel.addEventListener('input',e => { if (e.isTrusted) oeffnen(feld,einfuegen) })
-      ziel.addEventListener('verweissuche',e => oeffnen(feld,einfuegen,e.detail))
-      ziel.addEventListener('blur',schliessen)
-      ziel.addEventListener('click',() => { if (suche) oeffnen(feld,einfuegen) })
-      ziel.addEventListener('keyup',e => {
-        if (suche && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) oeffnen(feld,einfuegen)
+  function connect(field,insert,view) {
+    for (const target of [field,view].filter(Boolean)) {
+      target.addEventListener('compositionstart',() => field.dataset.eingabe='offen')
+      target.addEventListener('compositionend',() => delete field.dataset.eingabe)
+      // Phones report almost every letter as an ongoing text composition. That is why isComposing counts
+      // here too.
+      target.addEventListener('input',e => { if (e.isTrusted) openEntry(field,insert) })
+      target.addEventListener('verweissuche',e => openEntry(field,insert,e.detail))
+      target.addEventListener('blur',closeEntry)
+      target.addEventListener('click',() => { if (search) openEntry(field,insert) })
+      target.addEventListener('keyup',e => {
+        if (search && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) openEntry(field,insert)
       })
-      ziel.addEventListener('keydown',e => {
-        if (suche?.feld!==feld || e.isComposing) return
+      target.addEventListener('keydown',e => {
+        if (search?.feld!==field || e.isComposing) return
         if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) {
-          if (e.key==='Enter') schliessen()
+          if (e.key==='Enter') closeEntry()
           return
         }
-        const schritt = {ArrowDown:1,ArrowUp:-1}[e.key]
-        if (!schritt && !['Enter','Tab','Escape'].includes(e.key)) return
+        const step = {ArrowDown:1,ArrowUp:-1}[e.key]
+        if (!step && !['Enter','Tab','Escape'].includes(e.key)) return
         e.preventDefault()
         e.stopPropagation()
-        if (schritt) markieren(suche.marke+schritt)
+        if (step) mark(search.marke+step)
         else if (e.key==='Escape') {
-          // Nach Escape bleibt die Suche für dieses @ geschlossen.
-          feld.dataset.verworfen = suche.anfang
-          schliessen()
-        } else uebernehmen(suche.marke)
+          // After Escape, the search stays closed for this @.
+          field.dataset.verworfen = search.anfang
+          closeEntry()
+        } else adopt(search.marke)
       })
     }
   }
-  // Neue Daten zeichnen die Seite neu. Eine offene Suche geht danach an derselben Stelle weiter.
-  const offen = () => suche && suche.eintraege[suche.marke].ziel
-  const fortsetzen = (feld,ziel) => feld?.dispatchEvent(new CustomEvent('verweissuche',{detail:ziel}))
-  return {anzeige,treffer,eingabe,alsMarkdown,verbinden,offen,fortsetzen}
+  // New data re-renders the page. An open search then continues at the same place.
+  const isOpen = () => search && search.eintraege[search.marke].ziel
+  const resume = (field,target) => field?.dispatchEvent(new CustomEvent('verweissuche',{detail:target}))
+  return {display,treffer: match,eingabe: input,asMarkdown,verbinden: connect,offen: isOpen,resume}
 })()

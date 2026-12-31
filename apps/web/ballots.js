@@ -1,30 +1,30 @@
-const abstimmungen=(()=>{
-  function liste(beendet=false) {
-    const jetzt=Date.now()
-    return fragen.filter(f=>f.umfrage?.zentral && (istAbgeschlossen(f) || f.umfrage.frist<=jetzt)===beendet)
-      .sort((a,b)=>(beendet?-1:1)*(a.umfrage.frist-b.umfrage.frist))
+const ballots=(()=>{
+  function list(ended=false) {
+    const now=Date.now()
+    return questions.filter(f=>f.umfrage?.zentral && (isCompleted(f) || f.umfrage.frist<=now)===ended)
+      .sort((a,b)=>(ended?-1:1)*(a.umfrage.frist-b.umfrage.frist))
   }
-  function zeilen(fragen) {
-    return `<div class="liste">${fragen.map(f=>{
-      const ende=istAbgeschlossen(f)?Math.min(f.verlauf.at(-1).zeit,f.umfrage.frist):f.umfrage.frist
-      const datum=new Date(ende).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})
+  function lines(questions) {
+    return `<div class="liste">${questions.map(f=>{
+      const end=isCompleted(f)?Math.min(f.verlauf.at(-1).zeit,f.umfrage.frist):f.umfrage.frist
+      const date=new Date(end).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})
       return `<a class="reihe" href="/os/frage/${f.id}?aus=abstimmungen">
         <span class="ergebnis">${icon('vergleich',18)}</span>
         <span class="beschreibung"><strong>${text(f.titel)}</strong>
-          <small>${projektname(f.projekt)} · ${ende>Date.now()?'Bis':'Beendet am'} ${datum} · ${f.umfrage.ohneNamen?'Namen ausgeblendet':'Namen sichtbar'}</small>
+          <small>${projectName(f.projekt)} · ${end>Date.now()?'Bis':'Beendet am'} ${date} · ${f.umfrage.ohneNamen?'Namen ausgeblendet':'Namen sichtbar'}</small>
         </span>${icon('rechts',16)}</a>`
     }).join('') || '<p class="leer">Hier gibt es gerade keine Abstimmungen.</p>'}</div>`
   }
-  function ueberschrift() {
-    const aktiv=seite==='entscheidungen'?'entscheidungen':id==='beendet'?'abstimmungen/beendet':'abstimmungen'
-    return kopf('Abstimmungen',`<a class="primaer" href="/os/frage/neu?abstimmung=1&amp;aus=abstimmungen">${icon('plus',16)} Neue Abstimmung</a>`)+
+  function heading() {
+    const active=page==='entscheidungen'?'entscheidungen':id==='beendet'?'abstimmungen/beendet':'abstimmungen'
+    return header('Abstimmungen',`<a class="primaer" href="/os/frage/neu?abstimmung=1&amp;aus=abstimmungen">${icon('plus',16)} Neue Abstimmung</a>`)+
       `<div class="reiter">${[['abstimmungen','Aktiv'],['abstimmungen/beendet','Beendet'],['entscheidungen','Entscheidungen']]
-        .map(([ziel,titel])=>`<a href="/os/${ziel}" ${ziel===aktiv?'aria-current="page"':''}>${titel}</a>`).join('')}</div>`
+        .map(([target,title])=>`<a href="/os/${target}" ${target===active?'aria-current="page"':''}>${title}</a>`).join('')}</div>`
   }
   function start() {
-    const offen=liste()
-    return offen.length?`<section>${abschnitt('Aktive Abstimmungen','<a class="weiter" href="/os/abstimmungen">Alle ansehen →</a>')}${zeilen(offen.slice(0,3))}</section>`:''
+    const isOpen=list()
+    return isOpen.length?`<section>${section('Aktive Abstimmungen','<a class="weiter" href="/os/abstimmungen">Alle ansehen →</a>')}${lines(isOpen.slice(0,3))}</section>`:''
   }
-  return {start,kopf:ueberschrift,seite:()=>ueberschrift()+
-    '<p class="leise">Hier sammeln wir Meinungsbilder für alle Mitglieder. Entscheidungen halten wir gesondert fest.</p>'+zeilen(liste(id==='beendet'))}
+  return {start,kopf:heading,seite:()=>heading()+
+    '<p class="leise">Hier sammeln wir Meinungsbilder für alle Mitglieder. Entscheidungen halten wir gesondert fest.</p>'+lines(list(id==='beendet'))}
 })()

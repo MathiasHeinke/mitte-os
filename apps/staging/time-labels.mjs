@@ -1,33 +1,33 @@
-// Der Browser kann noch eine frühere, lokal geschätzte Zeit mitsenden.
-// Bestehende Zeiten bleiben unverändert, auch bei einer Textkorrektur.
-const listen=['beitraege','kommentare','verlauf','fassungen']
-export function bisherigeZeiten(wert,alt) {
-  if (!alt) return
-  for (const feld of listen) {
-    if (!Array.isArray(wert[feld])) continue
-    for (const [i,v] of (alt[feld]||[]).entries()) {
-      if (typeof wert[feld][i]?.zeit==='number') wert[feld][i].zeit=v.zeit
+// The browser may still send an earlier, locally estimated time.
+// Existing times remain unchanged, even on a text correction.
+const lists=['beitraege','kommentare','verlauf','fassungen']
+export function previousTimes(value,old) {
+  if (!old) return
+  for (const field of lists) {
+    if (!Array.isArray(value[field])) continue
+    for (const [i,v] of (old[field]||[]).entries()) {
+      if (typeof value[field][i]?.zeit==='number') value[field][i].zeit=v.zeit
     }
   }
-  if (alt.hilfe && typeof wert.hilfe?.zeit==='number') wert.hilfe.zeit=alt.hilfe.zeit
-  const neuerEintrag=listen.some(k=>(wert[k]?.length||0)>(alt[k]?.length||0))
-  if (!neuerEintrag && typeof wert.zeit==='number' && Math.abs(alt.zeit-wert.zeit)<60000) wert.zeit=alt.zeit
+  if (old.hilfe && typeof value.hilfe?.zeit==='number') value.hilfe.zeit=old.hilfe.zeit
+  const newEntry=lists.some(k=>(value[k]?.length||0)>(old[k]?.length||0))
+  if (!newEntry && typeof value.zeit==='number' && Math.abs(old.zeit-value.zeit)<60000) value.zeit=old.zeit
 }
 
-export function zeitVergeben(e,alt,jetzt=Date.now()) {
-  const zeiten=[]
-  function setzen(o,feld='',i=0) {
-    if (o.zeit!==jetzt) zeiten.push([feld,i,o.zeit,jetzt])
-    o.zeit=jetzt
+export function assignTime(e,old,now=Date.now()) {
+  const times=[]
+  function set(o,field='',i=0) {
+    if (o.zeit!==now) times.push([field,i,o.zeit,now])
+    o.zeit=now
   }
-  let neu=!alt
-  for (const feld of listen) {
-    for (let i=alt?.[feld]?.length||0;i<(e[feld]?.length||0);i++) {
-      setzen(e[feld][i],feld,i)
-      neu=true
+  let fresh=!old
+  for (const field of lists) {
+    for (let i=old?.[field]?.length||0;i<(e[field]?.length||0);i++) {
+      set(e[field][i],field,i)
+      fresh=true
     }
   }
-  if (e.hilfe && !alt?.hilfe) setzen(e.hilfe,'hilfe')
-  if (e.zeit && neu) setzen(e)
-  return zeiten
+  if (e.hilfe && !old?.hilfe) set(e.hilfe,'hilfe')
+  if (e.zeit && fresh) set(e)
+  return times
 }

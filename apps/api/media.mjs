@@ -1,57 +1,58 @@
 import {fileTypeFromBuffer} from 'file-type'
 
-// Dieselben Arten wie in apps/web/dateiarten.js, hier als verbindliche Prüfung.
-const arten={
+// The same types as in apps/web/file-types.js, here as a binding check.
+const kinds={
   bild:['image/png','image/jpeg','image/webp','image/avif','image/gif'],
   video:['video/mp4','video/webm','video/quicktime'],
   pdf:['application/pdf'],
   md:['text/markdown']
 }
-export const medienformate=Object.values(arten).flat()
-export const medienart=format=>Object.keys(arten).find(art=>arten[art].includes(format))
-export const markdownGrenze=1024*1024
+export const mediaFormats=Object.values(kinds).flat()
+export const mediaKind=format=>Object.keys(kinds).find(kind=>kinds[kind].includes(format))
+export const markdownLimit=1024*1024
 
-// Für Textdateien gibt es keine Kennung am Dateianfang. Nur vollständig lesbares UTF-8 gilt.
-function istText(puffer) {
-  if (puffer.length>markdownGrenze || puffer.includes(0)) return false
-  try { return !!new TextDecoder('utf-8',{fatal:true}).decode(puffer).trim() } catch { return false }
+// Text files have no signature at the start of the file. Only fully readable UTF-8 is
+// accepted.
+function isText(buffer) {
+  if (buffer.length>markdownLimit || buffer.includes(0)) return false
+  try { return !!new TextDecoder('utf-8',{fatal:true}).decode(buffer).trim() } catch { return false }
 }
 
-// Für beide Dienste gelten dieselben Dateitypen. PDFs brauchen auch einen
-// abgeschlossenen Dokumentverweis. Die Vorschau zeichnet nur die Seiten.
-export async function formatPasst(format,puffer) {
-  if (!medienart(format)) return false
-  if (format==='text/markdown') return istText(puffer)
+// The same file types apply to both services. PDFs also need a complete
+// document reference. The preview only draws the pages.
+export async function formatMatches(format,buffer) {
+  if (!mediaKind(format)) return false
+  if (format==='text/markdown') return isText(buffer)
   if (format==='application/pdf' && (
-    !/^%PDF-[12]\.\d/.test(puffer.subarray(0,8).toString('latin1')) ||
-    !/startxref\s+\d+\s+%%EOF\s*$/.test(puffer.subarray(-1024).toString('latin1'))
+    !/^%PDF-[12]\.\d/.test(buffer.subarray(0,8).toString('latin1')) ||
+    !/startxref\s+\d+\s+%%EOF\s*$/.test(buffer.subarray(-1024).toString('latin1'))
   )) return false
-  const typ=await fileTypeFromBuffer(puffer).catch(()=>null)
-  return typ?.mime===format
+  const type=await fileTypeFromBuffer(buffer).catch(()=>null)
+  return type?.mime===format
 }
 
-// Safari fordert bei Videos oft erst einen kleinen Ausschnitt an.
-export function mediumSenden(req,res,format,inhalt) {
-  const daten=Buffer.from(inhalt)
-  let status=200,teil=daten
-  const art=medienart(format)
-  if (['pdf','md'].includes(art)) {
-    res.setHeader('Content-Disposition','attachment; filename="Dokument.'+art+'"')
+// For videos, Safari often requests just a small range first.
+export function sendMedium(req,res,format,content) {
+  const data=Buffer.from(content)
+  let status=200,part=data
+  const kind=mediaKind(format)
+  if (['pdf','md'].includes(kind)) {
+    res.setHeader('Content-Disposition','attachment; filename="Dokument.'+kind+'"')
     res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; sandbox")
   }
   res.setHeader('Accept-Ranges','bytes')
-  const bereich=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'')
-  if (bereich && (bereich[1] || bereich[2])) {
-    const start=bereich[1]?Number(bereich[1]):Math.max(0,daten.length-Number(bereich[2]))
-    const ende=bereich[1] && bereich[2]?Math.min(Number(bereich[2]),daten.length-1):daten.length-1
-    if (start>ende) {
-      res.writeHead(416,{'Content-Range':'bytes */'+daten.length})
+  const area=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'')
+  if (area && (area[1] || area[2])) {
+    const start=area[1]?Number(area[1]):Math.max(0,data.length-Number(area[2]))
+    const end=area[1] && area[2]?Math.min(Number(area[2]),data.length-1):data.length-1
+    if (start>end) {
+      res.writeHead(416,{'Content-Range':'bytes */'+data.length})
       return res.end()
     }
-    res.setHeader('Content-Range',`bytes ${start}-${ende}/${daten.length}`)
-    teil=daten.subarray(start,ende+1)
+    res.setHeader('Content-Range',`bytes ${start}-${end}/${data.length}`)
+    part=data.subarray(start,end+1)
     status=206
   }
-  res.writeHead(status,{'Content-Type':art==='md'?format+'; charset=utf-8':format,'Content-Length':teil.length})
-  res.end(teil)
+  res.writeHead(status,{'Content-Type':kind==='md'?format+'; charset=utf-8':format,'Content-Length':part.length})
+  res.end(part)
 }

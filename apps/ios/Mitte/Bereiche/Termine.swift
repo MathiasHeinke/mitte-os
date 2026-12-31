@@ -231,7 +231,7 @@ private struct TerminPlanen: View {
     private func einladungSenden(_ daten: JSON) async {
         guard modell.phase == .bereit, !auftrag.aktiv else { return }
         let schluessel = entwurf
-        // Schon vor dem POST sichern, falls eine Versionsprüfung den Bildschirm schließt.
+        // Save even before the POST, in case a version check closes the screen.
         if let kopie = try? JSONEncoder().encode(daten) {
             modell.entwuerfe[schluessel] = String(decoding: kopie, as: UTF8.self)
         }
@@ -254,8 +254,8 @@ private struct TerminPlanen: View {
     }
 }
 
-// Erst nach der Freigabe durch den Server wird iCalendar zum Teilen angeboten.
-// Die App speichert die private Gästeliste dafür nicht im Dateisystem.
+// iCalendar is offered for sharing only after approval by the server. The app
+// does not store the private guest list in the file system for this.
 private struct Einladungsdatei: Transferable {
     let inhalt: Data
     static var transferRepresentation: some TransferRepresentation {

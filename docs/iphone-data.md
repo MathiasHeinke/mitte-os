@@ -1,6 +1,6 @@
 # iPhone-Datenzugriff und Rückfallprüfung
 
-[OpenAPI-Vertrag](api/ios-v1.yaml) · [Zugang und Mindestversion](iphone-zugang.md) · [Datenzugriff](../apps/staging/mobil-daten.mjs) · [Prüfung mit drei Testkonten](../tests/mobil-daten.staging.mjs)
+[OpenAPI-Vertrag](api/ios-v1.yaml) · [Zugang und Mindestversion](iphone-access.md) · [Datenzugriff](../apps/staging/mobile-data.mjs) · [Prüfung mit drei Testkonten](../tests/mobile-data.staging.mjs)
 
 ## Zugriff und sichtbare Inhalte
 
@@ -12,7 +12,7 @@ Alle folgenden Pfade beginnen mit `/api/v1/`. Jede Fachanfrage braucht eine gül
 - `events` und `events/{id}/calendar` sind auf den Einladungskreis begrenzt. Der Kalenderexport enthält keine Teilnehmeradressen. `calls` und `calls/{id}` zeigen nur eigene Anrufe. Liste und Einzelansicht liefern keine Raumzugänge.
 - Listen liefern `eintraege` und bei Bedarf einen `cursor`. Diesen beim nächsten Abruf mit denselben Filtern übergeben. Standard sind 30 Einträge, maximal 100. Bei einem ungültigen Cursor die Liste neu laden. Bei zeitlich sortierten Listen können neue Beiträge die Reihenfolge ändern.
 
-**Entwurf MIT-154.** Ohne [aktuelle Einwilligung](inhaltsschutz.md#teilnahme-und-widerruf) antwortet der Dienst beim Lesen und Schreiben im Arbeitsbereich mit `412 CONSENT_REQUIRED`. Die Geräteverwaltung bleibt erreichbar. Die Entscheidung erfolgt in MITTE OS im Web. Eine Gerätefreigabe oder die frühere Bestätigung für einen einzelnen Beitrag genügt dafür nicht.
+**Entwurf MIT-154.** Ohne [aktuelle Einwilligung](content-protection.md#teilnahme-und-widerruf) antwortet der Dienst beim Lesen und Schreiben im Arbeitsbereich mit `412 CONSENT_REQUIRED`. Die Geräteverwaltung bleibt erreichbar. Die Entscheidung erfolgt in MITTE OS im Web. Eine Gerätefreigabe oder die frühere Bestätigung für einen einzelnen Beitrag genügt dafür nicht.
 
 ## Schreibaktionen und Wiederholungen
 
@@ -43,22 +43,22 @@ Bilder und Dateien gehen zusammen mit dem Beitrag an den Server. Die vorhandenen
 
 ## Freigabe und Rückfall
 
-Die additive Migration [011](../apps/staging/migrationen/011_mobil.sql) legt Gerätefreigaben an. [012](../apps/staging/migrationen/012_mobil_vorgaenge.sql) ergänzt Empfangsbestätigungen mit Zeilenschutz. Bestehende Facheinträge bleiben unverändert. Änderungen der gemeinsamen Datenbank brauchen [eine gesonderte Freigabe mit Sicherung und Wiederherstellungsweg](freigabe.md). Der gemeinsame Staging-Dienst enthält echte Daten und dient hier keinem iPhone-Test.
+Die additive Migration [011](../apps/staging/migrations/011_mobile.sql) legt Gerätefreigaben an. [012](../apps/staging/migrations/012_mobile_operations.sql) ergänzt Empfangsbestätigungen mit Zeilenschutz. Bestehende Facheinträge bleiben unverändert. Änderungen der gemeinsamen Datenbank brauchen [eine gesonderte Freigabe mit Sicherung und Wiederherstellungsweg](approval.md). Der gemeinsame Staging-Dienst enthält echte Daten und dient hier keinem iPhone-Test.
 
-Bei einem Rückfall die App-Routen deaktivieren und den bisherigen Dienst mit dem erweiterten Schema betreiben. Die Tabellen erhalten. Nur auf einen Stand mit [aktivem Meldeschutz](inhaltsschutz.md#vor-einer-freigabe) zurückgehen. Die frühere Fachlogik kann die Einträge weiterhin lesen und ändern. Der bisherige Dienst stellt selbst keine iPhone-API bereit. Nach Wiederaktivierung Mindestversion und Gerätesitzungen erneut prüfen.
+Bei einem Rückfall die App-Routen deaktivieren und den bisherigen Dienst mit dem erweiterten Schema betreiben. Die Tabellen erhalten. Nur auf einen Stand mit [aktivem Meldeschutz](content-protection.md#vor-einer-freigabe) zurückgehen. Die frühere Fachlogik kann die Einträge weiterhin lesen und ändern. Der bisherige Dienst stellt selbst keine iPhone-API bereit. Nach Wiederaktivierung Mindestversion und Gerätesitzungen erneut prüfen.
 
 ### Lokal nachprüfen
 
-Die [isolierte PostgreSQL-Instanz aus CONTRIBUTING](../CONTRIBUTING.md#lokal-prüfen) verwenden. Der Test legt je Fall eine eigene Datenbank an. `umstellung.staging.mjs` prüft die Migration vom früheren Schema, Wiederholung und Prüfsummen.
+Die [isolierte PostgreSQL-Instanz aus CONTRIBUTING](../CONTRIBUTING.md#lokal-prüfen) verwenden. Der Test legt je Fall eine eigene Datenbank an. `transition.staging.mjs` prüft die Migration vom früheren Schema, Wiederholung und Prüfsummen.
 
-Der [Rückfalltest](../tests/iphone-rueckfall.mjs) war mit der Datenlogik aus `origin/main` bei `53412e02d01e9949c1f96d55f8f9f227ea737def` erfolgreich. Die iPhone-API legte eine Testaufgabe an. Der bisherige Code setzte sie auf „In Arbeit“. Danach schloss der API-Client die Aufgabe ab und der bisherige Code las Fassung 3.
+Der [Rückfalltest](../tests/iphone-fallback.mjs) war mit der Datenlogik aus `origin/main` bei `53412e02d01e9949c1f96d55f8f9f227ea737def` erfolgreich. Die iPhone-API legte eine Testaufgabe an. Der bisherige Code setzte sie auf „In Arbeit“. Danach schloss der API-Client die Aufgabe ab und der bisherige Code las Fassung 3.
 
 ```sh
-node --test tests/mobil-daten.staging.mjs tests/umstellung.staging.mjs tests/kontoloeschung.staging.mjs
+node --test tests/mobile-data.staging.mjs tests/transition.staging.mjs tests/account-deletion.staging.mjs
 ALT=$(mktemp -d)
 git archive 53412e02d01e9949c1f96d55f8f9f227ea737def apps/api apps/staging apps/web apps/desktop/medien | tar -xf - -C "$ALT"
 ln -s "$PWD/node_modules" "$ALT/node_modules"
-node tests/iphone-rueckfall.mjs "$ALT"
+node tests/iphone-fallback.mjs "$ALT"
 ```
 
 Der [Browservergleich](../tests/iphone-browser.mjs) prüft den HTTP-Ablauf mit echter Weboberfläche. Für Video werden lokale Zugangsberechtigungen und die Ablehnung eines dritten Kontos geprüft. Bild, Ton und Unterbrechungen bleiben auf zwei echten Geräten zu testen.

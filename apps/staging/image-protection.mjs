@@ -1,24 +1,25 @@
 import sharp from 'sharp'
-import {pruefe} from './regeln.mjs'
+import {assertThat} from './rules.mjs'
 
-// Die Quelle bleibt beim Austausch erhalten, bis das neue Bild geprüft ist.
-export async function bereinigen(puffer,format) {
-  const typ=format.split('/')[1]
-  pruefe(['png','jpeg','webp','gif','avif'].includes(typ),415)
-  let ausgabe
+// During the replacement, the source is kept until the new image has been
+// checked.
+export async function purge(buffer,format) {
+  const type=format.split('/')[1]
+  assertThat(['png','jpeg','webp','gif','avif'].includes(type),415)
+  let output
   try {
-    const bild=sharp(puffer,{animated:true,limitInputPixels:50000000})
-    const meta=await bild.metadata()
-    pruefe(meta.width*meta.height<=50000000,413)
-    // Aus Pixeln neu erzeugen. Auch unbekannte Textfelder und angehängte Daten entfallen.
-    // Bei PNG pro Zeile den günstigsten Filter wählen. Die Pixel bleiben unverändert.
-    const optionen=typ==='png'?{adaptiveFiltering:true}:
-      typ==='jpeg'?{quality:96,chromaSubsampling:'4:4:4'}:
-      ['webp','avif'].includes(typ)?{lossless:true}:{}
-    ausgabe=await bild.autoOrient().toFormat(typ,optionen).toBuffer()
-    const neu=await sharp(ausgabe,{animated:true}).metadata()
-    pruefe((neu.pages||1)===(meta.pages||1) && !neu.exif && !neu.xmp && !neu.iptc,415)
-  } catch (e) { pruefe(false,e.status===413?413:415) }
-  pruefe(ausgabe.length<=10*1024*1024,413)
-  return ausgabe
+    const image=sharp(buffer,{animated:true,limitInputPixels:50000000})
+    const meta=await image.metadata()
+    assertThat(meta.width*meta.height<=50000000,413)
+    // Regenerate from pixels. Unknown text fields and appended data are also dropped. For
+    // PNG, choose the cheapest filter per row. The pixels stay unchanged.
+    const options=type==='png'?{adaptiveFiltering:true}:
+      type==='jpeg'?{quality:96,chromaSubsampling:'4:4:4'}:
+      ['webp','avif'].includes(type)?{lossless:true}:{}
+    output=await image.autoOrient().toFormat(type,options).toBuffer()
+    const fresh=await sharp(output,{animated:true}).metadata()
+    assertThat((fresh.pages||1)===(meta.pages||1) && !fresh.exif && !fresh.xmp && !fresh.iptc,415)
+  } catch (e) { assertThat(false,e.status===413?413:415) }
+  assertThat(output.length<=10*1024*1024,413)
+  return output
 }

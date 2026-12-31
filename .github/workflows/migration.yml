@@ -52,7 +52,7 @@ jobs:
     name: ${{ inputs.migrationen && 'Nach Freigabe anwenden' || 'Nach Freigabe nur lesen' }}
     needs: vorschau
     runs-on: ubuntu-24.04
-    # Die Umgebung verlangt eine Freigabe und gibt die Geheimnisse nur auf main heraus.
+    # The environment requires an approval and only hands out the secrets on main.
     environment: datenbank
     timeout-minutes: 10
     permissions:
@@ -78,7 +78,7 @@ jobs:
         run: |
           export MITTE_SICHERUNG_TAG="$(TZ=Europe/Berlin date +%F)"
           if [[ -z "$MITTE_FREIGABE" ]]; then
-            node apps/staging/wartung.mjs --pruefen
+            node apps/staging/maintenance.mjs --pruefen
           else
-            node apps/staging/wartung.mjs --anwenden
+            node apps/staging/maintenance.mjs --anwenden
           fi

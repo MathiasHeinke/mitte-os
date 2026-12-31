@@ -1,181 +1,181 @@
-// Teams und persönliche Gespräche in MITTE OS.
-const gemeinsam = (() => {
-  const teamentwuerfe = new Map()
-  const nachrichtentwuerfe = new Map()
-  const schluessel = ziel => JSON.stringify([profil().name,ziel])
-  const {direkt} = nachrichtenregeln
-  const darfBearbeiten = team => profil().verwaltung || team.mitglieder.includes(profil().name)
-  const projektliste = team => daten.projekte.filter(p => p.team === team.id)
+// Teams and personal conversations in MITTE OS.
+const shared = (() => {
+  const teamDrafts = new Map()
+  const messageDrafts = new Map()
+  const accessKey = target => JSON.stringify([profile().name,target])
+  const {direkt: direct} = messageRules
+  const mayEdit = team => profile().verwaltung || team.mitglieder.includes(profile().name)
+  const projectList = team => data.projekte.filter(p => p.team === team.id)
 
-  function initialisieren() {
-    const [lea, jonas, sara, david, paul] = personen.map(p => p[1])
-    daten.teams ??= [
+  function initialize() {
+    const [lea, jonas, sara, david, paul] = people.map(p => p[1])
+    data.teams ??= [
       {id:'produkt', name:'Produkt', mitglieder:[lea, paul, jonas]},
       {id:'technik', name:'Technik', mitglieder:[jonas, david, lea]},
       {id:'forschung', name:'Forschung', mitglieder:[sara, paul, lea]}
     ]
-    daten.nachrichten ??= []
+    data.nachrichten ??= []
   }
 
   function teamEditor(team) {
-    const vorlage = teamentwuerfe.get(schluessel(team?.id || 'neu')) || team
-    const auswahl = vorlage?.mitglieder || [profil().name]
+    const template = teamDrafts.get(accessKey(team?.id || 'neu')) || team
+    const selection = template?.mitglieder || [profile().name]
     return `<form id="team-editor" class="objekt-editor" data-id="${team?.id || 'neu'}" aria-label="${team ? 'Team bearbeiten' : 'Neues Team'}">
-      <input class="objekttitel" name="titel" aria-label="Teamname" placeholder="Teamname" required data-grenze="48" autocomplete="off" value="${text(vorlage?.name || '')}">
+      <input class="objekttitel" name="titel" aria-label="Teamname" placeholder="Teamname" required data-grenze="48" autocomplete="off" value="${text(template?.name || '')}">
       <fieldset class="teamwahl"><legend>Mitglieder</legend>
-        ${teamnamen().map(name => `<label><input type="checkbox" name="mitglied" value="${text(name)}" ${auswahl.includes(name)?'checked':''}>${bild(name)}${text(name)}</label>`).join('')}
+        ${teamNames().map(name => `<label><input type="checkbox" name="mitglied" value="${text(name)}" ${selection.includes(name)?'checked':''}>${image(name)}${text(name)}</label>`).join('')}
       </fieldset>
       <div class="aktionen">
-        ${knopf('team-abbrechen','Abbrechen',team?.id || 'neu','weiter')}
+        ${buttonElement('team-abbrechen','Abbrechen',team?.id || 'neu','weiter')}
         <button type="submit" class="primaer">${team ? 'Speichern' : 'Team erstellen'}</button>
       </div>
     </form>`
   }
 
-  function teamEingabe(formular) {
-    const id = formular.dataset.id
-    const key = schluessel(id)
-    const team = daten.teams.find(t => t.id === id)
-    const stand = teamentwuerfe.get(key)?.stand || JSON.stringify(team)
-    const titel = formular.elements.titel
-    const werte = () => ({
-      name:titel.value, mitglieder:new FormData(formular).getAll('mitglied'), stand
+  function teamInput(form) {
+    const id = form.dataset.id
+    const key = accessKey(id)
+    const team = data.teams.find(t => t.id === id)
+    const state = teamDrafts.get(key)?.stand || JSON.stringify(team)
+    const title = form.elements.titel
+    const values = () => ({
+      name:title.value, mitglieder:new FormData(form).getAll('mitglied'), stand: state
     })
-    formular.oninput = () => teamentwuerfe.set(key, werte())
-    formular.onkeydown = e => {
+    form.oninput = () => teamDrafts.set(key, values())
+    form.onkeydown = e => {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's') && !e.isComposing) {
         e.preventDefault()
-        formular.requestSubmit()
+        form.requestSubmit()
       }
     }
-    formular.onsubmit = e => {
+    form.onsubmit = e => {
       e.preventDefault()
       e.stopPropagation()
-      if (key !== schluessel(id)) return
-      if (team && !darfBearbeiten(team)) return hinweis('Du kannst dieses Team nicht mehr bearbeiten.')
-      if (JSON.stringify(team) !== stand) return hinweis('Das Team wurde geändert. Verwirf den Entwurf über „Abbrechen“ und öffne das Team erneut.')
-      const name = titel.value.trim()
-      if (!name) return titel.focus()
-      const mitglieder = werte().mitglieder.filter(n => teamnamen().includes(n))
-      if (!mitglieder.length) return hinweis('Bitte wähle mindestens ein Mitglied aus.')
-      if (daten.teams.some(t => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) {
-        titel.focus()
-        return hinweis('Diesen Teamnamen gibt es schon.')
+      if (key !== accessKey(id)) return
+      if (team && !mayEdit(team)) return notice('Du kannst dieses Team nicht mehr bearbeiten.')
+      if (JSON.stringify(team) !== state) return notice('Das Team wurde geändert. Verwirf den Entwurf über „Abbrechen“ und öffne das Team erneut.')
+      const name = title.value.trim()
+      if (!name) return title.focus()
+      const members = values().mitglieder.filter(n => teamNames().includes(n))
+      if (!members.length) return notice('Bitte wähle mindestens ein Mitglied aus.')
+      if (data.teams.some(t => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) {
+        title.focus()
+        return notice('Diesen Teamnamen gibt es schon.')
       }
-      if (!profil().verwaltung && !team && !mitglieder.includes(profil().name)) {
-        return hinweis('Wähle auch dich selbst aus, damit du das neue Team verwalten kannst.')
+      if (!profile().verwaltung && !team && !members.includes(profile().name)) {
+        return notice('Wähle auch dich selbst aus, damit du das neue Team verwalten kannst.')
       }
-      const aktuell = team || {id:neuId()}
-      Object.assign(aktuell, {name, mitglieder})
-      if (!team) daten.teams.push(aktuell)
-      teamentwuerfe.delete(key)
-      sichern()
-      ersetzeSeite(mitEinstieg('teams/' + aktuell.id))
+      const current = team || {id:newId()}
+      Object.assign(current, {name, mitglieder: members})
+      if (!team) data.teams.push(current)
+      teamDrafts.delete(key)
+      backUp()
+      replacePage(withOnboarding('teams/' + current.id))
     }
-    fokusBeiEinstieg(titel)
+    focusOnOnboarding(title)
   }
 
-  const mitglied = nummer => daten.konten.find(k => k.status === 'aktiv' && k.konto && String(k.konto) === nummer)
-  const profilBearbeiten = (inhalt, stil) => `<a class="${stil}" href="/os/konto/profil?aus=mitglieder" aria-label="Mein Profil bearbeiten" title="Mein Profil bearbeiten">${inhalt}</a>`
-  const teamlinks = name => daten.teams.filter(t => t.mitglieder.includes(name))
+  const member = number => data.konten.find(k => k.status === 'aktiv' && k.konto && String(k.konto) === number)
+  const editProfile = (content, style) => `<a class="${style}" href="/os/konto/profil?aus=mitglieder" aria-label="Mein Profil bearbeiten" title="Mein Profil bearbeiten">${content}</a>`
+  const teamlinks = name => data.teams.filter(t => t.mitglieder.includes(name))
     .map(t => `<a href="/os/teams/${text(t.id)}?aus=mitglieder">${text(t.name)}</a>`).join(' · ')
 
-  const karmaAnzeige = zahl => `<span class="karma" title="Punkte aus Stimmen anderer Mitglieder für Diskussionen und Antworten">${icon('hoch',15)}${punktzahl(zahl)}</span>`
+  const karmaDisplay = number => `<span class="karma" title="Punkte aus Stimmen anderer Mitglieder für Diskussionen und Antworten">${icon('hoch',15)}${score(number)}</span>`
 
-  function profilvorschau(e) {
+  function profilePreview(e) {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false
     const link=e.target.closest('.urheber a.profilverweis, .beitragskopf a.profilverweis, .nachricht a.profilverweis')
-    const konto=link && mitglied(link.pathname.split('/').pop())
-    if (!konto) return false
+    const account=link && member(link.pathname.split('/').pop())
+    if (!account) return false
     e.preventDefault()
-    const fenster=document.createElement('dialog')
-    fenster.className='profilvorschau'
-    fenster.setAttribute('aria-labelledby','profilname')
-    fenster.innerHTML=`<button type="button" aria-label="Profilvorschau schließen" autofocus>${icon('schliessen',18)}</button>
-      <h2 class="zeile mitgliedsname" id="profilname">${bild(konto.name)}<span>${text(konto.name)}</span></h2>
-      <p>${[konto.verwaltung?'Admin':'Mitglied',text(konto.ort||''),karmaAnzeige(karma(konto.name))].filter(Boolean).join(' · ')}</p>
-      ${konto.beitrag?`<p class="unterstuetzung">${text(konto.beitrag)}</p>`:''}
+    const view=document.createElement('dialog')
+    view.className='profilvorschau'
+    view.setAttribute('aria-labelledby','profilname')
+    view.innerHTML=`<button type="button" aria-label="Profilvorschau schließen" autofocus>${icon('schliessen',18)}</button>
+      <h2 class="zeile mitgliedsname" id="profilname">${image(account.name)}<span>${text(account.name)}</span></h2>
+      <p>${[account.verwaltung?'Admin':'Mitglied',text(account.ort||''),karmaDisplay(karma(account.name))].filter(Boolean).join(' · ')}</p>
+      ${account.beitrag?`<p class="unterstuetzung">${text(account.beitrag)}</p>`:''}
       <a class="textlink" href="${text(link.pathname)}">Vollständiges Profil öffnen →</a>`
-    fenster.onclick=ereignis=>{
-      const r=fenster.getBoundingClientRect()
-      const aussen=ereignis.clientX<r.left || ereignis.clientX>r.right || ereignis.clientY<r.top || ereignis.clientY>r.bottom
-      if (ereignis.target.closest('button, a') || aussen) fenster.close()
+    view.onclick=event=>{
+      const r=view.getBoundingClientRect()
+      const outside=event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom
+      if (event.target.closest('button, a') || outside) view.close()
     }
-    fenster.onclose=()=>fenster.remove()
-    document.body.append(fenster)
-    fenster.showModal()
+    view.onclose=()=>view.remove()
+    document.body.append(view)
+    view.showModal()
     return true
   }
 
-  function mitgliedsprofil(konto) {
-    const angaben = [['Rolle', konto.verwaltung ? 'Admin' : 'Mitglied'], ['Karma', karmaAnzeige(karma(konto.name))], ['Ort', text(konto.ort || '')],
-      ['Teams', teamlinks(konto.name)], ['Unterstützung', konto.beitrag ? beitraege.mitLinks(konto.beitrag) : '']].filter(([,wert]) => wert)
-    const liste = eintraege => `<dl class="profilangaben">${eintraege.map(([titel,wert]) => `<div><dt>${titel}</dt><dd>${wert}</dd></div>`).join('')}</dl>`
-    const vorstellung=fragen.filter(f=>f.vorstellung && f.person===konto.name).sort((a,b)=>b.zeit-a.zeit)[0]
-    if (vorstellung) angaben.push(['Vorstellung',`<a class="textlink" href="/os/frage/${vorstellung.id}/vorstellungen">${text(vorstellung.titel)}</a>`])
-    angaben.push(['Erstellt',`<a class="textlink" href="/os/fragen/erstellt/${konto.konto}">Diskussionen</a> · <a class="textlink" href="/os/aufgaben/erstellt/${konto.konto}">Aufgaben</a>`])
-    const kontakt = kontaktliste(konto.kontakt)
-    const [profilId,profilFassung]=profil().meldeprofile?.[konto.konto]??[]
-    const aktion = konto.konto === profil().id
-      ? profilBearbeiten(icon('stift',16) + 'Mein Profil bearbeiten', 'zeile sekundaer')
-      : `<div class="zeile">${meldestelle.flagge('profil',profilId,konto.name,0,profilFassung)}${anrufe.taste(konto.konto,konto.name)}<a class="zeile sekundaer" href="/os/${direkt(konto.name)}">${icon('post',16)}Nachricht schreiben</a></div>`
-    return kopf(`<span class="zeile mitgliedsname">${bild(konto.name)}<span>${text(konto.name)}</span></span>`, aktion) +
-      liste(angaben) + (kontakt.length ? abschnitt('Kontakt und Links') + liste(kontakt) : '')
+  function memberProfile(account) {
+    const details = [['Rolle', account.verwaltung ? 'Admin' : 'Mitglied'], ['Karma', karmaDisplay(karma(account.name))], ['Ort', text(account.ort || '')],
+      ['Teams', teamlinks(account.name)], ['Unterstützung', account.beitrag ? posts.withLinks(account.beitrag) : '']].filter(([,value]) => value)
+    const list = entries => `<dl class="profilangaben">${entries.map(([title,value]) => `<div><dt>${title}</dt><dd>${value}</dd></div>`).join('')}</dl>`
+    const introduction=questions.filter(f=>f.vorstellung && f.person===account.name).sort((a,b)=>b.zeit-a.zeit)[0]
+    if (introduction) details.push(['Vorstellung',`<a class="textlink" href="/os/frage/${introduction.id}/vorstellungen">${text(introduction.titel)}</a>`])
+    details.push(['Erstellt',`<a class="textlink" href="/os/fragen/erstellt/${account.konto}">Diskussionen</a> · <a class="textlink" href="/os/aufgaben/erstellt/${account.konto}">Aufgaben</a>`])
+    const contact = contactList(account.kontakt)
+    const [profileId,profileRevision]=profile().meldeprofile?.[account.konto]??[]
+    const action = account.konto === profile().id
+      ? editProfile(icon('stift',16) + 'Mein Profil bearbeiten', 'zeile sekundaer')
+      : `<div class="zeile">${toastRegion.flag('profil',profileId,account.name,0,profileRevision)}${calls.taste(account.konto,account.name)}<a class="zeile sekundaer" href="/os/${direct(account.name)}">${icon('post',16)}Nachricht schreiben</a></div>`
+    return header(`<span class="zeile mitgliedsname">${image(account.name)}<span>${text(account.name)}</span></span>`, action) +
+      list(details) + (contact.length ? section('Kontakt und Links') + list(contact) : '')
   }
 
   const alphabet=new Intl.Collator('de',{sensitivity:'accent',numeric:true})
-  const standardsortierung={spalte:'Name',richtung:1}
-  let ansicht
-  function mitgliedersortierungZuruecksetzen() {
-    if (ansicht) Object.assign(ansicht,standardsortierung)
+  const defaultSorting={spalte:'Name',richtung:1}
+  let view
+  function resetMemberSorting() {
+    if (view) Object.assign(view,defaultSorting)
   }
 
-  function spaltenkopf(titel) {
-    return `<th scope="col"><button type="button" data-sortieren="${titel}" title="Nach ${titel} sortieren">${titel}${icon('hoch',15)}</button></th>`
+  function columnHeader(title) {
+    return `<th scope="col"><button type="button" data-sortieren="${title}" title="Nach ${title} sortieren">${title}${icon('hoch',15)}</button></th>`
   }
 
-  function personenliste(namen, zuordnung) {
-    const spalten = ['Rolle', 'Karma', 'Ort']
-    const stand = karmastand()
-    if (zuordnung) spalten.push('Teams', 'Unterstützung (optional)')
-    const konten = new Map(daten.konten.filter(k=>k.status==='aktiv').map(k=>[k.name,k]))
-    const mitPost = namen.some(name => (zuordnung || name !== profil().name) && konten.has(name))
-    const zeilen = namen.map(name => {
-      const ich = name === profil().name
-      const konto = konten.get(name)
-      const rolle = konto?.verwaltung ? 'Admin' : 'Mitglied'
-      const punkte = stand.get(name) || 0
-      const felder = [rolle, karmaAnzeige(punkte), text(konto?.ort || '–')]
-      if (zuordnung) {
-        felder.push(teamlinks(name) || '<span class="leise">Kein Team</span>', konto?.beitrag ? beitraege.mitLinks(konto.beitrag) : '–')
+  function personList(names, association) {
+    const columns = ['Rolle', 'Karma', 'Ort']
+    const state = karmaState()
+    if (association) columns.push('Teams', 'Unterstützung (optional)')
+    const accounts = new Map(data.konten.filter(k=>k.status==='aktiv').map(k=>[k.name,k]))
+    const withMail = names.some(name => (association || name !== profile().name) && accounts.has(name))
+    const lines = names.map(name => {
+      const me = name === profile().name
+      const account = accounts.get(name)
+      const role = account?.verwaltung ? 'Admin' : 'Mitglied'
+      const points = state.get(name) || 0
+      const fields = [role, karmaDisplay(points), text(account?.ort || '–')]
+      if (association) {
+        fields.push(teamlinks(name) || '<span class="leise">Kein Team</span>', account?.beitrag ? posts.withLinks(account.beitrag) : '–')
       }
-      const anzeige = text(name) + (ich ? ' <span class="leise">(du)</span>' : '')
-      const schreiben = !konto ? '' : ich ? (zuordnung ? profilBearbeiten(icon('stift',16),'schreiben') : '') : `<a class="schreiben" href="/os/${direkt(name)}" aria-label="Nachricht an ${text(name)}" title="Nachricht an ${text(name)}">${icon('post',16)}</a>`
-      const werte = zuordnung ? ` data-leseziel="${text(name)}" data-ort="${text(konto?.ort||'')}" data-rolle="${rolle}" data-karma="${punkte}"` : ''
-      return `<tr class="personenreihe"${werte}>
-        <th scope="row"><div class="zeile">${profilverweis(name,anzeige,konto)}
+      const display = text(name) + (me ? ' <span class="leise">(du)</span>' : '')
+      const write = !account ? '' : me ? (association ? editProfile(icon('stift',16),'schreiben') : '') : `<a class="schreiben" href="/os/${direct(name)}" aria-label="Nachricht an ${text(name)}" title="Nachricht an ${text(name)}">${icon('post',16)}</a>`
+      const values = association ? ` data-leseziel="${text(name)}" data-ort="${text(account?.ort||'')}" data-rolle="${role}" data-karma="${points}"` : ''
+      return `<tr class="personenreihe"${values}>
+        <th scope="row"><div class="zeile">${profileReference(name,display,account)}
           <button type="button" class="angaben" aria-label="Alle Angaben zu ${text(name)}" title="Alle Angaben zu ${text(name)}" aria-expanded="false" hidden>${icon('unten',16)}</button>
         </div></th>
-        ${felder.map((wert,i) => `<td><span class="feldname" aria-hidden="true">${spalten[i]}</span><div>${wert}</div></td>`).join('')}
-        ${mitPost ? `<td class="postspalte">${schreiben}</td>` : ''}
+        ${fields.map((value,i) => `<td><span class="feldname" aria-hidden="true">${columns[i]}</span><div>${value}</div></td>`).join('')}
+        ${withMail ? `<td class="postspalte">${write}</td>` : ''}
       </tr>`
     }).join('')
-    return `<table class="mitgliederliste${zuordnung ? ' mit-teams' : ''}" aria-label="Mitglieder">
-      <thead><tr>${['Name',...spalten].map((titel,i) => zuordnung && i<4 ? spaltenkopf(titel) : `<th scope="col">${titel}</th>`).join('')}
-        ${mitPost ? `<th scope="col" class="postspalte"><span class="nur-vorlesen">${zuordnung ? 'Aktion' : 'Nachricht'}</span></th>` : ''}
+    return `<table class="mitgliederliste${association ? ' mit-teams' : ''}" aria-label="Mitglieder">
+      <thead><tr>${['Name',...columns].map((title,i) => association && i<4 ? columnHeader(title) : `<th scope="col">${title}</th>`).join('')}
+        ${withMail ? `<th scope="col" class="postspalte"><span class="nur-vorlesen">${association ? 'Aktion' : 'Nachricht'}</span></th>` : ''}
       </tr></thead>
-      <tbody>${zeilen}</tbody>
+      <tbody>${lines}</tbody>
     </table>`
   }
 
-  function einladen() {
-    if (profil().testbetrieb && !profil().terminversand) return kontoinhalt('Mitglied einladen',
+  function invite() {
+    if (profile().testbetrieb && !profile().terminversand) return accountContent('Mitglied einladen',
       '<p>Die Testversion versendet keine E-Mails. <a class="quelle" href="https://mitte.de/os/mitglieder/einladen">Auf mitte.de einladen</a></p>')
-    const vorschau='<a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a>'
-    if (!profil().staging) return kontoinhalt('Mitglied einladen',`
-      <p>In der lokalen Version kannst du die Einladung ansehen. Der Versand ist deaktiviert.</p>${vorschau}`)
+    const preview='<a class="quelle" href="/api/einladung" target="_blank" rel="noopener">Vorschau der E-Mail</a>'
+    if (!profile().staging) return accountContent('Mitglied einladen',`
+      <p>In der lokalen Version kannst du die Einladung ansehen. Der Versand ist deaktiviert.</p>${preview}`)
     const perMail=`<section class="einladebereich">
-      <div class="verteilt"><h2>Per E-Mail einladen</h2>${vorschau}</div>
+      <div class="verteilt"><h2>Per E-Mail einladen</h2>${preview}</div>
       <div class="einladezeile">
         <input type="email" name="mail" aria-label="E-Mail-Adresse" placeholder="name@beispiel.de" required data-grenze="254" autocomplete="off" data-1p-ignore>
         <button type="submit" class="sekundaer">Einladung senden</button>
@@ -183,7 +183,7 @@ const gemeinsam = (() => {
       <small>Bitte lade nur Personen ein, die darum gebeten haben.</small>
       <div role="status" id="versandmeldung"></div>
     </section>`
-    return kontoinhalt('Mitglied einladen',`
+    return accountContent('Mitglied einladen',`
       <section id="einladungslink" class="einladebereich">
         <div class="verteilt">
           <h2>Dein persönlicher Link</h2>
@@ -194,7 +194,7 @@ const gemeinsam = (() => {
           <button type="button" id="kopieren" class="primaer" disabled>${icon('link',16)}Link kopieren</button>
         </div>
         <small>Du kannst den Link mehrmals verwenden. Alle mit diesem Link können beitreten. Teile ihn nur persönlich.</small>
-        ${profil().produktiverVersand?'':'<p>Zurzeit können nur freigegebene Testadressen Bestätigungscodes empfangen.</p>'}
+        ${profile().produktiverVersand?'':'<p>Zurzeit können nur freigegebene Testadressen Bestätigungscodes empfangen.</p>'}
         <div id="linkwechsel" hidden>
           <p>Der bisherige Link und laufende Registrierungen darüber werden ungültig. Bestehende Konten bleiben erhalten.</p>
           <div class="zeile"><button type="button" class="sekundaer" id="bestaetigen">Neuen Link erstellen</button>
@@ -205,22 +205,22 @@ const gemeinsam = (() => {
       </section>
       ${perMail}
       <section class="einladebereich">
-        <h2>${profil().verwaltung?'Wer hat wen eingeladen?':'Von dir eingeladen'}</h2>
+        <h2>${profile().verwaltung?'Wer hat wen eingeladen?':'Von dir eingeladen'}</h2>
         <div id="eingeladene" aria-live="polite"></div>
       </section>
-      <a class="weiter" href="/os/mitglieder">Zurück zu den Mitgliedern</a>`,async felder=>{
+      <a class="weiter" href="/os/mitglieder">Zurück zu den Mitgliedern</a>`,async fields=>{
       const form=$('#konto-formular')
-      const taste=form.querySelector('button[type=submit]')
-      if (taste.disabled) return
+      const button=form.querySelector('button[type=submit]')
+      if (button.disabled) return
       const status=$('#versandmeldung')
-      const mail=felder.get('mail').trim()
-      taste.disabled=form.elements.mail.disabled=true
+      const mail=fields.get('mail').trim()
+      button.disabled=form.elements.mail.disabled=true
       status.textContent='Einladung wird gesendet …'
       try {
-        const antwort=await fetch('/api/einladung',{method:'POST',headers:{'X-Mitte-Profil':String(profil().id)},body:new URLSearchParams({mail})})
-        if (antwort.status===401) return zurStartseite()
-        if (antwort.status===204) {
-          status.textContent=profil().verwaltung?'Einladung an '+mail+' verschickt.':
+        const reply=await fetch('/api/einladung',{method:'POST',headers:{'X-Mitte-Profil':String(profile().id)},body:new URLSearchParams({mail})})
+        if (reply.status===401) return toHomePage()
+        if (reply.status===204) {
+          status.textContent=profile().verwaltung?'Einladung an '+mail+' verschickt.':
             'Einladung für '+mail+' angefordert. Neue Adressen erhalten eine E-Mail. Deine eigene Einladung kannst du nach einer Minute erneut senden.'
           form.elements.mail.value=''
           return
@@ -231,193 +231,193 @@ const gemeinsam = (() => {
           409:'Für diese Adresse besteht bereits ein Konto oder eine Sperre.',
           422:'Diese Adresse ist für den Versandtest noch nicht freigegeben.',
           429:'Bitte warte einen Moment, bevor du erneut einlädst.'
-        })[antwort.status] || 'Versand fehlgeschlagen. Bitte versuche es später erneut.'
+        })[reply.status] || 'Versand fehlgeschlagen. Bitte versuche es später erneut.'
       } catch {
         status.textContent='Der Versand konnte nicht bestätigt werden. Bitte prüfe deine Verbindung.'
       } finally {
-        taste.disabled=form.elements.mail.disabled=false
+        button.disabled=form.elements.mail.disabled=false
       }
     })
   }
 
-  function linkVerbinden(bereich) {
-    const feld=bereich.querySelector('input')
-    const kopieren=$('#kopieren'), erneuern=$('#erneuern'), bestaetigen=$('#bestaetigen')
-    const wechsel=$('#linkwechsel'), laden=$('#linkladen'), meldung=$('#linkmeldung')
-    const liste=$('#eingeladene')
-    const konto=profil()
-    function bestaetigung(zeigen) {
-      wechsel.hidden=!zeigen
-      erneuern.setAttribute('aria-expanded',String(zeigen))
-      if (zeigen) $('#behalten').focus()
-      else erneuern.focus()
+  function connectLink(area) {
+    const field=area.querySelector('input')
+    const copy=$('#kopieren'), renew=$('#erneuern'), confirm=$('#bestaetigen')
+    const change=$('#linkwechsel'), load=$('#linkladen'), statusMessage=$('#linkmeldung')
+    const list=$('#eingeladene')
+    const account=profile()
+    function confirmation(show) {
+      change.hidden=!show
+      renew.setAttribute('aria-expanded',String(show))
+      if (show) $('#behalten').focus()
+      else renew.focus()
     }
-    async function abrufen(ersetzen=false) {
+    async function retrieve(replace=false) {
       const body=new URLSearchParams()
-      if (ersetzen) body.set('ersetzen',new URL(feld.value).hash.slice(1))
-      laden.hidden=kopieren.disabled=erneuern.disabled=true
-      meldung.textContent=ersetzen?'Link wird erneuert …':''
-      feld.value=''
+      if (replace) body.set('ersetzen',new URL(field.value).hash.slice(1))
+      load.hidden=copy.disabled=renew.disabled=true
+      statusMessage.textContent=replace?'Link wird erneuert …':''
+      field.value=''
       try {
-        const antwort=await fetch('/api/einladungslink',{method:'POST',headers:{'X-Mitte-Profil':String(konto.id)},body})
-        if (!bereich.isConnected) return
-        if (antwort.status===401) return zurStartseite()
-        if (!antwort.ok) throw new Error()
-        const {link,einladungen}=await antwort.json()
-        feld.value=link
-        kopieren.disabled=erneuern.disabled=false
-        liste.innerHTML=einladungen.length?`<ul>${einladungen.map(e=>`<li>
-          <span class="zeile">${bild(e.name)}${text(e.name)}</span>
-          ${konto.verwaltung?`<span class="leise">Eingeladen von ${e.von===konto.name?'dir':text(e.von)}</span>`:''}
+        const reply=await fetch('/api/einladungslink',{method:'POST',headers:{'X-Mitte-Profil':String(account.id)},body})
+        if (!area.isConnected) return
+        if (reply.status===401) return toHomePage()
+        if (!reply.ok) throw new Error()
+        const {link,einladungen: invitations}=await reply.json()
+        field.value=link
+        copy.disabled=renew.disabled=false
+        list.innerHTML=invitations.length?`<ul>${invitations.map(e=>`<li>
+          <span class="zeile">${image(e.name)}${text(e.name)}</span>
+          ${account.verwaltung?`<span class="leise">Eingeladen von ${e.von===account.name?'dir':text(e.von)}</span>`:''}
         </li>`).join('')}</ul>`:'<p class="leise">Noch niemand beigetreten.</p>'
-        if (ersetzen) {
-          meldung.textContent='Dein neuer Link ist bereit. Der alte ist ungültig.'
-          kopieren.focus()
+        if (replace) {
+          statusMessage.textContent='Dein neuer Link ist bereit. Der alte ist ungültig.'
+          copy.focus()
         }
       } catch {
-        feld.placeholder='Link nicht verfügbar'
-        meldung.textContent='Der aktuelle Link konnte nicht geladen werden.'
-        laden.hidden=false
+        field.placeholder='Link nicht verfügbar'
+        statusMessage.textContent='Der aktuelle Link konnte nicht geladen werden.'
+        load.hidden=false
       }
     }
-    feld.onclick=()=>feld.select()
-    kopieren.onclick=async()=>{
+    field.onclick=()=>field.select()
+    copy.onclick=async()=>{
       try {
-        await navigator.clipboard.writeText(feld.value)
-        meldung.textContent='Link kopiert.'
+        await navigator.clipboard.writeText(field.value)
+        statusMessage.textContent='Link kopiert.'
       } catch {
-        feld.focus()
-        feld.select()
-        meldung.textContent='Bitte kopiere den markierten Link manuell.'
+        field.focus()
+        field.select()
+        statusMessage.textContent='Bitte kopiere den markierten Link manuell.'
       }
     }
-    erneuern.onclick=()=>bestaetigung(wechsel.hidden)
-    $('#behalten').onclick=()=>bestaetigung(false)
-    bestaetigen.onclick=()=>{bestaetigung(false); void abrufen(true)}
-    laden.onclick=()=>abrufen()
-    void abrufen()
+    renew.onclick=()=>confirmation(change.hidden)
+    $('#behalten').onclick=()=>confirmation(false)
+    confirm.onclick=()=>{confirmation(false); void retrieve(true)}
+    load.onclick=()=>retrieve()
+    void retrieve()
   }
 
-  function mitglieder() {
-    if (id==='einladen') return einladen()
-    if (id==='bewerbungen') return bewerbungen.seite(reiter)
-    if (mitglied(id)) return mitgliedsprofil(mitglied(id))
-    const aktionen = `<div class="zeile">
-      ${profil().verwaltung && !profil().testbetrieb?taste('konto-mitglieder','einstellungen','Mitglieder verwalten'):''}
-      ${bewerbungen.verfuegbar()?'<a class="zeile sekundaer" href="/os/mitglieder/bewerbungen">Bewerbungen</a>':''}
+  function members() {
+    if (id==='einladen') return invite()
+    if (id==='bewerbungen') return applications.seite(tabBar)
+    if (member(id)) return memberProfile(member(id))
+    const actions = `<div class="zeile">
+      ${profile().verwaltung && !profile().testbetrieb?button('konto-mitglieder','einstellungen','Mitglieder verwalten'):''}
+      ${applications.verfuegbar()?'<a class="zeile sekundaer" href="/os/mitglieder/bewerbungen">Bewerbungen</a>':''}
       <a class="zeile primaer" href="/os/mitglieder/einladen">${icon('plus',16)}Einladen</a>
     </div>`
-    if (!ansicht || ansicht.konto!==profil().id) ansicht={konto:profil().id,suche:'',...standardsortierung}
-    const suche=`<form id="mitgliedersuche" role="search" aria-label="Mitglieder">
+    if (!view || view.konto!==profile().id) view={konto:profile().id,suche:'',...defaultSorting}
+    const search=`<form id="mitgliedersuche" role="search" aria-label="Mitglieder">
       <div>${icon('suche',17)}<input type="search" name="begriff" aria-label="Name oder Ort" placeholder="Name oder Ort suchen …"
-        autocomplete="off" spellcheck="false" value="${text(ansicht.suche)}"></div>
+        autocomplete="off" spellcheck="false" value="${text(view.suche)}"></div>
       <span role="status" class="leise"></span>
     </form>`
-    return kopf('Mitglieder', aktionen) + suche + personenliste(teamnamen(), true) +
+    return header('Mitglieder', actions) + search + personList(teamNames(), true) +
       '<p class="leer" id="keine-mitglieder" hidden>Keine Mitglieder gefunden. Versuche einen anderen Namen oder Ort.</p>'
   }
 
-  function teams(id, reiter) {
-    const team = daten.teams.find(t => t.id === id)
-    if (id === 'neu' || (team && reiter === 'bearbeiten' && darfBearbeiten(team))) return teamEditor(team)
+  function teams(id, tabBar) {
+    const team = data.teams.find(t => t.id === id)
+    if (id === 'neu' || (team && tabBar === 'bearbeiten' && mayEdit(team))) return teamEditor(team)
     if (!team) {
-      return kopf('Teams', knopf('team-neu', icon('plus',16) + ' Neues Team', '', 'primaer')) +
-        `<div class="liste">${daten.teams.map(t => {
-          const anzahl = projektliste(t).length
-          const bilder = t.mitglieder.slice(0,5).map(bild).join('')
+      return header('Teams', buttonElement('team-neu', icon('plus',16) + ' Neues Team', '', 'primaer')) +
+        `<div class="liste">${data.teams.map(t => {
+          const count = projectList(t).length
+          const images = t.mitglieder.slice(0,5).map(image).join('')
           return `<a class="reihe" href="/os/teams/${t.id}?aus=teams">
-            ${teambild(t)}
+            ${teamImage(t)}
             <span class="beschreibung"><strong>${text(t.name)}</strong>
-              <small>${t.mitglieder.length} ${t.mitglieder.length === 1 ? 'Mitglied' : 'Mitglieder'} · ${anzahl} ${anzahl === 1 ? 'Projekt' : 'Projekte'}</small>
+              <small>${t.mitglieder.length} ${t.mitglieder.length === 1 ? 'Mitglied' : 'Mitglieder'} · ${count} ${count === 1 ? 'Projekt' : 'Projekte'}</small>
             </span>
-            <span class="teamfotos">${bilder}</span>${icon('rechts',16)}
+            <span class="teamfotos">${images}</span>${icon('rechts',16)}
           </a>`
         }).join('')}</div>`
     }
-    const bearbeiten = darfBearbeiten(team) ? taste('team-bearbeiten','stift','Team bearbeiten',team.id) : ''
-    const projekte = projektliste(team).map(p => `<a class="reihe" href="/os/projekt/${p.id}?aus=teams/${team.id}">
-      ${zeichen(p)}<span class="beschreibung">${text(p.titel)}</span><span class="zeile leise">${standSymbol(p.phase)}${phasentitel[p.phase]}</span>${icon('rechts',16)}
+    const edit = mayEdit(team) ? button('team-bearbeiten','stift','Team bearbeiten',team.id) : ''
+    const projects = projectList(team).map(p => `<a class="reihe" href="/os/projekt/${p.id}?aus=teams/${team.id}">
+      ${sign(p)}<span class="beschreibung">${text(p.titel)}</span><span class="zeile leise">${stateIcon(p.phase)}${phaseTitle[p.phase]}</span>${icon('rechts',16)}
     </a>`).join('')
-    return kopf(text(team.name), meldestelle.gruppe(bearbeiten,meldestelle.flagge('teams',team.id))) +
-      abschnitt('Mitglieder') + personenliste(team.mitglieder, false) +
-      abschnitt('Projekte') + `<div class="liste">${projekte || '<p class="leer">Noch keine Projekte zugeordnet.</p>'}</div>`
+    return header(text(team.name), toastRegion.gruppe(edit,toastRegion.flag('teams',team.id))) +
+      section('Mitglieder') + personList(team.mitglieder, false) +
+      section('Projekte') + `<div class="liste">${projects || '<p class="leer">Noch keine Projekte zugeordnet.</p>'}</div>`
   }
 
-  function gespraeche() {
-    return nachrichtenregeln.gespraeche(profil(), daten.nachrichten, teamnamen(), weg())
+  function conversations() {
+    return messageRules.gespraeche(profile(), data.nachrichten, teamNames(), route())
   }
-  function offenesThema() {
-    if (document.hidden || typeof seite !== 'string') return
-    if (!['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(seite) || !id || id==='neu') return
-    if (reiter==='bearbeiten' || (seite==='wissen' && reiter && reiter!=='kommentare')) return
-    return seite + '/' + id
+  function openTopic() {
+    if (document.hidden || typeof page !== 'string') return
+    if (!['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(page) || !id || id==='neu') return
+    if (tabBar==='bearbeiten' || (page==='wissen' && tabBar && tabBar!=='kommentare')) return
+    return page + '/' + id
   }
-  function lesestand() {
-    return nachrichtenregeln.lesestand(profil(), gespraeche(), document.hidden ? undefined : weg(), profil().hinweise, offenesThema())
+  function readState() {
+    return messageRules.lesestand(profile(), conversations(), document.hidden ? undefined : route(), profile().hinweise, openTopic())
   }
-  function ungelesen() {
-    return lesestand().post.length
+  function unread() {
+    return readState().post.length
   }
 
-  function postfach(liste) {
-    const letzteZeit = g => g.verlauf.at(-1).zeit
-    const reihen = liste.filter(g => g.verlauf.length)
-      .sort((a,b) => letzteZeit(b) - letzteZeit(a))
+  function mailbox(list) {
+    const lastTime = g => g.verlauf.at(-1).zeit
+    const rows = list.filter(g => g.verlauf.length)
+      .sort((a,b) => lastTime(b) - lastTime(a))
       .map(g => {
         const m = g.verlauf.at(-1)
-        const von = m.anruf ? '' : m.von === profil().name ? 'Du · ' : g.start ? m.von+' · ' : ''
-        const bilder = g.start ? `<span class="teamfotos" role="img" aria-label="Gruppenchat">${g.an.slice(0,2).map(bild).join('')}</span>` : bild(g.name)
-        const kurz = m.anruf ? anruftext(m) : beitraege.kurz(m.inhalt)
+        const from = m.anruf ? '' : m.von === profile().name ? 'Du · ' : g.start ? m.von+' · ' : ''
+        const images = g.start ? `<span class="teamfotos" role="img" aria-label="Gruppenchat">${g.an.slice(0,2).map(image).join('')}</span>` : image(g.name)
+        const short = m.anruf ? callText(m) : posts.kurz(m.inhalt)
         return `<a class="reihe gespraech" href="/os/${g.ziel}">
-          ${bilder}
+          ${images}
           <span class="beschreibung"><strong>${text(g.name)}</strong>
-            <small>${text(von + (kurz.length > 180 ? kurz.slice(0,180) + '…' : kurz))}</small>
+            <small>${text(from + (short.length > 180 ? short.slice(0,180) + '…' : short))}</small>
           </span>
           ${g.neu.length ? `<span class="ungelesen" aria-label="${g.neu.length} ungelesen">${g.neu.length}</span>` : ''}
-          <time class="leise">${abstand(m.zeit)}</time>
+          <time class="leise">${distance(m.zeit)}</time>
         </a>`
       }).join('')
-    return kopf('Nachrichten', `<a href="/os/nachrichten/neu" class="primaer schreiben-neu">${icon('stift',15)} Neue Nachricht</a>`) +
-      `<div class="liste">${reihen || '<p class="leer">Du hast noch keine Nachrichten.</p>'}</div>`
+    return header('Nachrichten', `<a href="/os/nachrichten/neu" class="primaer schreiben-neu">${icon('stift',15)} Neue Nachricht</a>`) +
+      `<div class="liste">${rows || '<p class="leer">Du hast noch keine Nachrichten.</p>'}</div>`
   }
 
-  const anruftext = m => m.von === profil().name ? 'Anruf nicht angenommen' : 'Verpasster Anruf'
-  const rueckruf = name => anrufe.taste(mitgliedskonto(name)?.konto,name).replace('Anrufen</button>','Zurückrufen</button>')
-  function nachricht(m) {
-    const zeit = new Date(m.zeit)
-    const tag = zeit.toDateString() === new Date().toDateString() ? '' : datum(m.zeit) + ' · '
-    const uhr = zeit.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
+  const callText = m => m.von === profile().name ? 'Anruf nicht angenommen' : 'Verpasster Anruf'
+  const callback = name => calls.taste(memberAccount(name)?.konto,name).replace('Anrufen</button>','Zurückrufen</button>')
+  function message(m) {
+    const time = new Date(m.zeit)
+    const day = time.toDateString() === new Date().toDateString() ? '' : date(m.zeit) + ' · '
+    const clock = time.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
     return `<div class="nachricht" data-verlauf-zeit="${Number(m.zeit)}" data-nachricht="${text(m.id||'')}">
       <div>
-        ${profilverweis(m.von,m.von === profil().name ? 'Du' : text(m.von))} <time datetime="${zeit.toISOString()}">${tag}${uhr}</time>${m.anruf?'':meldestelle.flagge('nachrichten',m.id,m.von)}
-        ${m.anruf ? `<p class="anrufvermerk">${icon('telefon',15)}${anruftext(m)}</p>${m.von===profil().name?'':rueckruf(m.von)}` :
-          meldestelle.gesperrt('nachrichten',m.id)?meldestelle.stelle('nachrichten',m.id):
-          m.umfrage && m.inhalt===m.umfrage.titel?'':beitraege.lesen(m.inhalt)}
-        ${umfragen.rahmen(m,'nachrichten/'+m.id)}
+        ${profileReference(m.von,m.von === profile().name ? 'Du' : text(m.von))} <time datetime="${time.toISOString()}">${day}${clock}</time>${m.anruf?'':toastRegion.flag('nachrichten',m.id,m.von)}
+        ${m.anruf ? `<p class="anrufvermerk">${icon('telefon',15)}${callText(m)}</p>${m.von===profile().name?'':callback(m.von)}` :
+          toastRegion.gesperrt('nachrichten',m.id)?toastRegion.stelle('nachrichten',m.id):
+          m.umfrage && m.inhalt===m.umfrage.titel?'':posts.lesen(m.inhalt)}
+        ${polls.rahmen(m,'nachrichten/'+m.id)}
       </div>
     </div>`
   }
 
-  function gruppeZeigen(g) {
-    const namen = [profil().name,...g.an]
+  function showGroup(g) {
+    const names = [profile().name,...g.an]
     return `<details class="gruppenmitglieder">
-      <summary>${icon('team',16)} Gruppenchat · ${namen.length} Mitglieder ${icon('unten',13)}</summary>
-      <div>${namen.map(name=>{
-        const konto=mitgliedskonto(name)?.konto
-        const person=bild(name)+text(name)+(name===profil().name?' (du)':'')
-        return konto?`<a href="/os/mitglieder/${konto}">${person}</a>`:`<span>${person}</span>`
+      <summary>${icon('team',16)} Gruppenchat · ${names.length} Mitglieder ${icon('unten',13)}</summary>
+      <div>${names.map(name=>{
+        const account=memberAccount(name)?.konto
+        const person=image(name)+text(name)+(name===profile().name?' (du)':'')
+        return account?`<a href="/os/mitglieder/${account}">${person}</a>`:`<span>${person}</span>`
       }).join('')}</div>
     </details>`
   }
 
-  function nachrichten(id) {
-    const liste = id==='neu'?[]:gespraeche()
-    const ziel = 'nachrichten/' + id
-    const g = liste.find(raum => raum.ziel === ziel)
-    if (!g && id !== 'neu') return postfach(liste)
-    const eingabe = nachrichtentwuerfe.get(schluessel(ziel)) || {}
-    if (!g && !teamnamen().some(n=>n!==profil().name)) return kopf('Neue Nachricht')+'<p class="leer">Sobald ein weiteres Mitglied dabei ist, kannst du ihm hier schreiben.</p>'
-    const an = g ? '' : `<div class="empfaenger">
+  function messages(id) {
+    const list = id==='neu'?[]:conversations()
+    const target = 'nachrichten/' + id
+    const g = list.find(room => room.ziel === target)
+    if (!g && id !== 'neu') return mailbox(list)
+    const input = messageDrafts.get(accessKey(target)) || {}
+    if (!g && !teamNames().some(n=>n!==profile().name)) return header('Neue Nachricht')+'<p class="leer">Sobald ein weiteres Mitglied dabei ist, kannst du ihm hier schreiben.</p>'
+    const to = g ? '' : `<div class="empfaenger">
       <label for="empfang">An</label>
       <div class="empfangswahl">
         <div class="ausgewaehlt" aria-live="polite"></div>
@@ -425,250 +425,251 @@ const gemeinsam = (() => {
           ${icon('suche',16)}
           <input id="empfang" name="an" type="search" role="combobox" autocomplete="off" spellcheck="false"
             autocapitalize="off" data-1p-ignore aria-autocomplete="list" aria-expanded="false"
-            aria-controls="empfangsliste" value="${text(eingabe.suche||'')}">
+            aria-controls="empfangsliste" value="${text(input.suche||'')}">
           <div id="empfangsliste" role="listbox" aria-label="Passende Mitglieder" popover="manual" hidden></div>
         </div>
         <span class="empfangshinweis">Wähle einen Namen aus oder leere das Suchfeld.</span>
       </div>
     </div><div class="gruppenhinweis" hidden>Im Gruppenchat sehen alle ausgewählten Personen die Antworten.</div>`
-    const senden = `<button type="submit" class="primaer" aria-label="Senden" title="Senden (⌘ oder Strg + Eingabe)" ${eingabe.inhalt?.trim() && (g || eingabe.an?.length && !eingabe.suche?.trim())?'':'disabled'}>${icon('hoch',17)}</button>`
-    return kopf(g ? text(g.name) : 'Neue Nachricht', g ? (g.start ? '' : anrufe.taste(mitgliedskonto(g.name)?.konto,g.name)) : knopf('nachricht-abbrechen','Abbrechen','','weiter')) +
+    const send = `<button type="submit" class="primaer" aria-label="Senden" title="Senden (⌘ oder Strg + Eingabe)" ${input.inhalt?.trim() && (g || input.an?.length && !input.suche?.trim())?'':'disabled'}>${icon('hoch',17)}</button>`
+    return header(g ? text(g.name) : 'Neue Nachricht', g ? (g.start ? '' : calls.taste(memberAccount(g.name)?.konto,g.name)) : buttonElement('nachricht-abbrechen','Abbrechen','','weiter')) +
       `<div class="unterhaltung">
-        ${g?.start ? gruppeZeigen(g) : ''}
-        ${g ? `<div id="nachrichtenverlauf" role="log" aria-label="Verlauf" tabindex="0">${g.verlauf.map(nachricht).join('') || '<p class="leer">Schreibe die erste Nachricht.</p>'}${termine.verlauf('chat',g.verlauf.find(m=>m.id)?.id)}</div>` : ''}
-        <form id="direktnachricht" data-ziel="${ziel}">
-          ${an}${beitraege.editor({bezeichnung:g ? 'Nachricht an '+g.name : 'Nachricht',platzhalter:'Nachricht schreiben …',wert:eingabe.inhalt,pflicht:true,senden})}
+        ${g?.start ? showGroup(g) : ''}
+        ${g ? `<div id="nachrichtenverlauf" role="log" aria-label="Verlauf" tabindex="0">${g.verlauf.map(message).join('') || '<p class="leer">Schreibe die erste Nachricht.</p>'}${events.verlauf('chat',g.verlauf.find(m=>m.id)?.id)}</div>` : ''}
+        <form id="direktnachricht" data-ziel="${target}">
+          ${to}${posts.editor({bezeichnung:g ? 'Nachricht an '+g.name : 'Nachricht',platzhalter:'Nachricht schreiben …',wert:input.inhalt,pflicht:true,senden: send})}
         </form>
-        <small>${profil().testbetrieb && !profil().terminversand?'Die Beteiligten sehen die Nachricht auch auf mitte.de. Es wird keine E-Mail verschickt.':profil().staging?'Die Beteiligten können eine E-Mail mit Textvorschau erhalten.':'Lokaler Test'} Bitte keine vertraulichen Inhalte senden.</small>
+        <small>${profile().testbetrieb && !profile().terminversand?'Die Beteiligten sehen die Nachricht auch auf mitte.de. Es wird keine E-Mail verschickt.':profile().staging?'Die Beteiligten können eine E-Mail mit Textvorschau erhalten.':'Lokaler Test'} Bitte keine vertraulichen Inhalte senden.</small>
       </div>`
   }
 
-  function gelesen() {
+  function read() {
     if (document.hidden || !$('#nachrichtenverlauf')) return
-    const g = gespraeche().find(g=>g.ziel===weg())
+    const g = conversations().find(g=>g.ziel===route())
     if (!g?.neu.length) return
     if (g.start) {
-      void persoenlichSpeichern({art:'gruppe',start:g.start,anzahl:g.eingang})
+      void savePersonal({art:'gruppe',start:g.start,anzahl:g.eingang})
       return
     }
-    g.neu.forEach(m => m.gelesen.push(profil().name))
-    sichern()
-    leiste()
+    g.neu.forEach(m => m.gelesen.push(profile().name))
+    backUp()
+    bar()
   }
-  document.addEventListener('visibilitychange', gelesen)
+  document.addEventListener('visibilitychange', read)
 
-  function fokusBeiEinstieg(feld) {
+  function focusOnOnboarding(field) {
     queueMicrotask(() => {
-      if (feld.isConnected && [document.body,hauptteil].includes(document.activeElement)) schreibansicht.fokussieren(feld,{preventScroll:true})
+      if (field.isConnected && [document.body,mainPart].includes(document.activeElement)) writingView.focus(field,{preventScroll:true})
     })
   }
 
-  // Die Suche arbeitet nur mit den sichtbaren Namen und Orten. Profile und Fotos bleiben beim Sortieren erhalten.
-  function verzeichnisVerbinden(liste,anpassen) {
-    const formular=$('#mitgliedersuche')
-    const feld=formular.elements.begriff
-    const status=formular.querySelector('[role=status]')
-    const koepfe=liste.querySelectorAll('[data-sortieren]')
-    const rumpf=liste.tBodies[0]
-    const personen=[...rumpf.rows].map(zeile=>{
-      const {leseziel:name,ort,rolle,karma}=zeile.dataset
-      return {zeile,name,ort,rolle,karma:Number(karma),woerter:suchwoerter(name+' '+ort)}
+  // Search works only with the visible names and places. Profiles and photos are preserved when sorting.
+  function connectDirectory(list,adjust) {
+    const form=$('#mitgliedersuche')
+    const field=form.elements.begriff
+    const status=form.querySelector('[role=status]')
+    const heads=list.querySelectorAll('[data-sortieren]')
+    const body=list.tBodies[0]
+    const people=[...body.rows].map(line=>{
+      const {leseziel:name,ort: place,rolle: role,karma}=line.dataset
+      return {zeile: line,name,ort: place,rolle: role,karma:Number(karma),woerter:searchWords(name+' '+place)}
     })
-    function suchen() {
-      ansicht.suche=feld.value
-      const teile=suchform(feld.value).split(/[\s-]+/).filter(Boolean)
-      const treffer=teile.length?personen.filter(p=>teile.every(t=>p.woerter.some(w=>w.includes(t)))):personen
-      rumpf.replaceChildren(...treffer.map(p=>p.zeile))
-      status.textContent=teile.length?`${treffer.length} von ${personen.length}`:
-        personen.length===1?'1 Mitglied':personen.length+' Mitglieder'
-      $('#keine-mitglieder').hidden=treffer.length>0
-      anpassen()
+    function search() {
+      view.suche=field.value
+      const parts=searchForm(field.value).split(/[\s-]+/).filter(Boolean)
+      const match=parts.length?people.filter(p=>parts.every(t=>p.woerter.some(w=>w.includes(t)))):people
+      body.replaceChildren(...match.map(p=>p.zeile))
+      status.textContent=parts.length?`${match.length} von ${people.length}`:
+        people.length===1?'1 Mitglied':people.length+' Mitglieder'
+      $('#keine-mitglieder').hidden=match.length>0
+      adjust()
     }
-    function listenanfang() {
-      // Bei feststehender Suche den ersten Treffer direkt unter den Spalten zeigen.
-      const versatz=liste.getBoundingClientRect().top-formular.getBoundingClientRect().bottom
-      if (versatz<0) hauptteil.scrollTop+=versatz
+    function listStart() {
+      // With a fixed search, show the first match directly below the columns.
+      const offset=list.getBoundingClientRect().top-form.getBoundingClientRect().bottom
+      if (offset<0) mainPart.scrollTop+=offset
     }
-    function sortieren() {
-      const {spalte,richtung}=ansicht
-      for (const knopf of koepfe) {
-        const kopf=knopf.closest('th')
-        if (knopf.dataset.sortieren===spalte) kopf.setAttribute('aria-sort',richtung===1?'ascending':'descending')
-        else kopf.removeAttribute('aria-sort')
+    function sort() {
+      const {spalte: column,richtung: direction}=view
+      for (const button of heads) {
+        const header=button.closest('th')
+        if (button.dataset.sortieren===column) header.setAttribute('aria-sort',direction===1?'ascending':'descending')
+        else header.removeAttribute('aria-sort')
       }
-      personen.sort((a,b)=>{
+      people.sort((a,b)=>{
         const name=alphabet.compare(a.name,b.name)
-        if (spalte==='Name') return richtung*name
-        if (spalte==='Ort' && (!a.ort || !b.ort)) return Number(!a.ort)-Number(!b.ort) || name
-        if (spalte==='Karma') return richtung*(a.karma-b.karma) || name
-        if (spalte==='Rolle') return richtung*alphabet.compare(a.rolle,b.rolle) || name
-        return richtung*alphabet.compare(a.ort,b.ort) || name
+        if (column==='Name') return direction*name
+        if (column==='Ort' && (!a.ort || !b.ort)) return Number(!a.ort)-Number(!b.ort) || name
+        if (column==='Karma') return direction*(a.karma-b.karma) || name
+        if (column==='Rolle') return direction*alphabet.compare(a.rolle,b.rolle) || name
+        return direction*alphabet.compare(a.ort,b.ort) || name
       })
-      suchen()
+      search()
     }
-    for (const knopf of koepfe) knopf.onclick=()=>{
-      const spalte=knopf.dataset.sortieren
-      ansicht.richtung=ansicht.spalte===spalte?-ansicht.richtung:spalte==='Karma'?-1:1
-      ansicht.spalte=spalte
-      listenanfang()
-      sortieren()
+    for (const button of heads) button.onclick=()=>{
+      const column=button.dataset.sortieren
+      view.richtung=view.spalte===column?-view.richtung:column==='Karma'?-1:1
+      view.spalte=column
+      listStart()
+      sort()
     }
-    function eingabe() {
-      listenanfang()
-      suchen()
+    function input() {
+      listStart()
+      search()
     }
-    feld.oninput=eingabe
-    feld.onkeydown=e=>{
-      if (e.key!=='Escape' || e.isComposing || !feld.value) return
+    field.oninput=input
+    field.onkeydown=e=>{
+      if (e.key!=='Escape' || e.isComposing || !field.value) return
       e.preventDefault()
-      feld.value=''
-      eingabe()
+      field.value=''
+      input()
     }
-    sortieren()
+    sort()
   }
 
-  // Nur bei Platzmangel einen Schalter für die vollständige Zeile anbieten.
-  let listenbeobachter
-  function mitgliederVerbinden(liste) {
-    const zeilen = [...liste.tBodies[0].rows].map(zeile => {
-      const schalter = zeile.querySelector('.angaben')
-      schalter.onclick = () => { schalter.ariaExpanded = String(schalter.ariaExpanded !== 'true') }
-      return {zeile,schalter, felder:[...zeile.querySelectorAll('.anzeigename, td>div')]}
+  // Offer a toggle for the full row only when space is short.
+  let listObserver
+  function connectMembers(list) {
+    const lines = [...list.tBodies[0].rows].map(line => {
+      const toggle = line.querySelector('.angaben')
+      toggle.onclick = () => { toggle.ariaExpanded = String(toggle.ariaExpanded !== 'true') }
+      return {zeile: line,schalter: toggle, felder:[...line.querySelectorAll('.anzeigename, td>div')]}
     })
-    function anpassen() {
-      const breite = liste.clientWidth
-      const neu=zeilen.filter(z=>z.zeile.isConnected && z.breite!==breite)
-      if (!neu.length) return
-      liste.classList.add('messen')
-      const lang = neu.map(({felder}) => felder.some(feld => feld.scrollWidth > feld.clientWidth))
-      liste.classList.remove('messen')
-      neu.forEach((z,i) => {
-        z.breite=breite
-        const {schalter}=z
-        schalter.hidden = !lang[i]
-        if (!lang[i]) schalter.ariaExpanded = 'false'
+    function adjust() {
+      const width = list.clientWidth
+      const fresh=lines.filter(z=>z.zeile.isConnected && z.breite!==width)
+      if (!fresh.length) return
+      list.classList.add('messen')
+      const long = fresh.map(({felder: fields}) => fields.some(field => field.scrollWidth > field.clientWidth))
+      list.classList.remove('messen')
+      fresh.forEach((z,i) => {
+        z.breite=width
+        const {schalter: toggle}=z
+        toggle.hidden = !long[i]
+        if (!long[i]) toggle.ariaExpanded = 'false'
       })
     }
-    if (liste.classList.contains('mit-teams')) verzeichnisVerbinden(liste,anpassen)
-    else anpassen()
-    listenbeobachter = new ResizeObserver(anpassen)
-    listenbeobachter.observe(liste)
+    if (list.classList.contains('mit-teams')) connectDirectory(list,adjust)
+    else adjust()
+    listObserver = new ResizeObserver(adjust)
+    listObserver.observe(list)
   }
 
-  let empfangSchliessen
-  function nachher() {
-    empfangSchliessen?.()
-    empfangSchliessen=null
-    listenbeobachter?.disconnect()
-    listenbeobachter = null
-    const einladung=$('#einladungslink')
-    if (einladung) return linkVerbinden(einladung)
-    if (seite==='mitglieder' && id==='bewerbungen') return bewerbungen.nachher()
-    const liste = $('.mitgliederliste')
-    if (liste) return mitgliederVerbinden(liste)
+  let closeReceiver
+  function afterwards() {
+    closeReceiver?.()
+    closeReceiver=null
+    listObserver?.disconnect()
+    listObserver = null
+    const invitation=$('#einladungslink')
+    if (invitation) return connectLink(invitation)
+    if (page==='mitglieder' && id==='bewerbungen') return applications.nachher()
+    const list = $('.mitgliederliste')
+    if (list) return connectMembers(list)
     const team = $('#team-editor')
-    if (team) return teamEingabe(team)
-    const formular = $('#direktnachricht')
-    if (!formular) return
-    const ziel = formular.dataset.ziel
-    const key = schluessel(ziel)
-    const {an,inhalt} = formular.elements
-    const verlauf = $('#nachrichtenverlauf')
-    if (verlauf) {
-      // Nachgeladene Bilder verschieben das Ende. Wer hochgescrollt hat, liest ungestört weiter.
-      let ende = 0
-      function zeigeEnde() {
-        if (verlauf.scrollTop < ende - 1) return
-        verlauf.scrollTop = verlauf.scrollHeight
-        ende = verlauf.scrollTop
+    if (team) return teamInput(team)
+    const form = $('#direktnachricht')
+    if (!form) return
+    const target = form.dataset.ziel
+    const key = accessKey(target)
+    const {an: to,inhalt: content} = form.elements
+    const history = $('#nachrichtenverlauf')
+    if (history) {
+      // Lazily loaded images shift the end. Someone who has scrolled up keeps reading
+      // undisturbed.
+      let end = 0
+      function showEnd() {
+        if (history.scrollTop < end - 1) return
+        history.scrollTop = history.scrollHeight
+        end = history.scrollTop
       }
-      zeigeEnde()
-      verlauf.addEventListener('load', zeigeEnde, true)
-      verlauf.addEventListener('umfragengroesse',zeigeEnde)
-      gelesen()
+      showEnd()
+      history.addEventListener('load', showEnd, true)
+      history.addEventListener('umfragengroesse',showEnd)
+      read()
     }
-    const auswahl = new Set(nachrichtentwuerfe.get(key)?.an || [])
-    function merken() {
-      nachrichtentwuerfe.set(key, {an:[...auswahl],inhalt:inhalt.value,suche:an?.value})
-      formular.querySelector('[type=submit]').disabled = (!inhalt.value.trim() && !umfrageanhaenge.holen(formular)) || (an && (!auswahl.size || !!an.value.trim()))
+    const selection = new Set(messageDrafts.get(key)?.an || [])
+    function remember() {
+      messageDrafts.set(key, {an:[...selection],inhalt:content.value,suche:to?.value})
+      form.querySelector('[type=submit]').disabled = (!content.value.trim() && !pollAttachments.holen(form)) || (to && (!selection.size || !!to.value.trim()))
     }
-    if (an) {
-      const zeile = formular.querySelector('.ausgewaehlt')
-      function darstellen() {
-        formular.querySelector('.gruppenhinweis').hidden=auswahl.size<2
-        zeile.innerHTML = [...auswahl].map(name=>`<button type="button" data-name="${text(name)}" aria-label="${text(name)} entfernen">
-          ${bild(name)}<span>${text(name)}</span>${icon('schliessen',13)}</button>`).join('')
-        an.placeholder=auswahl.size?'Person hinzufügen':'Mitglied suchen'
-        an.setAttribute('aria-label',an.placeholder)
-        an.parentElement.hidden=!teamnamen().some(name=>name!==profil().name && !auswahl.has(name))
+    if (to) {
+      const line = form.querySelector('.ausgewaehlt')
+      function render() {
+        form.querySelector('.gruppenhinweis').hidden=selection.size<2
+        line.innerHTML = [...selection].map(name=>`<button type="button" data-name="${text(name)}" aria-label="${text(name)} entfernen">
+          ${image(name)}<span>${text(name)}</span>${icon('schliessen',13)}</button>`).join('')
+        to.placeholder=selection.size?'Person hinzufügen':'Mitglied suchen'
+        to.setAttribute('aria-label',to.placeholder)
+        to.parentElement.hidden=!teamNames().some(name=>name!==profile().name && !selection.has(name))
       }
-      empfangSchliessen=empfangVerbinden(an,auswahl,name=>{
-        auswahl.add(name)
-        darstellen()
-        merken()
-        if (an.parentElement.hidden) schreibansicht.fokussieren(inhalt)
-      },merken)
-      zeile.onclick=e=>{
-        const taste=e.target.closest('button')
-        if (!taste) return
-        auswahl.delete(taste.dataset.name)
-        darstellen()
-        merken()
-        an.focus()
+      closeReceiver=connectReceiver(to,selection,name=>{
+        selection.add(name)
+        render()
+        remember()
+        if (to.parentElement.hidden) writingView.focus(content)
+      },remember)
+      line.onclick=e=>{
+        const button=e.target.closest('button')
+        if (!button) return
+        selection.delete(button.dataset.name)
+        render()
+        remember()
+        to.focus()
       }
-      darstellen()
-      if (auswahl.size && !an.value) fokusBeiEinstieg(inhalt)
+      render()
+      if (selection.size && !to.value) focusOnOnboarding(content)
     }
-    formular.oninput = e => {
-      if (e.target===inhalt || e.target===an) merken()
+    form.oninput = e => {
+      if (e.target===content || e.target===to) remember()
     }
-    inhalt.onkeydown = e => {
+    content.onkeydown = e => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
         e.preventDefault()
-        formular.requestSubmit()
+        form.requestSubmit()
       }
     }
-    formular.onsubmit = e => {
+    form.onsubmit = e => {
       e.preventDefault()
       e.stopPropagation()
-      const umfrage=umfrageanhaenge.holen(formular)
-      if (key !== schluessel(ziel) || (!inhalt.value.trim() && !umfrage) || !umfrageanhaenge.pruefen(formular)) return
-      if (an?.value.trim()) {
-        an.focus()
-        return hinweis('Wähle einen Namen aus oder leere das Suchfeld.')
+      const poll=pollAttachments.holen(form)
+      if (key !== accessKey(target) || (!content.value.trim() && !poll) || !pollAttachments.pruefen(form)) return
+      if (to?.value.trim()) {
+        to.focus()
+        return notice('Wähle einen Namen aus oder leere das Suchfeld.')
       }
-      const namen = an ? [...auswahl] : gespraeche().find(g=>g.ziel===ziel)?.an
-      if (!namen?.length) return hinweis('Bitte wähle mindestens ein Mitglied aus.')
-      if (!namen.every(mitgliedskonto)) return hinweis('Eine Person ist nicht mehr aktiv. Bitte prüfe die Auswahl.')
-      const m = {id:neuId(),von:profil().name,an:namen.length===1?namen[0]:namen,
-        inhalt:inhalt.value.trimEnd() || umfrage.titel,zeit:Date.now(),gelesen:[],...umfrage && {umfrage}}
-      umfrageanhaenge.entfernen(formular)
-      daten.nachrichten.push(m)
-      nachrichtentwuerfe.delete(key)
-      sichern()
-      if (an) ersetzeSeite(gespraeche().find(g=>g.verlauf.includes(m)).ziel)
-      else zeichnen()
-      schreibansicht.fokussieren($('#direktnachricht textarea'))
+      const names = to ? [...selection] : conversations().find(g=>g.ziel===target)?.an
+      if (!names?.length) return notice('Bitte wähle mindestens ein Mitglied aus.')
+      if (!names.every(memberAccount)) return notice('Eine Person ist nicht mehr aktiv. Bitte prüfe die Auswahl.')
+      const m = {id:newId(),von:profile().name,an:names.length===1?names[0]:names,
+        inhalt:content.value.trimEnd() || poll.titel,zeit:Date.now(),gelesen:[],...poll && {umfrage: poll}}
+      pollAttachments.entfernen(form)
+      data.nachrichten.push(m)
+      messageDrafts.delete(key)
+      backUp()
+      if (to) replacePage(conversations().find(g=>g.verlauf.includes(m)).ziel)
+      else draw()
+      writingView.focus($('#direktnachricht textarea'))
     }
   }
 
-  function aktion(name,wert) {
+  function action(name,value) {
     switch (name) {
-      case 'team-neu': navigieren(seite==='teams' && !id?'teams/neu?aus=teams':'teams/neu'); break
-      case 'team-bearbeiten': navigieren(mitEinstieg('teams/' + wert + '/bearbeiten')); break
+      case 'team-neu': navigate(page==='teams' && !id?'teams/neu?aus=teams':'teams/neu'); break
+      case 'team-bearbeiten': navigate(withOnboarding('teams/' + value + '/bearbeiten')); break
       case 'team-abbrechen':
-        teamentwuerfe.delete(schluessel(wert))
-        ersetzeSeite(wert === 'neu' ? einstieg() || 'teams' : mitEinstieg('teams/' + wert))
+        teamDrafts.delete(accessKey(value))
+        replacePage(value === 'neu' ? onboarding() || 'teams' : withOnboarding('teams/' + value))
         break
       case 'nachricht-abbrechen':
-        umfrageanhaenge.entfernen($('#direktnachricht'))
-        nachrichtentwuerfe.delete(schluessel('nachrichten/neu'))
-        ersetzeSeite('nachrichten')
+        pollAttachments.entfernen($('#direktnachricht'))
+        messageDrafts.delete(accessKey('nachrichten/neu'))
+        replacePage('nachrichten')
         break
       default: return false
     }
     return true
   }
-  const hatEntwurf=()=>teamentwuerfe.size>0 || [...nachrichtentwuerfe.values()].some(e=>e.an.length || e.inhalt || e.suche)
-  return {hatEntwurf,initialisieren,gelesen,teams,mitglieder,mitgliedersortierungZuruecksetzen,nachrichten,aktion,ungelesen,lesestand,nachher,direkt,gespraeche,mitglied,profilvorschau}
+  const hasDraft=()=>teamDrafts.size>0 || [...messageDrafts.values()].some(e=>e.an.length || e.inhalt || e.suche)
+  return {hasDraft,initialize,gelesen: read,teams,mitglieder: members,resetMemberSorting,nachrichten: messages,aktion: action,ungelesen: unread,lesestand: readState,nachher: afterwards,direkt: direct,gespraeche: conversations,mitglied: member,profilvorschau: profilePreview}
 })()

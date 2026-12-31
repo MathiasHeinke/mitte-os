@@ -1,31 +1,31 @@
-const formular = document.querySelector('form')
-const liste = document.querySelector('#quellen')
-const teilen = document.querySelector('[type=submit]')
+const form = document.querySelector('form')
+const list = document.querySelector('#quellen')
+const share = document.querySelector('[type=submit]')
 
-freigabe.bereit(quellen => {
-  liste.replaceChildren(...quellen.map(({id, name, bild}) => {
-    const feld = document.createElement('label')
-    const wahl = document.createElement('input')
-    wahl.type = 'radio'
-    wahl.name = 'quelle'
-    wahl.value = id
-    const vorschau = document.createElement(bild ? 'img' : 'div')
-    if (bild) {
-      vorschau.src = bild
-      vorschau.alt = ''
-    } else vorschau.className = 'leer'
-    const titel = document.createElement('span')
-    titel.textContent = titel.title = name
-    feld.append(wahl, vorschau, titel)
-    feld.ondblclick = () => freigabe.teilen(id)
-    return feld
+freigabe.bereit(sources => {
+  list.replaceChildren(...sources.map(({id, name, bild: image}) => {
+    const field = document.createElement('label')
+    const choice = document.createElement('input')
+    choice.type = 'radio'
+    choice.name = 'quelle'
+    choice.value = id
+    const preview = document.createElement(image ? 'img' : 'div')
+    if (image) {
+      preview.src = image
+      preview.alt = ''
+    } else preview.className = 'leer'
+    const title = document.createElement('span')
+    title.textContent = title.title = name
+    field.append(choice, preview, title)
+    field.ondblclick = () => freigabe.teilen(id)
+    return field
   }))
-  liste.querySelector('input')?.focus()
+  list.querySelector('input')?.focus()
 })
-liste.onchange = () => { teilen.disabled = false }
-formular.onsubmit = e => {
+list.onchange = () => { share.disabled = false }
+form.onsubmit = e => {
   e.preventDefault()
-  const id = new FormData(formular).get('quelle')
+  const id = new FormData(form).get('quelle')
   if (id) freigabe.teilen(id)
 }
 document.querySelector('#abbrechen').onclick = () => freigabe.abbrechen()

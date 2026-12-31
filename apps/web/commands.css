@@ -1,4 +1,4 @@
-/* Die Palette liegt außerhalb des Arbeitsbereichs. Listen und Entwürfe bleiben stehen. */
+/* The palette lies outside the workspace. Lists and drafts stay in place. */
 #befehle {
   position:fixed;inset:0;
   width:min(566px,calc(100vw - 32px));max-width:none;max-height:none;
@@ -37,7 +37,7 @@
   .suchleiste {padding:0 12px;gap:8px}
   #suche {font-size:16px;padding:13px 0}
   #treffer [role=option] {min-height:42px}
-  /* Schmal direkt am Treffer beginnen, damit der Vorlauf ihn nicht verdrängt. */
+  /* On narrow screens, start directly at the match so that the lead-in does not push it out. */
   #treffer .vorlauf {display:none}
   #treffer .treffertext small {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
 }

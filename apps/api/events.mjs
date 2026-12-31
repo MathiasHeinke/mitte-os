@@ -1,293 +1,293 @@
-import {mailvorlage,fusszeile} from './mailvorlage.mjs'
+import {mailTemplate,footer} from './mail-template.mjs'
 import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
-import {beteiligt,empfaenger} from './nachrichten.mjs'
+import {involved,recipient} from './messages.mjs'
 
-const konto=z.number().int().positive()
-const zeit=z.number().int().positive().max(8640000000000)
-const zeile=z.string().trim().min(1).max(160).regex(/^[^\p{Cc}]+$/u)
-const verschieden=liste=>new Set(liste).size===liste.length
-const ort=z.discriminatedUnion('art',[
+const account=z.number().int().positive()
+const time=z.number().int().positive().max(8640000000000)
+const line=z.string().trim().min(1).max(160).regex(/^[^\p{Cc}]+$/u)
+const distinct=list=>new Set(list).size===list.length
+const place=z.discriminatedUnion('art',[
   z.strictObject({art:z.literal('livekit')}),
-  z.strictObject({art:z.literal('adresse'),wert:zeile}),
+  z.strictObject({art:z.literal('adresse'),wert:line}),
   z.strictObject({art:z.literal('link'),wert:z.string().max(1000).refine(s=>{
     if (!/^https:\/\//i.test(s) || /[\s\p{Cc}]/u.test(s) || !URL.canParse(s)) return false
-    const ziel=new URL(s)
-    return ziel.protocol==='https:' && !ziel.username && !ziel.password
+    const target=new URL(s)
+    return target.protocol==='https:' && !target.username && !target.password
   })})
 ])
-const quelle=z.strictObject({art:z.enum(['frage','aufgabe','wissen','chat']),id:z.string().regex(/^[a-z0-9-]{1,80}$/)})
-const gaestekonten=z.array(konto).max(500)
-const gastliste=gaestekonten.min(1).refine(verschieden)
-const vorschlaege=z.array(zeit).min(1).max(12).refine(verschieden)
+const source=z.strictObject({art:z.enum(['frage','aufgabe','wissen','chat']),id:z.string().regex(/^[a-z0-9-]{1,80}$/)})
+const guestAccounts=z.array(account).max(500)
+const guestList=guestAccounts.min(1).refine(distinct)
+const suggestions=z.array(time).min(1).max(12).refine(distinct)
 const plan=z.strictObject({
-  vorgang:z.uuid().optional(),titel:zeile,quelle:quelle.optional(),ort,dauer:z.number().int().min(5).max(480),
-  zeiten:vorschlaege,
-  gaeste:gastliste,
+  vorgang:z.uuid().optional(),titel:line,quelle:source.optional(),ort: place,dauer:z.number().int().min(5).max(480),
+  zeiten:suggestions,
+  gaeste:guestList,
   alle:z.boolean().optional(),fest:z.boolean().optional()
 })
-const stand={version:z.number().int().nonnegative()}
-const wahl=z.enum(['ja','vielleicht','nein'])
-const antworten=z.array(wahl.nullable()).min(1).max(12)
-const aenderung=z.union([
-  z.strictObject({aktion:z.literal('antwort'),...stand,zeit,wahl,vorher:wahl.nullable()}),
-  z.strictObject({aktion:z.literal('antwort'),...stand,werte:antworten,vorher:antworten.nullable().optional()}),
-  z.strictObject({aktion:z.literal('vorschlaege'),...stand,zeiten:vorschlaege,gaeste:gastliste.optional()}),
-  z.strictObject({aktion:z.literal('teilnahme'),...stand,folge:z.number().int().nonnegative(),
-    wahl,vorher:zeit.nullable()}),
-  z.strictObject({aktion:z.literal('festlegen'),...stand,zeit:zeit,ort,gaeste:gaestekonten.refine(verschieden).optional()}),
-  z.strictObject({aktion:z.literal('gaeste'),...stand,gaeste:gastliste}),
-  z.strictObject({aktion:z.literal('ausblenden'),...stand}),
-  z.strictObject({aktion:z.literal('absagen'),...stand})
+const state={version:z.number().int().nonnegative()}
+const choice=z.enum(['ja','vielleicht','nein'])
+const replies=z.array(choice.nullable()).min(1).max(12)
+const change=z.union([
+  z.strictObject({aktion:z.literal('antwort'),...state,zeit: time,wahl: choice,vorher:choice.nullable()}),
+  z.strictObject({aktion:z.literal('antwort'),...state,werte:replies,vorher:replies.nullable().optional()}),
+  z.strictObject({aktion:z.literal('vorschlaege'),...state,zeiten:suggestions,gaeste:guestList.optional()}),
+  z.strictObject({aktion:z.literal('teilnahme'),...state,folge:z.number().int().nonnegative(),
+    wahl: choice,vorher:time.nullable()}),
+  z.strictObject({aktion:z.literal('festlegen'),...state,zeit:time,ort: place,gaeste:guestAccounts.refine(distinct).optional()}),
+  z.strictObject({aktion:z.literal('gaeste'),...state,gaeste:guestList}),
+  z.strictObject({aktion:z.literal('ausblenden'),...state}),
+  z.strictObject({aktion:z.literal('absagen'),...state})
 ])
 
-function pruefe(ok,status=400) {
+function assertThat(ok,status=400) {
   if (!ok) throw Object.assign(new Error('Termin konnte nicht verarbeitet werden.'),{status})
 }
-function gaestePruefen({gaeste,quelle,alle},ich,daten,mitglieder) {
-  const aktiv=new Map(mitglieder.filter(k=>k.status==='aktiv').map(k=>[k.konto,k.name]))
-  pruefe(!gaeste.includes(ich.id) && gaeste.every(k=>aktiv.has(k)))
-  if (alle) pruefe(ich.verwaltung && gaeste.length===aktiv.size-1,403)
-  if (aktiv.size>2 && gaeste.length===aktiv.size-1 && quelle?.art!=='chat') pruefe(ich.verwaltung,403)
-  if (quelle) {
-    const feld={frage:'fragen',aufgabe:'aufgaben',wissen:'dokumente',chat:'nachrichten'}[quelle.art]
-    const eintrag=daten?.[feld]?.find(e=>e.id===quelle.id)
-    pruefe(eintrag,404)
-    if (quelle.art==='chat') {
-      pruefe(!alle && beteiligt(eintrag,ich.name),403)
-      const runde=[eintrag.von,...empfaenger(eintrag)]
-      pruefe(gaeste.every(k=>runde.includes(aktiv.get(k))),403)
+function checkGuests({gaeste: guests,quelle: source,alle: all},me,data,members) {
+  const active=new Map(members.filter(k=>k.status==='aktiv').map(k=>[k.konto,k.name]))
+  assertThat(!guests.includes(me.id) && guests.every(k=>active.has(k)))
+  if (all) assertThat(me.verwaltung && guests.length===active.size-1,403)
+  if (active.size>2 && guests.length===active.size-1 && source?.art!=='chat') assertThat(me.verwaltung,403)
+  if (source) {
+    const field={frage:'fragen',aufgabe:'aufgaben',wissen:'dokumente',chat:'nachrichten'}[source.art]
+    const entry=data?.[field]?.find(e=>e.id===source.id)
+    assertThat(entry,404)
+    if (source.art==='chat') {
+      assertThat(!all && involved(entry,me.name),403)
+      const round=[entry.von,...recipient(entry)]
+      assertThat(guests.every(k=>round.includes(active.get(k))),403)
     }
   }
 }
 
-export function neuerTermin(eingabe,ich,daten,mitglieder,jetzt=Date.now()) {
-  const p=plan.safeParse(eingabe)
-  pruefe(p.success)
-  const {zeiten,gaeste,titel,ort,dauer,quelle}=p.data
-  pruefe(!p.data.fest || zeiten.length===1)
-  pruefe(zeiten.every(t=>t>jetzt && t%60000===0))
-  gaestePruefen(p.data,ich,daten,mitglieder)
-  return {id:p.data.vorgang??randomUUID(),titel,quelle,ort,dauer,zeiten:zeiten.sort((a,b)=>a-b),
-    ...p.data.fest && {zeit:zeiten[0]},von:ich.id,kreis:[ich.id,...gaeste],antworten:{},version:0,folge:0,erstellt:jetzt,geaendert:jetzt}
+export function newEvent(input,me,data,members,now=Date.now()) {
+  const p=plan.safeParse(input)
+  assertThat(p.success)
+  const {zeiten: times,gaeste: guests,titel: title,ort: place,dauer: duration,quelle: source}=p.data
+  assertThat(!p.data.fest || times.length===1)
+  assertThat(times.every(t=>t>now && t%60000===0))
+  checkGuests(p.data,me,data,members)
+  return {id:p.data.vorgang??randomUUID(),titel: title,quelle: source,ort: place,dauer: duration,zeiten:times.sort((a,b)=>a-b),
+    ...p.data.fest && {zeit:times[0]},von:me.id,kreis:[me.id,...guests],antworten:{},version:0,folge:0,erstellt:now,geaendert:now}
 }
 
-// Verfügbarkeit bei der Terminfindung und verbindliche Teilnahme sind getrennte Entscheidungen.
-export function teilnahmeSetzen(t,konto,wahl,folge,jetzt=Date.now(),stempel=jetzt) {
-  pruefe(t.kreis.includes(konto),404)
-  pruefe(konto!==t.von,403)
-  pruefe(t.zeit && !t.abgesagt && t.zeit+t.dauer*60000>jetzt && t.folge===folge,409)
-  const alt=t.teilnahmen?.[konto]
-  if (alt && stempel<=alt.stand) return t
-  return {...t,version:t.version+1,teilnahmen:{...t.teilnahmen,[konto]:{wahl,stand:stempel}}}
+// Availability during scheduling and committed attendance are separate decisions.
+export function setParticipation(t,account,choice,sequence,now=Date.now(),stamp=now) {
+  assertThat(t.kreis.includes(account),404)
+  assertThat(account!==t.von,403)
+  assertThat(t.zeit && !t.abgesagt && t.zeit+t.dauer*60000>now && t.folge===sequence,409)
+  const old=t.teilnahmen?.[account]
+  if (old && stamp<=old.stand) return t
+  return {...t,version:t.version+1,teilnahmen:{...t.teilnahmen,[account]:{wahl: choice,stand:stamp}}}
 }
 
-export function terminAendern(t,eingabe,konto,jetzt=Date.now(),kontext) {
-  pruefe(t.kreis.includes(konto),404)
-  const befehl=aenderung.safeParse(eingabe)
-  pruefe(befehl.success)
-  const b=befehl.data
+export function changeEvent(t,input,account,now=Date.now(),context) {
+  assertThat(t.kreis.includes(account),404)
+  const command=change.safeParse(input)
+  assertThat(command.success)
+  const b=command.data
   if (b.aktion==='ausblenden') {
-    const ende=t.zeit?t.zeit+t.dauer*60000:t.zeiten.at(-1)
-    pruefe(b.version===t.version && (t.abgesagt || jetzt>=ende),409)
-    // Persönliche Listenänderungen lassen Kalenderfolge und ausstehende Post unberührt.
-    return {...t,ausgeblendet:[...new Set([...(t.ausgeblendet??[]),konto])]}
+    const end=t.zeit?t.zeit+t.dauer*60000:t.zeiten.at(-1)
+    assertThat(b.version===t.version && (t.abgesagt || now>=end),409)
+    // Personal list changes leave the calendar sequence and pending mail untouched.
+    return {...t,ausgeblendet:[...new Set([...(t.ausgeblendet??[]),account])]}
   }
   if (b.aktion==='teilnahme') {
-    const alt=t.teilnahmen?.[konto]
-    pruefe(b.version<=t.version && (b.vorher===(alt?.stand??null) || alt?.wahl===b.wahl),409)
-    const aktualisiert=teilnahmeSetzen(t,konto,b.wahl,b.folge,jetzt,Math.max(jetzt,(alt?.stand??0)+1))
-    return alt?.wahl===b.wahl?t:aktualisiert
+    const old=t.teilnahmen?.[account]
+    assertThat(b.version<=t.version && (b.vorher===(old?.stand??null) || old?.wahl===b.wahl),409)
+    const refreshed=setParticipation(t,account,b.wahl,b.folge,now,Math.max(now,(old?.stand??0)+1))
+    return old?.wahl===b.wahl?t:refreshed
   }
-  pruefe(!t.abgesagt && b.version<=t.version,409)
-  const neu={...t,erstellt:t.erstellt??t.geaendert,version:t.version+1}
+  assertThat(!t.abgesagt && b.version<=t.version,409)
+  const fresh={...t,erstellt:t.erstellt??t.geaendert,version:t.version+1}
   if (b.aktion==='antwort') {
-    // Ältere Clients schicken Positionen. Nach einem Zeitwechsel sind sie nicht mehr eindeutig.
-    pruefe(!t.zeit && b.version>=(t.vorschlagsversion??0) && t.zeiten.some(z=>z>jetzt),409)
-    const eigene=t.antworten[konto]??null
+    // Older clients send positions. After a time change they are no longer unambiguous.
+    assertThat(!t.zeit && b.version>=(t.vorschlagsversion??0) && t.zeiten.some(z=>z>now),409)
+    const own=t.antworten[account]??null
     if (b.zeit) {
       const i=t.zeiten.indexOf(b.zeit)
-      pruefe(i>=0 && b.zeit>jetzt,409)
-      const bisher=eigene?.[i]??null
-      if (bisher===b.wahl) return t
-      pruefe(b.vorher===bisher,409)
-      const werte=t.zeiten.map((_,j)=>j===i?b.wahl:eigene?.[j]??null)
-      return {...neu,antworten:{...t.antworten,[konto]:werte}}
+      assertThat(i>=0 && b.zeit>now,409)
+      const previous=own?.[i]??null
+      if (previous===b.wahl) return t
+      assertThat(b.vorher===previous,409)
+      const values=t.zeiten.map((_,j)=>j===i?b.wahl:own?.[j]??null)
+      return {...fresh,antworten:{...t.antworten,[account]:values}}
     }
-    pruefe(b.version===t.version || JSON.stringify(b.vorher)===JSON.stringify(eigene),409)
-    pruefe(b.werte.length===t.zeiten.length)
-    pruefe(t.zeiten.every((z,i)=>z<=jetzt || b.werte[i]!==null))
-    neu.antworten={...t.antworten,[konto]:t.zeiten.map((z,i)=>z<=jetzt?eigene?.[i]??null:b.werte[i])}
-    return neu
+    assertThat(b.version===t.version || JSON.stringify(b.vorher)===JSON.stringify(own),409)
+    assertThat(b.werte.length===t.zeiten.length)
+    assertThat(t.zeiten.every((z,i)=>z<=now || b.werte[i]!==null))
+    fresh.antworten={...t.antworten,[account]:t.zeiten.map((z,i)=>z<=now?own?.[i]??null:b.werte[i])}
+    return fresh
   }
-  pruefe(b.version===t.version,409)
-  pruefe(t.von===konto,403)
-  pruefe(!t.zeit || t.zeit+t.dauer*60000>jetzt,409)
+  assertThat(b.version===t.version,409)
+  assertThat(t.von===account,403)
+  assertThat(!t.zeit || t.zeit+t.dauer*60000>now,409)
   if (b.gaeste) {
-    pruefe(kontext?.profil.id===konto,403)
-    pruefe(t.zeit || b.gaeste.length)
-    gaestePruefen({gaeste:b.gaeste,quelle:t.quelle?.art==='chat'?t.quelle:undefined},
-      kontext.profil,kontext.daten,kontext.mitglieder)
-    neu.kreis=[konto,...b.gaeste]
-    for (const feld of ['antworten','teilnahmen','einladungen']) {
-      if (t[feld]) neu[feld]=Object.fromEntries(Object.entries(t[feld]).filter(([k])=>neu.kreis.includes(Number(k))))
+    assertThat(context?.profil.id===account,403)
+    assertThat(t.zeit || b.gaeste.length)
+    checkGuests({gaeste:b.gaeste,quelle:t.quelle?.art==='chat'?t.quelle:undefined},
+      context.profil,context.daten,context.mitglieder)
+    fresh.kreis=[account,...b.gaeste]
+    for (const field of ['antworten','teilnahmen','einladungen']) {
+      if (t[field]) fresh[field]=Object.fromEntries(Object.entries(t[field]).filter(([k])=>fresh.kreis.includes(Number(k))))
     }
   }
-  const andere=neu.kreis.length!==t.kreis.length || neu.kreis.some(k=>!t.kreis.includes(k))
+  const other=fresh.kreis.length!==t.kreis.length || fresh.kreis.some(k=>!t.kreis.includes(k))
   if (b.aktion==='vorschlaege') {
-    pruefe(!t.zeit && t.zeiten.at(-1)>jetzt,409)
-    const zeiten=b.zeiten.sort((a,b)=>a-b)
-    pruefe(t.zeiten.every(z=>z>jetzt || zeiten.includes(z)),409)
-    pruefe(zeiten.every(z=>z%60000===0 && (z>jetzt || t.zeiten.includes(z))) && zeiten.at(-1)>jetzt)
-    pruefe(zeiten.length!==t.zeiten.length || zeiten.some((z,i)=>z!==t.zeiten[i]),409)
-    // Antworten gehören zu einem Zeitpunkt, auch wenn davor eine neue Zeile eingefügt wird.
-    const positionen=zeiten.map(z=>t.zeiten.indexOf(z))
-    const antworten={}
-    for (const [k,alt] of Object.entries(neu.antworten)) {
-      const werte=positionen.map(i=>alt[i]??null)
-      if (werte.some(Boolean)) antworten[k]=werte
+    assertThat(!t.zeit && t.zeiten.at(-1)>now,409)
+    const times=b.zeiten.sort((a,b)=>a-b)
+    assertThat(t.zeiten.every(z=>z>now || times.includes(z)),409)
+    assertThat(times.every(z=>z%60000===0 && (z>now || t.zeiten.includes(z))) && times.at(-1)>now)
+    assertThat(times.length!==t.zeiten.length || times.some((z,i)=>z!==t.zeiten[i]),409)
+    // Responses belong to a time slot, even if a new row is inserted before it.
+    const positions=times.map(z=>t.zeiten.indexOf(z))
+    const replies={}
+    for (const [k,old] of Object.entries(fresh.antworten)) {
+      const values=positions.map(i=>old[i]??null)
+      if (values.some(Boolean)) replies[k]=values
     }
-    return {...neu,zeiten,antworten,vorschlagsversion:neu.version,geaendert:jetzt}
+    return {...fresh,zeiten: times,antworten: replies,vorschlagsversion:fresh.version,geaendert:now}
   }
   if (b.aktion==='gaeste') {
-    pruefe(!t.zeit && t.zeiten.at(-1)>jetzt && andere,409)
-    return {...neu,geaendert:jetzt}
+    assertThat(!t.zeit && t.zeiten.at(-1)>now && other,409)
+    return {...fresh,geaendert:now}
   }
-  if (b.aktion==='absagen') neu.abgesagt=true
+  if (b.aktion==='absagen') fresh.abgesagt=true
   else {
-    // Bei einer reinen Änderung der Gäste bleiben der Raum und die übrigen Kalendereinladungen gültig.
+    // When only the guests change, the room and the other calendar invitations remain valid.
     if (b.zeit===t.zeit && b.ort.art===t.ort.art && b.ort.wert===t.ort.wert) {
-      pruefe(andere,409)
-      neu.kalenderNr=(t.kalenderNr??t.folge)+1
-      neu.terminstand=t.terminstand??t.geaendert
-      neu.einladungen??={}
-      for (const k of b.gaeste) if (!t.kreis.includes(k)) neu.einladungen[k]=neu.kalenderNr
-      return {...neu,geaendert:jetzt}
+      assertThat(other,409)
+      fresh.kalenderNr=(t.kalenderNr??t.folge)+1
+      fresh.terminstand=t.terminstand??t.geaendert
+      fresh.einladungen??={}
+      for (const k of b.gaeste) if (!t.kreis.includes(k)) fresh.einladungen[k]=fresh.kalenderNr
+      return {...fresh,geaendert:now}
     }
-    pruefe(b.zeit>jetzt && b.zeit%60000===0)
-    pruefe(t.zeit || t.zeiten.includes(b.zeit))
-    if (t.zeit!==b.zeit) delete neu.teilnahmen
-    neu.zeit=b.zeit
-    neu.ort=b.ort
+    assertThat(b.zeit>now && b.zeit%60000===0)
+    assertThat(t.zeit || t.zeiten.includes(b.zeit))
+    if (t.zeit!==b.zeit) delete fresh.teilnahmen
+    fresh.zeit=b.zeit
+    fresh.ort=b.ort
   }
-  if (t.zeit) neu.folge=(t.kalenderNr??t.folge)+1
-  delete neu.kalenderNr
-  delete neu.terminstand
-  delete neu.einladungen
-  neu.geaendert=jetzt
-  return neu
+  if (t.zeit) fresh.folge=(t.kalenderNr??t.folge)+1
+  delete fresh.kalenderNr
+  delete fresh.terminstand
+  delete fresh.einladungen
+  fresh.geaendert=now
+  return fresh
 }
 
-// Private Einladungen gehören weder in den gemeinsamen Arbeitsbereich noch in die MCP-Antwort.
-export function lokaleTermine(db) {
+// Private invitations belong neither in the shared workspace nor in the MCP response.
+export function localEvents(db) {
   db.exec('CREATE TABLE IF NOT EXISTS termine(id TEXT PRIMARY KEY, inhalt TEXT NOT NULL)')
-  const lesen=db.prepare('SELECT inhalt FROM termine WHERE id=?')
-  const liste=db.prepare('SELECT inhalt FROM termine')
-  const speichern=db.prepare('INSERT OR REPLACE INTO termine VALUES (?,?)')
-  function holen(id,konto) {
-    const zeile=lesen.get(id)
-    const t=zeile && JSON.parse(zeile.inhalt)
-    pruefe(t?.kreis.includes(konto),404)
+  const read=db.prepare('SELECT inhalt FROM termine WHERE id=?')
+  const list=db.prepare('SELECT inhalt FROM termine')
+  const save=db.prepare('INSERT OR REPLACE INTO termine VALUES (?,?)')
+  function fetchData(id,account) {
+    const line=read.get(id)
+    const t=line && JSON.parse(line.inhalt)
+    assertThat(t?.kreis.includes(account),404)
     return t
   }
-  const sichtbar=({ausgeblendet,...termin})=>termin
-  return {holen:(id,konto)=>sichtbar(holen(id,konto)),
-    raum:id=>JSON.parse(lesen.get(id)?.inhalt??'null'),
-    liste:konto=>liste.all().map(z=>JSON.parse(z.inhalt)).filter(t=>t.kreis.includes(konto) && !t.ausgeblendet?.includes(konto)).map(sichtbar),
-    schreiben(id,befehl,profil,daten,mitglieder) {
+  const visible=({ausgeblendet: hidden,...event})=>event
+  return {holen:(id,account)=>visible(fetchData(id,account)),
+    raum:id=>JSON.parse(read.get(id)?.inhalt??'null'),
+    liste:account=>list.all().map(z=>JSON.parse(z.inhalt)).filter(t=>t.kreis.includes(account) && !t.ausgeblendet?.includes(account)).map(visible),
+    schreiben(id,command,profile,data,members) {
       db.exec('BEGIN IMMEDIATE')
       try {
-        const t=id?terminAendern(holen(id,profil.id),befehl,profil.id,Date.now(),{profil,daten,mitglieder}):neuerTermin(befehl,profil,daten,mitglieder)
-        if (!id && lesen.get(t.id)) {
-          const alt=holen(t.id,profil.id)
-          pruefe(alt.von===profil.id,409)
+        const t=id?changeEvent(fetchData(id,profile.id),command,profile.id,Date.now(),{profil: profile,daten: data,mitglieder: members}):newEvent(command,profile,data,members)
+        if (!id && read.get(t.id)) {
+          const old=fetchData(t.id,profile.id)
+          assertThat(old.von===profile.id,409)
           db.exec('COMMIT')
-          return sichtbar(alt)
+          return visible(old)
         }
-        speichern.run(t.id,JSON.stringify(t))
+        save.run(t.id,JSON.stringify(t))
         db.exec('COMMIT')
-        return sichtbar(t)
-      } catch (fehler) {
+        return visible(t)
+      } catch (error) {
         db.exec('ROLLBACK')
-        throw fehler
+        throw error
       }
     }
   }
 }
 
-export function terminbrief(t,basis,organisator,vorschau=false,eigen=false,entfernt=false,aktualisierung=false,zeitwechsel=false) {
-  const titel=aktualisierung?'Gästeliste aktualisiert':t.abgesagt?'Abgesagt':!t.zeit?(zeitwechsel?'Zeiten geändert':'Termin finden'):t.folge?'Termin geändert':eigen?'Dein Termin':'Einladung'
+export function eventLetter(t,base,organisator,preview=false,own=false,removed=false,update=false,timeChange=false) {
+  const title=update?'Gästeliste aktualisiert':t.abgesagt?'Abgesagt':!t.zeit?(timeChange?'Zeiten geändert':'Termin finden'):t.folge?'Termin geändert':own?'Dein Termin':'Einladung'
   const video=t.zeit && !t.abgesagt && t.ort.art==='livekit'
-  const ziel=basis+'/os/termine'+(entfernt?'':'/'+t.id)
-  const antwort=t.zeit && !eigen && !t.abgesagt
-  const zeit=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'full',timeStyle:'short',timeZone:'Europe/Berlin'})
-  const wer=eigen?'Du hast':organisator+' hat'
-  const einleitung=aktualisierung?'Die Gästeliste oder eine Antwort hat sich geändert. Die Uhrzeit bleibt gleich.':entfernt?'Deine Einladung zu diesem Termin wurde zurückgezogen.':t.abgesagt?wer+' das Treffen abgesagt.':t.zeit
-    ?wer+(t.folge?' den Termin geändert.':' den Termin festgelegt.'):zeitwechsel?organisator+' hat die Zeitvorschläge geändert. Antworten auf unveränderte Zeiten bleiben erhalten. Zu mindestens einer Zeit fehlt deine Antwort noch.':organisator+' möchte wissen, wann du Zeit hast.'
-  const absaetze=t.abgesagt?[]:[
-    ...t.zeit?[zeit(t.zeit)]:t.zeiten.map(zeit),
+  const target=base+'/os/termine'+(removed?'':'/'+t.id)
+  const reply=t.zeit && !own && !t.abgesagt
+  const time=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'full',timeStyle:'short',timeZone:'Europe/Berlin'})
+  const who=own?'Du hast':organisator+' hat'
+  const introduction=update?'Die Gästeliste oder eine Antwort hat sich geändert. Die Uhrzeit bleibt gleich.':removed?'Deine Einladung zu diesem Termin wurde zurückgezogen.':t.abgesagt?who+' das Treffen abgesagt.':t.zeit
+    ?who+(t.folge?' den Termin geändert.':' den Termin festgelegt.'):timeChange?organisator+' hat die Zeitvorschläge geändert. Antworten auf unveränderte Zeiten bleiben erhalten. Zu mindestens einer Zeit fehlt deine Antwort noch.':organisator+' möchte wissen, wann du Zeit hast.'
+  const paragraphs=t.abgesagt?[]:[
+    ...t.zeit?[time(t.zeit)]:t.zeiten.map(time),
     t.dauer+' Minuten · Berliner Zeit',
     t.ort.art==='livekit'?'MITTE Video · Der Raum öffnet 15 Minuten vor Beginn.':t.ort.wert,
-    ...eigen && t.zeit && !aktualisierung?['Du hast bereits zugesagt. Fehlt der Eintrag in deinem Kalender? Öffne den Termin und wähle „In Kalender eintragen“.']:[],
-    ...antwort?['Alle Eingeladenen sehen deine Antwort in MITTE OS. Bei aktivierten Terminmails erhält die Organisation auch eine Kalenderaktualisierung.']:[]
+    ...own && t.zeit && !update?['Du hast bereits zugesagt. Fehlt der Eintrag in deinem Kalender? Öffne den Termin und wähle „In Kalender eintragen“.']:[],
+    ...reply?['Alle Eingeladenen sehen deine Antwort in MITTE OS. Bei aktivierten Terminmails erhält die Organisation auch eine Kalenderaktualisierung.']:[]
   ]
-  const label=entfernt?'Alle Termine':antwort?'Zu- oder absagen':t.zeit||t.abgesagt?'Termin ansehen':'Verfügbarkeit angeben'
-  const zusatz=video?{ziel:basis+'/os/konferenz/'+t.id,label:'Zum Videoanruf'}:null
-  const ende=fusszeile(basis,vorschau?'Vorschau. Diese E-Mail wurde nicht versendet.':
-    eigen?'Du erhältst diese Nachricht, weil du das Treffen in MITTE OS organisierst.':
+  const label=removed?'Alle Termine':reply?'Zu- oder absagen':t.zeit||t.abgesagt?'Termin ansehen':'Verfügbarkeit angeben'
+  const extra=video?{ziel:base+'/os/konferenz/'+t.id,label:'Zum Videoanruf'}:null
+  const end=footer(base,preview?'Vorschau. Diese E-Mail wurde nicht versendet.':
+    own?'Du erhältst diese Nachricht, weil du das Treffen in MITTE OS organisierst.':
     'Du erhältst diese Nachricht als Gast eines Treffens in MITTE OS.')
-  return {titel:(entfernt?'Einladung zurückgezogen':titel)+' · '+t.titel,
-    text:[t.titel,einleitung,...absaetze,label+' → '+ziel,...zusatz?[zusatz.label+' → '+zusatz.ziel]:[],ende.text].join('\n\n'),
-    html:mailvorlage({titel,textlogo:!!t.zeit,rubrik:titel,ueberschrift:t.titel,einleitung,absaetze,aktion:{ziel,label},zusatz,ende})}
+  return {titel:(removed?'Einladung zurückgezogen':title)+' · '+t.titel,
+    text:[t.titel,introduction,...paragraphs,label+' → '+target,...extra?[extra.label+' → '+extra.ziel]:[],end.text].join('\n\n'),
+    html:mailTemplate({titel: title,textlogo:!!t.zeit,rubrik:title,ueberschrift:t.titel,einleitung: introduction,absaetze: paragraphs,aktion:{ziel: target,label},zusatz: extra,ende: end})}
 }
 
-export function terminVorschau(t,basis,organisator,konto) {
-  return terminbrief(t,basis,organisator,true,t.von===konto && !!t.zeit).html
+export function eventPreview(t,base,organisator,account) {
+  return eventLetter(t,base,organisator,true,t.von===account && !!t.zeit).html
 }
 
-const datum=ms=>new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g,'')
-const wert=s=>s.replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,'\\n')
-// Kalenderzeilen dürfen auch bei Umlauten höchstens 75 Bytes lang sein.
-function falten(s) {
-  let zeile='',fertig=''
-  for (const zeichen of s) {
-    if (Buffer.byteLength(zeile+zeichen)>75) { fertig+=zeile+'\r\n'; zeile=' ' }
-    zeile+=zeichen
+const date=ms=>new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g,'')
+const value=s=>s.replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,'\\n')
+// Calendar lines may be at most 75 bytes long, even with umlauts.
+function fold(s) {
+  let line='',done=''
+  for (const sign of s) {
+    if (Buffer.byteLength(line+sign)>75) { done+=line+'\r\n'; line=' ' }
+    line+=sign
   }
-  return fertig+zeile
+  return done+line
 }
-// In der persönlichen Einladung der Organisation stehen auch die aktuellen Gäste.
-// Eine importierbare Kopie ohne Einladung bleibt frei von Teilnehmeradressen.
-function teilnehmerzeile(t,id,mail,name,antwort=false) {
+// The organizer's personal invitation also lists the current guests. An
+// importable copy without an invitation remains free of attendee addresses.
+function participantRow(t,id,mail,name,reply=false) {
   const status=t.von===id?'ACCEPTED':({ja:'ACCEPTED',nein:'DECLINED',vielleicht:'TENTATIVE'})[t.teilnahmen?.[id]?.wahl]??'NEEDS-ACTION'
-  const anfordern=antwort && !t.abgesagt && status==='NEEDS-ACTION'
-  const anzeige=name?';CN="'+name.replace(/[\p{Cc}"]/gu,' ').trim()+'"':''
-  return 'ATTENDEE'+anzeige+';ROLE=REQ-PARTICIPANT;PARTSTAT='+status+';RSVP='+(anfordern?'TRUE':'FALSE')+':mailto:'+mail
+  const request=reply && !t.abgesagt && status==='NEEDS-ACTION'
+  const display=name?';CN="'+name.replace(/[\p{Cc}"]/gu,' ').trim()+'"':''
+  return 'ATTENDEE'+display+';ROLE=REQ-PARTICIPANT;PARTSTAT='+status+';RSVP='+(request?'TRUE':'FALSE')+':mailto:'+mail
 }
 
-export function kalender(t,basis,mail,konto,antwortadresse,eintrag=false,personen=[]) {
-  pruefe(t.zeit,409)
-  const ziel=basis+'/os/termine/'+t.id
-  const ort=t.ort.art==='livekit'?basis+'/os/konferenz/'+t.id:t.ort.wert
-  const absage=t.abgesagt
-  pruefe(z.email().safeParse(mail).success && (!antwortadresse || z.email().safeParse(antwortadresse).success))
-  const eigen=t.von===konto
-  const teilnehmer=[teilnehmerzeile(t,konto,mail,null,!!antwortadresse)]
-  if (eigen && !absage && !eintrag) {
-    const gaeste=new Map(personen.map(p=>[p.id,p]))
+export function calendar(t,base,mail,account,replyAddress,entry=false,people=[]) {
+  assertThat(t.zeit,409)
+  const target=base+'/os/termine/'+t.id
+  const place=t.ort.art==='livekit'?base+'/os/konferenz/'+t.id:t.ort.wert
+  const cancellation=t.abgesagt
+  assertThat(z.email().safeParse(mail).success && (!replyAddress || z.email().safeParse(replyAddress).success))
+  const own=t.von===account
+  const participant=[participantRow(t,account,mail,null,!!replyAddress)]
+  if (own && !cancellation && !entry) {
+    const guests=new Map(people.map(p=>[p.id,p]))
     for (const id of t.kreis) {
-      const gast=gaeste.get(id)
-      if (id!==konto && gast && z.email().safeParse(gast.mail).success) {
-        teilnehmer.push(teilnehmerzeile(t,id,gast.mail,gast.name))
+      const guest=guests.get(id)
+      if (id!==account && guest && z.email().safeParse(guest.mail).success) {
+        participant.push(participantRow(t,id,guest.mail,guest.name))
       }
     }
   }
   return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MITTE//Termine//DE',
-    ...eintrag?[]:['METHOD:'+(absage?'CANCEL':'REQUEST')],'BEGIN:VEVENT','UID:'+t.id+'@mitte.de','CLASS:PRIVATE',
-    'SEQUENCE:'+(t.einladungen?.[konto]??t.folge),'DTSTAMP:'+datum(eigen?(t.kalenderstand??t.geaendert):t.geaendert),'DTSTART:'+datum(t.zeit),
-    'DTEND:'+datum(t.zeit+t.dauer*60000),'SUMMARY:'+wert(t.titel),
-    ...eintrag?[]:['ORGANIZER;CN=MITTE:mailto:'+(antwortadresse??'updates@mitte.de'),...teilnehmer],
-    'STATUS:'+(absage?'CANCELLED':'CONFIRMED'),
-    ...absage?[]:['LOCATION:'+wert(ort),'DESCRIPTION:'+wert('Termindetails und Antworten in MITTE OS → '+ziel)],
-    'END:VEVENT','END:VCALENDAR',''].map(falten).join('\r\n')
+    ...entry?[]:['METHOD:'+(cancellation?'CANCEL':'REQUEST')],'BEGIN:VEVENT','UID:'+t.id+'@mitte.de','CLASS:PRIVATE',
+    'SEQUENCE:'+(t.einladungen?.[account]??t.folge),'DTSTAMP:'+date(own?(t.kalenderstand??t.geaendert):t.geaendert),'DTSTART:'+date(t.zeit),
+    'DTEND:'+date(t.zeit+t.dauer*60000),'SUMMARY:'+value(t.titel),
+    ...entry?[]:['ORGANIZER;CN=MITTE:mailto:'+(replyAddress??'updates@mitte.de'),...participant],
+    'STATUS:'+(cancellation?'CANCELLED':'CONFIRMED'),
+    ...cancellation?[]:['LOCATION:'+value(place),'DESCRIPTION:'+value('Termindetails und Antworten in MITTE OS → '+target)],
+    'END:VEVENT','END:VCALENDAR',''].map(fold).join('\r\n')
 }

@@ -1,8 +1,8 @@
-// Dieselben Regeln für die Webansicht und für den Hintergrundabgleich mit dem Server.
-const nachrichtenregeln = (() => {
-  const direkt = name => 'nachrichten/mitglied-' + encodeURIComponent(name)
-  const namenliste = new Intl.ListFormat('de')
-  const hinweisBetreff = {
+// The same rules for the web view and for the background sync with the server.
+const messageRules = (() => {
+  const direct = name => 'nachrichten/mitglied-' + encodeURIComponent(name)
+  const nameList = new Intl.ListFormat('de')
+  const noticeSubject = {
     feedback: 'Neues Feedback zu MITTE OS',
     artikel: 'Neuer Kommentar zu einem Artikel',
     erwaehnung: 'Du wurdest erwähnt',
@@ -13,159 +13,160 @@ const nachrichtenregeln = (() => {
     entscheidung: 'Eine Entscheidung wurde festgehalten',
     projekt: 'Es gibt Neuigkeiten im Projekt'
   }
-  const postThema = ziel => String(ziel || '').split('?')[0].split('/').slice(0, 2).join('/')
-  const kommentarNummer = h => Number(new URLSearchParams(String(h?.ziel || '').split('?')[1]).get('kommentar'))
+  const inboxTopic = target => String(target || '').split('?')[0].split('/').slice(0, 2).join('/')
+  const commentNumber = h => Number(new URLSearchParams(String(h?.ziel || '').split('?')[1]).get('kommentar'))
 
-  function istNeuHinweis(konto, h) {
-    if (!h || !Object.hasOwn(hinweisBetreff, h.art)) return false
-    const p = konto?.persoenlich || {}
+  function isNewNotice(account, h) {
+    if (!h || !Object.hasOwn(noticeSubject, h.art)) return false
+    const p = account?.persoenlich || {}
     const id = String(h.id)
     if (p.post?.includes(id)) return false
-    // Nur vor der Umstellung war auch der Lesefortschritt eine Bestätigung.
-    // Eine spätere Erwähnung im selben Beitrag bleibt ein eigener Hinweis.
+    // Only before the switch was reading progress also a confirmation. A
+    // later mention in the same post remains a separate notice.
     if (h.art === 'antwort' || h.art === 'diskussion') {
-      const [bereich, kennung] = postThema(h.ziel).split('/')
-      const alt = p.frueherGelesen ?? p.gelesen
-      const gelesen = bereich === 'frage' && alt?.[kennung]
-      if (gelesen && (h.art === 'diskussion' || gelesen >= (kommentarNummer(h) || Infinity))) return false
+      const [area, identifier] = inboxTopic(h.ziel).split('/')
+      const old = p.frueherGelesen ?? p.gelesen
+      const read = area === 'frage' && old?.[identifier]
+      if (read && (h.art === 'diskussion' || read >= (commentNumber(h) || Infinity))) return false
     }
     return true
   }
 
-  function offeneHinweise(konto, liste = []) {
-    return (liste || []).filter(h => istNeuHinweis(konto, h)).slice(0, 100)
-      .map(({id, art, ziel}) => ({id: String(id), art, ziel}))
+  function openNotices(account, list = []) {
+    return (list || []).filter(h => isNewNotice(account, h)).slice(0, 100)
+      .map(({id, art: kind, ziel: target}) => ({id: String(id), art: kind, ziel: target}))
   }
 
-  // Ein Gespräch gehört genau diesem Personenkreis, unabhängig von Absender und Reihenfolge.
-  function gespraeche(konto, nachrichten, namen, offen) {
-    const ich = konto.name
-    const raeume = new Map()
-    for (const name of namen) {
-      if (name !== ich) raeume.set(JSON.stringify([name]), {name, an:[name], ziel:direkt(name), verlauf:[], neu:[]})
+  // A conversation belongs to exactly this set of people, regardless of sender and order.
+  function conversations(account, messages, names, isOpen) {
+    const me = account.name
+    const rooms = new Map()
+    for (const name of names) {
+      if (name !== me) rooms.set(JSON.stringify([name]), {name, an:[name], ziel:direct(name), verlauf:[], neu:[]})
     }
-    for (const m of nachrichten) {
-      const gruppe = Array.isArray(m.an)
-      const alle = gruppe ? [m.von,...m.an] : [m.von,m.an]
-      if (!alle.includes(ich)) continue
-      const an = alle.filter(n=>n!==ich).sort()
-      const key = JSON.stringify(an)
-      if (gruppe && !raeume.has(key)) {
-        const name = an.length<=3 ? namenliste.format(an) : an.slice(0,2).join(', ')+' und '+(an.length-2)+' weitere'
-        raeume.set(key,{name,an,ziel:'nachrichten/gruppe-'+m.id,start:m.id,verlauf:[],neu:[],eingang:0})
+    for (const m of messages) {
+      const group = Array.isArray(m.an)
+      const all = group ? [m.von,...m.an] : [m.von,m.an]
+      if (!all.includes(me)) continue
+      const to = all.filter(n=>n!==me).sort()
+      const key = JSON.stringify(to)
+      if (group && !rooms.has(key)) {
+        const name = to.length<=3 ? nameList.format(to) : to.slice(0,2).join(', ')+' und '+(to.length-2)+' weitere'
+        rooms.set(key,{name,an: to,ziel:'nachrichten/gruppe-'+m.id,start:m.id,verlauf:[],neu:[],eingang:0})
       }
-      const g = raeume.get(key)
+      const g = rooms.get(key)
       if (!g) continue
-      // Beim gleichzeitigen Start derselben Runde bleibt auch der zuvor geöffnete Link gültig.
-      if (gruppe && offen==='nachrichten/gruppe-'+m.id) g.ziel=offen
+      // When the same round starts simultaneously, the previously opened link also stays
+      // valid.
+      if (group && isOpen==='nachrichten/gruppe-'+m.id) g.ziel=isOpen
       g.verlauf.push(m)
-      if (m.von===ich) continue
-      if (gruppe) g.eingang++
-      const neu = gruppe ? g.eingang>(konto.persoenlich?.gruppen?.[g.start]||0) : !m.gelesen.includes(ich)
-      if (neu) g.neu.push(m)
+      if (m.von===me) continue
+      if (group) g.eingang++
+      const fresh = group ? g.eingang>(account.persoenlich?.gruppen?.[g.start]||0) : !m.gelesen.includes(me)
+      if (fresh) g.neu.push(m)
     }
-    return [...raeume.values()]
+    return [...rooms.values()]
   }
 
-  function lesestand(konto, raeume, aktuell, hinweisliste, thema) {
-    const post = []
-    let offen
-    for (const g of raeume) {
-      const ziel = g.ziel
-      if (ziel === aktuell) {
-        const letzte = g.verlauf.at(-1)
-        offen = {ziel, id: letzte?.von === konto.name ? undefined : letzte?.id}
+  function readState(account, rooms, current, noticeList, topic) {
+    const mails = []
+    let isOpen
+    for (const g of rooms) {
+      const target = g.ziel
+      if (target === current) {
+        const last = g.verlauf.at(-1)
+        isOpen = {ziel: target, id: last?.von === account.name ? undefined : last?.id}
       } else {
-        for (const m of g.neu) post.push({id:m.id, ziel})
+        for (const m of g.neu) mails.push({id:m.id, ziel: target})
       }
     }
-    const ergebnis = {konto:konto.id, post, offen}
-    if (hinweisliste !== undefined) ergebnis.hinweise = offeneHinweise(konto, hinweisliste)
-    if (thema) ergebnis.thema = thema
-    return ergebnis
+    const result = {konto:account.id, post: mails, offen: isOpen}
+    if (noticeList !== undefined) result.hinweise = openNotices(account, noticeList)
+    if (topic) result.thema = topic
+    return result
   }
 
-  // An die App gehen ausschließlich Kennungen, Sprungziele und Versionsstände.
-  function posteingang(profil, nachrichten, namen, version, hinweisliste = []) {
-    const raeume = gespraeche(profil, nachrichten, namen)
-    const {konto, post} = lesestand(profil, raeume)
+  // Only IDs, jump targets, and version states go to the app.
+  function inbox(profile, messages, names, version, noticeList = []) {
+    const rooms = conversations(profile, messages, names)
+    const {konto: account, post: mails} = readState(profile, rooms)
     return {
-      konto, post, hinweise: offeneHinweise(profil, hinweisliste),
-      version, privat: profil.persoenlich?.stand || 0
+      konto: account, post: mails, hinweise: openNotices(profile, noticeList),
+      version, privat: profile.persoenlich?.stand || 0
     }
   }
 
-  function neueNachrichten() {
-    const bekannt = new Set()
-    let konto, offen
-    return function abgleichen(stand, aktiv) {
-      const neu = []
-      const wechsel = !stand || stand.konto !== konto
-      if (wechsel) bekannt.clear()
-      konto = stand?.konto
-      for (const m of stand?.post || []) {
-        if (!wechsel && !bekannt.has(m.id) && !(aktiv && stand.offen?.ziel === m.ziel)) neu.push(m)
-        bekannt.add(m.id)
+  function newMessages() {
+    const known = new Set()
+    let account, isOpen
+    return function sync(state, active) {
+      const fresh = []
+      const change = !state || state.konto !== account
+      if (change) known.clear()
+      account = state?.konto
+      for (const m of state?.post || []) {
+        if (!change && !known.has(m.id) && !(active && state.offen?.ziel === m.ziel)) fresh.push(m)
+        known.add(m.id)
       }
-      // Ein sichtbares Gespräch wird von der Website auch dann als gelesen behandelt,
-      // wenn gerade eine andere App im Vordergrund ist.
-      const jetzt = stand?.offen
-      if (jetzt?.id) {
-        if (!wechsel && !aktiv && offen?.ziel === jetzt.ziel && !bekannt.has(jetzt.id)) neu.push(jetzt)
-        bekannt.add(jetzt.id)
+      // The website treats a visible conversation as read even when another app is in
+      // the foreground.
+      const now = state?.offen
+      if (now?.id) {
+        if (!change && !active && isOpen?.ziel === now.ziel && !known.has(now.id)) fresh.push(now)
+        known.add(now.id)
       }
-      offen = jetzt
-      return neu
+      isOpen = now
+      return fresh
     }
   }
 
-  function neueHinweise() {
-    const bekannt = new Set()
-    let konto
-    return function abgleichen(stand, aktiv) {
-      const neu = []
-      const wechsel = !stand || stand.konto !== konto
-      if (wechsel) bekannt.clear()
-      konto = stand?.konto
-      for (const h of stand?.hinweise || []) {
-        if (!wechsel && !bekannt.has(h.id) && !(aktiv && stand.thema && postThema(h.ziel) === stand.thema)) {
-          neu.push(h)
+  function newNotices() {
+    const known = new Set()
+    let account
+    return function sync(state, active) {
+      const fresh = []
+      const change = !state || state.konto !== account
+      if (change) known.clear()
+      account = state?.konto
+      for (const h of state?.hinweise || []) {
+        if (!change && !known.has(h.id) && !(active && state.thema && inboxTopic(h.ziel) === state.thema)) {
+          fresh.push(h)
         }
-        bekannt.add(h.id)
+        known.add(h.id)
       }
-      return neu
+      return fresh
     }
   }
 
-  function nachrichtMeldung(neu) {
-    if (!neu.length) return null
-    const gespraech = neu[0]?.ziel
-    const pfad = gespraech && neu.every(m => m.ziel === gespraech) ? gespraech : 'nachrichten'
+  function messageStatusMessage(fresh) {
+    if (!fresh.length) return null
+    const conversation = fresh[0]?.ziel
+    const path = conversation && fresh.every(m => m.ziel === conversation) ? conversation : 'nachrichten'
     return {
-      text: neu.length === 1 ? 'Eine neue Nachricht' : neu.length + ' neue Nachrichten',
-      pfad
+      text: fresh.length === 1 ? 'Eine neue Nachricht' : fresh.length + ' neue Nachrichten',
+      pfad: path
     }
   }
 
-  function hinweisMeldung(neu) {
-    if (!neu.length) return null
-    const thema = postThema(neu[0]?.ziel)
-    const gleichesThema = thema && neu.every(h => postThema(h.ziel) === thema)
-    const pfad = neu.length === 1
-      ? neu[0].ziel
-      : gleichesThema ? (neu.find(h => h.art === 'erwaehnung')?.ziel || neu[0].ziel) : 'start'
+  function noticeStatusMessage(fresh) {
+    if (!fresh.length) return null
+    const topic = inboxTopic(fresh[0]?.ziel)
+    const sameTopic = topic && fresh.every(h => inboxTopic(h.ziel) === topic)
+    const path = fresh.length === 1
+      ? fresh[0].ziel
+      : sameTopic ? (fresh.find(h => h.art === 'erwaehnung')?.ziel || fresh[0].ziel) : 'start'
     return {
-      text: neu.length === 1
-        ? hinweisBetreff[neu[0].art] || 'Neuer Eintrag im Posteingang'
-        : neu.length + ' neue Hinweise im Posteingang',
-      pfad
+      text: fresh.length === 1
+        ? noticeSubject[fresh[0].art] || 'Neuer Eintrag im Posteingang'
+        : fresh.length + ' neue Hinweise im Posteingang',
+      pfad: path
     }
   }
 
   return {
-    direkt, gespraeche, lesestand, posteingang, hinweisBetreff, postThema, kommentarNummer,
-    istNeuHinweis, offeneHinweise, neueNachrichten, neueHinweise, nachrichtMeldung, hinweisMeldung
+    direkt: direct, gespraeche: conversations, lesestand: readState, posteingang: inbox, hinweisBetreff: noticeSubject, inboxTopic, commentNumber,
+    isNewNotice, openNotices, newMessages, newNotices, messageStatusMessage, noticeStatusMessage
   }
 })()
 
-if (typeof module !== 'undefined') module.exports = nachrichtenregeln
+if (typeof module !== 'undefined') module.exports = messageRules

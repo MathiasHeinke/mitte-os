@@ -1,9 +1,9 @@
-#requires -Version 7.0
+# requires -Version 7.0
 $ErrorActionPreference = 'Stop'
-$auswahl = Join-Path $PSScriptRoot '../../windows/certum-vorbereiten.ps1'
-$pruefung = Join-Path $PSScriptRoot '../../windows/signaturen-pruefen.ps1'
+$auswahl = Join-Path $PSScriptRoot '../../windows/certum-prepare.ps1'
+$pruefung = Join-Path $PSScriptRoot '../../windows/signatures-check.ps1'
 
-# Nur in diesem Testprozess. Weder den Zertifikatsspeicher noch echte Dateien lesen.
+# Only in this test process. Read neither the certificate store nor real files.
 function Testzertifikate {
   param([string]$LiteralPath, [switch]$CodeSigningCert)
   if (!$CodeSigningCert -or $LiteralPath -ne 'Cert:\CurrentUser\My') { throw 'Falscher Zertifikatsspeicher' }

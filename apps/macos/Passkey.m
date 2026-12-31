@@ -2,8 +2,8 @@
 #import <AuthenticationServices/AuthenticationServices.h>
 #include <node_api.h>
 
-// Electron 45.8.2 übergibt die verlangte Benutzerprüfung nicht an macOS.
-// Diese Übergangslösung entfällt mit electron/electron#56117.
+// Electron 45.8.2 does not pass the required user verification to macOS.
+// This workaround goes away with electron/electron#56117.
 static NSArray *Anfragen(NSData *aufgabe) {
     NSString *domain = @"mitte.de";
     ASAuthorizationPlatformPublicKeyCredentialProvider *system =
@@ -63,7 +63,7 @@ static MittePasskey *aktiv;
 }
 @end
 
-// Erst auf der Ereignisschleife von Node die Antwort an das aufrufende Fenster geben.
+// Only hand the response to the calling window on Node's event loop.
 static void Zurueck(napi_env env, napi_value callback, void *kontext, void *wert) {
     NSDictionary *daten = CFBridgingRelease(wert);
     if (!env || !callback) return;

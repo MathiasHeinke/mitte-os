@@ -1,4 +1,4 @@
-/* Die bestehende Seitenleiste und der Seitenpfad reichen bis an die Fensterkante. */
+/* The existing sidebar and breadcrumb extend to the window edge. */
 body > header, #navigation > .marke { app-region: drag; user-select: none }
 body > header :is(a, button, input), #navigation > .marke :is(a, button), #mac-verlauf {
   app-region: no-drag;
@@ -64,11 +64,11 @@ body:not(.zugang):not(:has(> #navigation)) > header { padding-left: calc(var(--m
   body:has(#mac-verlauf:not([hidden])) > header .pfad a { flex-shrink: 1 }
 }
 
-/* Dieselbe Tastaturmarkierung wie in der Symbolauswahl. */
+/* The same keyboard highlight as in the icon picker. */
 :root { --fokus: #2874cd }
 body.zugang :focus-visible, body.zugang .fotowahl:focus-within .fotokreis { outline-color: var(--fokus) }
 
-/* Die Windows-Systemtasten bleiben rechts im nativen Fensterrahmen. */
+/* The Windows system buttons stay on the right in the native window frame. */
 #mac-verlauf button[hidden] { display: none }
 #mac-verlauf #mitte-menue::before {
   width: 3px;

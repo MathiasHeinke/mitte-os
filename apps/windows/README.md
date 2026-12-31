@@ -4,7 +4,7 @@ Die App verwendet den [gemeinsamen Electron-Code](../desktop/) und lädt [mitte.
 
 ## MITTE Video
 
-**Videoanruf beitreten** öffnet einen Termin im [eigenen Fenster](../desktop/anruffenster.cjs). Mit **Anrufen** erreichst du ein Mitglied direkt aus einer Nachricht, dem Profil oder der Online-Liste. Bei einem Direktanruf ist das Mikrofon nach dem Annehmen eingeschaltet. Die Anmeldung bleibt dieselbe und du kannst im Hauptfenster weiterarbeiten. Nur die Raumseite im Anruffenster darf Kamera, Mikrofon und Bildschirm verwenden. Beim Abmelden schließt sich der Anruf.
+**Videoanruf beitreten** öffnet einen Termin im [eigenen Fenster](../desktop/call-window.cjs). Mit **Anrufen** erreichst du ein Mitglied direkt aus einer Nachricht, dem Profil oder der Online-Liste. Bei einem Direktanruf ist das Mikrofon nach dem Annehmen eingeschaltet. Die Anmeldung bleibt dieselbe und du kannst im Hauptfenster weiterarbeiten. Nur die Raumseite im Anruffenster darf Kamera, Mikrofon und Bildschirm verwenden. Beim Abmelden schließt sich der Anruf.
 
 Prüfe bei gesperrten Geräten unter **Einstellungen → Datenschutz und Sicherheit** die Kamera- und Mikrofonberechtigungen für Desktop-Apps. Alternativ öffnet **Im Browser öffnen** in den Termindetails den Raum im Standardbrowser. Dort musst du gegebenenfalls erneut dein Konto anmelden. In älteren Versionen kopierst du den Anruflink in den Browser.
 
@@ -20,7 +20,7 @@ Wer die erste Beta oder eine lokale Testversion nutzt, beendet Mitte mit Strg + 
 
 ### Beta-Updates veröffentlichen
 
-Die App prüft die ECDSA-Signatur der [Versionsliste](https://github.com/christianreber/mitte-os/releases/download/windows-beta-aktuell/mitte-windows.json) mit dem eingebauten [öffentlichen Prüfschlüssel](update-pruefschluessel.txt). Aus der signierten Version und dem Prozessor ergibt sich eine feste GitHub-Adresse. Die App prüft Größe und SHA-512-Prüfsumme nach dem Download und unmittelbar vor der Installation. Eine gleich alte oder ältere Fassung wird nicht installiert.
+Die App prüft die ECDSA-Signatur der [Versionsliste](https://github.com/christianreber/mitte-os/releases/download/windows-beta-aktuell/mitte-windows.json) mit dem eingebauten [öffentlichen Prüfschlüssel](update-public-key.txt). Aus der signierten Version und dem Prozessor ergibt sich eine feste GitHub-Adresse. Die App prüft Größe und SHA-512-Prüfsumme nach dem Download und unmittelbar vor der Installation. Eine gleich alte oder ältere Fassung wird nicht installiert.
 
 1. In [package.json](package.json) die technische `version` und die öffentliche `mitteVersion` erhöhen und die Beta-Nummer `beta` setzen. Den Lockfile-Eintrag angleichen. Die Mac-Version bleibt unabhängig.
 2. Auf dem Windows-Signierrechner im vorgesehenen Benutzerkonto mit PowerShell ab 7.3 in `apps/desktop` den Befehl `npm run paket:windows-beta` ausführen. Er baut und prüft beide Pakete, signiert ausschließlich die Versionsliste und veröffentlicht nichts.
@@ -29,7 +29,7 @@ Die App prüft die ECDSA-Signatur der [Versionsliste](https://github.com/christi
 
 ### Signierrechner wechseln
 
-Der private Schlüssel `Mitte.Windows.Beta.1` liegt nicht exportierbar im Windows-Schlüsselspeicher des Benutzerkontos. Nur der öffentliche Schlüssel gehört ins Repository. Der Parameter `-Einrichten` von [update-signieren.ps1](update-signieren.ps1) dient der Ersteinrichtung ohne vorhandenen Prüfschlüssel. Er ersetzt keinen vorhandenen Schlüssel.
+Der private Schlüssel `Mitte.Windows.Beta.1` liegt nicht exportierbar im Windows-Schlüsselspeicher des Benutzerkontos. Nur der öffentliche Schlüssel gehört ins Repository. Der Parameter `-Einrichten` von [update-sign.ps1](update-sign.ps1) dient der Ersteinrichtung ohne vorhandenen Prüfschlüssel. Er ersetzt keinen vorhandenen Schlüssel.
 
 Vor einem Wechsel des Rechners oder des Windows-Kontos eine Übergangsversion mit dem neuen öffentlichen Schlüssel bauen. Ihre Liste noch mit dem bisherigen Schlüssel autorisieren und für ältere Installationen erreichbar halten. Die neue Fassung braucht dafür eine eigene Kanaladresse. Ohne Zugriff auf den alten Schlüssel bleibt die einmalige Neuinstallation über das vorhandene Programm.
 
@@ -39,7 +39,7 @@ Klicke in Mail auf eine verlinkte Antwort oder im Kalender auf einen Termin. Wen
 
 Der signierte Installer enthält für [Apps für Websites](https://learn.microsoft.com/en-us/windows/apps/develop/launch/web-to-app-linking) ein kleines, separat signiertes Windows-Paket. Es registriert nur `mitte.de` und übergibt die Adresse über das vorhandene Mitte-Protokoll. Die bisherige Installation, ihr Profil und die Updates bleiben getrennt von diesem Paket. Die Testversion registriert keine Website.
 
-Für den Bau sind das Windows SDK mit MakeAppx und der C#-Compiler von .NET Framework 4 erforderlich. Im isolierten Testkonto nach einer signierten Installation den Wert von `(Get-AppxPackage -Name Mitte.Weblinks).PackageFamilyName` für die [Website-Zuordnung](../../dokumentation/freigabe.md#weblinks-für-die-desktop-apps) ablesen. Nach der Deinstallation prüfen, dass das eigene Linkpaket entfernt ist.
+Für den Bau sind das Windows SDK mit MakeAppx und der C#-Compiler von .NET Framework 4 erforderlich. Im isolierten Testkonto nach einer signierten Installation den Wert von `(Get-AppxPackage -Name Mitte.Weblinks).PackageFamilyName` für die [Website-Zuordnung](../../docs/approval.md#weblinks-für-die-desktop-apps) ablesen. Nach der Deinstallation prüfen, dass das eigene Linkpaket entfernt ist.
 
 ## Lokale Testversion
 
@@ -53,7 +53,7 @@ Das Menü links oben und die Alt-Taste öffnen die Windows-Menüs. Strg + Komma 
 
 Das X blendet das Fenster in den Infobereich aus. Dort lässt es sich öffnen und beenden. Ist der Infobereich nicht verfügbar, beendet das X die App. Strg + Q beendet sie ebenfalls. Die Aufgabenleiste zeigt die Zahl der ungelesenen Nachrichten bis 9, danach „9+“. Im Infobereich steht die genaue Zahl. Die [Windows-Mitteilungen](https://www.electronjs.org/docs/latest/tutorial/notifications) nennen keine vertraulichen Inhalte und lassen sich im Menü „Mitte“ getrennt für Nachrichten und den Posteingang umschalten. Ein Klick öffnet das zugehörige Gespräch oder Ziel.
 
-Die fünf [Motive](motive/) verwenden die bestehende MITTE-Gestaltung. „Aussicht“ ist als freistehendes M ausgeführt. Unter 48 Pixeln wird die Wortmarke auf das Monogramm reduziert. Der [Generator](symbole.cjs) erzeugt je Motiv die 15 Größen für Titelleiste, Taskleiste, Infobereich, Startmenü und Explorer nach [Microsofts Gestaltungsrichtlinien](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-design) und [Größentabelle](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction).
+Die fünf [Motive](motifs/) verwenden die bestehende MITTE-Gestaltung. „Aussicht“ ist als freistehendes M ausgeführt. Unter 48 Pixeln wird die Wortmarke auf das Monogramm reduziert. Der [Generator](icons.cjs) erzeugt je Motiv die 15 Größen für Titelleiste, Taskleiste, Infobereich, Startmenü und Explorer nach [Microsofts Gestaltungsrichtlinien](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-design) und [Größentabelle](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction).
 
 ## Lokal bauen und prüfen
 
@@ -74,7 +74,7 @@ npm run paket:windows
 npm run test:windows-paket
 ```
 
-Die Windows-Pakete lassen sich auch auf dem Mac erstellen. Die Oberfläche im Befehl `test:app` läuft auf dem jeweiligen Betriebssystem mit einem lokalen Dienst und einem fiktiven Konto. Die [Prüfung der Installer](../desktop/tests/windows-paket.cjs) entpackt die Dateien, vergleicht den Programmcode und kontrolliert Prozessor, Symbole, Rechte und Integrität. Der [Windows-Test](installation-pruefen.ps1) installiert und entfernt die App nur auf einer frischen Windows-Prüfmaschine. Erst dort lassen sich das reale Windows-Fenster und die Verknüpfungen prüfen.
+Die Windows-Pakete lassen sich auch auf dem Mac erstellen. Die Oberfläche im Befehl `test:app` läuft auf dem jeweiligen Betriebssystem mit einem lokalen Dienst und einem fiktiven Konto. Die [Prüfung der Installer](../desktop/tests/windows-package.cjs) entpackt die Dateien, vergleicht den Programmcode und kontrolliert Prozessor, Symbole, Rechte und Integrität. Der [Windows-Test](installation-check.ps1) installiert und entfernt die App nur auf einer frischen Windows-Prüfmaschine. Erst dort lassen sich das reale Windows-Fenster und die Verknüpfungen prüfen.
 
 Unter `apps/desktop/ausgabe/windows/Testpaket` liegen die drei EXE-Dateien und die Anleitung zusammen. Der Befehl `npm run paket:windows -- x64` bzw. `-- arm64` erstellt nur den jeweiligen vollständigen Installer. Für einen neuen Starter immer beide Pakete gemeinsam bauen.
 
@@ -92,7 +92,7 @@ try {
 }
 ```
 
-Die Windows-Prüfung in GitHub Actions ist für [x64 und ARM64](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) eingerichtet. Sie prüft den Arbeitsstand und ab dem [Standardumfang](../../dokumentation/staging.md#automatische-prüfung-und-testversion) alle mit `windows-vX.Y.Z.N` oder `windows-vX.Y.Z.N-beta.B` markierten Fassungen mit dem aktuellen Webdienst, jeweils eigenem Testprofil und lokaler PostgreSQL-Datenbank. Die Anmeldung verwendet einen virtuellen Passkey. Der Nachrichtentest fängt Systemmitteilungen ab und simuliert den Klick. Im vollständigen Lauf prüft sie zusätzlich beide Archive und installiert auf jeder Maschine das vom Starter gewählte Paket. Der Test vergleicht den Prozessor der installierten EXE mit dem der Maschine und prüft das Verhalten nach Update und Neuinstallation.
+Die Windows-Prüfung in GitHub Actions ist für [x64 und ARM64](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) eingerichtet. Sie prüft den Arbeitsstand und ab dem [Standardumfang](../../docs/staging.md#automatische-prüfung-und-testversion) alle mit `windows-vX.Y.Z.N` oder `windows-vX.Y.Z.N-beta.B` markierten Fassungen mit dem aktuellen Webdienst, jeweils eigenem Testprofil und lokaler PostgreSQL-Datenbank. Die Anmeldung verwendet einen virtuellen Passkey. Der Nachrichtentest fängt Systemmitteilungen ab und simuliert den Klick. Im vollständigen Lauf prüft sie zusätzlich beide Archive und installiert auf jeder Maschine das vom Starter gewählte Paket. Der Test vergleicht den Prozessor der installierten EXE mit dem der Maschine und prüft das Verhalten nach Update und Neuinstallation.
 
 ## Signaturen und Updates
 
@@ -107,7 +107,7 @@ Für [Standard Code Signing in the Cloud](https://shop.certum.eu/standard-code-s
 Nach der Anmeldung in SimplySign Desktop im Stammverzeichnis mit PowerShell 7 ausführen.
 
 ```powershell
-& .\apps\windows\certum-vorbereiten.ps1
+& .\apps\windows\certum-prepare.ps1
 ```
 
 Das Skript sucht im persönlichen Windows-Speicher ein zeitlich gültiges Certum-Zertifikat für Codesignaturen mit privatem Schlüssel. Bei mehreren Treffern den gewünschten Fingerabdruck aus `certmgr.msc` mit `-Fingerabdruck` angeben. Den angezeigten Herausgeber kontrollieren. Die Auswahl gilt nur für diese PowerShell. Der Befehl erzeugt keine Pakete und löst keine Signatur aus.
@@ -132,4 +132,4 @@ Für die Abnahme zwei signierte Versionen in einer isolierten Prüfung verwenden
 1. Die drei EXE-Dateien aus `windows-v<Version>` unter der gleichnamigen GitHub-Veröffentlichung bereitstellen. Der Starter kennt die SHA-512-Prüfsummen beider Installer. Er kann die passende Datei aus dem Ordner oder von dieser festen Adresse laden.
 2. Beide Downloadziele prüfen. Dann die zwei geprüften Dateien `windows-x64.yml` und `windows-arm64.yml` aus `windows-aktuell` unter diesem festen Kanal bereitstellen. Sie verweisen direkt auf die signierten vollständigen Pakete der freigegebenen Version. Erst nach erfolgreichem Download und Signaturprüfung erscheint der Neustartknopf.
 3. Sobald die beiden Listen in `windows-aktuell` dieselbe Fassung nennen, wechselt das Kontomenü automatisch vom Beta-Hinweis zum Starter unter `/os/download/windows`. Die bisherigen Prozessorlinks führen ab dann ebenfalls zur regulären Ausgabe. Sind die Listen uneinheitlich, ist der Windows-Download vorübergehend gesperrt. Die Dateien in der Reihenfolge aus Schritt 1 und 2 bereitstellen und alle drei Browserlinks prüfen. Bei einem Wechsel den Beta-Kanal für installierte ältere Fassungen getrennt weiterführen.
-4. Für den einmaligen Wechsel von Beta 2 die beiden geprüften, bereits signierten Installer unverändert unter `windows-v0.2.0.4-beta.3` bereitstellen. Für die Beta-Liste dieselben Dateien in die jeweiligen Prozessorordner unter `ausgabe/windows/Beta` kopieren. Nur `node windows-beta-freigabe.cjs` in `apps/desktop` ausführen. Ein erneuter Beta-Bau würde die signierten Dateien ersetzen. Beide Downloads mit der neuen Liste vergleichen und erst danach die Liste unter `windows-beta-aktuell` freigeben. Die installierte Version wechselt mit dem Neustart auf `windows-aktuell`. Den Übergang für zurückkehrende Installationen verfügbar halten.
+4. Für den einmaligen Wechsel von Beta 2 die beiden geprüften, bereits signierten Installer unverändert unter `windows-v0.2.0.4-beta.3` bereitstellen. Für die Beta-Liste dieselben Dateien in die jeweiligen Prozessorordner unter `ausgabe/windows/Beta` kopieren. Nur `node windows-beta-approval.cjs` in `apps/desktop` ausführen. Ein erneuter Beta-Bau würde die signierten Dateien ersetzen. Beide Downloads mit der neuen Liste vergleichen und erst danach die Liste unter `windows-beta-aktuell` freigeben. Die installierte Version wechselt mit dem Neustart auf `windows-aktuell`. Den Übergang für zurückkehrende Installationen verfügbar halten.

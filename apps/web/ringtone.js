@@ -1,46 +1,48 @@
-// Erzeugt beide Töne im Browser. Ohne vorherigen Klick auf der Seite bleibt der Browser stumm.
-const klingelton=(()=>{
-  function note(kontext,ziel,hoehe,beginn,dauer,laut) {
-    const ton=kontext.createOscillator(),pegel=kontext.createGain()
-    ton.frequency.value=hoehe
-    pegel.gain.setValueAtTime(0,beginn)
-    pegel.gain.linearRampToValueAtTime(laut,beginn+.02)
-    pegel.gain.setValueAtTime(laut,beginn+dauer-.08)
-    pegel.gain.linearRampToValueAtTime(0,beginn+dauer)
-    ton.connect(pegel).connect(ziel)
-    ton.start(beginn)
-    ton.stop(beginn+dauer)
+// Generates both tones in the browser. Without a prior click on the page, the browser stays
+// silent.
+const ringtone=(()=>{
+  function note(context,target,height,beginning,duration,loud) {
+    const sound=context.createOscillator(),level=context.createGain()
+    sound.frequency.value=height
+    level.gain.setValueAtTime(0,beginning)
+    level.gain.linearRampToValueAtTime(loud,beginning+.02)
+    level.gain.setValueAtTime(loud,beginning+duration-.08)
+    level.gain.linearRampToValueAtTime(0,beginning+duration)
+    sound.connect(level).connect(target)
+    sound.start(beginning)
+    sound.stop(beginning+duration)
   }
-  // Alles im Voraus planen, weil Browser wiederholte Aufrufe im Hintergrund bremsen.
-  function planen(kontext,eingehend) {
-    const jetzt=kontext.currentTime+.05
-    for (let t=0;t<45;t+=eingehend?3:5) {
-      if (eingehend) [659,784,988,784].forEach((hoehe,i)=>note(kontext,kontext.destination,hoehe,jetzt+t+i*.2,.28,.09))
-      else note(kontext,kontext.destination,425,jetzt+t,1,.03)
+  // Schedule everything in advance because browsers throttle repeated calls in the
+  // background.
+  function plan(context,incoming) {
+    const now=context.currentTime+.05
+    for (let t=0;t<45;t+=incoming?3:5) {
+      if (incoming) [659,784,988,784].forEach((height,i)=>note(context,context.destination,height,now+t+i*.2,.28,.09))
+      else note(context,context.destination,425,now+t,1,.03)
     }
   }
-  // Liefert die Funktion zum Beenden. Bei mehreren Tabs klingelt nur einer.
-  return function starten(eingehend) {
-    let kontext,freigeben
-    const ende=new Promise(resolve=>{freigeben=resolve})
-    let beendet=false
+  // Returns the function for stopping. With multiple tabs, only one rings.
+  return function launch(incoming) {
+    let context,approve
+    const end=new Promise(resolve=>{approve=resolve})
+    let ended=false
     try {
-      kontext=new AudioContext()
-      kontext.resume().then(async()=>{
-        if (beendet) return
-        if (!eingehend || !navigator.locks) return planen(kontext,eingehend)
-        await navigator.locks.request('mitte-klingelton',{ifAvailable:true},schloss=>{
-          if (!schloss || beendet) return
-          planen(kontext,true)
-          return ende
+      context=new AudioContext()
+      context.resume().then(async()=>{
+        if (ended) return
+        if (!incoming || !navigator.locks) return plan(context,incoming)
+        await navigator.locks.request('mitte-klingelton',{ifAvailable:true},lock=>{
+          if (!lock || ended) return
+          plan(context,true)
+          return end
         })
       }).catch(()=>{})
-    } catch { /* Ohne Tonausgabe bleibt der sichtbare Hinweis. */ }
+    } catch { /* Without audio output, the visible notice remains. */ }
     return ()=>{
-      if (beendet) return
-      beendet=true
-      freigeben()
-      kontext?.close().catch(()=>{})
+      if (ended) return
+      ended=true
+      approve()
+      context?.close().catch(()=>{})
     }
   }
 })()

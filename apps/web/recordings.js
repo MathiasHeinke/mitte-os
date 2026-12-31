@@ -1,109 +1,109 @@
-// Aufnahmen stehen unter den Termindetails. Ein laufendes Video bleibt beim Abgleich unberührt.
-const aufnahmen=(()=>{
-  let abfrage=0,uhr
-  function laenge(s) {
+// Recordings are below the event details. A running video stays untouched during sync.
+const recordings=(()=>{
+  let query=0,clock
+  function length(s) {
     if (s<60) return s+' Sek.'
-    const minuten=Math.round(s/60)
-    if (minuten<60) return minuten+' Min.'
-    return Math.floor(minuten/60)+' Std.'+(minuten%60?' '+minuten%60+' Min.':'')
+    const minutes=Math.round(s/60)
+    if (minutes<60) return minutes+' Min.'
+    return Math.floor(minutes/60)+' Std.'+(minutes%60?' '+minutes%60+' Min.':'')
   }
-  function groesse(bytes) {
-    const [teiler,einheit]=bytes>=1e9?[1e9,'GB']:bytes>=1e6?[1e6,'MB']:[1e3,'KB']
-    return (bytes/teiler).toLocaleString('de-DE',{maximumFractionDigits:1})+' '+einheit
+  function size(bytes) {
+    const [divider,unit]=bytes>=1e9?[1e9,'GB']:bytes>=1e6?[1e6,'MB']:[1e3,'KB']
+    return (bytes/divider).toLocaleString('de-DE',{maximumFractionDigits:1})+' '+unit
   }
-  const tag=t=>new Date(t).toLocaleString('de-DE',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})
-  const kopfzeile=a=>`<strong>Aufnahme vom ${tag(a.beginn)}</strong><small>${[
-    a.dauer!==null && laenge(a.dauer),
-    a.groesse>0 && groesse(a.groesse),
+  const day=t=>new Date(t).toLocaleString('de-DE',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})
+  const headerLine=a=>`<strong>Aufnahme vom ${day(a.beginn)}</strong><small>${[
+    a.dauer!==null && length(a.dauer),
+    a.groesse>0 && size(a.groesse),
     a.status==='fehlgeschlagen' && 'Fehlgeschlagen',
     a.status==='pruefung' && 'In Prüfung',
     a.status==='geloescht' && 'Gelöscht'
   ].filter(Boolean).join(' · ')}</small>`
-  function zeichnen(feld,termin,{aufnahmen:liste,aktiv}) {
-    feld.hidden=!liste.length && !aktiv
-    if (!feld.firstChild) feld.innerHTML=abschnitt('Aufnahmen')+'<small role="status"></small>'
-    const stand=feld.querySelector('[role=status]')
-    const meldung={startet:'Die Aufnahme startet …',laeuft:'Die Aufnahme läuft.',stoppt:'Die Aufnahme wird verarbeitet …'}[aktiv?.status] || ''
-    if (stand.textContent!==meldung) stand.textContent=meldung
-    const alt=new Map([...feld.querySelectorAll('article')].map(e=>[e.dataset.aufnahme,e]))
-    for (const a of liste) {
-      let e=alt.get(a.id)
-      alt.delete(a.id)
+  function draw(field,event,{aufnahmen:list,aktiv: active}) {
+    field.hidden=!list.length && !active
+    if (!field.firstChild) field.innerHTML=section('Aufnahmen')+'<small role="status"></small>'
+    const state=field.querySelector('[role=status]')
+    const statusMessage={startet:'Die Aufnahme startet …',laeuft:'Die Aufnahme läuft.',stoppt:'Die Aufnahme wird verarbeitet …'}[active?.status] || ''
+    if (state.textContent!==statusMessage) state.textContent=statusMessage
+    const old=new Map([...field.querySelectorAll('article')].map(e=>[e.dataset.aufnahme,e]))
+    for (const a of list) {
+      let e=old.get(a.id)
+      old.delete(a.id)
       if (e?.dataset.status!==a.status) {
-        const neu=document.createElement('article')
-        neu.dataset.aufnahme=a.id
-        neu.dataset.status=a.status
-        const datei=`/api/termine/${termin}/aufnahme/${a.id}.mp4`
-        neu.innerHTML=`<div class="aufnahme-kopf"><div>${kopfzeile(a)}</div>
+        const fresh=document.createElement('article')
+        fresh.dataset.aufnahme=a.id
+        fresh.dataset.status=a.status
+        const file=`/api/termine/${event}/aufnahme/${a.id}.mp4`
+        fresh.innerHTML=`<div class="aufnahme-kopf"><div>${headerLine(a)}</div>
           ${a.abspielbar?`<div class="aufnahme-aktionen">
-            ${meldestelle.flagge('aufnahmen',a.id,null,0,0)}
-            <a class="weiter" href="${datei}?download=1" download aria-label="Aufnahme vom ${tag(a.beginn)} herunterladen">${icon('herunterladen',16)} Herunterladen</a>
+            ${toastRegion.flag('aufnahmen',a.id,null,0,0)}
+            <a class="weiter" href="${file}?download=1" download aria-label="Aufnahme vom ${day(a.beginn)} herunterladen">${icon('herunterladen',16)} Herunterladen</a>
             ${a.loeschbar?'<button type="button" class="weiter" data-loeschen>Löschen</button>':''}
           </div>`:a.loeschbar?'<button type="button" class="weiter" data-loeschen>Löschen</button>':''}</div>
-          ${a.abspielbar?`<video controls preload="metadata" playsinline src="${datei}" aria-label="Aufnahme vom ${tag(a.beginn)}"></video>`:''}`
-        if (e) e.replaceWith(neu)
-        else stand.after(neu)
-        e=neu
-        const taste=e.querySelector('[data-loeschen]')
-        if (taste) taste.onclick=()=>loeschen(feld,termin,a.id)
+          ${a.abspielbar?`<video controls preload="metadata" playsinline src="${file}" aria-label="Aufnahme vom ${day(a.beginn)}"></video>`:''}`
+        if (e) e.replaceWith(fresh)
+        else state.after(fresh)
+        e=fresh
+        const button=e.querySelector('[data-loeschen]')
+        if (button) button.onclick=()=>remove(field,event,a.id)
       }
     }
-    for (const e of alt.values()) e.remove()
+    for (const e of old.values()) e.remove()
   }
-  async function abrufen(termin,befehl) {
-    const r=await fetch('/api/termine/'+termin+'/aufnahme',{method:befehl?'POST':'GET',body:JSON.stringify(befehl),
-      headers:{'X-Mitte-Profil':String(profil().id),'Content-Type':'application/json'}})
+  async function retrieve(event,command) {
+    const r=await fetch('/api/termine/'+event+'/aufnahme',{method:command?'POST':'GET',body:JSON.stringify(command),
+      headers:{'X-Mitte-Profil':String(profile().id),'Content-Type':'application/json'}})
     if (!r.ok) throw Object.assign(new Error(),{status:r.status})
     return r.json()
   }
-  function loeschen(feld,termin,aufnahme) {
-    const form=termine.dialog('Aufnahme löschen?','<p>Das Video wird für alle aus MITTE gelöscht. Bereits heruntergeladene Kopien bleiben erhalten.</p>','Für alle löschen')
+  function remove(field,event,recording) {
+    const form=events.dialog('Aufnahme löschen?','<p>Das Video wird für alle aus MITTE gelöscht. Bereits heruntergeladene Kopien bleiben erhalten.</p>','Für alle löschen')
     form.onsubmit=async e=>{
       e.preventDefault()
-      const taste=form.querySelector('[type=submit]')
-      if (taste.disabled) return
-      taste.disabled=true
+      const button=form.querySelector('[type=submit]')
+      if (button.disabled) return
+      button.disabled=true
       try {
-        const neu=await abrufen(termin,{aktion:'loeschen',aufnahme})
+        const fresh=await retrieve(event,{aktion:'loeschen',aufnahme: recording})
         form.closest('dialog').close()
-        if (feld.isConnected) {
-          ++abfrage
-          zeichnen(feld,termin,neu)
-          planen(neu.aktiv)
+        if (field.isConnected) {
+          ++query
+          draw(field,event,fresh)
+          plan(fresh.aktiv)
         }
-        hinweis('Aufnahme gelöscht.')
+        notice('Aufnahme gelöscht.')
       } catch {
         form.querySelector('.termin-fehler').textContent='Löschen nicht möglich. Bitte versuche es erneut.'
-        taste.disabled=false
+        button.disabled=false
       }
     }
   }
-  function planen(aktiv) {
-    clearTimeout(uhr)
-    uhr=setTimeout(anzeigen,document.hidden?60000:aktiv?2000:15000)
+  function plan(active) {
+    clearTimeout(clock)
+    clock=setTimeout(show,document.hidden?60000:active?2000:15000)
   }
-  async function anzeigen() {
-    clearTimeout(uhr)
-    const feld=$('[data-aufnahmen]'),nr=++abfrage,konto=profil().id
-    if (!feld || !profil().aufnahmen) return
-    const termin=feld.dataset.aufnahmen
-    let neu
+  async function show() {
+    clearTimeout(clock)
+    const field=$('[data-aufnahmen]'),nr=++query,account=profile().id
+    if (!field || !profile().aufnahmen) return
+    const event=field.dataset.aufnahmen
+    let fresh
     try {
-      neu=await abrufen(termin)
-      if (nr!==abfrage || !feld.isConnected || konto!==profil().id) return
-      zeichnen(feld,termin,neu)
+      fresh=await retrieve(event)
+      if (nr!==query || !field.isConnected || account!==profile().id) return
+      draw(field,event,fresh)
     } catch (e) {
-      // Wer nicht mehr eingeladen ist, behält auch keine geöffnete Aufnahme.
-      if (nr===abfrage && [401,403,404].includes(e.status)) {
-        feld.hidden=true
-        return feld.replaceChildren()
+      // Anyone no longer invited also does not keep an opened recording.
+      if (nr===query && [401,403,404].includes(e.status)) {
+        field.hidden=true
+        return field.replaceChildren()
       }
     }
-    if (nr===abfrage) planen(neu?.aktiv)
+    if (nr===query) plan(fresh?.aktiv)
   }
-  // Ein Anruf öffnet sich in einem eigenen Tab. Beim Zurückkehren sofort nachsehen.
+  // A call opens in its own tab. Check immediately on return.
   document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden && $('[data-aufnahmen]')) void anzeigen()
+    if (!document.hidden && $('[data-aufnahmen]')) void show()
   })
-  return {anzeigen}
+  return {anzeigen: show}
 })()

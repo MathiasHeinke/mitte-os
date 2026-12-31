@@ -1,4 +1,4 @@
-// Die echten macOS-Anfragen vor dem Öffnen des Systemdialogs prüfen.
+// Check the real macOS requests before opening the system dialog.
 #import "../../macos/Passkey.m"
 int main(void) {
     @autoreleasepool {

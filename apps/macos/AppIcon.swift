@@ -1,6 +1,6 @@
 import AppKit
 
-// Nur das eigene Programmpaket anpassen. Die signierten Dateien in Contents bleiben unverändert.
+// Only modify the own app bundle. The signed files in Contents stay unchanged.
 let werkzeug = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
 let programm = werkzeug.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 guard programm.pathExtension == "app",

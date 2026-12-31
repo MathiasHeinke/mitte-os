@@ -1,7 +1,7 @@
-import { seite } from './zugang.mjs'
+import { page } from './access.mjs'
 
-export function bewerbungsseite(antwort) {
-  const feld=antwort?`<p>Deine Nachricht wird der richtigen Bewerbung zugeordnet. Nur das Verwaltungsteam kann sie lesen.</p>
+export function applicationPage(reply) {
+  const field=reply?`<p>Deine Nachricht wird der richtigen Bewerbung zugeordnet. Nur das Verwaltungsteam kann sie lesen.</p>
     <label for="text">Deine Antwort</label><textarea id="text" name="text" rows="7" required data-grenze="20000"></textarea>`:
     `<p>Was möchtest du mit MITTE verändern? Erzähl uns in ein paar Sätzen, wer du bist und wo du mithelfen möchtest.</p>
     <label for="mail">E-Mail-Adresse</label><input id="mail" name="mail" type="email" autocomplete="email" required data-grenze="254">
@@ -22,8 +22,8 @@ export function bewerbungsseite(antwort) {
       </details>
       <p>Nur die Verwaltung sieht deine Angaben. Wir übernehmen sie nicht automatisch in ein Mitgliederprofil.</p>
     </div>`
-  return seite(antwort?'Dem Team antworten':'Bei MITTE mitmachen',`<form id="bewerben" method="post" action="/api/bewerben/${antwort?'antwort':'einreichen'}">
-    ${feld}<p role="status" id="status"></p><button class="weiter" type="submit">${antwort?'Antwort senden':'Bestätigungscode anfordern'}</button>
+  return page(reply?'Dem Team antworten':'Bei MITTE mitmachen',`<form id="bewerben" method="post" action="/api/bewerben/${reply?'antwort':'einreichen'}">
+    ${field}<p role="status" id="status"></p><button class="weiter" type="submit">${reply?'Antwort senden':'Bestätigungscode anfordern'}</button>
     </form><p class="wechsel"><a href="/datenschutz/">Datenschutz</a> · <a href="/">Zur Startseite</a></p>
-    <script defer src="/os/bewerben.js"></script>`)
+    <script defer src="/os/apply.js"></script>`)
 }

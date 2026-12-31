@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Entscheidend ist der Platz einer einzelnen Spalte, auch innerhalb eines
-/// großen Fensters. Die seitlichen Abstände gehören zur jeweiligen Spalte.
+/// What matters is the space of a single column, even within a large
+/// window. The side margins belong to the respective column.
 struct Seitenmass: Equatable {
     var breite: CGFloat
     var flach: Bool
@@ -33,8 +33,8 @@ extension EnvironmentValues {
     }
 }
 
-/// Eine neue Auswahl in der Liste ersetzt den bisherigen Detailverlauf.
-/// In der kompakten Ansicht bleibt die native Zurückgeste erhalten.
+/// A new selection in the list replaces the previous detail history. In
+/// the compact view, the native back gesture is preserved.
 struct BereichLink<Inhalt: View>: View {
     let value: Ziel
     let gleicheEintraege: [String]
@@ -115,8 +115,8 @@ struct BereichNavigation<Inhalt: View>: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .background(Color.papier.ignoresSafeArea())
             .onPreferenceChange(BlattAktiv.self) { aktiv in
-                // Beim Drehen keinen präsentierenden Stack entfernen. So bleiben
-                // Dateiauswahl, laufende Anrufe und Eingabefokus erhalten.
+                // Do not remove a presenting stack on rotation. This preserves
+                // file selection, ongoing calls, and input focus.
                 if aktiv && offenesBlatt == nil { offenesBlatt = aktuell }
                 else if !aktiv { offenesBlatt = nil }
             }
@@ -130,8 +130,8 @@ struct BereichNavigation<Inhalt: View>: View {
         }
     }
 
-    /// Die Bindung darf nach einer Größenänderung oder einem Tabwechsel
-    /// keinen jüngeren Pfad mit dem alten Stapel überschreiben.
+    /// After a resize or tab switch, the binding must not overwrite a
+    /// newer path with the old stack.
     private func pfad(_ teil: [Ziel], ursprung: [Ziel], davor: [Ziel] = []) -> Binding<[Ziel]> {
         Binding(get: { teil }, set: { neuerWeg in
             guard neuerWeg != teil, (modell.wege[bereich] ?? []) == ursprung else { return }

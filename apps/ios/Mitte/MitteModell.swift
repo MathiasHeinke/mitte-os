@@ -54,13 +54,13 @@ final class MitteModell: ObservableObject {
         }
     }
 
-    /// Nur die bewusste Auswahl des Mitglieds öffnet die Systemanmeldung.
+    /// Only the member's deliberate choice opens the system login.
     func anmelden() async {
         guard phase == .auswahl else { return }
         await pruefen(interaktiv: true)
     }
 
-    /// Beim Aufwachen wartet auch ein zweiter Auslöser auf dieselbe Prüfung.
+    /// On wake, a second trigger also waits for the same check.
     func pruefen(unterSichtschutz: Bool = false) async {
         await pruefen(interaktiv: false, unterSichtschutz: unterSichtschutz)
     }
@@ -102,7 +102,7 @@ final class MitteModell: ObservableObject {
                 guard alt == stand else { return }
                 phase = .pruefung
             }
-            // Auch nach einer Pause die Identität und aktuellen Berechtigungen neu abrufen.
+            // Fetch identity and current permissions again after a pause too.
             let konto = try await laden("me")
             guard alt == stand else { return }
             let id = konto["id"].zahl
@@ -148,7 +148,7 @@ final class MitteModell: ObservableObject {
         hinweis = nil
         dienst.abbrechen()
         dienst = verbinden(build)
-        // Verweise bleiben erhalten. Inhalte muss der Server nach der Prüfung erneut freigeben.
+        // References are preserved. The server must release content again after the check.
         if wartendesZiel == nil { wartendesZiel = wege[tab]?.last }
         phase = zustand
         Medienablage.leeren()

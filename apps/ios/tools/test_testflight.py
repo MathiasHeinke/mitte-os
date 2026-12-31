@@ -41,7 +41,7 @@ class TestTestflight(unittest.TestCase):
     def xcodebuild(self, befehl, *, check, env=None):
         self.assertTrue(check)
         self.assertEqual(befehl[0], "xcodebuild")
-        # Die Umgebung zum Zeitpunkt des Aufrufs untersuchen, bevor sie zurückgesetzt wird.
+        # Inspect the environment at the time of the call, before it is reset.
         umgebung = os.environ if env is None else env
         self.assertNotIn("ASC_PRIVATE_KEY", umgebung)
         self.assertNotIn("Nur ein Testwert!", " ".join([*befehl, *umgebung.values()]))

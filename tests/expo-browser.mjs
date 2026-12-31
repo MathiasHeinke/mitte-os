@@ -16,7 +16,7 @@ const port=await new Promise((resolve,reject)=>{
 const origin='http://127.0.0.1:'+port
 const shots=process.env.MITTE_EXPO_SHOTS
 const discussion='04abcde0-1234-41bc-beef-001122334456'
-const service=spawn(process.execPath,['tests/zusammenarbeit-vorschau.mjs',String(port)],{
+const service=spawn(process.execPath,['tests/collaboration-preview.mjs',String(port)],{
   env:{...process.env,MITTE_WEB:'expo'},stdio:['ignore','pipe','inherit']})
 const ready=new Promise((resolve,reject)=>{
   let output=''

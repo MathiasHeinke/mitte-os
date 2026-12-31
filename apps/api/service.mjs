@@ -1,70 +1,70 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { lokaleTermine, kalender, terminVorschau } from './termine.mjs'
-import { anrufe, anrufpfad } from './anrufe.mjs'
-import { konferenzZugang, konferenzKopf, raumseite, einlass, wartebereich } from './konferenz.mjs'
-import { auswerten, lokaleUmfragen, umfrageOrt } from './umfragen.mjs'
+import { localEvents, calendar, eventPreview } from './events.mjs'
+import { calls, callPath } from './calls.mjs'
+import { conferenceAccess, conferenceHeader, roomPage, admission, waitingArea } from './conference.mjs'
+import { evaluate, localPolls, pollPlace } from './polls.mjs'
 import { appDownloads } from './app-download.mjs'
-import nachrichtenregeln from '../web/lesestand.js'
-import { beteiligt, empfaenger, lokaleNachrichten, verpassterAnruf } from './nachrichten.mjs'
-import { anpassen, persoenlicherBefehl } from './persoenlich.mjs'
-import { projektstatusGueltig } from './projektstatus.mjs'
-import { releaseplanungPruefen } from './releaseplanung.mjs'
-import { aufgabenstatusGueltig } from './aufgabenstatus.mjs'
-import { zustimmungenGueltig } from './zustimmung.mjs'
-import { lokaleKommentareGueltig } from './kommentare.mjs'
-import { einladung } from './einladung.mjs'
-import { oeffentlicheUpdates } from '../web/neuerungen.js'
-import { sicherheitskopf, mailvorschau, videoseite } from './sicherheitskopf.mjs'
-import { profilAenderung, profilFormular, profilPasst } from './profil.mjs'
-import { kontaktErgaenzen } from './kontakt.mjs'
-import { anwesenheit } from './anwesenheit.mjs'
-import { formatPasst, medienart, mediumSenden } from './medien.mjs'
+import messageRules from '../web/read-state.js'
+import { involved, recipient, localMessages, missedCall } from './messages.mjs'
+import { adjust, personalCommand } from './personal.mjs'
+import { projectStatusValid } from './project-status.mjs'
+import { checkReleasePlanning } from './release-planning.mjs'
+import { taskStatusValid } from './task-status.mjs'
+import { agreementsValid } from './agreement.mjs'
+import { localCommentsValid } from './comments.mjs'
+import { invitation } from './invitation.mjs'
+import { publicUpdates } from '../web/release-notes.js'
+import { securityHeader, mailPreview, videoPage } from './security-header.mjs'
+import { profileChange, profileForm, profileMatches } from './profile.mjs'
+import { supplementContact } from './contact.mjs'
+import { presence } from './presence.mjs'
+import { formatMatches, mediaKind, sendMedium } from './media.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
-import { kontodienst } from './konten.mjs'
-import { abmeldepfad } from './sitzung.mjs'
-import { benachrichtigungen, betreff } from './benachrichtigungen.mjs'
-import { dateiLesen, ersatzseite, formular, integrieren, nachbarseite } from './website.mjs'
+import { accountService } from './accounts.mjs'
+import { signOutPath } from './session.mjs'
+import { notifications, subject } from './notifications.mjs'
+import { loadFile, fallbackPage, form, integrate, siblingSite } from './website.mjs'
 
-const kennung = /^[a-z0-9-]+$/
-const sammlungen = ['projekte','fragen','teams','aufgaben','dokumente']
+const identifier = /^[a-z0-9-]+$/
+const collections = ['projekte','fragen','teams','aufgaben','dokumente']
 
-// Nur Seiten des Arbeitsbereichs laden die Oberfläche. Fehlende Dateien bleiben 404.
-const osSeite = /^\/os\/(?:aufgaben?|projekte?|fragen?|abgeschlossen|abstimmungen|termine|konferenz|entscheidungen|entscheidung|beschluss|teams|mitglieder|feedback|nachrichten|wissen|konto|suche|info|entwurf|start|posteingang|neuigkeiten|gespeichert|roadmap|architektur|funktionen|technologien|agenten)(?:\/[^/]+){0,2}\/?$/
-function nachAnmeldung(ziel) {
-  if (!ziel?.startsWith('/os/')) return '/os/'
-  const {pathname,search}=new URL(ziel,'http://127.0.0.1')
-  return osSeite.test(pathname)?pathname+search:'/os/'
+// Only workspace pages load the interface. Missing files remain 404.
+const osPage = /^\/os\/(?:aufgaben?|projekte?|fragen?|abgeschlossen|abstimmungen|termine|konferenz|entscheidungen|entscheidung|beschluss|teams|mitglieder|feedback|nachrichten|wissen|konto|suche|info|entwurf|start|posteingang|neuigkeiten|gespeichert|roadmap|architektur|funktionen|technologien|agenten)(?:\/[^/]+){0,2}\/?$/
+function afterSignIn(target) {
+  if (!target?.startsWith('/os/')) return '/os/'
+  const {pathname,search}=new URL(target,'http://127.0.0.1')
+  return osPage.test(pathname)?pathname+search:'/os/'
 }
 
-function gueltig(daten) {
-  return (daten?.feedback===undefined || (Array.isArray(daten.feedback) && daten.feedback.every(t=>typeof t?.id==='string' && kennung.test(t.id) && Array.isArray(t.kommentare)))) &&
-    daten?.fassung===1 && Array.isArray(daten.nachrichten) &&
-    Array.isArray(daten.konten) && daten.konten.length>0 &&
-    sammlungen.every(name=>{
-      const liste=daten[name]
-      return Array.isArray(liste) && liste.every(e=>typeof e?.id==='string' && kennung.test(e.id)) &&
-        new Set(liste.map(e=>e.id)).size===liste.length
-    }) && daten.dokumente.every(d=>d.fassungen?.length && (d.kommentare===undefined || Array.isArray(d.kommentare))) &&
-    daten.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege) &&
+function valid(data) {
+  return (data?.feedback===undefined || (Array.isArray(data.feedback) && data.feedback.every(t=>typeof t?.id==='string' && identifier.test(t.id) && Array.isArray(t.kommentare)))) &&
+    data?.fassung===1 && Array.isArray(data.nachrichten) &&
+    Array.isArray(data.konten) && data.konten.length>0 &&
+    collections.every(name=>{
+      const list=data[name]
+      return Array.isArray(list) && list.every(e=>typeof e?.id==='string' && identifier.test(e.id)) &&
+        new Set(list.map(e=>e.id)).size===list.length
+    }) && data.dokumente.every(d=>d.fassungen?.length && (d.kommentare===undefined || Array.isArray(d.kommentare))) &&
+    data.fragen.every(f=>Array.isArray(f.verlauf) && Array.isArray(f.beitraege) &&
       [f,...f.beitraege].every(e=>Array.isArray(e?.zustimmung??[]) && Array.isArray(e?.ablehnung??[]))) &&
-    daten.aufgaben.every(a=>Array.isArray(a.kommentare))
+    data.aufgaben.every(a=>Array.isArray(a.kommentare))
 }
 
-async function lesen(anfrage,grenze) {
-  const teile=[]
-  let groesse=0
-  for await (const teil of anfrage) {
-    groesse+=teil.length
-    if (groesse>grenze) throw new RangeError()
-    teile.push(teil)
+async function read(request,limit) {
+  const parts=[]
+  let size=0
+  for await (const part of request) {
+    size+=part.length
+    if (size>limit) throw new RangeError()
+    parts.push(part)
   }
-  return Buffer.concat(teile).toString()
+  return Buffer.concat(parts).toString()
 }
 
-export function lokalerDienst(datei,website=nachbarseite) {
-  const db=new DatabaseSync(datei)
+export function localService(file,website=siblingSite) {
+  const db=new DatabaseSync(file)
   db.exec(`
     CREATE TABLE IF NOT EXISTS arbeitsbereich (
       id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, inhalt TEXT
@@ -76,429 +76,429 @@ export function lokalerDienst(datei,website=nachbarseite) {
     CREATE TABLE IF NOT EXISTS vorschau (konto INTEGER,art TEXT,ziel TEXT,zeit INTEGER);
     CREATE INDEX IF NOT EXISTS vorschau_konto ON vorschau(konto);
   `)
-  const privatLesen=db.prepare('SELECT wert FROM persoenlich WHERE konto=?')
-  const privat=id=>JSON.parse(privatLesen.get(id)?.wert||'{}')
-  const konten=kontodienst(db)
-  const stand=db.prepare('SELECT version, inhalt FROM arbeitsbereich WHERE id=1')
+  const readPrivate=db.prepare('SELECT wert FROM persoenlich WHERE konto=?')
+  const isPrivate=id=>JSON.parse(readPrivate.get(id)?.wert||'{}')
+  const accounts=accountService(db)
+  const state=db.prepare('SELECT version, inhalt FROM arbeitsbereich WHERE id=1')
   const version=db.prepare('SELECT version FROM arbeitsbereich WHERE id=1')
-  const speichern=db.prepare('UPDATE arbeitsbereich SET inhalt=?, version=version+1 WHERE id=1 AND version=?')
-  // Auch alte lokale Nachrichtenbilder bekommen die Empfängerliste der ursprünglichen Nachricht.
+  const save=db.prepare('UPDATE arbeitsbereich SET inhalt=?, version=version+1 WHERE id=1 AND version=?')
+  // Old local message images also get the recipient list of the original message.
   if (!db.prepare('PRAGMA table_info(bilder)').all().some(s=>s.name==='beteiligte')) {
     db.exec('BEGIN IMMEDIATE')
     try {
       db.exec('ALTER TABLE bilder ADD COLUMN beteiligte TEXT')
-      const zuordnen=db.prepare('UPDATE bilder SET beteiligte=? WHERE id=? AND beteiligte IS NULL')
-      for (const m of JSON.parse(stand.get().inhalt)?.nachrichten||[]) {
+      const associate=db.prepare('UPDATE bilder SET beteiligte=? WHERE id=? AND beteiligte IS NULL')
+      for (const m of JSON.parse(state.get().inhalt)?.nachrichten||[]) {
         for (const [,id] of m.inhalt.matchAll(/(?:bild|video|pdf):([a-f0-9]{16})/g)) {
-          zuordnen.run(JSON.stringify([m.von,...empfaenger(m)]),id)
+          associate.run(JSON.stringify([m.von,...recipient(m)]),id)
         }
       }
       db.exec('COMMIT')
-    } catch (fehler) {
+    } catch (error) {
       db.exec('ROLLBACK')
-      throw fehler
+      throw error
     }
   }
-  const bildSpeichern=db.prepare('INSERT INTO bilder(id,format,inhalt,beteiligte) VALUES (?,?,?,?)')
-  const bildLesen=db.prepare('SELECT format, inhalt, beteiligte FROM bilder WHERE id=?')
+  const saveImage=db.prepare('INSERT INTO bilder(id,format,inhalt,beteiligte) VALUES (?,?,?,?)')
+  const readImage=db.prepare('SELECT format, inhalt, beteiligte FROM bilder WHERE id=?')
 
-  function profilSpeichern(id,aenderung) {
+  function saveProfile(id,change) {
     db.exec('BEGIN IMMEDIATE')
     try {
-      const aktuell=stand.get()
-      const daten=JSON.parse(aktuell.inhalt)
-      const person=daten?.konten.find(k=>k.konto===id) || konten.mitglieder().find(k=>k.konto===id)
-      if (!profilPasst(person,aenderung)) {
+      const current=state.get()
+      const data=JSON.parse(current.inhalt)
+      const person=data?.konten.find(k=>k.konto===id) || accounts.mitglieder().find(k=>k.konto===id)
+      if (!profileMatches(person,change)) {
         db.exec('ROLLBACK')
         return null
       }
-      const {foto,ort}=aenderung
-      if (foto) {
-        bildSpeichern.run(foto.id,foto.format,foto.puffer,null)
+      const {foto: photo,ort: place}=change
+      if (photo) {
+        saveImage.run(photo.id,photo.format,photo.puffer,null)
         db.prepare('DELETE FROM bilder WHERE id=(SELECT foto FROM profil WHERE konto=?)').run(id)
-        person.foto=foto.id
+        person.foto=photo.id
       }
-      if (ort!==undefined) person.ort=ort
-      if (aenderung.beitrag!==undefined) person.beitrag=aenderung.beitrag
-      const kontakt=kontaktErgaenzen(person.kontakt,aenderung.kontakt?.neu)
-      if (Object.keys(kontakt).length) person.kontakt=kontakt
+      if (place!==undefined) person.ort=place
+      if (change.beitrag!==undefined) person.beitrag=change.beitrag
+      const contact=supplementContact(person.kontakt,change.kontakt?.neu)
+      if (Object.keys(contact).length) person.kontakt=contact
       else delete person.kontakt
       db.prepare(`INSERT INTO profil(konto,foto,ort,beitrag,kontakt) VALUES(?,?,?,?,?)
         ON CONFLICT(konto) DO UPDATE SET foto=excluded.foto,ort=excluded.ort,beitrag=excluded.beitrag,kontakt=excluded.kontakt`)
-        .run(id,person.foto||'',person.ort||'',person.beitrag||'',JSON.stringify(kontakt))
-      speichern.run(daten?JSON.stringify(daten):null,aktuell.version)
+        .run(id,person.foto||'',person.ort||'',person.beitrag||'',JSON.stringify(contact))
+      save.run(data?JSON.stringify(data):null,current.version)
       db.exec('COMMIT')
-      return {ort:person.ort||'',beitrag:person.beitrag||'',foto:person.foto||null,kontakt,version:aktuell.version+1}
-    } catch (fehler) {
+      return {ort:person.ort||'',beitrag:person.beitrag||'',foto:person.foto||null,kontakt: contact,version:current.version+1}
+    } catch (error) {
       db.exec('ROLLBACK')
-      throw fehler
+      throw error
     }
   }
 
-  // Ein Schreibvorgang umfasst den neuen Stand und alle neu verwendeten Bilder.
-  // Nur eine Änderung auf Grundlage der gelesenen Version kann gewinnen.
-  function schreiben(paket,profil) {
-    if (!Number.isSafeInteger(paket?.version) || !gueltig(paket.daten) || !Array.isArray(paket.bilder)) return 400
-    // Die Kontozuordnung stammt aus der Datenbank, nicht aus dem Formular.
-    const aktuell=konten.mitglieder()
-    if (paket.daten.konten.some(p=>!p || typeof p.name!=='string')) return 400
-    const profile=paket.daten.konten.filter(p=>p.konto)
-    const vorher=stand.get()
-    const alt=JSON.parse(vorher.inhalt)
-    if (profile.length!==aktuell.length || aktuell.some(k=>!profile.some(p=>p.konto===k.konto && p.name===k.name))) return 409
-    paket.daten.konten=paket.daten.konten.map(p=>{
+  // A write covers the new state and all newly used images. Only a change based
+  // on the version that was read can win.
+  function write(pkg,profile) {
+    if (!Number.isSafeInteger(pkg?.version) || !valid(pkg.daten) || !Array.isArray(pkg.bilder)) return 400
+    // The account mapping comes from the database, not from the form.
+    const current=accounts.mitglieder()
+    if (pkg.daten.konten.some(p=>!p || typeof p.name!=='string')) return 400
+    const profiles=pkg.daten.konten.filter(p=>p.konto)
+    const before=state.get()
+    const old=JSON.parse(before.inhalt)
+    if (profiles.length!==current.length || current.some(k=>!profiles.some(p=>p.konto===k.konto && p.name===k.name))) return 409
+    pkg.daten.konten=pkg.daten.konten.map(p=>{
       if (!p.konto) return p
-      const eintrag=aktuell.find(k=>k.konto===p.konto)
-      // Frühere Fassungen speicherten den Ort nur im Arbeitsbereich.
-      const ort=alt?.konten.find(k=>k.konto===p.konto)?.ort
-      return {...eintrag,ort:ort??eintrag.ort}
+      const entry=current.find(k=>k.konto===p.konto)
+      // Earlier revisions stored the location only in the workspace.
+      const place=old?.konten.find(k=>k.konto===p.konto)?.ort
+      return {...entry,ort:place??entry.ort}
     })
-    const projekte=new Map(alt?.projekte.map(p=>[p.id,p]))
-    if (!paket.daten.projekte.every(p=>projektstatusGueltig(p,projekte.get(p.id),paket.daten))) return 400
-    for (const p of paket.daten.projekte) {
-      const status=releaseplanungPruefen(p,projekte.get(p.id),profil)
+    const projects=new Map(old?.projekte.map(p=>[p.id,p]))
+    if (!pkg.daten.projekte.every(p=>projectStatusValid(p,projects.get(p.id),pkg.daten))) return 400
+    for (const p of pkg.daten.projekte) {
+      const status=checkReleasePlanning(p,projects.get(p.id),profile)
       if (status!==200) return status
     }
-    const aufgaben=new Map(alt?.aufgaben.map(a=>[a.id,a]))
-    if (!paket.daten.aufgaben.every(a=>aufgabenstatusGueltig(a,aufgaben.get(a.id),paket.daten))) return 400
-    // Ein veralteter Stand ist ein Konflikt und kein Eingriff in fremde Stimmen.
-    if (paket.version!==vorher.version) return 409
-    lokaleUmfragen(paket.daten,alt,profil)
-    if (!zustimmungenGueltig(paket.daten.fragen,alt?.fragen,profil.name)) return 403
-    if (!lokaleKommentareGueltig(alt,paket.daten,profil.name,!!profil.verwaltung)) return 403
-    const nachrichten=lokaleNachrichten(alt?.nachrichten||[],paket.daten.nachrichten,profil.name,paket.daten.konten)
-    if (!nachrichten) return 403
-    const inhalt=JSON.stringify(paket.daten)
-    const bilder=[]
-    let groesse=0
-    for (const bild of paket.bilder) {
-      const art=medienart(bild?.format)
-      if (!art || !/^[a-f0-9]{16}$/.test(bild?.id) || !inhalt.includes(art+':'+bild.id) ||
-          typeof bild.inhalt!=='string') return 400
-      const bytes=Buffer.from(bild.inhalt,'base64')
-      groesse+=bytes.length
-      if (!bytes.length || bytes.length>10*1024*1024 || groesse>25*1024*1024) return 413
-      const m=paket.daten.nachrichten.find(m=>m.inhalt.includes(art+':'+bild.id))
-      bilder.push([bild.id,bild.format,bytes,m?JSON.stringify([m.von,...empfaenger(m)]):null])
+    const tasks=new Map(old?.aufgaben.map(a=>[a.id,a]))
+    if (!pkg.daten.aufgaben.every(a=>taskStatusValid(a,tasks.get(a.id),pkg.daten))) return 400
+    // A stale state is a conflict, not tampering with other people's votes.
+    if (pkg.version!==before.version) return 409
+    localPolls(pkg.daten,old,profile)
+    if (!agreementsValid(pkg.daten.fragen,old?.fragen,profile.name)) return 403
+    if (!localCommentsValid(old,pkg.daten,profile.name,!!profile.verwaltung)) return 403
+    const messages=localMessages(old?.nachrichten||[],pkg.daten.nachrichten,profile.name,pkg.daten.konten)
+    if (!messages) return 403
+    const content=JSON.stringify(pkg.daten)
+    const images=[]
+    let size=0
+    for (const image of pkg.bilder) {
+      const kind=mediaKind(image?.format)
+      if (!kind || !/^[a-f0-9]{16}$/.test(image?.id) || !content.includes(kind+':'+image.id) ||
+          typeof image.inhalt!=='string') return 400
+      const bytes=Buffer.from(image.inhalt,'base64')
+      size+=bytes.length
+      if (!bytes.length || bytes.length>10*1024*1024 || size>25*1024*1024) return 413
+      const m=pkg.daten.nachrichten.find(m=>m.inhalt.includes(kind+':'+image.id))
+      images.push([image.id,image.format,bytes,m?JSON.stringify([m.von,...recipient(m)]):null])
     }
-    paket.daten.nachrichten=nachrichten
+    pkg.daten.nachrichten=messages
     db.exec('BEGIN IMMEDIATE')
     try {
-      if (!speichern.run(JSON.stringify(paket.daten),paket.version).changes) {
+      if (!save.run(JSON.stringify(pkg.daten),pkg.version).changes) {
         db.exec('ROLLBACK')
         return 409
       }
-      for (const bild of bilder) bildSpeichern.run(...bild)
-      const ereignisse=benachrichtigungen(alt,paket.daten,profil,aktuell.map(k=>{
-        const {abos,stumm}=privat(k.konto)
-        return {...k,abos,stumm}
+      for (const image of images) saveImage.run(...image)
+      const events=notifications(old,pkg.daten,profile,current.map(k=>{
+        const {abos: subscriptions,stumm: muted}=isPrivate(k.konto)
+        return {...k,abos: subscriptions,stumm: muted}
       }))
-      for (const {konto,art,ziel} of ereignisse) {
-        db.prepare('INSERT INTO vorschau VALUES (?,?,?,?)').run(konto,art,ziel,Date.now())
+      for (const {konto: account,art: kind,ziel: target} of events) {
+        db.prepare('INSERT INTO vorschau VALUES (?,?,?,?)').run(account,kind,target,Date.now())
       }
-      for (const konto of new Set(ereignisse.map(e=>e.konto))) {
-        db.prepare(`DELETE FROM vorschau WHERE rowid IN (SELECT rowid FROM vorschau WHERE konto=? AND art<>'direkt' ORDER BY rowid DESC LIMIT -1 OFFSET 100)`).run(konto)
-        db.prepare(`DELETE FROM vorschau WHERE rowid IN (SELECT rowid FROM vorschau WHERE konto=? AND art='direkt' ORDER BY rowid DESC LIMIT -1 OFFSET 5)`).run(konto)
+      for (const account of new Set(events.map(e=>e.konto))) {
+        db.prepare(`DELETE FROM vorschau WHERE rowid IN (SELECT rowid FROM vorschau WHERE konto=? AND art<>'direkt' ORDER BY rowid DESC LIMIT -1 OFFSET 100)`).run(account)
+        db.prepare(`DELETE FROM vorschau WHERE rowid IN (SELECT rowid FROM vorschau WHERE konto=? AND art='direkt' ORDER BY rowid DESC LIMIT -1 OFFSET 5)`).run(account)
       }
       db.exec('COMMIT')
       return 200
-    } catch (fehler) {
+    } catch (error) {
       db.exec('ROLLBACK')
-      throw fehler
+      throw error
     }
   }
 
-  const online=anwesenheit()
-  const termine=lokaleTermine(db)
-  const zugang=konferenzZugang()
-  const empfang=wartebereich(zugang,termine.raum)
-  const direkt=anrufe(zugang,nr=>konten.mitglieder().find(p=>p.konto===nr),undefined,(von,an,zeit)=>{
-    const {inhalt,version}=stand.get()
-    const daten=JSON.parse(inhalt)
-    const name=nr=>konten.mitglieder().find(p=>p.konto===nr)?.name
-    // Vor dem ersten Speichern gibt es noch keinen gemeinsamen Stand.
-    if (!daten || !name(von) || !name(an)) return
-    daten.nachrichten.push(verpassterAnruf(randomUUID(),name(von),name(an),zeit))
-    speichern.run(JSON.stringify(daten),version)
+  const online=presence()
+  const events=localEvents(db)
+  const access=conferenceAccess()
+  const receiver=waitingArea(access,events.raum)
+  const direct=calls(access,nr=>accounts.mitglieder().find(p=>p.konto===nr),undefined,(from,to,time)=>{
+    const {inhalt: content,version}=state.get()
+    const data=JSON.parse(content)
+    const name=nr=>accounts.mitglieder().find(p=>p.konto===nr)?.name
+    // Before the first save there is no shared state yet.
+    if (!data || !name(from) || !name(to)) return
+    data.nachrichten.push(missedCall(randomUUID(),name(from),name(to),time))
+    save.run(JSON.stringify(data),version)
   })
   const download=appDownloads()
-  const dienst=createServer(async (anfrage,antwort)=>{
-    const senden=(status,inhalt='',format='text/plain; charset=utf-8')=>{
-      antwort.writeHead(status,{'Content-Type':format})
-      antwort.end(inhalt)
+  const service=createServer(async (request,reply)=>{
+    const send=(status,content='',format='text/plain; charset=utf-8')=>{
+      reply.writeHead(status,{'Content-Type':format})
+      reply.end(content)
     }
-    const json=daten=>senden(200,JSON.stringify(daten),'application/json')
-    const html=(inhalt,status=200)=>senden(status,inhalt,'text/html; charset=utf-8')
-    const weiter=ziel=>{
-      antwort.setHeader('Location',ziel)
-      senden(303)
+    const json=data=>send(200,JSON.stringify(data),'application/json')
+    const html=(content,status=200)=>send(status,content,'text/html; charset=utf-8')
+    const next=target=>{
+      reply.setHeader('Location',target)
+      send(303)
     }
-    antwort.setHeader('X-Robots-Tag','noindex, nofollow')
-    antwort.setHeader('Cache-Control','no-store')
-    sicherheitskopf(antwort,anfrage.url.split('?')[0])
-    const host='127.0.0.1:'+dienst.address().port
-    const {origin}=anfrage.headers
-    if (anfrage.headers.host!==host || (origin && origin!=='http://'+host)) return senden(403)
+    reply.setHeader('X-Robots-Tag','noindex, nofollow')
+    reply.setHeader('Cache-Control','no-store')
+    securityHeader(reply,request.url.split('?')[0])
+    const host='127.0.0.1:'+service.address().port
+    const {origin}=request.headers
+    if (request.headers.host!==host || (origin && origin!=='http://'+host)) return send(403)
     try {
-      const url=new URL(anfrage.url,'http://'+host)
-      const pfad=url.pathname
-      if (['GET','HEAD'].includes(anfrage.method) && /^\/os\/im-browser\/konferenz\/[a-f0-9-]{36}$/.test(pfad)) {
-        return weiter('/os/konferenz/'+pfad.split('/').at(-1))
+      const url=new URL(request.url,'http://'+host)
+      const path=url.pathname
+      if (['GET','HEAD'].includes(request.method) && /^\/os\/im-browser\/konferenz\/[a-f0-9-]{36}$/.test(path)) {
+        return next('/os/konferenz/'+path.split('/').at(-1))
       }
-      if (pfad.startsWith('/os/download/')) return download(pfad,anfrage.method,antwort)
-      if (pfad==='/updates/stand.json') {
-        return ['GET','HEAD'].includes(anfrage.method)?json(oeffentlicheUpdates()):senden(405)
+      if (path.startsWith('/os/download/')) return download(path,request.method,reply)
+      if (path==='/updates/stand.json') {
+        return ['GET','HEAD'].includes(request.method)?json(publicUpdates()):send(405)
       }
-      const sitzung=konten.sitzung(anfrage,antwort)
-      const {profil}=sitzung
-      if (!['GET','HEAD'].includes(anfrage.method) && origin!=='http://'+host) return senden(403)
-      if (anfrage.method==='POST' && pfad==='/abmelden') {
-        if (profil) online.entfernen(profil.id)
-        sitzung.setzen(null)
-        return weiter('/')
+      const session=accounts.sitzung(request,reply)
+      const {profil: profile}=session
+      if (!['GET','HEAD'].includes(request.method) && origin!=='http://'+host) return send(403)
+      if (request.method==='POST' && path==='/abmelden') {
+        if (profile) online.entfernen(profile.id)
+        session.setzen(null)
+        return next('/')
       }
-      if (pfad==='/registrieren' || pfad==='/anmelden') {
-        const ziel=nachAnmeldung(url.searchParams.get('weiter'))
-        if (profil) return weiter(ziel)
-        const neu=pfad==='/registrieren'
-        if (anfrage.method==='GET') return html(formular(neu,ziel))
-        if (anfrage.method!=='POST') return senden(405)
-        const mitBild=neu && anfrage.headers['content-type']?.startsWith('multipart/form-data')
-        if (!mitBild && anfrage.headers['content-type']?.split(';')[0]!=='application/x-www-form-urlencoded') return senden(415)
-        const felder=mitBild?await profilFormular(anfrage):new URLSearchParams(await lesen(anfrage,8192))
-        const ergebnis=await konten.anmelden(neu,felder)
-        if (ergebnis.meldung) return html(formular(neu,ziel,ergebnis.meldung,felder),ergebnis.status)
-        sitzung.setzen(ergebnis.id)
-        return weiter(ziel)
+      if (path==='/registrieren' || path==='/anmelden') {
+        const target=afterSignIn(url.searchParams.get('weiter'))
+        if (profile) return next(target)
+        const fresh=path==='/registrieren'
+        if (request.method==='GET') return html(form(fresh,target))
+        if (request.method!=='POST') return send(405)
+        const withImage=fresh && request.headers['content-type']?.startsWith('multipart/form-data')
+        if (!withImage && request.headers['content-type']?.split(';')[0]!=='application/x-www-form-urlencoded') return send(415)
+        const fields=withImage?await profileForm(request):new URLSearchParams(await read(request,8192))
+        const result=await accounts.anmelden(fresh,fields)
+        if (result.meldung) return html(form(fresh,target,result.meldung,fields),result.status)
+        session.setzen(result.id)
+        return next(target)
       }
-      if (pfad==='/api/sitzung' && anfrage.method==='GET') return json({id:profil?.id || 0})
-      if (pfad.startsWith('/api/') && !profil) return senden(401)
-      if (pfad==='/api/anwesenheit') {
-        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
-        if (anfrage.method==='PUT') online.melden(profil.id)
-        else if (anfrage.method!=='GET') return senden(405)
+      if (path==='/api/sitzung' && request.method==='GET') return json({id:profile?.id || 0})
+      if (path.startsWith('/api/') && !profile) return send(401)
+      if (path==='/api/anwesenheit') {
+        if (request.headers['x-mitte-profil']!==String(profile.id)) return send(401)
+        if (request.method==='PUT') online.melden(profile.id)
+        else if (request.method!=='GET') return send(405)
         return json(online.liste())
       }
-      const anruf=anrufpfad.exec(pfad)
-      if (anruf) {
-        if (!direkt) return senden(404)
-        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
-        const [,id,teil]=anruf
-        if (anfrage.method==='POST') {
-          if (teil==='einlass') return json(await direkt.einlass(id,profil))
-          if (teil==='beenden') return json(direkt.beenden(id,profil.id))
-          if (id) return senden(405)
-          if (anfrage.headers['content-type']!=='application/json') return senden(415)
-          const befehl=JSON.parse(await lesen(anfrage,128))
-          if (!sitzung.gueltig()) return senden(401)
-          return json(await direkt.starten(profil,befehl?.an))
+      const call=callPath.exec(path)
+      if (call) {
+        if (!direct) return send(404)
+        if (request.headers['x-mitte-profil']!==String(profile.id)) return send(401)
+        const [,id,part]=call
+        if (request.method==='POST') {
+          if (part==='einlass') return json(await direct.einlass(id,profile))
+          if (part==='beenden') return json(direct.beenden(id,profile.id))
+          if (id) return send(405)
+          if (request.headers['content-type']!=='application/json') return send(415)
+          const command=JSON.parse(await read(request,128))
+          if (!session.gueltig()) return send(401)
+          return json(await direct.starten(profile,command?.an))
         }
-        if (teil || anfrage.method!=='GET') return senden(405)
-        if (id) return json(direkt.stand(id,profil.id))
-        const abbruch=new AbortController()
-        antwort.once('close',()=>abbruch.abort())
-        const stand=await direkt.eingehend(profil.id,url.searchParams.get('kennt'),abbruch.signal)
-        return sitzung.gueltig()?json(stand):senden(401)
+        if (part || request.method!=='GET') return send(405)
+        if (id) return json(direct.stand(id,profile.id))
+        const abort=new AbortController()
+        reply.once('close',()=>abort.abort())
+        const state=await direct.incoming(profile.id,url.searchParams.get('kennt'),abort.signal)
+        return session.gueltig()?json(state):send(401)
       }
-      const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|wartebereich|vorschau|kalender\.ics))?)?$/.exec(pfad)
-      if (termin) {
-        const [,id,teil]=termin
-        const methode=anfrage.method
-        const konto=anfrage.headers['x-mitte-profil']
-        if ((konto || methode!=='GET') && konto!==String(profil.id)) return senden(401)
-        if (methode==='GET') {
-          if (!id) return json(termine.liste(profil.id))
-          const t=termine.holen(id,profil.id)
-          if (teil==='vorschau') {
-            mailvorschau(antwort)
-            const person=konten.mitglieder().find(p=>p.konto===t.von)
-            return html(terminVorschau(t,'http://'+host,person?.name??'Ein Mitglied',profil.id))
+      const event=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|wartebereich|vorschau|kalender\.ics))?)?$/.exec(path)
+      if (event) {
+        const [,id,part]=event
+        const method=request.method
+        const account=request.headers['x-mitte-profil']
+        if ((account || method!=='GET') && account!==String(profile.id)) return send(401)
+        if (method==='GET') {
+          if (!id) return json(events.liste(profile.id))
+          const t=events.holen(id,profile.id)
+          if (part==='vorschau') {
+            mailPreview(reply)
+            const person=accounts.mitglieder().find(p=>p.konto===t.von)
+            return html(eventPreview(t,'http://'+host,person?.name??'Ein Mitglied',profile.id))
           }
-          const personen=db.prepare('SELECT id,name,mail FROM zugang WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(t.kreis))
-          if (teil==='kalender.ics') {
-            const eintrag=t.von===profil.id && !t.abgesagt && url.searchParams.get('eintrag')==='1'
-            antwort.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
-            return senden(200,kalender(t,'http://'+host,profil.mail,profil.id,undefined,eintrag,personen),'text/calendar; charset=utf-8'+(eintrag?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
+          const people=db.prepare('SELECT id,name,mail FROM zugang WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(t.kreis))
+          if (part==='kalender.ics') {
+            const entry=t.von===profile.id && !t.abgesagt && url.searchParams.get('eintrag')==='1'
+            reply.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
+            return send(200,calendar(t,'http://'+host,profile.mail,profile.id,undefined,entry,people),'text/calendar; charset=utf-8'+(entry?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
           }
-          if (teil) return senden(405)
-          return json({...t,teilnehmerMails:Object.fromEntries(personen.map(p=>[p.id,p.mail]))})
+          if (part) return send(405)
+          return json({...t,teilnehmerMails:Object.fromEntries(people.map(p=>[p.id,p.mail]))})
         }
-        if (teil==='wartebereich' && methode==='POST') {
-          if (!empfang) return senden(404)
-          if (anfrage.headers['content-type']!=='application/json') return senden(415)
-          const befehl=JSON.parse(await lesen(anfrage,512))
-          if (!sitzung.gueltig()) return senden(401)
-          return json(await empfang.bearbeiten(id,profil,befehl))
+        if (part==='wartebereich' && method==='POST') {
+          if (!receiver) return send(404)
+          if (request.headers['content-type']!=='application/json') return send(415)
+          const command=JSON.parse(await read(request,512))
+          if (!session.gueltig()) return send(401)
+          return json(await receiver.bearbeiten(id,profile,command))
         }
-        if (teil==='einlass' && methode==='POST') return json(await einlass(termine.holen(id,profil.id),profil,zugang))
-        if (teil || methode!==(id?'PUT':'POST')) return senden(405)
-        if (anfrage.headers['content-type']!=='application/json') return senden(415)
-        const befehl=JSON.parse(await lesen(anfrage,16384))
-        if (!sitzung.gueltig()) return senden(401)
-        const vorher=id && empfang?termine.holen(id,profil.id):null
-        const gespeichert=termine.schreiben(id,befehl,profil,id && !befehl?.gaeste?null:JSON.parse(stand.get().inhalt),konten.mitglieder())
-        if (vorher && !['antwort','teilnahme','ausblenden'].includes(befehl.aktion)) await empfang.abgleichen(vorher,gespeichert)
-        return json(gespeichert)
+        if (part==='einlass' && method==='POST') return json(await admission(events.holen(id,profile.id),profile,access))
+        if (part || method!==(id?'PUT':'POST')) return send(405)
+        if (request.headers['content-type']!=='application/json') return send(415)
+        const command=JSON.parse(await read(request,16384))
+        if (!session.gueltig()) return send(401)
+        const before=id && receiver?events.holen(id,profile.id):null
+        const saved=events.schreiben(id,command,profile,id && !command?.gaeste?null:JSON.parse(state.get().inhalt),accounts.mitglieder())
+        if (before && !['antwort','teilnahme','ausblenden'].includes(command.aktion)) await receiver.sync(before,saved)
+        return json(saved)
       }
-      const umfrage=umfrageOrt(pfad)
-      if (umfrage) {
-        const {id,bereich,nr,schluessel}=umfrage
-        const schreiben=anfrage.method==='PUT'
-        if (!schreiben && anfrage.method!=='GET') return senden(405)
-        const konto=anfrage.headers['x-mitte-profil']
-        if ((schreiben || konto) && konto!==String(profil.id)) return senden(401)
-        if (schreiben && anfrage.headers['content-type']!=='application/json') return senden(415)
-        const befehl=schreiben?JSON.parse(await lesen(anfrage,2048)):undefined
-        if (!sitzung.gueltig()) return senden(401)
-        const e=JSON.parse(stand.get().inhalt)?.[bereich].find(e=>e.id===id)
-        if (!e || (bereich==='nachrichten' && !beteiligt(e,profil.name))) return senden(404)
-        const anhang=nr?(e.beitraege??e.kommentare)?.[nr-1]:e
-        if (!anhang?.umfrage) return senden(404)
-        const stimmen=JSON.parse(db.prepare('SELECT stimmen FROM umfragestimmen WHERE frage=?').get(schluessel)?.stimmen??'{}')
-        const namen=new Map(konten.mitglieder().map(k=>[k.konto,k.name]))
-        const ergebnis=auswerten(anhang.umfrage,e.verlauf??[],stimmen,profil.id,befehl,namen)
-        if (schreiben) db.prepare('INSERT OR REPLACE INTO umfragestimmen VALUES (?,?)').run(schluessel,JSON.stringify(stimmen))
-        return json(ergebnis)
+      const poll=pollPlace(path)
+      if (poll) {
+        const {id,bereich: area,nr,schluessel: key}=poll
+        const write=request.method==='PUT'
+        if (!write && request.method!=='GET') return send(405)
+        const account=request.headers['x-mitte-profil']
+        if ((write || account) && account!==String(profile.id)) return send(401)
+        if (write && request.headers['content-type']!=='application/json') return send(415)
+        const command=write?JSON.parse(await read(request,2048)):undefined
+        if (!session.gueltig()) return send(401)
+        const e=JSON.parse(state.get().inhalt)?.[area].find(e=>e.id===id)
+        if (!e || (area==='nachrichten' && !involved(e,profile.name))) return send(404)
+        const attachment=nr?(e.beitraege??e.kommentare)?.[nr-1]:e
+        if (!attachment?.umfrage) return send(404)
+        const votes=JSON.parse(db.prepare('SELECT stimmen FROM umfragestimmen WHERE frage=?').get(key)?.stimmen??'{}')
+        const names=new Map(accounts.mitglieder().map(k=>[k.konto,k.name]))
+        const result=evaluate(attachment.umfrage,e.verlauf??[],votes,profile.id,command,names)
+        if (write) db.prepare('INSERT OR REPLACE INTO umfragestimmen VALUES (?,?)').run(key,JSON.stringify(votes))
+        return json(result)
       }
-      if (pfad==='/api/sitzungen' || abmeldepfad.test(pfad)) {
-        const id=anfrage.headers['x-mitte-profil']
-        if ((id || anfrage.method==='PUT') && id!==String(profil.id)) return senden(401)
-        if (pfad==='/api/sitzungen' && anfrage.method==='GET') return json(sitzung.liste())
-        const ziel=abmeldepfad.exec(pfad)
-        if (ziel && anfrage.method==='PUT') return senden(sitzung.beenden(ziel[1])?204:404)
-        return senden(405)
+      if (path==='/api/sitzungen' || signOutPath.test(path)) {
+        const id=request.headers['x-mitte-profil']
+        if ((id || request.method==='PUT') && id!==String(profile.id)) return send(401)
+        if (path==='/api/sitzungen' && request.method==='GET') return json(session.liste())
+        const target=signOutPath.exec(path)
+        if (target && request.method==='PUT') return send(session.beenden(target[1])?204:404)
+        return send(405)
       }
-      if (pfad==='/api/sitzung' && anfrage.method==='PUT') {
-        if (anfrage.headers['x-mitte-profil']!==String(profil.id) || !sitzung.verlaengern()) return senden(401)
-        return senden(204)
+      if (path==='/api/sitzung' && request.method==='PUT') {
+        if (request.headers['x-mitte-profil']!==String(profile.id) || !session.extend()) return send(401)
+        return send(204)
       }
-      if (pfad==='/api/einladung') {
-        if (anfrage.method!=='GET') return senden(403)
-        mailvorschau(antwort)
-        return html(einladung('http://'+host,profil.name).html)
+      if (path==='/api/einladung') {
+        if (request.method!=='GET') return send(403)
+        mailPreview(reply)
+        return html(invitation('http://'+host,profile.name).html)
       }
-      if (anfrage.method==='PUT' && pfad==='/api/persoenlich') {
-        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
-        if (anfrage.headers['content-type']!=='application/json') return senden(415)
-        const ergebnis=persoenlicherBefehl.safeParse(JSON.parse(await lesen(anfrage,4096)))
-        if (!ergebnis.success) return senden(400)
-        if (!sitzung.gueltig()) return senden(401)
-        const befehl=ergebnis.data
-        const daten=(befehl.id || befehl.art==='gruppe') && JSON.parse(stand.get().inhalt)
-        if (befehl.art==='gruppe' && !daten?.nachrichten.some(m=>m.id===befehl.start &&
-          Array.isArray(m.an) && beteiligt(m,profil.name))) return senden(404)
-        const frage=befehl.id && daten?.fragen.find(f=>f.id===befehl.id)
-        if (befehl.id && !frage) return senden(404)
-        const alt=privat(profil.id)
-        const p=anpassen(alt,befehl,frage)
-        if (befehl.art==='apphinweis' && p===alt) return json({anzeigen:false,stand:p.stand})
-        db.prepare('INSERT OR REPLACE INTO persoenlich(konto,wert) VALUES (?,?)').run(profil.id,JSON.stringify(p))
-        return json(befehl.art==='apphinweis'?{anzeigen:true,stand:p.stand}:p)
+      if (request.method==='PUT' && path==='/api/persoenlich') {
+        if (request.headers['x-mitte-profil']!==String(profile.id)) return send(401)
+        if (request.headers['content-type']!=='application/json') return send(415)
+        const result=personalCommand.safeParse(JSON.parse(await read(request,4096)))
+        if (!result.success) return send(400)
+        if (!session.gueltig()) return send(401)
+        const command=result.data
+        const data=(command.id || command.art==='gruppe') && JSON.parse(state.get().inhalt)
+        if (command.art==='gruppe' && !data?.nachrichten.some(m=>m.id===command.start &&
+          Array.isArray(m.an) && involved(m,profile.name))) return send(404)
+        const question=command.id && data?.fragen.find(f=>f.id===command.id)
+        if (command.id && !question) return send(404)
+        const old=isPrivate(profile.id)
+        const p=adjust(old,command,question)
+        if (command.art==='apphinweis' && p===old) return json({anzeigen:false,stand:p.stand})
+        db.prepare('INSERT OR REPLACE INTO persoenlich(konto,wert) VALUES (?,?)').run(profile.id,JSON.stringify(p))
+        return json(command.art==='apphinweis'?{anzeigen:true,stand:p.stand}:p)
       }
-      if (anfrage.method==='PUT' && pfad==='/api/profil') {
-        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
-        if (!anfrage.headers['content-type']?.startsWith('multipart/form-data;')) return senden(415)
-        const aenderung=await profilAenderung(anfrage)
-        if (aenderung.fehler) return senden(400,aenderung.fehler)
-        if (!sitzung.gueltig()) return senden(401)
-        const ergebnis=profilSpeichern(profil.id,aenderung)
-        return ergebnis?json(ergebnis):senden(409)
+      if (request.method==='PUT' && path==='/api/profil') {
+        if (request.headers['x-mitte-profil']!==String(profile.id)) return send(401)
+        if (!request.headers['content-type']?.startsWith('multipart/form-data;')) return send(415)
+        const change=await profileChange(request)
+        if (change.fehler) return send(400,change.fehler)
+        if (!session.gueltig()) return send(401)
+        const result=saveProfile(profile.id,change)
+        return result?json(result):send(409)
       }
-      if (anfrage.method==='PUT' && pfad==='/api/stand') {
-        if (anfrage.headers['content-type']!=='application/json') return senden(415)
-        if (anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
-        const paket=JSON.parse(await lesen(anfrage,40*1024*1024))
-        if (!sitzung.gueltig()) return senden(401)
-        if (!Array.isArray(paket?.bilder) || paket.bilder.length>20) return senden(400)
-        // Vor dem synchronen SQLite-Schreibvorgang prüfen, damit die
-        // Versionskontrolle und das Speichern nicht unterbrochen werden.
-        for (const datei of paket.bilder) {
-          if (!datei || typeof datei.inhalt!=='string') return senden(400)
-          if (medienart(datei.format)==='bild') continue
-          const bytes=Buffer.from(datei.inhalt,'base64')
-          if (bytes.length>10*1024*1024) return senden(413)
-          if (!await formatPasst(datei.format,bytes)) return senden(400)
+      if (request.method==='PUT' && path==='/api/stand') {
+        if (request.headers['content-type']!=='application/json') return send(415)
+        if (request.headers['x-mitte-profil']!==String(profile.id)) return send(401)
+        const pkg=JSON.parse(await read(request,40*1024*1024))
+        if (!session.gueltig()) return send(401)
+        if (!Array.isArray(pkg?.bilder) || pkg.bilder.length>20) return send(400)
+        // Check before the synchronous SQLite write so that version
+        // control and saving are not interrupted.
+        for (const file of pkg.bilder) {
+          if (!file || typeof file.inhalt!=='string') return send(400)
+          if (mediaKind(file.format)==='bild') continue
+          const bytes=Buffer.from(file.inhalt,'base64')
+          if (bytes.length>10*1024*1024) return send(413)
+          if (!await formatMatches(file.format,bytes)) return send(400)
         }
-        const status=schreiben(paket,profil)
-        return status===200?json({version:paket.version+1}):senden(status)
+        const status=write(pkg,profile)
+        return status===200?json({version:pkg.version+1}):send(status)
       }
-      if (anfrage.method!=='GET' && !(anfrage.method==='HEAD' && /^\/api\/bilder\/[a-f0-9]{16}$/.test(pfad))) return senden(405)
-      if (['/werkstatt','/werkstatt/','/werkstatt/index.html'].includes(pfad)) return weiter('/os/'+url.search)
-      if (pfad==='/os/livekit.js' && profil) {
-        const skript=new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url)
-        return senden(200,await readFile(skript),'text/javascript; charset=utf-8')
+      if (request.method!=='GET' && !(request.method==='HEAD' && /^\/api\/bilder\/[a-f0-9]{16}$/.test(path))) return send(405)
+      if (['/werkstatt','/werkstatt/','/werkstatt/index.html'].includes(path)) return next('/os/'+url.search)
+      if (path==='/os/livekit.js' && profile) {
+        const script=new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url)
+        return send(200,await readFile(script),'text/javascript; charset=utf-8')
       }
-      const raum=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(pfad)
-      if (raum && profil) {
-        const personen=direkt?.personen(raum[1],profil.id)
-        if (personen) {
-          konferenzKopf(antwort,zugang)
-          const {inhalt}=await dateiLesen('/os/konferenz.html',website)
-          return html(raumseite(inhalt,profil.id,konten.mitglieder().filter(p=>personen.includes(p.konto)),'anruf'))
+      const room=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(path)
+      if (room && profile) {
+        const people=direct?.personen(room[1],profile.id)
+        if (people) {
+          conferenceHeader(reply,access)
+          const {inhalt: content}=await loadFile('/os/conference.html',website)
+          return html(roomPage(content,profile.id,accounts.mitglieder().filter(p=>people.includes(p.konto)),'anruf'))
         }
-        const t=termine.raum(raum[1])
-        if (!zugang && !t?.kreis.includes(profil.id)) return senden(404)
-        konferenzKopf(antwort,zugang)
-        const datei=await dateiLesen('/os/konferenz.html',website)
-        if (!t?.kreis.includes(profil.id)) return html(raumseite(datei.inhalt,profil.id,[]))
-        if (!t.zeit || t.abgesagt || t.ort.art!=='livekit') return senden(404)
-        const kreis=new Set(t.kreis)
-        return html(raumseite(datei.inhalt,profil.id,konten.mitglieder().filter(p=>kreis.has(p.konto))))
+        const t=events.raum(room[1])
+        if (!access && !t?.kreis.includes(profile.id)) return send(404)
+        conferenceHeader(reply,access)
+        const file=await loadFile('/os/conference.html',website)
+        if (!t?.kreis.includes(profile.id)) return html(roomPage(file.inhalt,profile.id,[]))
+        if (!t.zeit || t.abgesagt || t.ort.art!=='livekit') return send(404)
+        const circle=new Set(t.kreis)
+        return html(roomPage(file.inhalt,profile.id,accounts.mitglieder().filter(p=>circle.has(p.konto))))
       }
-      const unterseite=osSeite.test(pfad)
-      if (unterseite || ['/os','/os/','/os/index.html'].includes(pfad)) {
-        if (!profil) return weiter(unterseite?'/anmelden?weiter='+encodeURIComponent(pfad+url.search):'/anmelden')
-        if (pfad!=='/os/' && !unterseite) return weiter('/os/'+url.search)
-        const seite=await dateiLesen('/os/index.html',website)
-        videoseite(antwort)
-        return html(seite.inhalt)
+      const subpage=osPage.test(path)
+      if (subpage || ['/os','/os/','/os/index.html'].includes(path)) {
+        if (!profile) return next(subpage?'/anmelden?weiter='+encodeURIComponent(path+url.search):'/anmelden')
+        if (path!=='/os/' && !subpage) return next('/os/'+url.search)
+        const page=await loadFile('/os/index.html',website)
+        videoPage(reply)
+        return html(page.inhalt)
       }
-      if (pfad==='/api/stand') {
-        if (anfrage.headers['x-mitte-profil'] && anfrage.headers['x-mitte-profil']!==String(profil.id)) return senden(401)
-        profil.konferenz=zugang?(zugang.lokal?'lokal':'cloud'):'fehlt'
-        profil.persoenlich=privat(profil.id)
-        const gelesen=url.searchParams.get('privat')
-        if ((gelesen===null || gelesen===String(profil.persoenlich.stand||0)) &&
-            url.searchParams.get('seit')===String(version.get().version)) return senden(204)
-        const aktuell=stand.get()
-        profil.hinweise=db.prepare('SELECT CAST(rowid AS TEXT) AS id,art,ziel,zeit FROM vorschau WHERE konto=? ORDER BY rowid DESC LIMIT 105').all(profil.id)
-          .map(({id,art,ziel,zeit})=>({id,art,betreff:betreff[art],ziel,zeit}))
-        const daten=JSON.parse(aktuell.inhalt)
-        if (daten) daten.nachrichten=daten.nachrichten.filter(m=>beteiligt(m,profil.name))
+      if (path==='/api/stand') {
+        if (request.headers['x-mitte-profil'] && request.headers['x-mitte-profil']!==String(profile.id)) return send(401)
+        profile.konferenz=access?(access.lokal?'lokal':'cloud'):'fehlt'
+        profile.persoenlich=isPrivate(profile.id)
+        const read=url.searchParams.get('privat')
+        if ((read===null || read===String(profile.persoenlich.stand||0)) &&
+            url.searchParams.get('seit')===String(version.get().version)) return send(204)
+        const current=state.get()
+        profile.hinweise=db.prepare('SELECT CAST(rowid AS TEXT) AS id,art,ziel,zeit FROM vorschau WHERE konto=? ORDER BY rowid DESC LIMIT 105').all(profile.id)
+          .map(({id,art: kind,ziel: target,zeit: time})=>({id,art: kind,betreff:subject[kind],ziel: target,zeit: time}))
+        const data=JSON.parse(current.inhalt)
+        if (data) data.nachrichten=data.nachrichten.filter(m=>involved(m,profile.name))
         if (url.searchParams.get('posteingang')==='1') {
-          const namen=(daten?.konten??konten.mitglieder()).filter(k=>k.status==='aktiv').map(k=>k.name)
-          return json(nachrichtenregeln.posteingang(profil,daten?.nachrichten??[],namen,aktuell.version,profil.hinweise))
+          const names=(data?.konten??accounts.mitglieder()).filter(k=>k.status==='aktiv').map(k=>k.name)
+          return json(messageRules.posteingang(profile,data?.nachrichten??[],names,current.version,profile.hinweise))
         }
-        return json({profil,version:aktuell.version,daten,mitglieder:aktuell.inhalt?undefined:konten.mitglieder()})
+        return json({profil: profile,version:current.version,daten: data,mitglieder:current.inhalt?undefined:accounts.mitglieder()})
       }
-      const bild=/^\/api\/bilder\/([a-f0-9]{16})$/.exec(pfad)
-      if (bild) {
-        const eintrag=bildLesen.get(bild[1])
-        if (eintrag?.beteiligte && !JSON.parse(eintrag.beteiligte).includes(profil.name)) return senden(404)
-        return eintrag?mediumSenden(anfrage,antwort,eintrag.format,eintrag.inhalt):senden(404)
+      const image=/^\/api\/bilder\/([a-f0-9]{16})$/.exec(path)
+      if (image) {
+        const entry=readImage.get(image[1])
+        if (entry?.beteiligte && !JSON.parse(entry.beteiligte).includes(profile.name)) return send(404)
+        return entry?sendMedium(request,reply,entry.format,entry.inhalt):send(404)
       }
-      if (['/bibliothek','/updates','/datenschutz','/impressum','/statistik'].includes(pfad)) return weiter(pfad+'/')
-      const datei=await dateiLesen(pfad,website).catch(fehler=>{
-        if (fehler.code==='ENOENT' && pfad==='/') return null
-        throw fehler
+      if (['/bibliothek','/updates','/datenschutz','/impressum','/statistik'].includes(path)) return next(path+'/')
+      const file=await loadFile(path,website).catch(error=>{
+        if (error.code==='ENOENT' && path==='/') return null
+        throw error
       })
-      if (datei===null) return html(ersatzseite(profil))
-      if (!datei) return senden(404)
-      if (datei.oeffentlich) return html(integrieren(datei.inhalt.toString(),profil,false,'',pfad==='/'))
-      return senden(200,datei.inhalt,datei.format)
-    } catch (fehler) {
-      if (fehler.code==='ENOENT') return senden(404)
-      if ([403,404,409,429].includes(fehler.status)) return senden(fehler.status)
-      if (fehler instanceof SyntaxError || fehler.status===400) return senden(400)
-      if (fehler instanceof RangeError) return senden(413)
-      senden(500)
+      if (file===null) return html(fallbackPage(profile))
+      if (!file) return send(404)
+      if (file.oeffentlich) return html(integrate(file.inhalt.toString(),profile,false,'',path==='/'))
+      return send(200,file.inhalt,file.format)
+    } catch (error) {
+      if (error.code==='ENOENT') return send(404)
+      if ([403,404,409,429].includes(error.status)) return send(error.status)
+      if (error instanceof SyntaxError || error.status===400) return send(400)
+      if (error instanceof RangeError) return send(413)
+      send(500)
     }
   })
-  const schliessen=dienst.close.bind(dienst)
-  dienst.close=fertig=>{
-    direkt?.stoppen()
-    return schliessen(fertig)
+  const closeEntry=service.close.bind(service)
+  service.close=done=>{
+    direct?.stoppen()
+    return closeEntry(done)
   }
-  dienst.on('close',()=>db.close())
-  return dienst
+  service.on('close',()=>db.close())
+  return service
 }

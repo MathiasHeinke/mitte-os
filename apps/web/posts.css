@@ -1,4 +1,4 @@
-/* Kurze Antworten bleiben kompakt, lange Beiträge behalten eine lesbare Zeilenlänge. */
+/* Short replies stay compact, long posts keep a readable line length. */
 .lesefassung {
   min-width:0;
   max-width:min(100%,84ch);
@@ -82,7 +82,7 @@
 .schreibansicht .schreibzitat {color:var(--leise)}
 .schreibansicht .zitatbeginn {border-left:3px solid var(--kontur);padding-left:.95em}
 [data-diskussionspost] {display:block;font-size:12px;line-height:1.5;margin:10px 0 0}
-/* Der große Editor sieht auf allen Seiten gleich aus. Artikel bekommen nur mehr Höhe. */
+/* The large editor looks the same on all pages. Articles just get more height. */
 .schreibfeld.gross {--mindesthoehe:145px;--hoechsthoehe:52dvh}
 .schreibfeld.lang {--mindesthoehe:44vh;--hoechsthoehe:65dvh}
 .schreibfeld.gross :is(textarea,.schreibansicht) {min-height:var(--mindesthoehe);max-height:var(--hoechsthoehe)}
@@ -106,7 +106,7 @@
 .schreibleiste button[data-format][aria-pressed=true] {background:var(--aktiv);color:var(--blau)}
 .schreibleiste button[type=submit] {margin-left:auto}
 .zitieren {position:fixed;z-index:30;box-shadow:0 3px 14px #19191926;padding:7px 13px;font-size:13px}
-/* Platz für die Einfügemarke auf beiden Seiten, auch bei voller Breite. */
+/* Room for the insertion caret on both sides, even at full width. */
 .medienzeile {white-space:nowrap}
 .schreibmedium {
   position:relative;display:inline-block;vertical-align:middle;max-width:calc(100% - 16px);margin-inline:6px;white-space:normal;
@@ -181,7 +181,7 @@
   .schreibleiste button:is([data-format=vorschau],[data-format=markdown]) span {display:inline;font-size:12px}
 }
 
-/* In Gesprächen bleibt die erste Zeile frei für den Text. */
+/* In conversations, the first line stays free for the text. */
 .kurzbeitrag {
   --taste:24px;
   --abstand:8px;
@@ -235,7 +235,7 @@
 .beitragszeile .geloescht {margin:0;color:var(--leise);font-style:italic}
 .beitragszeile:focus:not(:focus-visible) {outline:none}
 
-/* Die Korrektur bleibt direkt am Kommentar. Das Antwortfeld darunter bleibt unabhängig. */
+/* The correction stays directly on the comment. The reply field below remains independent. */
 .beitragskopf .bearbeitet {margin-top:0;color:var(--leise);font-size:12px}
 .beitragskopf .reaktionen {align-items:center;gap:3px}
 .beitragskopf .symbol svg {width:14px;height:14px}

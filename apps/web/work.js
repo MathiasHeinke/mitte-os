@@ -1,11 +1,11 @@
-// Eingänge, Navigation und projektübergreifende Ansichten von MITTE OS.
-function vorbereiten() {
-  gemeinsam.initialisieren()
-  for (const p of projekte) {
+// Inboxes, navigation, and cross-project views of MITTE OS.
+function prepare() {
+  shared.initialize()
+  for (const p of projects) {
     p.team ??= ({agenten:'technik',werkstatt:'produkt',zugang:'technik',finanzen:'forschung'})[p.id] || ''
   }
-  if (!daten.fassung) {
-    const ergaenzungen = [
+  if (!data.fassung) {
+    const supplements = [
       ['agenten','Quellen für den Modellvergleich prüfen',sara,'arbeit','hoch'],
       ['agenten','Abbruch bei Erreichen des Budgets testen',jonas,'offen','hoch'],
       ['agenten','Testfälle für widersprüchliche Antworten sammeln',paul,'fertig','normal'],
@@ -15,168 +15,168 @@ function vorbereiten() {
       ['zugang','Ablauf bei Geräteverlust prüfen',david,'offen','normal'],
       ['finanzen','Monatliche Kosten der Infrastruktur schätzen',paul,'offen','niedrig']
     ]
-    for (const [projekt,titel,person,status,prioritaet] of ergaenzungen) {
-      aufgaben.push({id:neuId(),projekt,titel,person,status,prioritaet,fertig:status==='fertig'})
+    for (const [project,title,person,status,priority] of supplements) {
+      tasks.push({id:newId(),projekt: project,titel: title,person,status,prioritaet: priority,fertig:status==='fertig'})
     }
-    daten.fassung = 1
+    data.fassung = 1
   }
-  aufgaben.forEach((a,i)=>{
+  tasks.forEach((a,i)=>{
     a.nummer ??= i+1
     a.status ??= a.fertig?'fertig':'offen'
     a.prioritaet ??= 'normal'
     a.fertig = a.status==='fertig'
     a.kommentare ??= []
   })
-  dokumentation.initialisieren()
+  documentation.initialize()
 }
 
-function hauptbereiche(konto) {
-  return ['start',...(konto.konferenz?['termine']:[]),'abstimmungen','fragen','aufgaben','wissen','mitglieder']
+function mainAreas(account) {
+  return ['start',...(account.konferenz?['termine']:[]),'abstimmungen','fragen','aufgaben','wissen','mitglieder']
 }
-const bereiche = {
+const areas = {
   start:['Start','start'], neuigkeiten:['Changelog','verlauf'],
   projekte:['Projekte','projekte'], aufgaben:['Aufgaben','aufgaben'],
   abstimmungen:['Abstimmungen','vergleich'], termine:['Termine','kalender'],
   fragen:['Diskussionen','diskussion'], entscheidungen:['Entscheidungen','entscheidung'], nachrichten:['Nachrichten','post'], wissen:['Dokumentation','buch'],
   mitglieder:['Mitglieder','team'], feedback:['Feedback','chat'], teams:['Teams','teams']
 }
-const kuerzel = a=>'MIT-'+String(a.nummer).padStart(2,'0')
-const teamVon = p=>daten.teams.find(t=>t.id===p?.team)
-const phasentitel = ['In Arbeit','Als Nächstes','Später','Abgeschlossen','Geplant']
-const geplant = 4
-// Planungen ohne Priorisierung bleiben vor den abgeschlossenen Projekten sichtbar.
-const reihenfolge = [0,1,2,geplant,3]
-const sortierteProjekte = ()=>[...projekte].sort((a,b)=>reihenfolge.indexOf(a.phase)-reihenfolge.indexOf(b.phase))
-function standSymbol(i) {
+const shortcut = a=>'MIT-'+String(a.nummer).padStart(2,'0')
+const teamOf = p=>data.teams.find(t=>t.id===p?.team)
+const phaseTitle = ['In Arbeit','Als Nächstes','Später','Abgeschlossen','Geplant']
+const planned = 4
+// Plans without prioritization stay visible above the completed projects.
+const order = [0,1,2,planned,3]
+const sortedProjects = ()=>[...projects].sort((a,b)=>order.indexOf(a.phase)-order.indexOf(b.phase))
+function stateIcon(i) {
   return `<span class="zustand z${i}">${icon(i===3?'fertig':'kreis',15)}</span>`
 }
-function projektliste() {
-  const reihe = sortierteProjekte()
+function projectList() {
+  const row = sortedProjects()
   return `<section class="projekte">
      <div class="spalten"> <span>Projekt</span><span>Status</span><span>Team</span><span>Verantwortlich</span><span>Fortschritt</span> </div>
-     ${reihe.map(p=>{
-       const liste=aufgaben.filter(a=>a.projekt===p.id && a.status!=='abgelehnt')
-       const fertig=liste.filter(a=>a.fertig).length
-       const anteil=liste.length?Math.round(fertig/liste.length*100):0
+     ${row.map(p=>{
+       const list=tasks.filter(a=>a.projekt===p.id && a.status!=='abgelehnt')
+       const done=list.filter(a=>a.fertig).length
+       const share=list.length?Math.round(done/list.length*100):0
        return `<a class="spalten" href="/os/projekt/${p.id}?aus=projekte">
-         <span>${zeichen(p)}<strong class="kurz">${text(p.titel)}</strong></span>
-         <span>${standSymbol(p.phase)}${phasentitel[p.phase]}</span>
-         <span>${text(teamVon(p)?.name||'Noch offen')}</span>
-         <span>${p.person?bild(p.person):''}${text(p.person||'Noch offen')}</span>
-         <span class="fortschritt" title="${fertig} von ${liste.length} Aufgaben erledigt"><progress aria-hidden="true" value="${anteil}" max="100"></progress>${liste.length?anteil+' %':'–'}</span>
+         <span>${sign(p)}<strong class="kurz">${text(p.titel)}</strong></span>
+         <span>${stateIcon(p.phase)}${phaseTitle[p.phase]}</span>
+         <span>${text(teamOf(p)?.name||'Noch offen')}</span>
+         <span>${p.person?image(p.person):''}${text(p.person||'Noch offen')}</span>
+         <span class="fortschritt" title="${done} von ${list.length} Aufgaben erledigt"><progress aria-hidden="true" value="${share}" max="100"></progress>${list.length?share+' %':'–'}</span>
        </a>`
      }).join('')}
    </section>`
 }
-function projektuebersicht() {
-  return kopf('Projekte',knopf('projekt',icon('plus',16)+' Neues Projekt','','primaer'))+projektliste()
+function projectOverview() {
+  return header('Projekte',buttonElement('projekt',icon('plus',16)+' Neues Projekt','','primaer'))+projectList()
 }
-const aufgabenStatus={offen:'Offen',arbeit:'In Arbeit',fertig:'Erledigt',abgelehnt:'Abgelehnt'}
-const zuweisungNoetig=a=>a.status==='offen' && !mitgliedskonto(a.person)
-const statusRang={arbeit:0,offen:1,fertig:2,abgelehnt:3}
-function aufgabenSymbol(status) {
-  return status==='abgelehnt'?'<span class="abgelehnt">'+icon('schliessen',14)+'</span>':standSymbol({offen:1,arbeit:0,fertig:3}[status])
+const taskStatus={offen:'Offen',arbeit:'In Arbeit',fertig:'Erledigt',abgelehnt:'Abgelehnt'}
+const assignmentNeeded=a=>a.status==='offen' && !memberAccount(a.person)
+const statusRank={arbeit:0,offen:1,fertig:2,abgelehnt:3}
+function taskIcon(status) {
+  return status==='abgelehnt'?'<span class="abgelehnt">'+icon('schliessen',14)+'</span>':stateIcon({offen:1,arbeit:0,fertig:3}[status])
 }
-const prioritaeten={hoch:'Hoch',normal:'Normal',niedrig:'Niedrig'}
-function aufgabenliste(liste,plan) {
-  const sortiert=[...liste].sort((a,b)=>statusRang[a.status]-statusRang[b.status])
-  const naechster = {offen:'In Arbeit',arbeit:'Erledigt',fertig:'Offen',abgelehnt:'Offen'}
-  const beschriftung = a=>zuweisungNoetig(a)?'Offen · Person auswählen und starten':`${aufgabenStatus[a.status]} · Auf „${naechster[a.status]}“ setzen`
-  return `<div class="liste vorgaenge">${sortiert.map(a=>`<div class="vorgang">
-    <button class="symbol" data-aktion="fertig" data-wert="${a.id}" data-fertig="${a.fertig}" ${zuweisungNoetig(a)?'aria-haspopup="dialog"':''} data-hilfe="${beschriftung(a)}" aria-label="${beschriftung(a)} · ${text(a.titel)}">${aufgabenSymbol(a.status)}</button>
-    <a href="/os/${ausListe('aufgabe/'+a.id)}">
-      <span class="nummer">${kuerzel(a)}</span>
+const priorities={hoch:'Hoch',normal:'Normal',niedrig:'Niedrig'}
+function taskList(list,plan) {
+  const sorted=[...list].sort((a,b)=>statusRank[a.status]-statusRank[b.status])
+  const next = {offen:'In Arbeit',arbeit:'Erledigt',fertig:'Offen',abgelehnt:'Offen'}
+  const label = a=>assignmentNeeded(a)?'Offen · Person auswählen und starten':`${taskStatus[a.status]} · Auf „${next[a.status]}“ setzen`
+  return `<div class="liste vorgaenge">${sorted.map(a=>`<div class="vorgang">
+    <button class="symbol" data-aktion="fertig" data-wert="${a.id}" data-fertig="${a.fertig}" ${assignmentNeeded(a)?'aria-haspopup="dialog"':''} data-hilfe="${label(a)}" aria-label="${label(a)} · ${text(a.titel)}">${taskIcon(a.status)}</button>
+    <a href="/os/${fromList('aufgabe/'+a.id)}">
+      <span class="nummer">${shortcut(a)}</span>
       <span class="vorgangsinhalt">
         <strong>${text(a.titel)}</strong>
-        ${a.release && !plan?releaseMarke(a):''}
-        <span class="zuordnung">${seite==='projekt' || plan?aufgabenStatus[a.status]:a.projekt?projektname(a.projekt):'Ohne Projekt'}</span>
-        <span title="Priorität ${prioritaeten[a.prioritaet]}" class="prioritaet ${a.prioritaet}">${icon(a.prioritaet==='hoch'?'dringend':a.prioritaet,17)}</span>
-        <span title="${text(a.person||'Nicht zugewiesen')}">${a.person?bild(a.person):`<span class="person frei" aria-label="Nicht zugewiesen">${icon('person',14)}</span>`}</span>
+        ${a.release && !plan?releaseMarker(a):''}
+        <span class="zuordnung">${page==='projekt' || plan?taskStatus[a.status]:a.projekt?projectName(a.projekt):'Ohne Projekt'}</span>
+        <span title="Priorität ${priorities[a.prioritaet]}" class="prioritaet ${a.prioritaet}">${icon(a.prioritaet==='hoch'?'dringend':a.prioritaet,17)}</span>
+        <span title="${text(a.person||'Nicht zugewiesen')}">${a.person?image(a.person):`<span class="person frei" aria-label="Nicht zugewiesen">${icon('person',14)}</span>`}</span>
       </span>
-    </a>${plan?.length?releaseWechsel(a,plan):''}</div>`).join('') || '<p class="leer">Keine Aufgaben in dieser Ansicht.</p>'}</div>`
+    </a>${plan?.length?releaseChange(a,plan):''}</div>`).join('') || '<p class="leer">Keine Aufgaben in dieser Ansicht.</p>'}</div>`
 }
-const aufgabenfilter = {roadmap:'Roadmap',alle:'Alle Aufgaben',meine:'Meine Aufgaben',mithelfen:'Mithelfen',...aufgabenStatus}
-function meineAufgaben() {
-  const name=profil().name
-  return aufgaben.filter(a=>a.person===name && a.status!=='fertig' && a.status!=='abgelehnt')
+const taskFilter = {roadmap:'Roadmap',alle:'Alle Aufgaben',meine:'Meine Aufgaben',mithelfen:'Mithelfen',...taskStatus}
+function myTasks() {
+  const name=profile().name
+  return tasks.filter(a=>a.person===name && a.status!=='fertig' && a.status!=='abgelehnt')
 }
-function aufgabenHinweis(anzahl) {
-  return anzahl===1?'1 unerledigte Aufgabe für dich':anzahl+' unerledigte Aufgaben für dich'
+function taskNotice(count) {
+  return count===1?'1 unerledigte Aufgabe für dich':count+' unerledigte Aufgaben für dich'
 }
-const startMarke=()=>'mitte.einstieg.v1.'+profil().id
-let einstiegErledigt=false
-function willkommensbereich() {
-  if (einstiegErledigt || persoenlich().einstieg===false) return ''
-  try { if (localStorage.getItem(startMarke())) return '' } catch {}
-  const vorgestellt=fragen.some(f=>f.vorstellung && f.person===profil().name)
+const startMarker=()=>'mitte.einstieg.v1.'+profile().id
+let onboardingDone=false
+function welcomeArea() {
+  if (onboardingDone || personal().einstieg===false) return ''
+  try { if (localStorage.getItem(startMarker())) return '' } catch {}
+  const introduced=questions.some(f=>f.vorstellung && f.person===profile().name)
   return `<section class="einstieg" aria-labelledby="willkommen">
     <div class="verteilt"><h2 id="willkommen">Deine ersten Schritte</h2>
       <button type="button" class="weiter" data-aktion="einstieg-fertig">Ausblenden</button></div>
     <p>Wir entwickeln gemeinsam Ideen für eine moderne Demokratie. Was möchtest du beitragen?</p>
-    <div class="startlinks"><a href="/os/${vorgestellt?'fragen/vorstellungen':'frage/neu/vorstellungen?aus=start'}">${icon('team',16)}${vorgestellt?'Mitglieder kennenlernen':'Stell dich vor'}</a>
+    <div class="startlinks"><a href="/os/${introduced?'fragen/vorstellungen':'frage/neu/vorstellungen?aus=start'}">${icon('team',16)}${introduced?'Mitglieder kennenlernen':'Stell dich vor'}</a>
       <a href="/os/fragen">${icon('diskussion',16)}Mitdiskutieren</a>
       <a href="/os/aufgaben/mithelfen">${icon('aufgaben',16)}Eine Aufgabe finden</a></div>
     <small>Deine Beiträge sind für alle Mitglieder sichtbar. Persönliche Nachrichten bleiben im jeweiligen Gespräch.</small>
   </section>`
 }
-function einstiegSchliessen() {
-  einstiegErledigt=true
-  void persoenlichSpeichern({art:'einstieg',aktiv:false})
-  try { localStorage.setItem(startMarke(),'1') } catch {}
-  zeichnen()
-  hauptteil.focus({preventScroll:true})
+function closeOnboarding() {
+  onboardingDone=true
+  void savePersonal({art:'einstieg',aktiv:false})
+  try { localStorage.setItem(startMarker(),'1') } catch {}
+  draw()
+  mainPart.focus({preventScroll:true})
 }
 
-function mithelfenHinweis() {
+function helpOutNotice() {
   return `<details class="mithelfenhinweis" open>
     <summary>${icon('info',16)} So kannst du mithelfen ${icon('unten',14)}</summary>
     <p>MITTE steht noch ganz am Anfang. Wir brauchen deine Hilfe, ob für einen kurzen Test oder ein ganzes Projekt. Such dir eine Aufgabe aus und schreib im Kommentar, was du übernehmen möchtest.</p>
-    <p>Dir fehlt etwas? <a class="textlink" href="/os/${ausListe('aufgabe/neu')}">Lege eine Aufgabe an</a> und beschreibe, wobei du Unterstützung suchst.</p>
+    <p>Dir fehlt etwas? <a class="textlink" href="/os/${fromList('aufgabe/neu')}">Lege eine Aufgabe an</a> und beschreibe, wobei du Unterstützung suchst.</p>
     <p>Du möchtest Code beitragen? Erstelle auf <a class="textlink" href="https://github.com/christianreber/mitte-os" target="_blank" rel="noopener noreferrer">GitHub</a> eine eigene Kopie von MITTE OS (Fork). Teste deine Änderung und schlage sie als Pull Request mit der Aufgabennummer vor.</p>
   </details>`
 }
 
-function aufgabenSeite() {
-  const meine=meineAufgaben()
-  const aktiv=id || 'alle'
-  const titel=kopf('Aufgaben',knopf('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer'))
-  const person=aktiv==='erstellt'?gemeinsam.mitglied(reiter):null
-  function inhalt() {
-    if (person) return aufgabenliste(aufgaben.filter(a=>a.erstelltVon===person.name))
-    if (aktiv==='roadmap') return roadmap()
-    if (aktiv==='mithelfen') return mithelfenHinweis()+hilfegesuche(mitmachen())
-    if (aktiv==='meine') return aufgabenliste(meine)
-    return aufgabenliste(aufgaben.filter(a=>aktiv==='alle'?a.status!=='abgelehnt':a.status===aktiv))
+function taskListPage() {
+  const my=myTasks()
+  const active=id || 'alle'
+  const title=header('Aufgaben',buttonElement('aufgabe',icon('plus',16)+' Neue Aufgabe','','primaer'))
+  const person=active==='erstellt'?shared.mitglied(tabBar):null
+  function content() {
+    if (person) return taskList(tasks.filter(a=>a.erstelltVon===person.name))
+    if (active==='roadmap') return roadmap()
+    if (active==='mithelfen') return helpOutNotice()+helpRequests(joinIn())
+    if (active==='meine') return taskList(my)
+    return taskList(tasks.filter(a=>active==='alle'?a.status!=='abgelehnt':a.status===active))
   }
-  const tabs=Object.entries(aufgabenfilter).map(([ziel,titel])=>{
-    const aktuell=aktiv===ziel?'aria-current="page"':''
-    const link=ziel==='meine' && meine.length>0
-      ?`<a href="/os/aufgaben/meine" ${aktuell} aria-label="${titel}" aria-description="${aufgabenHinweis(meine.length)}">${titel}<span class="zahl aufgaben">${meine.length}</span></a>`
-      :`<a href="/os/aufgaben/${ziel}" ${aktuell}>${titel}</a>`
-    return ziel==='meine'?link+erstelltFilter('aufgaben',person):link
+  const tabs=Object.entries(taskFilter).map(([target,title])=>{
+    const current=active===target?'aria-current="page"':''
+    const link=target==='meine' && my.length>0
+      ?`<a href="/os/aufgaben/meine" ${current} aria-label="${title}" aria-description="${taskNotice(my.length)}">${title}<span class="zahl aufgaben">${my.length}</span></a>`
+      :`<a href="/os/aufgaben/${target}" ${current}>${title}</a>`
+    return target==='meine'?link+createdFilter('aufgaben',person):link
   })
-  return titel+`<div class="reiter listenfilter">${tabs.join('')}</div>`+inhalt()
+  return title+`<div class="reiter listenfilter">${tabs.join('')}</div>`+content()
 }
 
-function aufgabenseite() {
-  if (id==='neu' || reiter==='bearbeiten') return aufgabenEditor()
-  const a=aufgaben.find(a=>a.id===id)
-  const ursprung=findeFrage(a.frage)
-  const autor=a.erstelltVon
-    ? `<div class="autor">${profilverweis(a.erstelltVon,`Erstellt von <strong>${text(a.erstelltVon)}</strong>`)}</div>`
+function taskPage() {
+  if (id==='neu' || tabBar==='bearbeiten') return taskEditor()
+  const a=tasks.find(a=>a.id===id)
+  const origin=findQuestion(a.frage)
+  const author=a.erstelltVon
+    ? `<div class="autor">${profileReference(a.erstelltVon,`Erstellt von <strong>${text(a.erstelltVon)}</strong>`)}</div>`
     : ''
-  return kopf(text(a.titel),meldestelle.gruppe(taste('aufgabe','stift','Aufgabe bearbeiten',a.id),meldestelle.flagge('aufgaben',a.id,a.erstelltVon)))+
-    autor+
-    `<div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
-    ${a.hilfe?`<section class="hilfeangabe" ${a.fertig || a.status==='abgelehnt'?'hidden':''}><strong>Hier wird Unterstützung gesucht</strong><small>${kontaktdaten(a.hilfe)}</small></section>`:''}
-    ${meldestelle.stelle('aufgaben',a.id)}
-    ${meldestelle.gesperrt('aufgaben',a.id)?'':a.inhalt?beitraege.lesen(a.inhalt):knopf('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
-    ${umfragen.rahmen(a,'aufgaben/'+a.id)}
-    ${ursprung?`<a class="weiter ursprung" href="/os/${beschluss(ursprung)?'entscheidung':'frage'}/${ursprung.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}
-    ${diskussionsverlauf(a.kommentare)}`
+  return header(text(a.titel),toastRegion.gruppe(button('aufgabe','stift','Aufgabe bearbeiten',a.id),toastRegion.flag('aufgaben',a.id,a.erstelltVon)))+
+    author+
+    `<div class="metadaten eigenschaften">${taskFields(a)}</div>
+    ${a.hilfe?`<section class="hilfeangabe" ${a.fertig || a.status==='abgelehnt'?'hidden':''}><strong>Hier wird Unterstützung gesucht</strong><small>${contactDetails(a.hilfe)}</small></section>`:''}
+    ${toastRegion.stelle('aufgaben',a.id)}
+    ${toastRegion.gesperrt('aufgaben',a.id)?'':a.inhalt?posts.lesen(a.inhalt):buttonElement('aufgabe','Beschreibung hinzufügen',a.id,'weiter')}
+    ${polls.rahmen(a,'aufgaben/'+a.id)}
+    ${origin?`<a class="weiter ursprung" href="/os/${resolution(origin)?'entscheidung':'frage'}/${origin.id}">Zur Begründung ${icon('rechts',16)}</a>`:''}
+    ${discussionHistory(a.kommentare)}`
 }
 
-const handbuch = [
+const manual = [
   ['aufgaben','Aufgaben erstellen und kommentieren','aufgaben',
     'Wähle „Neue Aufgabe“ und gib der Aufgabe einen Titel. Eine kurze Beschreibung hilft anderen, das Ziel zu verstehen. Ein Projekt ist optional. Ein Klick auf „Aufgaben“ in der Seitenleiste öffnet die Roadmap. Unter „Alle Aufgaben“ findest du die bisherige Aufgabenliste. Der Reiter „Von mir erstellt“ zeigt in Aufgaben und Diskussionen deine eigenen Einträge. Im Profil eines Mitglieds findest du die entsprechenden Listen dieser Person. „Meine Aufgaben“ zeigt und zählt deine offenen Aufgaben und die Aufgaben, die du gerade bearbeitest. Unter „Roadmap“ siehst du die geplanten Versionen eines Projekts. Wähle in einer Aufgabe zuerst das Projekt und dann das Release. „Abgelehnt“ nimmt sie aus der Planung. Unter „Abgelehnt“ kannst du sie wieder öffnen. Die Kommentare bleiben erhalten.',
     'Wenn du Hilfe brauchst, markiere die Aufgabe beim Bearbeiten mit „Hier wird Unterstützung gesucht“. Sie erscheint unter „Mithelfen“, bis du das Häkchen entfernst, die Aufgabe erledigst oder sie ablehnst. Das Symbol vor einer Aufgabe zeigt ihren Status. Ein Klick wechselt von „Offen“ zu „In Arbeit“, dann zu „Erledigt“ und wieder zu „Offen“. In der Aufgabe kannst du jederzeit Projekt, Priorität und Zuständigkeit ändern.','/os/aufgaben','Zu den Aufgaben'],

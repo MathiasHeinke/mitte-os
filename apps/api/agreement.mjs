@@ -1,52 +1,53 @@
-import { isDeepStrictEqual as gleich } from 'node:util'
+import { isDeepStrictEqual as equal } from 'node:util'
 
-// Stimmen dafür und dagegen stehen als Namen in getrennten Listen.
-export const stimmfelder=['zustimmung','ablehnung']
+// Votes for and against are stored as names in separate lists.
+export const voteFields=['zustimmung','ablehnung']
 
-// Jede Person setzt oder entfernt nur ihre eigene Zustimmung.
-export function zustimmungGueltig(neu,alt,ich) {
-  const fremde=liste=>liste.filter(n=>n!==ich)
-  return gleich(fremde(neu),fremde(alt)) && new Set(neu).size===neu.length
+// Each person only sets or removes their own approval.
+export function agreementValid(fresh,old,me) {
+  const foreign=list=>list.filter(n=>n!==me)
+  return equal(foreign(fresh),foreign(old)) && new Set(fresh).size===fresh.length
 }
 
-// Dieselbe Regel gilt für beide Richtungen. Niemand stimmt zugleich dafür und dagegen.
-export function stimmenGueltig(neu,alt,ich) {
-  return stimmfelder.every(feld=>zustimmungGueltig(neu?.[feld]??[],alt?.[feld]??[],ich)) &&
-    !stimmfelder.every(feld=>neu?.[feld]?.includes(ich))
+// The same rule applies in both directions. Nobody votes for and against at the same
+// time.
+export function votesValid(fresh,old,me) {
+  return voteFields.every(field=>agreementValid(fresh?.[field]??[],old?.[field]??[],me)) &&
+    !voteFields.every(field=>fresh?.[field]?.includes(me))
 }
 
-// Ältere Oberflächen kennen die Stimmen dagegen und die Zustimmung zum Ausgangsbeitrag noch nicht.
-export function stimmenErgaenzen(neu,alt,ich) {
-  if (!neu || !alt) return
-  if (alt.zustimmung) neu.zustimmung??=alt.zustimmung
-  // Ein Like aus einer älteren Oberfläche ersetzt nur die eigene Gegenstimme.
-  if (alt.ablehnung && neu.ablehnung===undefined) {
-    neu.ablehnung=neu.zustimmung?.includes(ich)?alt.ablehnung.filter(n=>n!==ich):alt.ablehnung
+// Older interfaces do not yet know about votes against or approval of the original post.
+export function supplementVotes(fresh,old,me) {
+  if (!fresh || !old) return
+  if (old.zustimmung) fresh.zustimmung??=old.zustimmung
+  // A like from an older interface only replaces one's own vote against.
+  if (old.ablehnung && fresh.ablehnung===undefined) {
+    fresh.ablehnung=fresh.zustimmung?.includes(me)?old.ablehnung.filter(n=>n!==me):old.ablehnung
   }
-  // Nach dem Zurücknehmen speichert der Server keine leere Liste.
-  if (!alt.ablehnung && neu.ablehnung?.length===0) delete neu.ablehnung
+  // After withdrawing, the server does not store an empty list.
+  if (!old.ablehnung && fresh.ablehnung?.length===0) delete fresh.ablehnung
 }
 
-// Für den Vergleich des Wortlauts zählt der gespeicherte Stand der Stimmen.
-export function mitStimmenVon(neu,alt) {
-  const {ablehnung,...rest}={...neu,zustimmung:alt.zustimmung}
-  return alt.ablehnung?{...rest,ablehnung:alt.ablehnung}:rest
+// For comparing the wording, the stored state of the votes counts.
+export function withVotesOf(fresh,old) {
+  const {ablehnung: rejection,...remainder}={...fresh,zustimmung:old.zustimmung}
+  return old.ablehnung?{...remainder,ablehnung:old.ablehnung}:remainder
 }
 
-// Der lokale Dienst erhält immer alle Diskussionen auf einmal.
-export function zustimmungenGueltig(fragen,bisher,ich) {
-  const vorher=new Map(bisher?.map(f=>[f.id,f]))
-  return fragen.every(f=>{
-    const alt=vorher.get(f.id), letzter=alt?.verlauf.at(-1)
-    // Wieder öffnen und zustimmen kann in derselben Speicherung ankommen.
-    const fertig=(letzter?.ergebnis || letzter?.abgeschlossen) && f.verlauf.length===alt.verlauf.length
+// The local service always receives all discussions at once.
+export function agreementsValid(questions,previous,me) {
+  const before=new Map(previous?.map(f=>[f.id,f]))
+  return questions.every(f=>{
+    const old=before.get(f.id), last=old?.verlauf.at(-1)
+    // Reopening and approving can arrive in the same save.
+    const done=(last?.ergebnis || last?.abgeschlossen) && f.verlauf.length===old.verlauf.length
     return [f,...f.beitraege].every((e,i)=>{
-      const stand=i?alt?.beitraege[i-1]:alt
-      // Mit einem Kommentar entfallen seine Stimmen. Die Löschung selbst prüfen die Kommentarregeln.
+      const state=i?old?.beitraege[i-1]:old
+      // Removing a comment removes its votes. The deletion itself is checked by the comment rules.
       if (i && e?.geloescht) return true
-      stimmenErgaenzen(e,stand,ich)
-      if (!fertig) return stimmenGueltig(e,stand,ich)
-      return stimmfelder.every(feld=>gleich(e?.[feld]??[],stand?.[feld]??[]))
+      supplementVotes(e,state,me)
+      if (!done) return votesValid(e,state,me)
+      return voteFields.every(field=>equal(e?.[field]??[],state?.[field]??[]))
     })
   })
 }

@@ -3,59 +3,59 @@ const {execFileSync, spawnSync} = require('node:child_process')
 const {createHash} = require('node:crypto')
 const {mkdirSync, createReadStream, statSync, writeFileSync, renameSync, unlinkSync} = require('node:fs')
 const {join, resolve} = require('node:path')
-const {dateien, electronFuses} = require('./paketbasis.cjs')
-const {gestaltung} = require('./installation.cjs')
-const apple = require('./apple-profil.cjs')
+const {dateien: files, electronFuses} = require('./package-base.cjs')
+const {gestaltung: styling} = require('./installation.cjs')
+const apple = require('./apple-profile.cjs')
 const {productName, version, mitteVersion} = require('./package.json')
-const {kanal, paketname, verzeichnis} = require('./aktualisierung.cjs')
-const {merkmal} = require('./profil-mac.cjs')
+const {kanal: channel, packageName, directory} = require('./update.cjs')
+const {merkmal: feature} = require('./profile-mac.cjs')
 
-function aktualisierungsarchiv(programm, zip, version) {
-  const datei = join(programm, 'Contents', 'Info.plist')
-  execFileSync('/usr/bin/xattr', ['-w', merkmal, version, datei])
+function updateArchive(program, zip, version) {
+  const file = join(program, 'Contents', 'Info.plist')
+  execFileSync('/usr/bin/xattr', ['-w', feature, version, file])
   try {
-    execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', programm, zip])
+    execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', program, zip])
   } finally {
-    execFileSync('/usr/bin/xattr', ['-d', merkmal, datei])
+    execFileSync('/usr/bin/xattr', ['-d', feature, file])
   }
 }
 
-function einstellungen(architektur, ausgabe) {
-  const helfer = join(ausgabe, 'Werkzeug', 'Mitte-Symbol')
-  const passkey = join(ausgabe, 'Werkzeug', 'Mitte-Passkey.node')
+function settings(architecture, output) {
+  const helpers = join(output, 'Werkzeug', 'Mitte-Symbol')
+  const passkey = join(output, 'Werkzeug', 'Mitte-Passkey.node')
   return {
-    targets: Platform.MAC.createTarget(['dir'], Arch[architektur]),
+    targets: Platform.MAC.createTarget(['dir'], Arch[architecture]),
     publish: 'never',
     config: {
       appId: apple.appId,
       productName,
-      directories: {output: ausgabe},
+      directories: {output: output},
       beforePack() {
-        mkdirSync(join(ausgabe, 'Werkzeug'), {recursive: true})
-        const ziel = architektur === 'arm64' ? 'arm64' : 'x86_64'
-        // Auch auf Intel muss der Helfer vor dem Signieren des Hauptprogramms bereits
-        // eine vorläufige Signatur tragen. Der Paketbau ersetzt sie durch die Developer ID.
-        execFileSync('xcrun', ['swiftc', '-O', '-target', ziel + '-apple-macos13.0', '-Xlinker', '-adhoc_codesign',
-          resolve('../macos/AppSymbol.swift'), '-o', helfer])
+        mkdirSync(join(output, 'Werkzeug'), {recursive: true})
+        const target = architecture === 'arm64' ? 'arm64' : 'x86_64'
+        // On Intel, too, the helper must already carry a provisional signature before the
+        // main program is signed. The package build replaces it with the Developer ID.
+        execFileSync('xcrun', ['swiftc', '-O', '-target', target + '-apple-macos13.0', '-Xlinker', '-adhoc_codesign',
+          resolve('../macos/AppIcon.swift'), '-o', helpers])
         execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Werror', '-fobjc-arc', '-bundle',
-          '-target', ziel + '-apple-macos13.0', '-I', require('node-api-headers').include_dir,
+          '-target', target + '-apple-macos13.0', '-I', require('node-api-headers').include_dir,
           '-undefined', 'dynamic_lookup', '-framework', 'AppKit', '-framework', 'AuthenticationServices',
           '-Wl,-adhoc_codesign', resolve('../macos/Passkey.m'), '-o', passkey])
       },
-      extraFiles: [{from: helfer, to: 'MacOS/Mitte-Symbol'}, {from: passkey, to: 'Frameworks/Mitte-Passkey.node'}],
-      files: [...dateien, 'symbol.cjs', 'passkey-mac.cjs', 'profil-mac.cjs', 'medien/**'],
+      extraFiles: [{from: helpers, to: 'MacOS/Mitte-Symbol'}, {from: passkey, to: 'Frameworks/Mitte-Passkey.node'}],
+      files: [...files, 'icon.cjs', 'passkey-mac.cjs', 'profile-mac.cjs', 'media/**'],
       forceCodeSigning: true,
       protocols: [{name: productName, schemes: ['mitte']}],
       electronFuses: {...electronFuses},
       mac: {
         electronLanguages: ['de', 'en'],
-        // Datendateien sind bereits durch die Signatur des umgebenden Pakets geschützt.
+        // Data files are already protected by the signature of the enclosing bundle.
         signIgnore: ['\\.(pak|dat|bin|icns|asar)$'],
         icon: resolve('../macos/Aussicht.icns'),
         category: 'public.app-category.productivity',
         hardenedRuntime: true,
-        entitlements: resolve('../macos/rechte.plist'),
-        entitlementsInherit: resolve('../macos/rechte.plist'),
+        entitlements: resolve('../macos/permissions.plist'),
+        entitlementsInherit: resolve('../macos/permissions.plist'),
         notarize: false,
         extendInfo: {CFBundleDevelopmentRegion: 'de',
           NSMicrophoneUsageDescription: 'Mitte braucht das Mikrofon für Anrufe, wenn du es einschaltest.',
@@ -65,64 +65,64 @@ function einstellungen(architektur, ausgabe) {
   }
 }
 
-// Nur der ausdrücklich angeforderte Apple-Prüflauf überträgt Dateien.
-function beglaubigen(datei, ziel, profil) {
-  const antwort = execFileSync('xcrun', ['notarytool', 'submit', datei, '--keychain-profile', profil,
+// Only the explicitly requested Apple check run transfers files.
+function certify(file, target, profile) {
+  const reply = execFileSync('xcrun', ['notarytool', 'submit', file, '--keychain-profile', profile,
     '--wait', '--output-format', 'json'], {encoding: 'utf8'})
-  if (JSON.parse(antwort).status !== 'Accepted') throw new Error('Apple hat das Paket nicht bestätigt.')
-  execFileSync('xcrun', ['stapler', 'staple', ziel])
-  execFileSync('xcrun', ['stapler', 'validate', ziel])
+  if (JSON.parse(reply).status !== 'Accepted') throw new Error('Apple hat das Paket nicht bestätigt.')
+  execFileSync('xcrun', ['stapler', 'staple', target])
+  execFileSync('xcrun', ['stapler', 'validate', target])
 }
 
-async function paket(architektur, profil) {
-  const name = kanal(architektur)
-  const ausgabe = resolve('ausgabe', architektur)
-  const basis = paketname(mitteVersion, architektur)
-  const appAuftrag = einstellungen(architektur, ausgabe)
-  apple.einbinden(appAuftrag, ausgabe)
-  await build(appAuftrag)
-  const ordner = join(ausgabe, architektur === 'arm64' ? 'mac-arm64' : 'mac')
-  const programm = join(ordner, productName + '.app')
-  execFileSync('codesign', ['--verify', '--deep', '--strict', programm])
-  apple.pruefen(programm)
-  const zip = join(ausgabe, basis + '.zip')
-  const archivieren = () => aktualisierungsarchiv(programm, zip, version)
-  archivieren()
-  if (profil) {
-    beglaubigen(zip, programm, profil)
+async function pkg(architecture, profile) {
+  const name = channel(architecture)
+  const output = resolve('ausgabe', architecture)
+  const base = packageName(mitteVersion, architecture)
+  const appJob = settings(architecture, output)
+  apple.include(appJob, output)
+  await build(appJob)
+  const folder = join(output, architecture === 'arm64' ? 'mac-arm64' : 'mac')
+  const program = join(folder, productName + '.app')
+  execFileSync('codesign', ['--verify', '--deep', '--strict', program])
+  apple.pruefen(program)
+  const zip = join(output, base + '.zip')
+  const archive = () => updateArchive(program, zip, version)
+  archive()
+  if (profile) {
+    certify(zip, program, profile)
     unlinkSync(zip)
-    archivieren()
+    archive()
   }
   const hash = createHash('sha256')
-  for await (const teil of createReadStream(zip)) hash.update(teil)
-  const daten = verzeichnis(version, architektur, hash.digest('hex'), statSync(zip).size, mitteVersion)
-  writeFileSync(join(ausgabe, name), JSON.stringify(daten, null, 2) + '\n')
-  const zwischenstand = basis + '-Entwurf-' + process.pid + '.dmg'
-  const dmg = join(ausgabe, zwischenstand)
-  const optionen = await gestaltung(ausgabe)
-  const auftrag = einstellungen(architektur, ausgabe)
-  auftrag.targets = Platform.MAC.createTarget(['dmg'], Arch[architektur])
-  auftrag.prepackaged = programm
-  auftrag.config.dmg = {...optionen, artifactName: zwischenstand}
-  await build(auftrag)
-  const signatur = spawnSync('codesign', ['-dv', '--verbose=4', programm], {encoding: 'utf8'}).stderr
-  const aussteller = signatur.match(/^Authority=(Developer ID Application: .+)$/m)?.[1]
-  if (!aussteller) throw new Error('Das Paket benötigt eine Developer-ID-Signatur.')
-  execFileSync('codesign', ['--force', '--timestamp', '--sign', aussteller, dmg])
-  if (profil) beglaubigen(dmg, dmg, profil)
-  execFileSync('xcrun', ['swift', resolve('../macos/Symbol.swift'), dmg, optionen.icon])
+  for await (const part of createReadStream(zip)) hash.update(part)
+  const data = directory(version, architecture, hash.digest('hex'), statSync(zip).size, mitteVersion)
+  writeFileSync(join(output, name), JSON.stringify(data, null, 2) + '\n')
+  const interimState = base + '-Entwurf-' + process.pid + '.dmg'
+  const dmg = join(output, interimState)
+  const options = await styling(output)
+  const job = settings(architecture, output)
+  job.targets = Platform.MAC.createTarget(['dmg'], Arch[architecture])
+  job.prepackaged = program
+  job.config.dmg = {...options, artifactName: interimState}
+  await build(job)
+  const signature = spawnSync('codesign', ['-dv', '--verbose=4', program], {encoding: 'utf8'}).stderr
+  const issuer = signature.match(/^Authority=(Developer ID Application: .+)$/m)?.[1]
+  if (!issuer) throw new Error('Das Paket benötigt eine Developer-ID-Signatur.')
+  execFileSync('codesign', ['--force', '--timestamp', '--sign', issuer, dmg])
+  if (profile) certify(dmg, dmg, profile)
+  execFileSync('xcrun', ['swift', resolve('../macos/Icon.swift'), dmg, options.icon])
   execFileSync('codesign', ['--verify', '--strict', dmg])
-  renameSync(dmg, join(ausgabe, basis + '.dmg'))
-  console.log('Lokales Paket erstellt in ' + ausgabe)
+  renameSync(dmg, join(output, base + '.dmg'))
+  console.log('Lokales Paket erstellt in ' + output)
 }
-module.exports = {einstellungen, aktualisierungsarchiv}
+module.exports = {einstellungen: settings, updateArchive}
 if (require.main === module) {
-  const [, , architektur = process.arch, option, profil] = process.argv
-  if (option && (option !== '--apple-pruefung' || !profil)) {
+  const [, , architecture = process.arch, option, profile] = process.argv
+  if (option && (option !== '--apple-pruefung' || !profile)) {
     throw new Error('Für die Apple-Prüfung bitte --apple-pruefung und den Profilnamen angeben.')
   }
-  paket(architektur, option === '--apple-pruefung' ? profil : undefined).catch(fehler => {
-    console.error(fehler.message)
+  pkg(architecture, option === '--apple-pruefung' ? profile : undefined).catch(error => {
+    console.error(error.message)
     process.exit(1)
   })
 }

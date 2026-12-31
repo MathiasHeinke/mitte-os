@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
-import { Hinweis, laufzeit } from './sitzung.mjs'
+import { Notice, runtime } from './session.mjs'
 
 const start=fileURLToPath(new URL('start.mjs',import.meta.url))
-export const befehl=ursprung=>`node "${start}" anmelden ${ursprung}`
-const meldungen={
+export const command=origin=>`node "${start}" anmelden ${origin}`
+const reports={
   400:'MITTE OS hat die Angaben abgelehnt.',
   403:'Dafür fehlt dir die Berechtigung.',
   404:'Nicht gefunden.',
@@ -11,83 +11,85 @@ const meldungen={
   413:'Die Dateien sind zu groß. Möglich sind 10 MB je Datei und 25 MB insgesamt.'
 }
 
-export function verbindung(ursprung,ablage) {
-  let stand=null
-  let letzter=Promise.resolve(), naechsteVerlaengerung=0
+export function connection(origin,store) {
+  let state=null
+  let last=Promise.resolve(), nextExtension=0
 
-  async function holen(pfad,{method='GET',profil,frist=45000,...optionen}={}) {
-    const sitzung=ablage.lesen()
-    if (!sitzung) throw abgemeldet()
-    const lesend=method==='GET'
-    let antwort
+  async function fetchData(path,{method='GET',profil: profile,frist: deadline=45000,...options}={}) {
+    const session=store.lesen()
+    if (!session) throw signedOut()
+    const reading=method==='GET'
+    let reply
     try {
-      antwort=await fetch(ursprung+pfad,{...optionen,method,redirect:'manual',signal:AbortSignal.timeout(frist),headers:{
-        cookie:sitzung.keks,...!lesend && {origin:ursprung},...profil && {'X-Mitte-Profil':String(profil.id)},...optionen.headers
+      reply=await fetch(origin+path,{...options,method,redirect:'manual',signal:AbortSignal.timeout(deadline),headers:{
+        cookie:session.keks,...!reading && {origin:origin},...profile && {'X-Mitte-Profil':String(profile.id)},...options.headers
       }})
     } catch {
-      throw new Hinweis(lesend?ursprung+' ist nicht erreichbar.':
+      throw new Notice(reading?origin+' ist nicht erreichbar.':
         'Die Verbindung ist abgebrochen. Vielleicht wurde die Änderung trotzdem gespeichert. Bitte sieh nach, bevor du sie wiederholst.')
     }
-    if (antwort.status===401 || antwort.headers.get('location')?.startsWith('/anmelden')) throw abgemeldet()
-    if (antwort.status<400) return antwort
-    const text=antwort.headers.get('content-type')?.startsWith('text/plain')?(await antwort.text()).trim():''
-    throw Object.assign(new Hinweis(text.slice(0,300) || meldungen[antwort.status] || 'MITTE OS ist vorübergehend nicht erreichbar (Status '+antwort.status+').'),{status:antwort.status})
+    if (reply.status===401 || reply.headers.get('location')?.startsWith('/anmelden')) throw signedOut()
+    if (reply.status<400) return reply
+    const text=reply.headers.get('content-type')?.startsWith('text/plain')?(await reply.text()).trim():''
+    throw Object.assign(new Notice(text.slice(0,300) || reports[reply.status] || 'MITTE OS ist vorübergehend nicht erreichbar (Status '+reply.status+').'),{status:reply.status})
   }
-  function abgemeldet() {
-    stand=null
-    return new Hinweis(`Du bist bei ${ursprung} nicht angemeldet. Bitte die Person, diesen Befehl selbst in einem Terminal auszuführen: ${befehl(ursprung)}\nFrage nicht nach Passwort oder Code. Danach geht es ohne Neustart weiter.`)
+  function signedOut() {
+    state=null
+    return new Notice(`Du bist bei ${origin} nicht angemeldet. Bitte die Person, diesen Befehl selbst in einem Terminal auszuführen: ${command(origin)}\nFrage nicht nach Passwort oder Code. Danach geht es ohne Neustart weiter.`)
   }
 
-  // Wie im Browser hält nur die Nutzung die Anmeldung am Leben, höchstens einmal pro halbe Stunde.
-  // Scheitert das Verlängern, zählt trotzdem der eigentliche Auftrag.
-  async function verlaengern(keks,profil) {
-    const sitzung=ablage.lesen()
-    if (sitzung?.keks!==keks || sitzung.bis-Date.now()>laufzeit-1800000 || Date.now()<naechsteVerlaengerung) return
-    naechsteVerlaengerung=Date.now()+60000
+  // As in the browser, only use keeps the login alive, at most once every half hour. If renewal
+  // fails, the actual request still counts.
+  async function extend(cookie,profile) {
+    const session=store.lesen()
+    if (session?.keks!==cookie || session.bis-Date.now()>runtime-1800000 || Date.now()<nextExtension) return
+    nextExtension=Date.now()+60000
     try {
-      await holen('/api/sitzung',{method:'PUT',profil,frist:5000})
-      // Inzwischen kann sich die Person ab- oder neu angemeldet haben.
-      if (ablage.lesen()?.keks===keks) ablage.schreiben({keks,bis:Date.now()+laufzeit})
+      await fetchData('/api/sitzung',{method:'PUT',profil: profile,frist:5000})
+      // In the meantime the person may have logged out or logged in
+      // again.
+      if (store.lesen()?.keks===cookie) store.schreiben({keks: cookie,bis:Date.now()+runtime})
     } catch {}
   }
 
-  async function lesen(frisch=false) {
-    const keks=ablage.lesen()?.keks
-    if (frisch || stand?.keks!==keks) stand=null
-    const antwort=await holen('/api/stand'+(stand?'?seit='+encodeURIComponent(stand.version):''))
-    if (antwort.status!==204) stand={keks,...await antwort.json()}
-    if (!stand.daten) throw new Hinweis('Der Arbeitsbereich ist noch leer. Öffne MITTE OS bitte einmal im Browser: '+ursprung+'/os/')
-    const {daten,profil,version,fassungen}=structuredClone(stand)
-    daten.feedback??=[]
-    await verlaengern(keks,profil)
-    return {daten,profil,version,fassungen,ich:profil.name}
+  async function read(fresh=false) {
+    const cookie=store.lesen()?.keks
+    if (fresh || state?.keks!==cookie) state=null
+    const reply=await fetchData('/api/stand'+(state?'?seit='+encodeURIComponent(state.version):''))
+    if (reply.status!==204) state={keks: cookie,...await reply.json()}
+    if (!state.daten) throw new Notice('Der Arbeitsbereich ist noch leer. Öffne MITTE OS bitte einmal im Browser: '+origin+'/os/')
+    const {daten: data,profil: profile,version,fassungen: revisions}=structuredClone(state)
+    data.feedback??=[]
+    await extend(cookie,profile)
+    return {daten: data,profil: profile,version,fassungen: revisions,ich:profile.name}
   }
 
-  // Beide Dienste speichern unter derselben Adresse, aber verschieden: Staging einzelne Einträge,
-  // der lokale Prototyp den ganzen Stand. Werkzeuge nennen deshalb nur ihre geänderten Einträge.
-  async function versuchen(aendern,bilder) {
-    const alles=await lesen()
-    const {daten,profil,version,fassungen}=alles
-    const {eintraege,ergebnis}=aendern(alles)
-    for (const [bereich,wert] of eintraege) if (!daten[bereich].includes(wert)) daten[bereich].push(wert)
-    const paket=profil.staging?{bilder,aenderungen:eintraege.map(([bereich,wert])=>({bereich,fassung:fassungen[bereich+'/'+wert.id]||0,wert}))}:
-      {version,daten,bilder}
+  // Both services save at the same address, but differently: staging saves individual entries,
+  // the local prototype the whole state. Tools therefore only name their changed entries.
+  async function attempt(change,images) {
+    const everything=await read()
+    const {daten: data,profil: profile,version,fassungen: revisions}=everything
+    const {eintraege: entries,ergebnis: result}=change(everything)
+    for (const [area,value] of entries) if (!data[area].includes(value)) data[area].push(value)
+    const pkg=profile.staging?{bilder: images,aenderungen:entries.map(([area,value])=>({bereich: area,fassung:revisions[area+'/'+value.id]||0,wert: value}))}:
+      {version,daten: data,bilder: images}
     try {
-      const antwort=eintraege.length?await (await holen('/api/stand',{method:'PUT',profil,body:JSON.stringify(paket),
+      const reply=entries.length?await (await fetchData('/api/stand',{method:'PUT',profil: profile,body:JSON.stringify(pkg),
         headers:{'Content-Type':'application/json'}})).json():{}
-      return {...alles,ergebnis,nummern:antwort.nummern||{}}
-    } finally { stand=null }
+      return {...everything,ergebnis: result,nummern:reply.nummern||{}}
+    } finally { state=null }
   }
-  function schreiben(aendern,bilder=[]) {
-    const auftrag=letzter.then(async()=>{
-      for (let versuch=1;;versuch++) {
-        try { return await versuchen(aendern,bilder) }
-        // Fremde Änderungen gewinnen: Die eigene Änderung wird am neuen Stand erneut geprüft.
-        catch (fehler) { if (fehler.status!==409 || versuch===4) throw fehler }
+  function write(change,images=[]) {
+    const job=last.then(async()=>{
+      for (let retry=1;;retry++) {
+        try { return await attempt(change,images) }
+        // Other people's changes win: one's own change is checked again against the new
+        // state.
+        catch (error) { if (error.status!==409 || retry===4) throw error }
       }
     })
-    letzter=auftrag.catch(()=>{})
-    return auftrag
+    last=job.catch(()=>{})
+    return job
   }
-  return {ursprung,holen,lesen,schreiben,vergessen:()=>{ stand=null }}
+  return {ursprung: origin,holen: fetchData,lesen: read,schreiben: write,forget:()=>{ state=null }}
 }

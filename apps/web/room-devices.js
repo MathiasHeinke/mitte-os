@@ -1,96 +1,96 @@
-export function raumgeraete(raum) {
+export function roomDevices(room) {
   const {RoomEvent,Track}=window.LivekitClient
-  const holen=id=>document.getElementById(id)
-  const felder=['audioinput','audiooutput','videoinput'].map(holen)
-  const fehler=holen('geraetefehler'),rauschen=holen('rauschen')
-  const ausgang=typeof HTMLMediaElement.prototype.setSinkId==='function'
-  const unscharf=holen('unscharf'),kontrolle=holen('kontrolle')
-  const zugriff=[holen('tonzugriff'),holen('bildzugriff')]
-  const spur=art=>raum.localParticipant.getTrackPublication(art)?.track
-  let stand=0,wechsel=false
+  const fetchData=id=>document.getElementById(id)
+  const fields=['audioinput','audiooutput','videoinput'].map(fetchData)
+  const error=fetchData('geraetefehler'),noise=fetchData('rauschen')
+  const exit=typeof HTMLMediaElement.prototype.setSinkId==='function'
+  const fuzzy=fetchData('unscharf'),control=fetchData('kontrolle')
+  const access=[fetchData('tonzugriff'),fetchData('bildzugriff')]
+  const track=kind=>room.localParticipant.getTrackPublication(kind)?.track
+  let state=0,change=false
 
-  // Auflisten fordert keinen Zugriff an. Auch bei der Auswahl bleiben stumme Geräte stumm.
-  async function laden() {
-    const nr=++stand
-    if (holen('auswahl').hidden || holen('bereich').hidden) {
-      kontrolle.srcObject=null
+  // Listing requests no access. Muted devices also stay muted during selection.
+  async function load() {
+    const nr=++state
+    if (fetchData('auswahl').hidden || fetchData('bereich').hidden) {
+      control.srcObject=null
       return
     }
-    if (wechsel) return
-    let liste
+    if (change) return
+    let list
     try {
-      liste=await navigator.mediaDevices.enumerateDevices()
+      list=await navigator.mediaDevices.enumerateDevices()
     } catch {
-      fehler.textContent='Die Geräteliste konnte nicht geladen werden.'
+      error.textContent='Die Geräteliste konnte nicht geladen werden.'
       return
     }
-    if (stand!==nr || wechsel) return
-    const kamera=raum.localParticipant.isCameraEnabled && spur(Track.Source.Camera)?.mediaStreamTrack
-    kontrolle.hidden=!kamera
-    if (!kamera) kontrolle.srcObject=null
-    else if (kontrolle.srcObject?.getVideoTracks()[0]!==kamera) kontrolle.srcObject=new MediaStream([kamera])
-    for (const feld of felder) {
-      const art=feld.id
-      const ausgabe=art==='audiooutput'
-      const geraete=liste.filter(d=>d.kind===art && d.deviceId && (!ausgabe || ausgang))
-      feld.replaceChildren(...geraete.map((d,i)=>new Option(d.label||'Gerät '+(i+1),d.deviceId)))
-      if (!geraete.length) {
-        feld.add(new Option(ausgabe?'Systemeinstellung':'Standardgerät',''))
+    if (state!==nr || change) return
+    const camera=room.localParticipant.isCameraEnabled && track(Track.Source.Camera)?.mediaStreamTrack
+    control.hidden=!camera
+    if (!camera) control.srcObject=null
+    else if (control.srcObject?.getVideoTracks()[0]!==camera) control.srcObject=new MediaStream([camera])
+    for (const field of fields) {
+      const kind=field.id
+      const output=kind==='audiooutput'
+      const devices=list.filter(d=>d.kind===kind && d.deviceId && (!output || exit))
+      field.replaceChildren(...devices.map((d,i)=>new Option(d.label||'Gerät '+(i+1),d.deviceId)))
+      if (!devices.length) {
+        field.add(new Option(output?'Systemeinstellung':'Standardgerät',''))
       }
-      if (!ausgabe) {
-        const taste=art==='audioinput'?zugriff[0]:zugriff[1]
-        taste.hidden=geraete.length>0
-        taste.disabled=false
-        feld.parentElement.hidden=!taste.hidden
+      if (!output) {
+        const button=kind==='audioinput'?access[0]:access[1]
+        button.hidden=devices.length>0
+        button.disabled=false
+        field.parentElement.hidden=!button.hidden
       }
-      const aktiv=raum.getActiveDevice(art)
-      if (geraete.some(d=>d.deviceId===aktiv)) feld.value=aktiv
-      feld.disabled=!geraete.length
+      const active=room.getActiveDevice(kind)
+      if (devices.some(d=>d.deviceId===active)) field.value=active
+      field.disabled=!devices.length
     }
-    holen('rechte').textContent=[
-      zugriff.some(t=>!t.hidden)?'Zur Erkennung greift MITTE Video kurz auf das Gerät zu. Die anderen hören und sehen davon nichts.':'',
-      !ausgang?'Die Tonausgabe wählst du in den Systemeinstellungen.':''
+    fetchData('rechte').textContent=[
+      access.some(t=>!t.hidden)?'Zur Erkennung greift MITTE Video kurz auf das Gerät zu. Die anderen hören und sehen davon nichts.':'',
+      !exit?'Die Tonausgabe wählst du in den Systemeinstellungen.':''
     ].filter(Boolean).join(' ')
-    const wert=spur(Track.Source.Microphone)?.mediaStreamTrack.getSettings().noiseSuppression
-    holen('filter').hidden=typeof wert!=='boolean' || !raum.localParticipant.isMicrophoneEnabled
-    rauschen.checked=!!wert
-    const weich=kamera?kamera.getCapabilities?.().backgroundBlur:null
-    holen('weich').hidden=!Array.isArray(weich) || !weich.includes(true) || !weich.includes(false)
-    unscharf.checked=!!kamera && !!kamera.getSettings().backgroundBlur
-    rauschen.disabled=unscharf.disabled=false
+    const value=track(Track.Source.Microphone)?.mediaStreamTrack.getSettings().noiseSuppression
+    fetchData('filter').hidden=typeof value!=='boolean' || !room.localParticipant.isMicrophoneEnabled
+    noise.checked=!!value
+    const soft=camera?camera.getCapabilities?.().backgroundBlur:null
+    fetchData('weich').hidden=!Array.isArray(soft) || !soft.includes(true) || !soft.includes(false)
+    fuzzy.checked=!!camera && !!camera.getSettings().backgroundBlur
+    noise.disabled=fuzzy.disabled=false
   }
-  async function aendern(aktion) {
-    wechsel=true
-    fehler.textContent=''
-    for (const feld of [...felder,...zugriff,rauschen,unscharf]) feld.disabled=true
+  async function modify(action) {
+    change=true
+    error.textContent=''
+    for (const field of [...fields,...access,noise,fuzzy]) field.disabled=true
     try {
-      await aktion()
+      await action()
     } catch {
-      fehler.textContent='Wechsel fehlgeschlagen. Prüfe das Gerät und die Zugriffsrechte.'
+      error.textContent='Wechsel fehlgeschlagen. Prüfe das Gerät und die Zugriffsrechte.'
     } finally {
-      wechsel=false
-      await laden()
+      change=false
+      await load()
     }
   }
-  for (const feld of felder) feld.onchange=()=>aendern(async()=>{
-    if (!await raum.switchActiveDevice(feld.id,feld.value)) throw new Error()
+  for (const field of fields) field.onchange=()=>modify(async()=>{
+    if (!await room.switchActiveDevice(field.id,field.value)) throw new Error()
   })
-  for (const taste of zugriff) taste.onclick=()=>aendern(async()=>{
-    // Diese kurzen lokalen Spuren werden nie an LiveKit übergeben.
-    const strom=await navigator.mediaDevices.getUserMedia({audio:taste===zugriff[0],video:taste===zugriff[1]})
-    for (const s of strom.getTracks()) s.stop()
+  for (const button of access) button.onclick=()=>modify(async()=>{
+    // These short local tracks are never passed to LiveKit.
+    const stream=await navigator.mediaDevices.getUserMedia({audio:button===access[0],video:button===access[1]})
+    for (const s of stream.getTracks()) s.stop()
   })
-  rauschen.onchange=()=>aendern(async()=>{
-    // Manche Browser übernehmen den Filter erst beim Öffnen des Mikrofons.
-    const ton=spur(Track.Source.Microphone)
-    await ton.restartTrack({...ton.constraints,noiseSuppression:rauschen.checked})
-    if (ton.mediaStreamTrack.getSettings().noiseSuppression!==rauschen.checked) throw new Error()
+  noise.onchange=()=>modify(async()=>{
+    // Some browsers apply the filter only when the microphone is opened.
+    const sound=track(Track.Source.Microphone)
+    await sound.restartTrack({...sound.constraints,noiseSuppression:noise.checked})
+    if (sound.mediaStreamTrack.getSettings().noiseSuppression!==noise.checked) throw new Error()
   })
-  unscharf.onchange=()=>aendern(async()=>{
-    const bild=spur(Track.Source.Camera).mediaStreamTrack
-    await bild.applyConstraints({...bild.getConstraints(),backgroundBlur:unscharf.checked})
-    if (bild.getSettings().backgroundBlur!==unscharf.checked) throw new Error()
+  fuzzy.onchange=()=>modify(async()=>{
+    const image=track(Track.Source.Camera).mediaStreamTrack
+    await image.applyConstraints({...image.getConstraints(),backgroundBlur:fuzzy.checked})
+    if (image.getSettings().backgroundBlur!==fuzzy.checked) throw new Error()
   })
-  raum.on(RoomEvent.MediaDevicesChanged,laden).on(RoomEvent.ActiveDeviceChanged,laden)
-  return laden
+  room.on(RoomEvent.MediaDevicesChanged,load).on(RoomEvent.ActiveDeviceChanged,load)
+  return load
 }

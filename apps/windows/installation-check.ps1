@@ -1,4 +1,4 @@
-# Die Prüfung verändert nur ein leeres Profil einer kurzlebigen Windows-Prüfmaschine.
+# The check only changes an empty profile on a short-lived Windows test machine.
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
   throw 'Diesen Installationstest nur auf einem frischen Windows-Prüfrechner von GitHub ausführen.'
@@ -25,7 +25,7 @@ function Teste-MitteInstallation {
   return $lauf.ExitCode
 }
 
-# Zuerst eine fehlerhafte Datei anbieten. Sie darf weder ausgeführt noch installiert werden.
+# First offer a faulty file. It must be neither executed nor installed.
 Set-Content -LiteralPath $ziel -Value 'Unvollständige Übertragung'
 if ((Teste-MitteInstallation) -eq 0 -or (Test-Path $protokoll)) { throw 'Beschädigtes Paket akzeptiert.' }
 Copy-Item -LiteralPath $paket.FullName -Destination $ziel -Force
@@ -63,8 +63,8 @@ function Teste-MitteDeinstallation([string]$schritt) {
   if ($lauf.ExitCode -ne 0) {
     throw "Deinstallation $schritt mit Fehlercode $($lauf.ExitCode) beendet."
   }
-  # Der Starter kann vor der eigentlichen Bereinigung enden. Nur beobachten,
-  # damit der Test übrig gebliebene Dateien oder Einträge nicht selbst entfernt.
+  # The launcher can exit before the actual cleanup. Only observe, so that the
+  # test does not remove leftover files or entries itself.
   $uhr = [System.Diagnostics.Stopwatch]::StartNew()
   do {
     $reste = @(
@@ -83,7 +83,7 @@ function Teste-MitteDeinstallation([string]$schritt) {
 
 $werte = '{"symbol":"3","hinweise":false}'
 Set-Content -LiteralPath $einstellungen -Value $werte -NoNewline -Encoding utf8
-node (Join-Path $PSScriptRoot '..\desktop\tests\windows-wechsel.cjs')
+node (Join-Path $PSScriptRoot '..\desktop\tests\windows-switch.cjs')
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $programm) -or (Test-Path -LiteralPath $auswahl) -or
     (Get-Content -LiteralPath $einstellungen -Raw) -ne $werte) {
   throw 'Das Update muss die App und die Symbolwahl erhalten.'
@@ -91,7 +91,7 @@ if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $programm) -or (Test-Path -
 if ((Teste-MitteInstallation) -ne 0 -or (Test-Path -LiteralPath $auswahl)) {
   throw 'Die Installation über die bestehende App muss die Symbolwahl behalten.'
 }
-# Eine gesperrte Programmdatei darf keine halbe Deinstallation hinterlassen.
+# A locked program file must not leave behind a half uninstall.
 $sperre = [System.IO.File]::OpenRead($programm)
 try {
   Start-Process -FilePath $entfernen -ArgumentList '/S' -Wait -WindowStyle Hidden

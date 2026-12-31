@@ -1,48 +1,48 @@
 const {build, Platform, Arch} = require('electron-builder')
 const {resolve, join} = require('node:path')
-const {dateien, electronFuses} = require('./paketbasis.cjs')
-const {erstellen} = require('../windows/symbole.cjs')
+const {dateien: files, electronFuses} = require('./package-base.cjs')
+const {erstellen: create} = require('../windows/icons.cjs')
 const {productName, main, description, author, devDependencies} = require('./package.json')
 const {version, mitteVersion} = require('../windows/package.json')
 const {readFileSync} = require('node:fs')
-const {kennung} = require('./windows.cjs')
-const {starter, werkzeugEinrichten, nsisVersion} = require('./windows-starter.cjs')
-const {basis, signatur} = require('./windows-freigabe.cjs')
+const {kennung: identifier} = require('./windows.cjs')
+const {starter: launcher, setUpTool, nsisVersion} = require('./windows-launcher.cjs')
+const {basis: base, signatur: signature} = require('./windows-approval.cjs')
 const {weblinks} = require('./windows-weblinks.cjs')
 
-const ausgabe = resolve(__dirname, 'ausgabe/windows')
-const symbole = join(ausgabe, 'symbole')
+const output = resolve(__dirname, 'ausgabe/windows')
+const icons = join(output, 'symbole')
 
-function einstellungen(chip, herausgeber, umgebung = process.env, beta = false) {
+function settings(chip, publisher, environment = process.env, beta = false) {
   if (!['x64', 'arm64'].includes(chip)) throw new Error('Unbekannter Windows-Prozessor.')
-  const icon = join(symbole, '6.ico')
-  const ausliefern = !!herausgeber
-  if (beta && ausliefern) throw new Error('Zwei Updatekanäle gleichzeitig sind nicht zulässig.')
-  const pruefschluessel = beta && readFileSync(join(__dirname, '../windows/update-pruefschluessel.txt'), 'utf8').trim()
+  const icon = join(icons, '6.ico')
+  const deliver = !!publisher
+  if (beta && deliver) throw new Error('Zwei Updatekanäle gleichzeitig sind nicht zulässig.')
+  const checkKey = beta && readFileSync(join(__dirname, '../windows/update-public-key.txt'), 'utf8').trim()
   return {
     projectDir: __dirname,
     targets: Platform.WINDOWS.createTarget(['nsis'], Arch[chip]),
     publish: 'never',
     config: {
-      appId: kennung, productName,
+      appId: identifier, productName,
       electronVersion: devDependencies.electron,
       extraMetadata: {productName, version, mitteVersion, main, description, author,
-        windowsUpdates: beta ? 'beta' : ausliefern, ...(beta ? {pruefschluessel} : {})},
-      directories: {app: resolve(__dirname, '../windows'), output: join(ausgabe, beta ? 'Beta' : ausliefern ? 'Signiert' : '', chip)},
+        windowsUpdates: beta ? 'beta' : deliver, ...(beta ? {pruefschluessel: checkKey} : {})},
+      directories: {app: resolve(__dirname, '../windows'), output: join(output, beta ? 'Beta' : deliver ? 'Signiert' : '', chip)},
       toolsets: {nsis: nsisVersion},
-      files: ['package.json', {from: __dirname, to: '.', filter: [...dateien, 'windows.cjs',
-        ...(beta ? ['windows-beta.cjs'] : []), 'medien/Wortmarke.svg', 'medien/Tal.webp']}],
-      extraResources: [{from: symbole, to: 'symbole', filter: ['*.ico', 'neu-*.png']},
+      files: ['package.json', {from: __dirname, to: '.', filter: [...files, 'windows.cjs',
+        ...(beta ? ['windows-beta.cjs'] : []), 'media/Wordmark.svg', 'media/Tal.webp']}],
+      extraResources: [{from: icons, to: 'symbole', filter: ['*.ico', 'neu-*.png']},
         ...(beta ? [{from: join(__dirname, '../windows/beta.yml'), to: 'app-update.yml'}] : [])],
       electronFuses: {...electronFuses},
       npmRebuild: false,
-      forceCodeSigning: ausliefern,
-      publish: ausliefern ? {provider: 'generic', channel: 'windows-' + chip, url: basis} : null,
+      forceCodeSigning: deliver,
+      publish: deliver ? {provider: 'generic', channel: 'windows-' + chip, url: base} : null,
       win: {
         icon, executableName: productName,
         electronLanguages: ['de', 'en-US'],
         verifyUpdateCodeSignature: true,
-        ...(ausliefern ? signatur({...umgebung, MITTE_WINDOWS_HERAUSGEBER: herausgeber}) : {signExecutable: false})
+        ...(deliver ? signature({...environment, MITTE_WINDOWS_HERAUSGEBER: publisher}) : {signExecutable: false})
       },
       nsis: {
         oneClick: true, perMachine: false, allowElevation: false, packElevateHelper: false,
@@ -57,38 +57,38 @@ function einstellungen(chip, herausgeber, umgebung = process.env, beta = false) 
   }
 }
 
-async function paket(argumente) {
-  const signiert = argumente.includes('--signiert')
-  const beta = argumente.includes('--beta')
-  if (beta && signiert) throw new Error('Bitte nur einen Updatekanal wählen.')
-  const chips = argumente.filter(wert => wert !== '--signiert' && wert !== '--beta')
+async function pkg(args) {
+  const signed = args.includes('--signiert')
+  const beta = args.includes('--beta')
+  if (beta && signed) throw new Error('Bitte nur einen Updatekanal wählen.')
+  const chips = args.filter(value => value !== '--signiert' && value !== '--beta')
   if (!chips.length) chips.push('x64', 'arm64')
-  const herausgeber = signiert && process.env.MITTE_WINDOWS_HERAUSGEBER?.trim()
-  if (signiert) {
-    signatur(process.env)
+  const publisher = signed && process.env.MITTE_WINDOWS_HERAUSGEBER?.trim()
+  if (signed) {
+    signature(process.env)
     if (process.platform !== 'win32' || chips.length !== 2 || !chips.includes('x64') || !chips.includes('arm64')) {
       throw new Error('Signierte Pakete auf Windows für beide Prozessoren zusammen erstellen.')
     }
   }
-  await erstellen(symbole)
-  await werkzeugEinrichten()
-  let signieren
+  await create(icons)
+  await setUpTool()
+  let sign
   for (const chip of chips) {
-    const auftrag = einstellungen(chip, herausgeber, process.env, beta)
-    if (herausgeber) auftrag.config.afterSign = async ({packager, appOutDir}) => {
-      signieren = datei => packager.signIf(datei)
-      await weblinks(join(appOutDir, 'resources', 'Weblinks.appx'), signieren)
+    const job = settings(chip, publisher, process.env, beta)
+    if (publisher) job.config.afterSign = async ({packager, appOutDir}) => {
+      sign = file => packager.signIf(file)
+      await weblinks(join(appOutDir, 'resources', 'Weblinks.appx'), sign)
     }
-    await build(auftrag)
+    await build(job)
   }
   if (!beta && chips.includes('x64') && chips.includes('arm64')) {
-    if (herausgeber && !signieren) throw new Error('Der Windows-Starter benötigt eine Signatur.')
-    const ziel = signiert ? join(ausgabe, 'Signiert') : ausgabe
-    await starter(ziel, signieren)
+    if (publisher && !sign) throw new Error('Der Windows-Starter benötigt eine Signatur.')
+    const target = signed ? join(output, 'Signiert') : output
+    await launcher(target, sign)
   }
 }
-module.exports = {einstellungen}
-if (require.main === module) paket(process.argv.slice(2)).catch(fehler => {
-  console.error(fehler.message)
+module.exports = {einstellungen: settings}
+if (require.main === module) pkg(process.argv.slice(2)).catch(error => {
+  console.error(error.message)
   process.exitCode = 1
 })

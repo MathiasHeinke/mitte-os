@@ -1,134 +1,135 @@
 import {z} from 'zod'
-import {einlass} from '../api/konferenz.mjs'
-import {mediumSenden} from '../api/medien.mjs'
-import {kalender} from '../api/termine.mjs'
-import {bildLesen,persoenlichSpeichern,sitzungPruefen,umfrageErgebnis} from './daten.mjs'
-import {lesenStand,seite,termin} from './mobil-lesen.mjs'
-import {aendern} from './mobil-schreiben.mjs'
-import {pruefe} from './regeln.mjs'
+import {admission} from '../api/conference.mjs'
+import {sendMedium} from '../api/media.mjs'
+import {calendar} from '../api/events.mjs'
+import {readImage,savePersonal,checkSession,pollResult} from './data.mjs'
+import {readStateValue as readState,page,event} from './mobile-read.mjs'
+import {change} from './mobile-write.mjs'
+import {assertThat} from './rules.mjs'
 
-async function eingabe({req,headers,lesen,pool,profil},grenze=16384) {
-  pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
-  const inhalt=await lesen(req,grenze)
-  // Auch Anrufbeitritte und wiederholte Befehle ohne Schreibtransaktion absichern.
-  await sitzungPruefen(pool,profil)
-  const wert=JSON.parse(inhalt)
-  pruefe(wert && typeof wert==='object' && !Array.isArray(wert))
-  return wert
+async function input({req,headers,lesen: read,pool,profil: profile},limit=16384) {
+  assertThat(headers['content-type']?.split(';')[0]==='application/json',415)
+  const content=await read(req,limit)
+  // Also safeguard call joins and repeated commands without a write transaction.
+  await checkSession(pool,profile)
+  const value=JSON.parse(content)
+  assertThat(value && typeof value==='object' && !Array.isArray(value))
+  return value
 }
 
-async function termineVerarbeiten(umgebung,id,teil) {
-  const {profil,method,termine,url,konferenz,aufzeichnung,empfang,json,res,antwort,ursprung}=umgebung
-  pruefe(termine,404)
+async function processEvents(environment,id,part) {
+  const {profil: profile,method,termine: events,url,konferenz: conference,aufzeichnung: recording,empfang: receiver,json,res,antwort: reply,ursprung: origin}=environment
+  assertThat(events,404)
   if (method==='GET') {
     if (!id) {
-      const liste=await termine.liste(profil.id)
-      const zeit=t=>t.zeit??t.zeiten[0]
-      return json(seite(url.searchParams,liste.sort((a,b)=>zeit(a)-zeit(b) || a.id.localeCompare(b.id)),termin))
+      const list=await events.liste(profile.id)
+      const time=t=>t.zeit??t.zeiten[0]
+      return json(page(url.searchParams,list.sort((a,b)=>time(a)-time(b) || a.id.localeCompare(b.id)),event))
     }
-    const t=await termine.holen(id,profil.id)
-    if (!teil) return json(termin(t))
-    pruefe(teil==='calendar',404)
-    pruefe(t.zeit,409)
+    const t=await events.holen(id,profile.id)
+    if (!part) return json(event(t))
+    assertThat(part==='calendar',404)
+    assertThat(t.zeit,409)
     res.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
-    return antwort(200,kalender(t,ursprung,profil.mail,profil.id,undefined,true),'text/calendar; charset=utf-8')
+    return reply(200,calendar(t,origin,profile.mail,profile.id,undefined,true),'text/calendar; charset=utf-8')
   }
-  if (method==='POST' && teil==='join') {
-    const {aufnahme}=z.strictObject({aufnahme:z.boolean().optional()}).parse(await eingabe(umgebung))
-    const t=await termine.holen(id,profil.id)
-    await aufzeichnung?.einlassPruefen(id,aufnahme===true)
-    return json(await einlass(t,profil,konferenz))
+  if (method==='POST' && part==='join') {
+    const {aufnahme: capture}=z.strictObject({aufnahme:z.boolean().optional()}).parse(await input(environment))
+    const t=await events.holen(id,profile.id)
+    await recording?.checkAdmission(id,capture===true)
+    return json(await admission(t,profile,conference))
   }
-  pruefe(!teil && method===(id?'PUT':'POST'),405)
-  const befehl=await eingabe(umgebung)
-  // Nur die im App-Vertrag angebotenen Aktionen freigeben. Die genauen Feldwerte,
-  // Vorgängerstände, Termine und Rollen prüft dieselbe Fachlogik wie im Browser.
+  assertThat(!part && method===(id?'PUT':'POST'),405)
+  const command=await input(environment)
+  // Approve only the actions offered in the app contract. The exact field values,
+  // predecessor states, events, and roles are checked by the same business logic
+  // as in the browser.
   if (!id) {
-    z.uuid().parse(befehl.vorgang)
-    pruefe(typeof befehl.fest==='boolean' && !('quelle' in befehl) && !('alle' in befehl))
+    z.uuid().parse(command.vorgang)
+    assertThat(typeof command.fest==='boolean' && !('quelle' in command) && !('alle' in command))
   } else {
-    pruefe(['antwort','teilnahme','festlegen','absagen'].includes(befehl.aktion))
-    pruefe(!('werte' in befehl) && !('gaeste' in befehl))
-    if (befehl.aktion==='teilnahme') befehl.vorher??=null
+    assertThat(['antwort','teilnahme','festlegen','absagen'].includes(command.aktion))
+    assertThat(!('werte' in command) && !('gaeste' in command))
+    if (command.aktion==='teilnahme') command.vorher??=null
   }
-  pruefe(konferenz || befehl.ort?.art!=='livekit',409)
-  const vorher=id && empfang && ['festlegen','absagen'].includes(befehl.aktion)?await termine.holen(id,profil.id):null
-  const gespeichert=await termine.schreiben(id,befehl,profil,false)
-  if (vorher) await empfang.abgleichen(vorher,gespeichert)
-  return json(termin(gespeichert))
+  assertThat(conference || command.ort?.art!=='livekit',409)
+  const before=id && receiver && ['festlegen','absagen'].includes(command.aktion)?await events.holen(id,profile.id):null
+  const saved=await events.schreiben(id,command,profile,false)
+  if (before) await receiver.sync(before,saved)
+  return json(event(saved))
 }
 
-async function anrufe(umgebung,id,teil) {
-  const {direkt,profil,method,konto}=umgebung
-  pruefe(direkt,404)
-  if (method==='GET' && !teil) {
-    // „aktuell“ ist keine Anruf-ID. Immer sofort antworten.
-    return id?direkt.stand(id,profil.id):direkt.eingehend(profil.id,'aktuell')
+async function calls(environment,id,part) {
+  const {direkt: direct,profil: profile,method,konto: account}=environment
+  assertThat(direct,404)
+  if (method==='GET' && !part) {
+    // "aktuell" is not a call ID. Always answer immediately.
+    return id?direct.stand(id,profile.id):direct.incoming(profile.id,'aktuell')
   }
-  pruefe(method==='POST',405)
-  const befehl=await eingabe(umgebung,128)
+  assertThat(method==='POST',405)
+  const command=await input(environment,128)
   if (!id) {
-    const {an}=z.strictObject({an:z.number().int().positive().max(2147483647)}).parse(befehl)
-    konto.begrenzen('anruf:'+profil.id,30)
-    return direkt.starten(profil,an)
+    const {an: to}=z.strictObject({an:z.number().int().positive().max(2147483647)}).parse(command)
+    account.limit('anruf:'+profile.id,30)
+    return direct.starten(profile,to)
   }
-  z.strictObject({}).parse(befehl)
-  if (teil==='join') return direkt.einlass(id,profil)
-  pruefe(teil==='end',404)
-  return direkt.beenden(id,profil.id)
+  z.strictObject({}).parse(command)
+  if (part==='join') return direct.einlass(id,profile)
+  assertThat(part==='end',404)
+  return direct.beenden(id,profile.id)
 }
 
-export async function mobilDaten(umgebung) {
-  const {req,res,pfad,method,profil,pool,json,online,speicher,termine,direkt,konferenz}=umgebung
-  if (pfad==='/api/v1/home/read') {
-    pruefe(method==='PUT',405)
-    const {id}=z.strictObject({id:z.string().regex(/^[1-9]\d{0,18}$/)}).parse(await eingabe(umgebung,128))
-    pruefe(BigInt(id)<=9223372036854775807n)
-    await persoenlichSpeichern(pool,profil,{art:'post',nummern:[id]},async db=>{
-      const hinweis=await db.query('SELECT 1 FROM mitte.hinweis WHERE konto=$1 AND id=$2',[profil.id,id])
-      pruefe(hinweis.rowCount,404)
+export async function mobileData(environment) {
+  const {req,res,pfad: path,method,profil: profile,pool,json,online,speicher: storage,termine: events,direkt: direct,konferenz: conference}=environment
+  if (path==='/api/v1/home/read') {
+    assertThat(method==='PUT',405)
+    const {id}=z.strictObject({id:z.string().regex(/^[1-9]\d{0,18}$/)}).parse(await input(environment,128))
+    assertThat(BigInt(id)<=9223372036854775807n)
+    await savePersonal(pool,profile,{art:'post',nummern:[id]},async db=>{
+      const notice=await db.query('SELECT 1 FROM mitte.hinweis WHERE konto=$1 AND id=$2',[profile.id,id])
+      assertThat(notice.rowCount,404)
     })
-    return umgebung.antwort(204)
+    return environment.antwort(204)
   }
-  const weg=/^\/api\/v1\/([a-z]+)(?:\/([a-f0-9-]+)(?:\/([a-z]+))?)?$/.exec(pfad)
-  pruefe(weg,404)
-  const [,route,id,teil]=weg
-  online.melden(profil.id)
+  const pathway=/^\/api\/v1\/([a-z]+)(?:\/([a-f0-9-]+)(?:\/([a-z]+))?)?$/.exec(path)
+  assertThat(pathway,404)
+  const [,route,id,part]=pathway
+  online.melden(profile.id)
   if (route==='me' && !id && method==='GET') {
-    const aktionen=['tasks','discussions','messages','polls']
-    if (termine) aktionen.push('events')
-    if (direkt) aktionen.push('calls')
-    if (konferenz) aktionen.push('video')
-    return json({id:profil.id,name:profil.name,verwaltung:profil.verwaltung,aktionen})
+    const actions=['tasks','discussions','messages','polls']
+    if (events) actions.push('events')
+    if (direct) actions.push('calls')
+    if (conference) actions.push('video')
+    return json({id:profile.id,name:profile.name,verwaltung:profile.verwaltung,aktionen: actions})
   }
   if (route==='media') {
-    pruefe(method==='GET' && !teil && /^[a-f0-9]{16}$/.test(id),404)
-    const bild=await bildLesen(pool,profil,id,speicher)
-    return mediumSenden(req,res,bild.format,bild.inhalt)
+    assertThat(method==='GET' && !part && /^[a-f0-9]{16}$/.test(id),404)
+    const image=await readImage(pool,profile,id,storage)
+    return sendMedium(req,res,image.format,image.inhalt)
   }
-  if (id) pruefe(z.uuid().safeParse(id).success,404)
-  if (route==='events') return termineVerarbeiten(umgebung,id,teil)
-  if (route==='calls') return json(await anrufe(umgebung,id,teil))
-  if (route==='polls' && id && !teil) {
-    pruefe(method==='GET' || method==='PUT',405)
-    const parameter=umgebung.url.searchParams
-    for (const key of parameter.keys()) pruefe(['bereich','nr'].includes(key) && parameter.getAll(key).length===1)
-    const bereich=parameter.get('bereich')??'fragen'
+  if (id) assertThat(z.uuid().safeParse(id).success,404)
+  if (route==='events') return processEvents(environment,id,part)
+  if (route==='calls') return json(await calls(environment,id,part))
+  if (route==='polls' && id && !part) {
+    assertThat(method==='GET' || method==='PUT',405)
+    const parameter=environment.url.searchParams
+    for (const key of parameter.keys()) assertThat(['bereich','nr'].includes(key) && parameter.getAll(key).length===1)
+    const area=parameter.get('bereich')??'fragen'
     const nr=parameter.get('nr')??'0'
-    pruefe(['fragen','aufgaben','nachrichten'].includes(bereich) && /^(0|[1-9]\d{0,7})$/.test(nr))
-    pruefe(bereich!=='nachrichten' || nr==='0')
-    const befehl=method==='PUT'?await eingabe(umgebung):undefined
-    const {beendet,teilnahmen,eigene,ergebnis}=await umfrageErgebnis(pool,profil,id,befehl,bereich,Number(nr))
-    return json({beendet,teilnahmen,eigene,ergebnis:ergebnis.map(({anzahl,personen})=>({
-      anzahl,personen:personen?.filter(Boolean).map(p=>p.name)
+    assertThat(['fragen','aufgaben','nachrichten'].includes(area) && /^(0|[1-9]\d{0,7})$/.test(nr))
+    assertThat(area!=='nachrichten' || nr==='0')
+    const command=method==='PUT'?await input(environment):undefined
+    const {beendet: ended,teilnahmen: participations,eigene: own,ergebnis: result}=await pollResult(pool,profile,id,command,area,Number(nr))
+    return json({beendet: ended,teilnahmen: participations,eigene: own,ergebnis:result.map(({anzahl: count,personen: people})=>({
+      anzahl: count,personen:people?.filter(Boolean).map(p=>p.name)
     }))})
   }
-  const schreiben=['tasks','discussions','messages'].includes(route)
-  pruefe(schreiben || ['home','members','teams','projects','documents','decisions','search','polls'].includes(route),404)
+  const write=['tasks','discussions','messages'].includes(route)
+  assertThat(write || ['home','members','teams','projects','documents','decisions','search','polls'].includes(route),404)
   if (method==='GET') {
-    pruefe(!teil,405)
-    return json(await lesenStand(umgebung,route,id))
+    assertThat(!part,405)
+    return json(await readState(environment,route,id))
   }
-  pruefe(schreiben && ['POST','PUT'].includes(method),405)
-  return json(await aendern(umgebung,route,id,teil,await eingabe(umgebung,40*1024*1024)))
+  assertThat(write && ['POST','PUT'].includes(method),405)
+  return json(await change(environment,route,id,part,await input(environment,40*1024*1024)))
 }

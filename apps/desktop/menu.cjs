@@ -1,19 +1,19 @@
 const {app, Menu} = require('electron')
 
-function menue({website, zeigen, auswahl, pruefen, hinweise, postHinweise, umschalten, postUmschalten, laden, verlauf, oeffnen, zoom, zuruecksetzen, suchen, weitersuchen}) {
+function menu({website, zeigen: show, auswahl: selection, pruefen: check, hinweise: notices, postHinweise: inboxNotices, toggle, toggleInbox, laden: load, verlauf: history, oeffnen: openEntry, zoom, zuruecksetzen: reset, suchen: search, continueSearch}) {
   const windows = process.platform === 'win32'
-  const seite = (label, pfad, accelerator) => ({label, accelerator, click: () => oeffnen('/os/' + pfad)})
+  const page = (label, path, accelerator) => ({label, accelerator, click: () => openEntry('/os/' + path)})
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label: 'Mitte', submenu: [
       {label: 'Über Mitte', role: 'about'},
-      {label: 'Nach Updates suchen …', click: () => { zeigen(); pruefen(true) }},
+      {label: 'Nach Updates suchen …', click: () => { show(); check(true) }},
       {type: 'separator'},
-      {label: 'App-Symbol ändern …', accelerator: 'CmdOrCtrl+,', click: auswahl},
-      {label: 'Bei neuen Nachrichten benachrichtigen', type: 'checkbox', checked: hinweise,
-        click: eintrag => { eintrag.checked = umschalten(eintrag.checked) }},
-      {label: 'Bei neuem Posteingang benachrichtigen', type: 'checkbox', checked: postHinweise,
-        click: eintrag => { eintrag.checked = postUmschalten(eintrag.checked) }},
-      {label: 'Mitte vollständig zurücksetzen …', click: zuruecksetzen},
+      {label: 'App-Symbol ändern …', accelerator: 'CmdOrCtrl+,', click: selection},
+      {label: 'Bei neuen Nachrichten benachrichtigen', type: 'checkbox', checked: notices,
+        click: entry => { entry.checked = toggle(entry.checked) }},
+      {label: 'Bei neuem Posteingang benachrichtigen', type: 'checkbox', checked: inboxNotices,
+        click: entry => { entry.checked = toggleInbox(entry.checked) }},
+      {label: 'Mitte vollständig zurücksetzen …', click: reset},
       {type: 'separator'},
       ...(windows ? [] : [
         {role: 'services', label: 'Dienste'},
@@ -31,12 +31,12 @@ function menue({website, zeigen, auswahl, pruefen, hinweise, postHinweise, umsch
       {role: 'paste', label: 'Einsetzen'}, {role: 'pasteAndMatchStyle', label: 'Einsetzen und Stil anpassen'},
       {role: 'selectAll', label: 'Alles auswählen'},
       {type: 'separator'},
-      {label: 'Auf Seite suchen', accelerator: 'CmdOrCtrl+F', click: () => suchen?.()},
-      {label: 'Weitersuchen', accelerator: 'CmdOrCtrl+G', click: () => weitersuchen?.(true)},
-      {label: 'Rückwärts suchen', accelerator: 'Shift+CmdOrCtrl+G', click: () => weitersuchen?.(false)}
+      {label: 'Auf Seite suchen', accelerator: 'CmdOrCtrl+F', click: () => search?.()},
+      {label: 'Weitersuchen', accelerator: 'CmdOrCtrl+G', click: () => continueSearch?.(true)},
+      {label: 'Rückwärts suchen', accelerator: 'Shift+CmdOrCtrl+G', click: () => continueSearch?.(false)}
     ]},
     {label: 'Darstellung', submenu: [
-      {label: 'Neu laden', accelerator: 'CmdOrCtrl+R', click: laden},
+      {label: 'Neu laden', accelerator: 'CmdOrCtrl+R', click: load},
       {type: 'separator'},
       {label: 'Vergrößern', accelerator: 'CmdOrCtrl+Plus', click: () => zoom(1)},
       {label: 'Verkleinern', accelerator: 'CmdOrCtrl+-', click: () => zoom(-1)},
@@ -44,26 +44,26 @@ function menue({website, zeigen, auswahl, pruefen, hinweise, postHinweise, umsch
       {type: 'separator'}, {role: 'togglefullscreen', label: 'Vollbild'}
     ]},
     {label: 'Gehe zu', submenu: [
-      {label: 'Zurück', accelerator: windows ? 'Alt+Left' : 'CmdOrCtrl+[', click: () => verlauf(-1)},
-      {label: 'Vorwärts', accelerator: windows ? 'Alt+Right' : 'CmdOrCtrl+]', click: () => verlauf(1)},
+      {label: 'Zurück', accelerator: windows ? 'Alt+Left' : 'CmdOrCtrl+[', click: () => history(-1)},
+      {label: 'Vorwärts', accelerator: windows ? 'Alt+Right' : 'CmdOrCtrl+]', click: () => history(1)},
       {type: 'separator'},
-      seite('Start', 'start', 'CmdOrCtrl+1'), seite('Nachrichten', 'nachrichten', 'CmdOrCtrl+2'),
-      seite('Aufgaben', 'aufgaben', 'CmdOrCtrl+3'),
+      page('Start', 'start', 'CmdOrCtrl+1'), page('Nachrichten', 'nachrichten', 'CmdOrCtrl+2'),
+      page('Aufgaben', 'aufgaben', 'CmdOrCtrl+3'),
       {type: 'separator'},
-      seite('Mein Profil', 'konto/profil'), seite('MCP-Verbindungen', 'verbindungen'),
-      seite('Sicherheit', 'konto/sicherheit')
+      page('Mein Profil', 'konto/profil'), page('MCP-Verbindungen', 'verbindungen'),
+      page('Sicherheit', 'konto/sicherheit')
     ]},
     {label: 'Fenster', role: 'window', submenu: [
       {role: 'minimize', label: windows ? 'Minimieren' : 'Im Dock ablegen'},
       ...(windows ? [] : [{role: 'zoom', label: 'Zoomen'}]),
       {label: windows ? 'In den Infobereich ausblenden' : 'Fenster schließen', role: 'close', accelerator: 'CmdOrCtrl+W'},
-      {type: 'separator'}, {label: 'Mitte einblenden', click: zeigen}
+      {type: 'separator'}, {label: 'Mitte einblenden', click: show}
     ]},
     {label: 'Hilfe', role: 'help', submenu: [
       {label: 'mitte.de im Browser öffnen', click: website},
-      seite('Neu in Mitte', 'neuigkeiten'), seite('Feedback geben', 'feedback')
+      page('Neu in Mitte', 'neuigkeiten'), page('Feedback geben', 'feedback')
     ]}
   ]))
 }
 
-module.exports = {menue}
+module.exports = {menue: menu}

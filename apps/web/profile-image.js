@@ -1,25 +1,25 @@
 {
-  const wahl=document.querySelector('.fotowahl')
-  const feld=wahl.querySelector('input')
-  const vorschau=wahl.querySelector('img')
-  const beschriftung=wahl.querySelector('strong')
-  feld.addEventListener('change',()=>{
-    if (vorschau.src) URL.revokeObjectURL(vorschau.src)
-    const datei=feld.files[0]
-    vorschau.hidden=true
-    beschriftung.textContent='Profilbild auswählen'
-    feld.setCustomValidity('')
-    if (!datei) return
-    const fehler=text=>{
-      feld.setCustomValidity(text)
-      feld.reportValidity()
+  const choice=document.querySelector('.fotowahl')
+  const field=choice.querySelector('input')
+  const preview=choice.querySelector('img')
+  const label=choice.querySelector('strong')
+  field.addEventListener('change',()=>{
+    if (preview.src) URL.revokeObjectURL(preview.src)
+    const file=field.files[0]
+    preview.hidden=true
+    label.textContent='Profilbild auswählen'
+    field.setCustomValidity('')
+    if (!file) return
+    const error=text=>{
+      field.setCustomValidity(text)
+      field.reportValidity()
     }
-    if (datei.size>10*1024*1024) return fehler('Das Bild darf höchstens 10 MB groß sein.')
-    vorschau.onerror=()=>fehler('Bitte wähle ein lesbares Bild aus.')
-    vorschau.onload=()=>{
-      vorschau.hidden=false
-      beschriftung.textContent='Profilbild ändern'
+    if (file.size>10*1024*1024) return error('Das Bild darf höchstens 10 MB groß sein.')
+    preview.onerror=()=>error('Bitte wähle ein lesbares Bild aus.')
+    preview.onload=()=>{
+      preview.hidden=false
+      label.textContent='Profilbild ändern'
     }
-    vorschau.src=URL.createObjectURL(datei)
+    preview.src=URL.createObjectURL(file)
   })
 }

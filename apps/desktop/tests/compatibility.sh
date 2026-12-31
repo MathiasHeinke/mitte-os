@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Alle Prüfungen treffen einen eigenen lokalen Dienst mit flüchtigen Testkonten.
+# All checks hit a dedicated local service with ephemeral test accounts.
 cd "$(dirname "$0")/.."
 ordner="$(mktemp -d /tmp/mitte-desktop.XXXXXX)"
 export MITTE_TEST_PORT=55892 MITTE_TEST_SOCKET="$ordner" PGDATA="$ordner/datenbank"
@@ -20,11 +20,11 @@ if [[ "$(node -p 'process.platform')" == win32 ]]; then
   initdb -U mitte_test -A scram-sha-256 --pwfile "$ordner/passwort" --encoding=UTF8 --locale=C >"$ordner/einrichtung"
   rm "$ordner/passwort"
   pg_ctl -l "$ordner/datenbank.log" -o "-h 127.0.0.1 -p $MITTE_TEST_PORT" start
-  # Windows-Dateipfade, Zugriffslisten und das Schließen von SQLite auf beiden Prozessoren prüfen.
+  # Check Windows file paths, access lists, and closing SQLite on both processors.
   (
     cd ../..
     export MITTE_WEBSITE="$(cygpath -w "$PWD/quellen/mitte.de/website")"
-    node --test tests/speicher.test.mjs tests/mcp.test.mjs tests/mcp.staging.mjs tests/mcp-zugang.staging.mjs
+    node --test tests/storage.test.mjs tests/mcp.test.mjs tests/mcp.staging.mjs tests/mcp-access.staging.mjs
   )
   npm run symbole:windows
   node windows-weblinks.cjs
@@ -34,17 +34,18 @@ else
 fi
 npm test
 npm run test:app
-node tests/videotermine.cjs
+node tests/video-events.cjs
 npm run test:anrufe
 node tests/passkey.cjs
 
-# Im Standardlauf genügt die aktuelle App. Frühere Fassungen brauchen den vollständigen Lauf.
+# The standard run only needs the current app. Earlier revisions need the full run.
 if [[ "${MITTE_PRUEFUMFANG:-voll}" == standard ]]; then
   echo "Aktuelle App und Passkeys geprüft. Ältere Fassungen folgen im Nachtlauf."
   exit 0
 fi
 
-# Jeweils die damalige App und deren Electron-Version mit dem neuen Web und Dienst.
+# In each case the app of that time and its Electron version with the new web and
+# service.
 marken="$(git tag --list "$system-v*")"
 anzahl=0
 while IFS= read -r marke; do

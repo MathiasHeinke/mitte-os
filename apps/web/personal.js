@@ -1,229 +1,229 @@
-// Private Änderungen laufen unabhängig von den Fassungen gemeinsamer Beiträge.
-const persoenlich=()=>profil().persoenlich||{}
-const gemerkt=f=>persoenlich().gemerkt?.includes(f.id)??false
-const abonniert=f=>!persoenlich().stumm?.includes(f.id) && (
-  persoenlich().abos?.includes(f.id) || f.person===profil().name || f.beitraege.some(b=>b.person===profil().name)
+// Private changes run independently of the revisions of shared posts.
+const personal=()=>profile().persoenlich||{}
+const remembered=f=>personal().gemerkt?.includes(f.id)??false
+const subscribed=f=>!personal().stumm?.includes(f.id) && (
+  personal().abos?.includes(f.id) || f.person===profile().name || f.beitraege.some(b=>b.person===profile().name)
 )
-// Zu gelöschten Kommentaren gibt es nichts mehr zu lesen.
-function kommentarEntfernt(h) {
-  const nummer=kommentarNummer(h)
-  if (!nummer) return false
-  const [bereich,kennung]=postThema(h.ziel).split('/')
-  const e=({frage:fragen,aufgabe:aufgaben,wissen:daten.dokumente,feedback:daten.feedback})[bereich]?.find(e=>e.id===kennung)
-  return !!(e?.beitraege??e?.kommentare)?.[nummer-1]?.geloescht
+// There is nothing left to read for deleted comments.
+function commentRemoved(h) {
+  const number=commentNumber(h)
+  if (!number) return false
+  const [area,identifier]=inboxTopic(h.ziel).split('/')
+  const e=({frage:questions,aufgabe:tasks,wissen:data.dokumente,feedback:data.feedback})[area]?.find(e=>e.id===identifier)
+  return !!(e?.beitraege??e?.kommentare)?.[number-1]?.geloescht
 }
-const imPosteingang=()=> (profil().hinweise||[]).filter(h=>h.art!=='direkt' && !kommentarEntfernt(h)).slice(0,100)
-// Ein Artikel und seine Kommentare teilen ein Thema. Eine Entscheidung bleibt
-// auch bei derselben Kennung von der zugrunde liegenden Frage getrennt.
-const postThema=ziel=>ziel.split('?')[0].split('/').slice(0,2).join('/')
-const kommentarNummer=h=>Number(new URLSearchParams(h.ziel.split('?')[1]).get('kommentar'))
-function erwaehnteStellen(hinweise) {
-  return [...new Set(hinweise.filter(h=>h.art==='erwaehnung').map(kommentarNummer))].sort((a,b)=>a-b)
+const inInbox=()=> (profile().hinweise||[]).filter(h=>h.art!=='direkt' && !commentRemoved(h)).slice(0,100)
+// An article and its comments share one topic. A decision stays separate from
+// the underlying question even with the same ID.
+const inboxTopic=target=>target.split('?')[0].split('/').slice(0,2).join('/')
+const commentNumber=h=>Number(new URLSearchParams(h.ziel.split('?')[1]).get('kommentar'))
+function mentionedPlaces(notices) {
+  return [...new Set(notices.filter(h=>h.art==='erwaehnung').map(commentNumber))].sort((a,b)=>a-b)
 }
-function istNeu(h) {
-  return nachrichtenregeln.istNeuHinweis(profil(),h)
+function isNew(h) {
+  return messageRules.isNewNotice(profile(),h)
 }
-const neuePost=()=>imPosteingang().filter(istNeu)
-let ausstehend=0
-async function persoenlichSpeichern(befehl) {
-  const konto=profil().id
-  ausstehend++
+const newMail=()=>inInbox().filter(isNew)
+let pending=0
+async function savePersonal(command) {
+  const account=profile().id
+  pending++
   try {
-    const antwort=await fetch('/api/persoenlich',{
-      method:'PUT',keepalive:true,body:JSON.stringify(befehl),
-      headers:{'Content-Type':'application/json','X-Mitte-Profil':String(konto)}
+    const reply=await fetch('/api/persoenlich',{
+      method:'PUT',keepalive:true,body:JSON.stringify(command),
+      headers:{'Content-Type':'application/json','X-Mitte-Profil':String(account)}
     })
-    if (antwort.status===401) return zurStartseite()
-    if (!antwort.ok) throw new Error()
-    const stand=await antwort.json()
-    if (profil().id!==konto) return false
-    if ((stand.stand||0)>=(persoenlich().stand||0)) {
-      abgleich++
-      profil().persoenlich=stand
-      // Lesestatus darf weder ein offenes Formular noch den Scrollpunkt verändern.
-      if (['start','fragen','abgeschlossen','gespeichert'].includes(seite)) zeichnen()
-      else leiste()
-      systemhinweise.abgleichen(gemeinsam.lesestand())
+    if (reply.status===401) return toHomePage()
+    if (!reply.ok) throw new Error()
+    const state=await reply.json()
+    if (profile().id!==account) return false
+    if ((state.stand||0)>=(personal().stand||0)) {
+      synced++
+      profile().persoenlich=state
+      // Read status must change neither an open form nor the scroll position.
+      if (['start','fragen','abgeschlossen','gespeichert'].includes(page)) draw()
+      else bar()
+      systemNotices.sync(shared.lesestand())
     }
     return true
   } catch {
-    hinweis('Die persönliche Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.')
+    notice('Die persönliche Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.')
     return false
-  } finally { ausstehend-- }
+  } finally { pending-- }
 }
 
-function ersteUngelesene(f) {
-  const ab=persoenlich().gelesen?.[f.id]||0
-  const ich=profil().name
-  for (let i=ab;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich && !f.beitraege[i].geloescht) return i
+function firstUnread(f) {
+  const from=personal().gelesen?.[f.id]||0
+  const me=profile().name
+  for (let i=from;i<f.beitraege.length;i++) if (f.beitraege[i].person!==me && !f.beitraege[i].geloescht) return i
   return -1
 }
 
-function neueAntworten(f,erste) {
-  if (erste<0) return 0
-  const ich=profil().name
-  let anzahl=1
-  for (let i=erste+1;i<f.beitraege.length;i++) if (f.beitraege[i].person!==ich && !f.beitraege[i].geloescht) anzahl++
-  return anzahl
+function newReplies(f,first) {
+  if (first<0) return 0
+  const me=profile().name
+  let count=1
+  for (let i=first+1;i<f.beitraege.length;i++) if (f.beitraege[i].person!==me && !f.beitraege[i].geloescht) count++
+  return count
 }
 
-// Nur tatsächlich sichtbare Antworten zählen. Beim schnellen Scrollen entsteht
-// ein einziger Schreibvorgang. Ein älterer Tab darf den Lesestand nicht zurücksetzen.
-let beobachter, lesetimer, lesemarke
-let feldgroesse
-function gelesenMelden() {
-  clearTimeout(lesetimer)
-  if (!lesemarke) return
-  const {id,anzahl}=lesemarke
-  lesemarke=null
-  if (anzahl>(persoenlich().gelesen?.[id]||0)) void persoenlichSpeichern({art:'gelesen',id,anzahl})
+// Only actually visible replies count. Fast scrolling produces a single write. An
+// older tab must not reset the read status.
+let observer, readTimer, readMarker
+let fieldSize
+function reportRead() {
+  clearTimeout(readTimer)
+  if (!readMarker) return
+  const {id,anzahl: count}=readMarker
+  readMarker=null
+  if (count>(personal().gelesen?.[id]||0)) void savePersonal({art:'gelesen',id,anzahl: count})
 }
-function lesenBeobachten() {
-  beobachter?.disconnect()
-  feldgroesse?.disconnect()
-  feldgroesse=null
-  if (lesemarke && (seite!=='frage' || id!==lesemarke.id)) gelesenMelden()
-  if (seite!=='frage' || !frage || document.hidden) return
-  let anzahl=ersteUngelesene(frage)
-  if (anzahl<0) return
-  // Das mitwachsende Schreibfeld verdeckt den unteren Teil des Lesebereichs.
-  const feld=$('#beitrag')
-  const feldhoehe=feld?.offsetHeight||0
-  if (feld) {
-    feldgroesse=new ResizeObserver(()=>{
-      if (feld.offsetHeight!==feldhoehe) requestAnimationFrame(()=>{
-        if (feld.isConnected && feld.offsetHeight!==feldhoehe) lesenBeobachten()
+function observeReading() {
+  observer?.disconnect()
+  fieldSize?.disconnect()
+  fieldSize=null
+  if (readMarker && (page!=='frage' || id!==readMarker.id)) reportRead()
+  if (page!=='frage' || !question || document.hidden) return
+  let count=firstUnread(question)
+  if (count<0) return
+  // The auto-growing input field covers the lower part of the reading area.
+  const field=$('#beitrag')
+  const fieldHeight=field?.offsetHeight||0
+  if (field) {
+    fieldSize=new ResizeObserver(()=>{
+      if (field.offsetHeight!==fieldHeight) requestAnimationFrame(()=>{
+        if (field.isConnected && field.offsetHeight!==fieldHeight) observeReading()
       })
     })
-    feldgroesse.observe(feld)
+    fieldSize.observe(field)
   }
-  const eintraege=alle('.austausch .beitragszeile')
-  // Ein Direktlink auf eine späte Antwort darf übersprungene Beiträge nicht als gelesen melden.
-  const kennung=frage.id, gesehen=new Set()
-  beobachter=new IntersectionObserver(sichtbar=>{
-    if (document.hidden || seite!=='frage' || id!==kennung) return
-    for (const e of sichtbar) {
-      if (e.isIntersecting && e.intersectionRect.height>0 && e.target.isConnected) gesehen.add(e.target)
+  const entries=all('.austausch .beitragszeile')
+  // A direct link to a late reply must not report skipped posts as read.
+  const identifier=question.id, seen=new Set()
+  observer=new IntersectionObserver(visible=>{
+    if (document.hidden || page!=='frage' || id!==identifier) return
+    for (const e of visible) {
+      if (e.isIntersecting && e.intersectionRect.height>0 && e.target.isConnected) seen.add(e.target)
     }
-    const vorher=anzahl
-    while (anzahl<eintraege.length && (gesehen.has(eintraege[anzahl]) || frage.beitraege[anzahl].person===profil().name || frage.beitraege[anzahl].geloescht)) anzahl++
-    if (anzahl<=Math.max(vorher,lesemarke?.anzahl||0,persoenlich().gelesen?.[id]||0)) return
-    lesemarke={id,anzahl}
-    clearTimeout(lesetimer)
-    lesetimer=setTimeout(gelesenMelden,350)
-  },{root:hauptteil,rootMargin:`0px 0px -${feldhoehe}px 0px`,threshold:0.001})
-  eintraege.slice(anzahl).forEach(el=>beobachter.observe(el))
+    const before=count
+    while (count<entries.length && (seen.has(entries[count]) || question.beitraege[count].person===profile().name || question.beitraege[count].geloescht)) count++
+    if (count<=Math.max(before,readMarker?.anzahl||0,personal().gelesen?.[id]||0)) return
+    readMarker={id,anzahl: count}
+    clearTimeout(readTimer)
+    readTimer=setTimeout(reportRead,350)
+  },{root:mainPart,rootMargin:`0px 0px -${fieldHeight}px 0px`,threshold:0.001})
+  entries.slice(count).forEach(el=>observer.observe(el))
 }
-// Nur den Stand beim Öffnen bestätigen. Auch ein Hintergrundtab darf beim
-// Sichtbarwerden keine inzwischen eingetroffenen Hinweise mitnehmen.
-let offenePost
-function zielGelesen() {
-  offenePost=null
-  if (seite==='neuigkeiten' && persoenlich().neuigkeiten!==aktuelleVersion) {
-    offenePost={art:'neuigkeiten',version:aktuelleVersion}
+// Confirm only the state at opening. Even a background tab must not clear
+// notices that arrived in the meantime when it becomes visible.
+let openMail
+function targetRead() {
+  openMail=null
+  if (page==='neuigkeiten' && personal().neuigkeiten!==currentVersion) {
+    openMail={art:'neuigkeiten',version:currentVersion}
   } else {
-    if (!['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(seite) || !id || id==='neu') return
-    if (reiter==='bearbeiten' || (seite==='wissen' && reiter && reiter!=='kommentare')) return
-    const thema=seite+'/'+id
-    if (!zieltitel(thema)) return
-    const nummer=new URLSearchParams(location.search).get('kommentar')
-    if (nummer && !document.querySelectorAll('.austausch .beitragszeile')[Number(nummer)-1]) return
-    const nummern=neuePost().filter(h=>postThema(h.ziel)===thema).map(h=>h.id)
-    if (nummern.length) offenePost={art:'post',nummern}
+    if (!['aufgabe','frage','entscheidung','projekt','wissen','feedback'].includes(page) || !id || id==='neu') return
+    if (tabBar==='bearbeiten' || (page==='wissen' && tabBar && tabBar!=='kommentare')) return
+    const topic=page+'/'+id
+    if (!targetTitle(topic)) return
+    const number=new URLSearchParams(location.search).get('kommentar')
+    if (number && !document.querySelectorAll('.austausch .beitragszeile')[Number(number)-1]) return
+    const numbers=newMail().filter(h=>inboxTopic(h.ziel)===topic).map(h=>h.id)
+    if (numbers.length) openMail={art:'post',nummern: numbers}
   }
-  sichtbarePostMelden()
+  reportVisibleMail()
 }
-function sichtbarePostMelden() {
-  if (document.hidden || !offenePost) return
-  const befehl=offenePost
-  offenePost=null
-  void persoenlichSpeichern(befehl)
+function reportVisibleMail() {
+  if (document.hidden || !openMail) return
+  const command=openMail
+  openMail=null
+  void savePersonal(command)
 }
 document.addEventListener('visibilitychange',()=>{
-  if (!daten) return
-  if (document.hidden) gelesenMelden()
-  else sichtbarePostMelden()
-  lesenBeobachten()
+  if (!data) return
+  if (document.hidden) reportRead()
+  else reportVisibleMail()
+  observeReading()
 })
-window.addEventListener('pagehide',gelesenMelden)
+window.addEventListener('pagehide',reportRead)
 
-function frageMerken(f) {
-  const taste=(art,gesetzt,titel,aktiv)=>`<button type="button" class="weiter" data-privat="${art}" aria-pressed="${gesetzt}" aria-label="${titel}" title="${gesetzt?aktiv:titel}">
-    ${icon(art==='gemerkt'?'lesezeichen':'glocke',16)}<span>${gesetzt?aktiv:titel}</span></button>`
-  return `<div class="merkaktionen">${taste('gemerkt',gemerkt(f),'Speichern','Gespeichert')}
-    ${taste('abos',abonniert(f),'Abonnieren','Abonniert')}</div>`
+function rememberQuestion(f) {
+  const button=(kind,isSet,title,active)=>`<button type="button" class="weiter" data-privat="${kind}" aria-pressed="${isSet}" aria-label="${title}" title="${isSet?active:title}">
+    ${icon(kind==='gemerkt'?'lesezeichen':'glocke',16)}<span>${isSet?active:title}</span></button>`
+  return `<div class="merkaktionen">${button('gemerkt',remembered(f),'Speichern','Gespeichert')}
+    ${button('abos',subscribed(f),'Abonnieren','Abonniert')}</div>`
 }
-function zieltitel(ziel) {
-  const [bereich,kennung]=ziel.split('?')[0].split('/')
-  if (bereich==='aufgabe') {
-    const a=aufgaben.find(a=>a.id===kennung)
-    if (a) return kuerzel(a)+' · '+a.titel
+function targetTitle(target) {
+  const [area,identifier]=target.split('?')[0].split('/')
+  if (area==='aufgabe') {
+    const a=tasks.find(a=>a.id===identifier)
+    if (a) return shortcut(a)+' · '+a.titel
   }
-  if (bereich==='entscheidung') return findeFrage(kennung)?.verlauf.at(-1)?.ergebnis
-  if (bereich==='frage') return findeFrage(kennung)?.titel
-  if (bereich==='projekt') return findeProjekt(kennung)?.titel
-  if (bereich==='feedback') return daten.feedback.find(t=>t.id===kennung)?.titel
-  if (bereich==='wissen') return dokumentation.titel(kennung)
+  if (area==='entscheidung') return findQuestion(identifier)?.verlauf.at(-1)?.ergebnis
+  if (area==='frage') return findQuestion(identifier)?.titel
+  if (area==='projekt') return findProject(identifier)?.titel
+  if (area==='feedback') return data.feedback.find(t=>t.id===identifier)?.titel
+  if (area==='wissen') return documentation.titel(identifier)
 }
-function hinweisliste(liste) {
-  return `<div class="liste postliste">${liste.map(h=>{
-    const titel=zieltitel(h.ziel)
-    const nachricht=h.art==='direkt' && new URLSearchParams(h.ziel.split('?')[1]).get('nachricht')
-    const gruppe=nachricht && Array.isArray(daten.nachrichten.find(m=>m.id===nachricht)?.an)
-    const betreff=gruppe?'Du hast eine neue Gruppennachricht':h.art==='diskussion' && findeFrage(h.ziel.split('/')[1])?.vorstellung?'Neue Vorstellung':h.betreff
-    return `<a class="reihe ${istNeu(h)?'ungelesen':''}" href="/os/${text(h.ziel)}">
+function noticeList(list) {
+  return `<div class="liste postliste">${list.map(h=>{
+    const title=targetTitle(h.ziel)
+    const message=h.art==='direkt' && new URLSearchParams(h.ziel.split('?')[1]).get('nachricht')
+    const group=message && Array.isArray(data.nachrichten.find(m=>m.id===message)?.an)
+    const subject=group?'Du hast eine neue Gruppennachricht':h.art==='diskussion' && findQuestion(h.ziel.split('/')[1])?.vorstellung?'Neue Vorstellung':h.betreff
+    return `<a class="reihe ${isNew(h)?'ungelesen':''}" href="/os/${text(h.ziel)}">
       ${icon(({erwaehnung:'person',zuweisung:'aufgaben',antwort:'chat',artikel:'buch',entscheidung:'entscheidung',diskussion:'diskussion',projekt:'projekte'})[h.art]||'post',17)}
-      <span class="beschreibung"><strong>${text(titel||betreff)}</strong>${titel?`<small>${text(betreff)}</small>`:''}</span>
-      <small>${abstand(h.zeit)}</small></a>`
+      <span class="beschreibung"><strong>${text(title||subject)}</strong>${title?`<small>${text(subject)}</small>`:''}</span>
+      <small>${distance(h.zeit)}</small></a>`
   }).join('')}</div>`
 }
-function mailauswahl() {
-  const {mail={}}=persoenlich()
-  function option(name,titel) {
-    const aktiv=mail && typeof mail==='object' && !Array.isArray(mail) && ((name!=='morgen' && !Object.hasOwn(mail,name)) || mail[name]===true)
-    return `<label><input type="checkbox" data-mail="${name}" ${aktiv?'checked':''}>${titel}</label>`
+function mailSelection() {
+  const {mail={}}=personal()
+  function option(name,title) {
+    const active=mail && typeof mail==='object' && !Array.isArray(mail) && ((name!=='morgen' && !Object.hasOwn(mail,name)) || mail[name]===true)
+    return `<label><input type="checkbox" data-mail="${name}" ${active?'checked':''}>${title}</label>`
   }
   return `<section class="mailwahl"><h2>Sofort per E-Mail</h2>
     ${option('direkt','Direkt- und Gruppennachrichten')}${option('erwaehnung','Persönliche Erwähnungen')}
-    ${profil().terminversand?option('termin','Einladungen, Antworten, Änderungen und Absagen zu Terminen'):''}
+    ${profile().terminversand?option('termin','Einladungen, Antworten, Änderungen und Absagen zu Terminen'):''}
     ${option('diskussion','Neue Diskussionen unter „Allgemein“ und in meinen Projekten')}
     ${option('antwort','Antworten auf meine Beiträge und in abonnierten Diskussionen')}
     ${option('zuweisung','Mir zugewiesene Aufgaben')}${option('aufgabe','Änderungen an meinen Aufgaben')}
     <small>Bei Antworten und Aufgaben kommt die erste Neuigkeit sofort. Weitere sammeln wir und schicken höchstens alle 30 Minuten eine gemeinsame Mail.</small>
-    ${option('entscheidung','Neue Entscheidungen')}${profil().verwaltung?option('feedback','Neues Feedback'):''}
+    ${option('entscheidung','Neue Entscheidungen')}${profile().verwaltung?option('feedback','Neues Feedback'):''}
     <h2>Rückblicke</h2>
     ${option('tag','Täglich · Diskussionen und Projektaktivität vom Vortag')}
-    ${profil().staging?option('morgen','Um 8 Uhr auch neue Mitglieder, Vorstellungen und Funktionen zeigen')+'<small>Erweitert den täglichen Rückblick und schaltet ihn bei Bedarf ein. Keine zusätzliche Tagesmail. Die Zeit gilt für Berlin.</small>':''}
+    ${profile().staging?option('morgen','Um 8 Uhr auch neue Mitglieder, Vorstellungen und Funktionen zeigen')+'<small>Erweitert den täglichen Rückblick und schaltet ihn bei Bedarf ein. Keine zusätzliche Tagesmail. Die Zeit gilt für Berlin.</small>':''}
     ${option('woche','Montags · Wochenrückblick mit Vorstellungen, Diskussionen und Aufgaben')}
     <small>Wenn du beide wählst, ersetzt der Wochenrückblick am Montag den täglichen. So bekommst du höchstens eine Übersicht pro Tag und nur, wenn es Neuigkeiten gibt.</small>
     <small role="status" id="mailstatus"></small></section>`
 }
 document.addEventListener('change',async e=>{
-  const feld=e.target
-  if (!feld.dataset?.mail) return
+  const field=e.target
+  if (!field.dataset?.mail) return
   const info=$('#mailstatus')
-  const felder=['tag','morgen'].includes(feld.dataset.mail)?document.querySelectorAll('[data-mail=tag],[data-mail=morgen]'):[feld]
-  for (const f of felder) f.disabled=true
+  const fields=['tag','morgen'].includes(field.dataset.mail)?document.querySelectorAll('[data-mail=tag],[data-mail=morgen]'):[field]
+  for (const f of fields) f.disabled=true
   info.textContent='Wird gespeichert …'
-  const ok=await persoenlichSpeichern({art:'mail',schalter:feld.dataset.mail,aktiv:feld.checked})
-  if (!ok) feld.checked=!feld.checked
+  const ok=await savePersonal({art:'mail',schalter:field.dataset.mail,aktiv:field.checked})
+  if (!ok) field.checked=!field.checked
   info.textContent=ok?'Gespeichert':'Speichern fehlgeschlagen.'
-  for (const f of felder) {
-    if (ok) f.checked=persoenlich().mail?.[f.dataset.mail]??(f.dataset.mail!=='morgen')
+  for (const f of fields) {
+    if (ok) f.checked=personal().mail?.[f.dataset.mail]??(f.dataset.mail!=='morgen')
     f.disabled=false
   }
 })
 document.addEventListener('click',async e=>{
-  const knopf=e.target.closest('[data-privat]')
-  if (!knopf || !frage) return
-  const art=knopf.dataset.privat
-  const aktiv=knopf.getAttribute('aria-pressed')!=='true'
-  knopf.disabled=true
-  if (await persoenlichSpeichern({art,id:frage.id,aktiv}) && knopf.isConnected) {
-    knopf.setAttribute('aria-pressed',String(aktiv))
-    knopf.title=aktiv?(art==='abos'?'Abonniert':'Gespeichert'):knopf.getAttribute('aria-label')
-    knopf.querySelector('span').textContent=knopf.title
-    if (aktiv) hinweis(art==='abos'?'Neue Antworten erscheinen im Posteingang.':'Unter Diskussionen → Gespeichert abgelegt.')
+  const button=e.target.closest('[data-privat]')
+  if (!button || !question) return
+  const kind=button.dataset.privat
+  const active=button.getAttribute('aria-pressed')!=='true'
+  button.disabled=true
+  if (await savePersonal({art: kind,id:question.id,aktiv: active}) && button.isConnected) {
+    button.setAttribute('aria-pressed',String(active))
+    button.title=active?(kind==='abos'?'Abonniert':'Gespeichert'):button.getAttribute('aria-label')
+    button.querySelector('span').textContent=button.title
+    if (active) notice(kind==='abos'?'Neue Antworten erscheinen im Posteingang.':'Unter Diskussionen → Gespeichert abgelegt.')
   }
-  knopf.disabled=false
+  button.disabled=false
 })

@@ -1,18 +1,18 @@
-const finde = abfrage => document.querySelector(abfrage)
+const findIn = query => document.querySelector(query)
 document.body.classList.toggle('windows', window.suche.windows)
 
-const leiste = finde('.leiste')
-const feld = finde('#feld')
-const stand = finde('#stand')
-const ansage = finde('#ansage')
-const zurueck = finde('#zurueck')
-const weiter = finde('#weiter')
-const schliessen = finde('#schliessen')
+const bar = findIn('.leiste')
+const field = findIn('#feld')
+const state = findIn('#stand')
+const announcement = findIn('#ansage')
+const back = findIn('#zurueck')
+const next = findIn('#weiter')
+const closeEntry = findIn('#schliessen')
 
-feld.addEventListener('input', () => window.suche.suchen(feld.value))
-zurueck.addEventListener('click', () => window.suche.weiter(false))
-weiter.addEventListener('click', () => window.suche.weiter(true))
-schliessen.addEventListener('click', () => window.suche.schliessen())
+field.addEventListener('input', () => window.suche.suchen(field.value))
+back.addEventListener('click', () => window.suche.weiter(false))
+next.addEventListener('click', () => window.suche.weiter(true))
+closeEntry.addEventListener('click', () => window.suche.schliessen())
 
 document.addEventListener('keydown', e => {
   if (e.isComposing) return
@@ -20,7 +20,7 @@ document.addEventListener('keydown', e => {
     e.preventDefault()
     return window.suche.schliessen()
   }
-  if (e.key === 'Enter' && e.target === feld) {
+  if (e.key === 'Enter' && e.target === field) {
     e.preventDefault()
     return window.suche.weiter(!e.shiftKey)
   }
@@ -28,42 +28,42 @@ document.addEventListener('keydown', e => {
     e.preventDefault()
     return window.suche.weiter(!e.shiftKey)
   }
-  const befehl = (e.metaKey || e.ctrlKey) && !e.altKey
-  if (befehl && e.key.toLowerCase() === 'f') {
+  const command = (e.metaKey || e.ctrlKey) && !e.altKey
+  if (command && e.key.toLowerCase() === 'f') {
     e.preventDefault()
-    feld.focus()
-    feld.select()
-  } else if (befehl && e.key.toLowerCase() === 'g') {
+    field.focus()
+    field.select()
+  } else if (command && e.key.toLowerCase() === 'g') {
     e.preventDefault()
     window.suche.weiter(!e.shiftKey)
   }
 })
 
-window.suche.bereit(({offen, begriff, aktiv, treffer, fertig, fokus}) => {
-  if (feld.value !== begriff) feld.value = begriff
-  if (!begriff) {
-    stand.textContent = ''
-    ansage.textContent = ''
-    leiste.classList.remove('leer')
-    zurueck.disabled = weiter.disabled = true
-  } else if (treffer > 0) {
-    stand.textContent = aktiv + ' / ' + treffer
-    ansage.textContent = treffer === 1 ? '1 Treffer' : aktiv + ' von ' + treffer + ' Treffern'
-    leiste.classList.remove('leer')
-    zurueck.disabled = weiter.disabled = false
-  } else if (fertig) {
-    stand.textContent = '0 / 0'
-    ansage.textContent = 'Keine Treffer'
-    leiste.classList.add('leer')
-    zurueck.disabled = weiter.disabled = true
+window.suche.bereit(({offen: isOpen, begriff: term, aktiv: active, treffer: match, fertig: done, fokus: focus}) => {
+  if (field.value !== term) field.value = term
+  if (!term) {
+    state.textContent = ''
+    announcement.textContent = ''
+    bar.classList.remove('leer')
+    back.disabled = next.disabled = true
+  } else if (match > 0) {
+    state.textContent = active + ' / ' + match
+    announcement.textContent = match === 1 ? '1 Treffer' : active + ' von ' + match + ' Treffern'
+    bar.classList.remove('leer')
+    back.disabled = next.disabled = false
+  } else if (done) {
+    state.textContent = '0 / 0'
+    announcement.textContent = 'Keine Treffer'
+    bar.classList.add('leer')
+    back.disabled = next.disabled = true
   } else {
-    stand.textContent = ''
-    ansage.textContent = ''
-    leiste.classList.remove('leer')
-    zurueck.disabled = weiter.disabled = true
+    state.textContent = ''
+    announcement.textContent = ''
+    bar.classList.remove('leer')
+    back.disabled = next.disabled = true
   }
-  if (offen && fokus) {
-    feld.focus()
-    feld.select()
+  if (isOpen && focus) {
+    field.focus()
+    field.select()
   }
 })

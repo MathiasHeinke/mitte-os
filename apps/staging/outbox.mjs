@@ -1,139 +1,140 @@
 import sharp from 'sharp'
-import { benachrichtigungsmail } from '../api/kontomails.mjs'
-import { hinweismail } from '../api/hinweismail.mjs'
-import { auszug } from '../api/mailinhalt.mjs'
-import { rueckblickZustellen } from './rueckblick.mjs'
-import { auswahl, sammelmail } from '../api/sammelmail.mjs'
-import { sofortmail } from '../api/persoenlich.mjs'
+import { notificationMail } from '../api/account-mails.mjs'
+import { noticeMail } from '../api/notice-mail.mjs'
+import { excerpt } from '../api/mail-content.mjs'
+import { deliverRecap } from './recap.mjs'
+import { selection, digestMail } from '../api/digest-mail.mjs'
+import { instantMail } from '../api/personal.mjs'
 
-// Nur das aktuelle Profilfoto verwenden. Keine öffentliche Bildadresse erzeugen.
-// Für aufeinanderfolgende Empfänger reicht eine Verkleinerung pro Bild.
-async function portraet(speicher,pfad,cache) {
-  if (!pfad || !speicher) return
-  if (cache.has(pfad)) return cache.get(pfad)
+// Use only the current profile photo. Do not create a public image address. For
+// consecutive recipients, one downscaling per image is enough.
+async function portrait(storage,path,cache) {
+  if (!path || !storage) return
+  if (cache.has(path)) return cache.get(path)
   try {
-    const bild=await sharp(await speicher.lesen(pfad)).rotate().resize(88,88).jpeg({quality:82}).toBuffer()
+    const image=await sharp(await storage.lesen(path)).rotate().resize(88,88).jpeg({quality:82}).toBuffer()
     if (cache.size>=24) cache.delete(cache.keys().next().value)
-    cache.set(pfad,bild)
-    return bild
+    cache.set(path,image)
+    return image
   } catch {
-    // Bei einem fehlenden Bild zeigt die Mail die Initialen.
+    // If an image is missing, the mail shows the initials.
     return undefined
   }
 }
 
-// Text und Löschstatus aller betroffenen Kommentare aus demselben Stand lesen.
-const bereiche={aufgabe:'aufgaben',frage:'fragen',wissen:'dokumente',feedback:'feedback'}
-async function kommentareLesen(pool,ziele) {
-  const liste=ziele.map(ziel=>{
-    const [pfad,suche]=ziel.split('?'), [seite,id]=pfad.split('/')
-    return {ziel,bereich:bereiche[seite],id,nr:Number(new URLSearchParams(suche).get('kommentar'))}
+// Read the text and deletion status of all affected comments from the same
+// state.
+const areas={aufgabe:'aufgaben',frage:'fragen',wissen:'dokumente',feedback:'feedback'}
+async function readComments(pool,targets) {
+  const list=targets.map(target=>{
+    const [path,search]=target.split('?'), [page,id]=path.split('/')
+    return {ziel: target,bereich:areas[page],id,nr:Number(new URLSearchParams(search).get('kommentar'))}
   }).filter(z=>z.bereich && z.nr)
-  if (!liste.length) return new Map()
+  if (!list.length) return new Map()
   const {rows}=await pool.query(`SELECT z.ziel, to_jsonb(e)->'geloescht' @> to_jsonb(z.nr) AS geloescht,
       coalesce(e.inhalt->'beitraege',e.inhalt->'kommentare')->(z.nr-1)->>'inhalt' AS inhalt
     FROM jsonb_to_recordset($1::jsonb) AS z(ziel text,bereich text,id uuid,nr int)
-    JOIN mitte.eintrag e ON e.bereich=z.bereich AND e.id=z.id`,[JSON.stringify(liste)])
+    JOIN mitte.eintrag e ON e.bereich=z.bereich AND e.id=z.id`,[JSON.stringify(list)])
   return new Map(rows.map(k=>[k.ziel,k]))
 }
 
-export async function geloeschteZiele(pool,ziele) {
-  const kommentare=await kommentareLesen(pool,ziele)
-  return new Set(ziele.filter(ziel=>kommentare.get(ziel)?.geloescht))
+export async function deletedTargets(pool,targets) {
+  const comments=await readComments(pool,targets)
+  return new Set(targets.filter(target=>comments.get(target)?.geloescht))
 }
 
-// Einstellungen, Lesestand und Namen erst beim Versand lesen, denn dazwischen liegt bis zu eine halbe Stunde.
-async function sammlungZustellen(pool,versand,ursprung,h) {
-  const {rows:[empfang]}=await pool.query(`SELECT COALESCE(persoenlich,'{}'::jsonb) AS persoenlich
+// Read settings, read state, and names only at send time, because up to half an hour lies in between.
+async function deliverCollection(pool,delivery,origin,h) {
+  const {rows:[receiver]}=await pool.query(`SELECT COALESCE(persoenlich,'{}'::jsonb) AS persoenlich
     FROM mitte.konto WHERE id=$1 AND mail=$2 AND aktiv AND uid IS NOT NULL`,[h.konto,h.mail])
-  if (!empfang) return 'gesperrt'
-  const {sammlung}=h.kontext
+  if (!receiver) return 'gesperrt'
+  const {sammlung: collection}=h.kontext
   const {rows}=await pool.query('SELECT id,name FROM mitte.konto WHERE aktiv AND uid IS NOT NULL AND id=ANY($1::int[])',
-    [sammlung.ereignisse.map(e=>e.kontext.autor)])
-  const {persoenlich}=empfang, namen=new Map(rows.map(k=>[k.id,k.name]))
-  const offen=auswahl(sammlung,namen,art=>sofortmail(art,persoenlich),persoenlich||{})
-  const kommentare=await kommentareLesen(pool,offen.ereignisse.map(e=>e.ziel))
-  offen.ereignisse=offen.ereignisse.filter(e=>!kommentare.get(e.ziel)?.geloescht)
-  if (!offen.ereignisse.length) return 'gesperrt'
-  // Wer einen Kommentar korrigiert, soll nicht mit der früheren Fassung zitiert werden.
-  for (const e of offen.ereignisse) {
-    const inhalt=kommentare.get(e.ziel)?.inhalt
-    if (inhalt) e.kontext={...e.kontext,...auszug(inhalt)}
+    [collection.ereignisse.map(e=>e.kontext.autor)])
+  const {persoenlich: personal}=receiver, names=new Map(rows.map(k=>[k.id,k.name]))
+  const isOpen=selection(collection,names,kind=>instantMail(kind,personal),personal||{})
+  const comments=await readComments(pool,isOpen.ereignisse.map(e=>e.ziel))
+  isOpen.ereignisse=isOpen.ereignisse.filter(e=>!comments.get(e.ziel)?.geloescht)
+  if (!isOpen.ereignisse.length) return 'gesperrt'
+  // Someone who corrects a comment should not be quoted with the earlier revision.
+  for (const e of isOpen.ereignisse) {
+    const content=comments.get(e.ziel)?.inhalt
+    if (content) e.kontext={...e.kontext,...excerpt(content)}
   }
-  // Bleibt nur eine Neuigkeit übrig, erhält genau sie die ausführliche Vorlage.
-  if (offen.ereignisse.length===1 && !offen.weitere) return offen.ereignisse[0]
-  const brief=sammelmail(ursprung,offen,namen)
-  await versand.senden(h.mail,brief.titel,brief.text,brief.html,{hinweis:true})
+  // If only one news item remains, exactly that one gets the detailed template.
+  if (isOpen.ereignisse.length===1 && !isOpen.weitere) return isOpen.ereignisse[0]
+  const letter=digestMail(origin,isOpen,names)
+  await delivery.senden(h.mail,letter.titel,letter.text,letter.html,{hinweis:true})
   return 'versandt'
 }
 
-async function zustellen(pool,versand,ursprung,speicher,h,cache) {
-  if (!h.mail || !versand.erlaubt(h.mail)) return 'gesperrt'
+async function deliver(pool,delivery,origin,storage,h,cache) {
+  if (!h.mail || !delivery.erlaubt(h.mail)) return 'gesperrt'
   if (h.art==='tagesrueckblick' || h.art==='wochenrueckblick') {
-    return rueckblickZustellen(pool,versand,ursprung,h,pfad=>portraet(speicher,pfad,cache))
+    return deliverRecap(pool,delivery,origin,h,path=>portrait(storage,path,cache))
   }
   if (h.kontext?.sammlung) {
-    const rest=await sammlungZustellen(pool,versand,ursprung,h)
-    if (typeof rest==='string') return rest
-    h={...h,...rest}
+    const remainder=await deliverCollection(pool,delivery,origin,h)
+    if (typeof remainder==='string') return remainder
+    h={...h,...remainder}
   }
-  const kontext=h.kontext
-  let brief,foto
-  if (kontext) {
+  const context=h.kontext
+  let letter,photo
+  if (context) {
     const {rows:[person]}=await pool.query(`SELECT k.name,b.pfad FROM mitte.konto k
       LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
       LEFT JOIN mitte.bild b ON b.bereich=p.bereich AND b.eintrag=p.id AND b.id=p.inhalt->>'foto'
-      WHERE k.aktiv AND k.uid IS NOT NULL AND k.id=$1`,[kontext.autor])
+      WHERE k.aktiv AND k.uid IS NOT NULL AND k.id=$1`,[context.autor])
     if (!person) return 'gesperrt'
-    foto=await portraet(speicher,person.pfad,cache)
-    // Die Warteschlange enthält bei Direktnachrichten nur die Kennungen.
-    // Empfänger und Vorschau auch bei einer Wiederholung frisch prüfen.
-    const direkt=h.art==='direkt'
-    const {rows:[empfang]}=await pool.query(`SELECT k.name,COALESCE(k.persoenlich->'mail','{}'::jsonb) AS einstellungen,k.persoenlich->'stumm' AS stumm,
+    photo=await portrait(storage,person.pfad,cache)
+    // For direct messages, the queue contains only the IDs. Check
+    // recipient and preview afresh on a retry too.
+    const direct=h.art==='direkt'
+    const {rows:[receiver]}=await pool.query(`SELECT k.name,COALESCE(k.persoenlich->'mail','{}'::jsonb) AS einstellungen,k.persoenlich->'stumm' AS stumm,
       e.weitere IS NOT NULL AS gruppe,CASE WHEN k.mailvorschau IS NOT FALSE THEN e.inhalt->>'inhalt' END AS inhalt
       FROM mitte.konto k LEFT JOIN mitte.eintrag e ON e.bereich='nachrichten' AND e.id=$3
         AND (e.empfang=k.id OR k.id=ANY(e.weitere)) AND e.autor=$4
       WHERE k.id=$1 AND k.mail=$2 AND k.aktiv AND k.uid IS NOT NULL AND ($3::uuid IS NULL OR e.id IS NOT NULL)`,
-      [h.konto,h.mail,direkt?kontext.nachricht:null,kontext.autor])
-    if (!empfang || (direkt && !kontext.nachricht)) return 'gesperrt'
-    if (!sofortmail(h.art,{mail:empfang.einstellungen})) return 'gesperrt'
-    if (h.art==='antwort' && h.ziel.startsWith('frage/') && empfang.stumm?.includes(h.ziel.slice(6).split('?')[0])) return 'gesperrt'
-    const daten={...kontext,name:person.name,foto}
-    if ((await geloeschteZiele(pool,[kontext.sammelziel??h.ziel])).size) {
-      // Eine Sammelmail kündigt noch frühere Erwähnungen an, zitiert aber den gelöschten Text nicht mehr.
-      if (!(kontext.anzahl>1)) return 'gesperrt'
-      delete daten.text
-      delete daten.anhang
+      [h.konto,h.mail,direct?context.nachricht:null,context.autor])
+    if (!receiver || (direct && !context.nachricht)) return 'gesperrt'
+    if (!instantMail(h.art,{mail:receiver.einstellungen})) return 'gesperrt'
+    if (h.art==='antwort' && h.ziel.startsWith('frage/') && receiver.stumm?.includes(h.ziel.slice(6).split('?')[0])) return 'gesperrt'
+    const data={...context,name:person.name,foto: photo}
+    if ((await deletedTargets(pool,[context.sammelziel??h.ziel])).size) {
+      // A digest mail still announces earlier mentions but no longer quotes the deleted text.
+      if (!(context.anzahl>1)) return 'gesperrt'
+      delete data.text
+      delete data.anhang
     }
-    if (direkt) Object.assign(daten,{gruppe:empfang.gruppe},empfang.inhalt?auszug(empfang.inhalt):
+    if (direct) Object.assign(data,{gruppe:receiver.gruppe},receiver.inhalt?excerpt(receiver.inhalt):
       {text:'Du hast eine neue Nachricht. Öffne dein Gespräch in MITTE OS, um sie zu lesen.'})
-    brief=hinweismail(ursprung,{...h,empfaenger:empfang.name},daten)
+    letter=noticeMail(origin,{...h,empfaenger:receiver.name},data)
   } else {
-    // Bereits vor der Umstellung gespeicherte Aufträge haben keinen Kontext.
-    brief=benachrichtigungsmail(ursprung,h.art,h.ziel)
+    // Jobs saved before the switch have no context.
+    letter=notificationMail(origin,h.art,h.ziel)
   }
-  await versand.senden(h.mail,brief.titel,brief.text,brief.html,{hinweis:true,foto})
+  await delivery.senden(h.mail,letter.titel,letter.text,letter.html,{hinweis:true,foto: photo})
   return 'versandt'
 }
 
-// Die Änderung und ihr Versandauftrag werden gemeinsam gespeichert.
-// Ein Neustart darf bereits gespeicherte Aufträge nicht verlieren.
-export function postausgang(pool,versand,ursprung,speicher) {
-  let lauf,erneut
-  async function leeren() {
+// The change and its send job are saved together. A restart must
+// not lose jobs already saved.
+export function outbox(pool,delivery,origin,storage) {
+  let run,again
+  async function clear() {
     const cache=new Map()
     do {
-      erneut=false
+      again=false
       const {rows}=await pool.query(`UPDATE mitte.hinweis h SET versuche=versuche+1, ab=now()+interval '3 minutes'
         WHERE id=(SELECT id FROM mitte.hinweis WHERE status='offen' AND ab<=now()
           ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING h.*,(SELECT mail FROM mitte.konto WHERE id=h.konto AND aktiv AND uid IS NOT NULL) AS mail`)
       const h=rows[0]
       if (!h) continue
-      erneut=true
+      again=true
       let status
       try {
-        status=await zustellen(pool,versand,ursprung,speicher,h,cache)
+        status=await deliver(pool,delivery,origin,storage,h,cache)
       } catch {
         status=h.kontext?.wochenvorschau || h.versuche>=5?'fehlgeschlagen':'offen'
         console.error('E-Mail-Versuch fehlgeschlagen',h.id,h.versuche)
@@ -141,13 +142,13 @@ export function postausgang(pool,versand,ursprung,speicher) {
       await pool.query(`UPDATE mitte.hinweis SET status=$2,ab=now()+interval '30 seconds'*versuche,
         kontext=CASE WHEN $2='offen' THEN kontext END
         WHERE id=$1 AND versuche=$3`,[h.id,status,h.versuche])
-    } while (erneut)
+    } while (again)
   }
-  function anstossen() {
-    erneut=true
-    lauf??=leeren().catch(()=>console.error('Postausgang nicht erreichbar')).finally(()=>{lauf=null})
-    return lauf
+  function trigger() {
+    again=true
+    run??=clear().catch(()=>console.error('Postausgang nicht erreichbar')).finally(()=>{run=null})
+    return run
   }
-  anstossen.warten=()=>lauf
-  return anstossen
+  trigger.warten=()=>run
+  return trigger
 }

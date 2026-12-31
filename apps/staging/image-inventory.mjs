@@ -1,58 +1,58 @@
 import {createHash,randomUUID} from 'node:crypto'
-import {bereinigen} from './bildschutz.mjs'
+import {purge} from './image-protection.mjs'
 
-async function pruefen(speicher,b,stand) {
-  const puffer=await speicher.lesen(b.pfad)
-  if (createHash('sha256').update(puffer).digest('base64')!==stand.pruefsummen?.[b.id]) {
+async function check(storage,b,state) {
+  const buffer=await storage.lesen(b.pfad)
+  if (createHash('sha256').update(buffer).digest('base64')!==state.pruefsummen?.[b.id]) {
     throw new Error('Das Bild stimmt nicht mit der Sicherung überein.')
   }
-  const sauber=await bereinigen(puffer,b.format)
-  return sauber.equals(puffer)?null:sauber
+  const clean=await purge(buffer,b.format)
+  return clean.equals(buffer)?null:clean
 }
 
-// Nur in einem gesondert freigegebenen Wartungslauf mit geprüfter Sicherung.
-// Der normale Dienst darf die Pfade in der Datenbank nicht ändern.
-export async function bildbestand(pool,speicher,stand,{freigabe}={}) {
-  const aktiv=freigabe!==undefined
-  if (stand.format!==1 || !Array.isArray(stand.bild) || stand.fehlend ||
-      (aktiv && (!stand.tag || freigabe!==stand.tag))) throw new Error('Sicherung oder Freigabe prüfen.')
+// Only in a separately approved maintenance run with a verified backup. The
+// normal service must not change the paths in the database.
+export async function imageInventory(pool,storage,state,{freigabe: approval}={}) {
+  const active=approval!==undefined
+  if (state.format!==1 || !Array.isArray(state.bild) || state.fehlend ||
+      (active && (!state.tag || approval!==state.tag))) throw new Error('Sicherung oder Freigabe prüfen.')
   const {rowCount}=await pool.query(`SELECT 1 FROM mitte.sicherung
-    WHERE tag=$1 AND abgeschlossen>now()-interval '36 hours' AND dateien=$2`,[stand.tag,stand.bild.length])
+    WHERE tag=$1 AND abgeschlossen>now()-interval '36 hours' AND dateien=$2`,[state.tag,state.bild.length])
   if (!rowCount) throw new Error('Aktuelle Sicherung fehlt.')
-  // Vom aktuellen Bestand ausgehen. Eine vollständige Tagessicherung kann
-  // seitdem hinzugekommene Bilder noch nicht enthalten.
-  const {rows:bilder}=await pool.query(`SELECT id,bereich,eintrag,format,pfad FROM mitte.bild
+  // Start from the current inventory. A full daily backup cannot yet
+  // contain images added since then.
+  const {rows:images}=await pool.query(`SELECT id,bereich,eintrag,format,pfad FROM mitte.bild
     WHERE bereich<>'profil' AND format LIKE 'image/%' ORDER BY id`)
-  const gesichert=new Map(stand.bild.filter(b=>b.bereich!=='profil' && b.format.startsWith('image/')).map(b=>[b.id,b]))
-  const ergebnis={geprueft:0,abweichend:0,ersetzt:0,uebersprungen:gesichert.size-bilder.length}
-  const geplant=[]
-  for (const b of bilder) {
-    const alt=gesichert.get(b.id)
-    if (!alt || alt.pfad!==b.pfad || alt.format!==b.format || alt.bereich!==b.bereich || alt.eintrag!==b.eintrag) {
+  const secured=new Map(state.bild.filter(b=>b.bereich!=='profil' && b.format.startsWith('image/')).map(b=>[b.id,b]))
+  const result={geprueft:0,abweichend:0,ersetzt:0,uebersprungen:secured.size-images.length}
+  const planned=[]
+  for (const b of images) {
+    const old=secured.get(b.id)
+    if (!old || old.pfad!==b.pfad || old.format!==b.format || old.bereich!==b.bereich || old.eintrag!==b.eintrag) {
       throw new Error('Mindestens ein aktuelles Bild ist in diesem Stand nicht gesichert.')
     }
-    if (await pruefen(speicher,b,stand)) geplant.push(b)
-    ergebnis.geprueft++
+    if (await check(storage,b,state)) planned.push(b)
+    result.geprueft++
   }
-  ergebnis.abweichend=geplant.length
-  if (!aktiv) return ergebnis
-  // Erst nach der vollständigen Vorprüfung schreiben. Dateien einzeln erneut
-  // prüfen, damit nicht alle Bilddaten gleichzeitig im Speicher bleiben.
-  for (const b of geplant) {
-    const sauber=await pruefen(speicher,b,stand)
-    if (!sauber) continue
-    const pfad=randomUUID()
-    await speicher.schreiben({...b,pfad,puffer:sauber})
-    if (!(await speicher.lesen(pfad)).equals(sauber)) throw new Error('Bildkopie prüfen.')
-    const wechsel=await pool.query(`UPDATE mitte.bild SET pfad=$3
-      WHERE id=$1 AND pfad=$2 AND format=$4 AND bereich=$5 AND eintrag=$6`,[b.id,b.pfad,pfad,b.format,b.bereich,b.eintrag])
-    if (!wechsel.rowCount) {
-      await speicher.entfernen(pfad)
-      ergebnis.uebersprungen++
+  result.abweichend=planned.length
+  if (!active) return result
+  // Only write after the complete pre-check. Check files again one by one so
+  // that not all image data stays in memory at once.
+  for (const b of planned) {
+    const clean=await check(storage,b,state)
+    if (!clean) continue
+    const path=randomUUID()
+    await storage.schreiben({...b,pfad: path,puffer:clean})
+    if (!(await storage.lesen(path)).equals(clean)) throw new Error('Bildkopie prüfen.')
+    const change=await pool.query(`UPDATE mitte.bild SET pfad=$3
+      WHERE id=$1 AND pfad=$2 AND format=$4 AND bereich=$5 AND eintrag=$6`,[b.id,b.pfad,path,b.format,b.bereich,b.eintrag])
+    if (!change.rowCount) {
+      await storage.entfernen(path)
+      result.uebersprungen++
       continue
     }
-    ergebnis.ersetzt++
-    await speicher.entfernen(b.pfad)
+    result.ersetzt++
+    await storage.entfernen(b.pfad)
   }
-  return ergebnis
+  return result
 }

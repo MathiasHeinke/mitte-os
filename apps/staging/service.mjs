@@ -1,62 +1,62 @@
 import { readFile } from 'node:fs/promises'
-import { fassung, wortlaut, teilnahmeAendern } from './teilnahme.mjs'
-import { meldungBearbeiten, meldungenLesen, pruefdatei } from './meldungen.mjs'
-import { terminverwaltung } from './termine.mjs'
-import { aufnahmen } from './aufnahme.mjs'
-import { kalenderpost, kalenderweg, terminpost } from './terminpost.mjs'
-import { kalender, terminVorschau } from '../api/termine.mjs'
-import { anrufe, anrufpfad } from '../api/anrufe.mjs'
-import { konferenzKopf, raumseite, einlass, wartebereich } from '../api/konferenz.mjs'
-import { besucher, protokoll } from './anfrageschutz.mjs'
+import { revision, wording, changeParticipation } from './participation.mjs'
+import { editStatusMessage, readReports, checkFile } from './reports.mjs'
+import { eventManagement } from './events.mjs'
+import { recordings } from './recording.mjs'
+import { calendarMail, calendarRoute, eventMail } from './event-mail.mjs'
+import { calendar, eventPreview } from '../api/events.mjs'
+import { calls, callPath } from '../api/calls.mjs'
+import { conferenceHeader, roomPage, admission, waitingArea } from '../api/conference.mjs'
+import { visitor, log } from './rate-limit.mjs'
 import { appDownloads } from '../api/app-download.mjs'
-import { mcpZugang, maschinenwege } from './mcp-zugang.mjs'
-import { mcpAnfrage } from './mcp.mjs'
-import { istAppPfad, mobilRouter } from './mobil.mjs'
-import { morgenueberblick } from './rueckblick.mjs'
-import { einladung } from '../api/einladung.mjs'
-import { oeffentlicheUpdates } from '../web/neuerungen.js'
-import { beitragsbilder } from './beitragsbilder.mjs'
-import { sicherheitskopf, mailvorschau, videoseite } from '../api/sicherheitskopf.mjs'
-import { profilAenderung, profilFormular } from '../api/profil.mjs'
-import { anwesenheit } from '../api/anwesenheit.mjs'
-import { medienart, mediumSenden } from '../api/medien.mjs'
-import { Prueffehler } from './virenpruefung.mjs'
+import { mcpAccess, machineRoutes } from './mcp-access.mjs'
+import { mcpRequest } from './mcp.mjs'
+import { isAppPath, mobileRouter } from './mobile.mjs'
+import { morningOverview } from './recap.mjs'
+import { invitation } from '../api/invitation.mjs'
+import { publicUpdates } from '../web/release-notes.js'
+import { postImages } from './post-images.mjs'
+import { securityHeader, mailPreview, videoPage } from '../api/security-header.mjs'
+import { profileChange, profileForm } from '../api/profile.mjs'
+import { presence } from '../api/presence.mjs'
+import { mediaKind, sendMedium } from '../api/media.mjs'
+import { CheckError } from './virus-scan.mjs'
 import { createServer } from 'node:http'
 import { ZodError } from 'zod'
-import { dateiLesen, integrieren, stagingseite } from '../api/website.mjs'
-import { umfrageOrt } from '../api/umfragen.mjs'
-import { umfrageErgebnis, abgleichErstellen, anrufVermerken, bildLesen, laden, persoenlichSpeichern, profilSpeichern, speichern, vorschauSpeichern } from './daten.mjs'
-import { bewerbungspost } from './bewerbungspost.mjs'
-import { bewerbungsseite } from './bewerbungsseite.mjs'
-import { bewerbungen } from './bewerbungen.mjs'
-import { postausgang } from './postausgang.mjs'
-import { pruefe } from './regeln.mjs'
-import { seite, zugang } from './zugang.mjs'
-import { kontoloeschung } from './kontoloeschung.mjs'
-import { eigenerLink } from './einladungslink.mjs'
-import { abmeldepfad, passkeypfad, sitzungsdauer } from '../api/sitzung.mjs'
-import { oberflaeche, oberflaechenVersion, statischeDatei } from './dateien.mjs'
+import { loadFile, integrate, stagingSite } from '../api/website.mjs'
+import { pollPlace } from '../api/polls.mjs'
+import { pollResult, createSync, noteDownCall, readImage, load, savePersonal, saveProfile, save, savePreview } from './data.mjs'
+import { applicationMail } from './application-mail.mjs'
+import { applicationPage } from './application-page.mjs'
+import { applications } from './applications.mjs'
+import { outbox } from './outbox.mjs'
+import { assertThat } from './rules.mjs'
+import { page, access } from './access.mjs'
+import { accountDeletion } from './account-deletion.mjs'
+import { ownLink } from './invitation-link.mjs'
+import { signOutPath, passkeyPath, sessionDuration } from '../api/session.mjs'
+import { ui, interfacesVersion, staticFile } from './files.mjs'
 import { allowEmptyStyle, expoWeb } from './expo-web.mjs'
 
-async function lesen(req,grenze) {
-  const stuecke=[]
-  let groesse=0
-  for await (const teil of req) {
-    groesse+=teil.length
-    pruefe(groesse<=grenze,413)
-    stuecke.push(teil)
+async function read(req,limit) {
+  const pieces=[]
+  let size=0
+  for await (const part of req) {
+    size+=part.length
+    assertThat(size<=limit,413)
+    pieces.push(part)
   }
-  return Buffer.concat(stuecke).toString('utf8')
+  return Buffer.concat(pieces).toString('utf8')
 }
 
-// Ältere Clients können noch ein Feld für eine einzelne Aktion schicken.
-// Es hat keinen Einfluss auf die persönliche Zugangsentscheidung.
-function alteAuswahlEntfernen(daten) {
-  if (daten?.ohneMeinung===true) delete daten.ohneMeinung
+// Older clients may still send a field for a single action. It has no
+// influence on the personal access decision.
+function removeOldSelection(data) {
+  if (data?.ohneMeinung===true) delete data.ohneMeinung
 }
-const eigeneWege=new Set(['/api/teilnahme','/api/sitzungen','/api/sicherheit','/api/passkeys'])
-const unterseiten=new Set(['/bibliothek','/updates','/datenschutz','/impressum','/teilnahme','/statistik'])
-const meldungen={
+const ownRoutes=new Set(['/api/teilnahme','/api/sitzungen','/api/sicherheit','/api/passkeys'])
+const subpages=new Set(['/bibliothek','/updates','/datenschutz','/impressum','/teilnahme','/statistik'])
+const reports={
   400:'Bitte überprüfe deine Angaben.',401:'Die Anmeldung oder der Code ist ungültig oder abgelaufen.',
   403:'Der Zugriff wurde verweigert.',404:'Die Seite wurde nicht gefunden.',
   405:'Diese Anfrage wird hier nicht unterstützt.',
@@ -68,673 +68,676 @@ const meldungen={
   429:'Zu viele Versuche. Bitte warte zehn Minuten.'
 }
 
-// Beide Dienste teilen sich die Daten. Eine ältere Hauptseite kennt gesperrte Medien noch nicht.
-export async function meldeschutzBereit(abruf=fetch) {
+// Both services share the data. An older main site does not know about blocked media yet.
+export async function reportGuardReady(retrieval=fetch) {
   try {
-    const r=await abruf('https://mitte.de/gesundheit',{
+    const r=await retrieval('https://mitte.de/gesundheit',{
       method:'HEAD',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(3000)
     })
     return r.status===200 && r.headers.get('X-Mitte-Meldeschutz')==='aktiv'
   } catch { return false }
 }
 
-export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbieter,speicher,versand,anschrift,ursprung,links=ursprung,testbetrieb=false,testversand=false,video,lokaleVorschau=false,liveTermine=false,aufnahme,
-  ios,passkeys={ursprung,domain:new URL(ursprung).hostname}}) {
-  // Gemeinsame Hinweise verschickt nur der Hauptdienst. Termine haben einen eigenen Ausgang.
-  const vorschau=lokaleVorschau && !testbetrieb && /^http:\/\/127\.0\.0\.1:\d+$/.test(ursprung)
-  const lokalpost=vorschau && testversand && typeof versand?.testpost==='function'
-  const testpost=testbetrieb && testversand || lokalpost
-  if (testbetrieb && !testpost) versand={erlaubt:()=>false}
-  const live=liveTermine && !testbetrieb && !vorschau && passkeys.ursprung==='https://mitte.de'
-  const termine=testbetrieb || vorschau || live?terminverwaltung(pool,live):null
-  const terminSenden=testpost || live?terminpost(pool,versand,passkeys.ursprung,terminschluessel):null
-  const testaufnahme=video?.testprojekt && aufnahme?.dienst && aufnahme.speicher
-  const videozugang=vorschau && (video?.lokal || testaufnahme)?video:(testbetrieb || live) && video && !video.lokal
+export function service({pool,weiterleitung: redirect,postschluessel: mailKey,terminschluessel: eventKey,anbieter: provider,speicher: storage,versand: delivery,anschrift: postalAddress,ursprung: origin,links=origin,testbetrieb: testMode=false,testversand: testDelivery=false,video,lokaleVorschau: localPreview=false,liveTermine: liveEvents=false,aufnahme: recording,
+  ios,passkeys={ursprung: origin,domain:new URL(origin).hostname}}) {
+  // Only the main service sends shared notices. Events have their own outbox.
+  const preview=localPreview && !testMode && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)
+  const localMail=preview && testDelivery && typeof delivery?.testpost==='function'
+  const testMail=testMode && testDelivery || localMail
+  if (testMode && !testMail) delivery={erlaubt:()=>false}
+  const live=liveEvents && !testMode && !preview && passkeys.ursprung==='https://mitte.de'
+  const events=testMode || preview || live?eventManagement(pool,live):null
+  const sendEvent=testMail || live?eventMail(pool,delivery,passkeys.ursprung,eventKey):null
+  const testRecording=video?.testprojekt && recording?.dienst && recording.speicher
+  const videoAccess=preview && (video?.lokal || testRecording)?video:(testMode || live) && video && !video.lokal
     ?{...video,raumPraefix:live?'':'staging-'}:null
-  // Alte Eintrittskarten ohne Bestätigung gelten nur in Räumen ohne Aufnahmefunktion.
-  const konferenz=videozugang && aufnahme?.dienst && aufnahme.speicher
-    ?{...videozugang,raumPraefix:(videozugang.raumPraefix??'')+'aufnahme-'}:videozugang
-  const empfang=termine && wartebereich(konferenz,termine.raum)
-  const aufzeichnung=aufnahmen({pool,zugang:konferenz,termine,live,...aufnahme})
-  const direkt=anrufe(konferenz,async nr=>(await pool.query(
-    'SELECT name FROM mitte.konto WHERE id=$1 AND aktiv AND uid IS NOT NULL',[nr])).rows[0],undefined,(von,an,zeit)=>anrufVermerken(pool,von,an,zeit))
-  const konto=zugang(pool,anbieter,versand,links,speicher,testbetrieb,passkeys)
-  const mcpRoute=mcpZugang({pool,konto,testbetrieb,ursprung:passkeys.ursprung})
-  const {loeschen}=kontoloeschung(pool,anbieter,speicher)
-  const online=anwesenheit()
-  const abgleichen=abgleichErstellen()
-  const beitragsbild=beitragsbilder(pool,speicher)
-  const post=bewerbungspost(pool,versand,links,postschluessel,konto.begrenzen)
-  const bewerbung=bewerbungen(pool,konto.einladen,post)
-  const senden=testbetrieb?null:postausgang(pool,versand,links,speicher)
-  const mobil=mobilRouter({ios,live,konto,pool,versand,senden,speicher,ursprung:passkeys.ursprung,
-    testbetrieb,termine,terminSenden,konferenz,aufzeichnung,direkt,empfang,online})
-  const sicher=ursprung.startsWith('https://')
-  const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
-  const cookie=(name,token,dauer)=>`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`
+  // Old tickets without confirmation are only valid in rooms without a recording
+  // feature.
+  const conference=videoAccess && recording?.dienst && recording.speicher
+    ?{...videoAccess,raumPraefix:(videoAccess.raumPraefix??'')+'aufnahme-'}:videoAccess
+  const receiver=events && waitingArea(conference,events.raum)
+  const trace=recordings({pool,zugang:conference,termine: events,live,...recording})
+  const direct=calls(conference,async nr=>(await pool.query(
+    'SELECT name FROM mitte.konto WHERE id=$1 AND aktiv AND uid IS NOT NULL',[nr])).rows[0],undefined,(from,to,time)=>noteDownCall(pool,from,to,time))
+  const account=access(pool,provider,delivery,links,storage,testMode,passkeys)
+  const mcpRoute=mcpAccess({pool,konto: account,testbetrieb: testMode,ursprung:passkeys.ursprung})
+  const {loeschen: remove}=accountDeletion(pool,provider,storage)
+  const online=presence()
+  const sync=createSync()
+  const postImage=postImages(pool,storage)
+  const mails=applicationMail(pool,delivery,links,mailKey,account.limit)
+  const application=applications(pool,account.einladen,mails)
+  const send=testMode?null:outbox(pool,delivery,links,storage)
+  const mobile=mobileRouter({ios,live,konto: account,pool,versand: delivery,senden: send,speicher: storage,ursprung:passkeys.ursprung,
+    testbetrieb: testMode,termine: events,terminSenden: sendEvent,konferenz: conference,aufzeichnung: trace,direkt: direct,empfang: receiver,online})
+  const secure=origin.startsWith('https://')
+  const prefix=(secure?'__Host-mitte-':'mitte-')+(testMode?'test-':'')
+  const cookie=(name,token,duration)=>`${prefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?duration:0}${secure?'; Secure':''}`
   const download=appDownloads()
   const expo=expoWeb()
   const server=createServer(async(req,res)=>{
-    const antwort=(status,inhalt,format='text/plain; charset=utf-8')=>{
+    const reply=(status,content,format='text/plain; charset=utf-8')=>{
       res.writeHead(status,{'Content-Type':format})
-      res.end(inhalt)
+      res.end(content)
     }
-    const html=(inhalt,status=200)=>antwort(status,inhalt,'text/html; charset=utf-8')
-    const json=wert=>antwort(200,JSON.stringify(wert),'application/json; charset=utf-8')
-    const weiter=ziel=>{
-      res.writeHead(303,{Location:ziel})
+    const html=(content,status=200)=>reply(status,content,'text/html; charset=utf-8')
+    const json=value=>reply(200,JSON.stringify(value),'application/json; charset=utf-8')
+    const next=target=>{
+      res.writeHead(303,{Location:target})
       res.end()
     }
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Robots-Tag','noindex, nofollow')
-    sicherheitskopf(res,req.url.split('?')[0],sicher)
+    securityHeader(res,req.url.split('?')[0],secure)
     try {
-      const url=new URL(req.url,ursprung)
-      const pfad=url.pathname
+      const url=new URL(req.url,origin)
+      const path=url.pathname
       const {method,headers}=req
-      const lesenAnfrage=method==='GET' || method==='HEAD'
-      pruefe(url.origin===ursprung,403)
-      // Nur die lesende Betriebsprüfung des Hosts bleibt ohne Weiterleitung erreichbar.
-      const ip=pfad==='/gesundheit' && lesenAnfrage?undefined:besucher(req,weiterleitung)
-      const maschine=maschinenwege.has(pfad)
-      if (maschine || istAppPfad(pfad)) pruefe(headers.origin===undefined || headers.origin===ursprung,403)
-      else pruefe(lesenAnfrage || (['POST','PUT'].includes(method) && headers.origin===ursprung),403)
-      if (pfad==='/gesundheit/letzte-sicherung' && lesenAnfrage) {
-        pruefe(!testbetrieb,404)
+      const isReadRequest=method==='GET' || method==='HEAD'
+      assertThat(url.origin===origin,403)
+      // Only the read-only production check of the host remains reachable without a
+      // redirect.
+      const ip=path==='/gesundheit' && isReadRequest?undefined:visitor(req,redirect)
+      const machine=machineRoutes.has(path)
+      if (machine || isAppPath(path)) assertThat(headers.origin===undefined || headers.origin===origin,403)
+      else assertThat(isReadRequest || (['POST','PUT'].includes(method) && headers.origin===origin),403)
+      if (path==='/gesundheit/letzte-sicherung' && isReadRequest) {
+        assertThat(!testMode,404)
         const {rowCount}=await pool.query("SELECT 1 FROM mitte.sicherung WHERE abgeschlossen>now()-interval '36 hours' LIMIT 1")
-        return rowCount?antwort(200,'Gesichert'):antwort(503,'Ausstehend')
+        return rowCount?reply(200,'Gesichert'):reply(503,'Ausstehend')
       }
-      if (pfad==='/gesundheit/sicherung' && lesenAnfrage) {
-        pruefe(!testbetrieb,404)
+      if (path==='/gesundheit/sicherung' && isReadRequest) {
+        assertThat(!testMode,404)
         const {rowCount}=await pool.query("SELECT 1 FROM mitte.sicherung WHERE tag=(now() AT TIME ZONE 'Europe/Berlin')::date")
-        return rowCount?antwort(200,'Gesichert'):antwort(503,'Ausstehend')
+        return rowCount?reply(200,'Gesichert'):reply(503,'Ausstehend')
       }
-      if (pfad==='/gesundheit' && lesenAnfrage) {
+      if (path==='/gesundheit' && isReadRequest) {
         await pool.query('SELECT version FROM mitte.stand')
-        if (!testbetrieb && anbieter) res.setHeader('X-Mitte-Meldeschutz','aktiv')
-        return antwort(200,anbieter?'Bereit':'Einrichtung läuft')
+        if (!testMode && provider) res.setHeader('X-Mitte-Meldeschutz','aktiv')
+        return reply(200,provider?'Bereit':'Einrichtung läuft')
       }
-      if (testbetrieb && pfad==='/gesundheit/versand' && lesenAnfrage) {
-        return testpost && versand.produktiv()?antwort(200,'Bereit'):antwort(503,'Inaktiv')
+      if (testMode && path==='/gesundheit/versand' && isReadRequest) {
+        return testMail && delivery.productive()?reply(200,'Bereit'):reply(503,'Inaktiv')
       }
-      if (testbetrieb && pfad==='/gesundheit/version' && lesenAnfrage) {
-        return antwort(200,process.env.RENDER_GIT_COMMIT || 'lokal')
+      if (testMode && path==='/gesundheit/version' && isReadRequest) {
+        return reply(200,process.env.RENDER_GIT_COMMIT || 'lokal')
       }
-      if (sicher) pruefe(headers.host===new URL(ursprung).host,403)
-      // Dieser Einstieg bleibt auch mit installierter App im Browser. Der Raum prüft den Zugang.
-      if (lesenAnfrage && /^\/os\/im-browser\/konferenz\/[a-f0-9-]{36}$/.test(pfad)) {
-        return weiter('/os/konferenz/'+pfad.split('/').at(-1))
+      if (secure) assertThat(headers.host===new URL(origin).host,403)
+      // This entry point stays in the browser even with the app installed. The room checks
+      // access.
+      if (isReadRequest && /^\/os\/im-browser\/konferenz\/[a-f0-9-]{36}$/.test(path)) {
+        return next('/os/konferenz/'+path.split('/').at(-1))
       }
-      if (pfad.startsWith('/os/download/')) return download(pfad,method,res)
-      if (pfad==='/updates/stand.json') {
-        pruefe(lesenAnfrage,405)
-        return json(oeffentlicheUpdates())
+      if (path.startsWith('/os/download/')) return download(path,method,res)
+      if (path==='/updates/stand.json') {
+        assertThat(isReadRequest,405)
+        return json(publicUpdates())
       }
-      if (pfad.startsWith('/updates/mitwirkende/')) {
-        pruefe(lesenAnfrage,405)
-        const treffer=/^\/updates\/mitwirkende\/([a-z0-9-]{1,39})\.webp$/.exec(pfad)
-        const bild=treffer && anbieter && await beitragsbild(treffer[1])
-        if (!bild) return antwort(404,'')
+      if (path.startsWith('/updates/mitwirkende/')) {
+        assertThat(isReadRequest,405)
+        const match=/^\/updates\/mitwirkende\/([a-z0-9-]{1,39})\.webp$/.exec(path)
+        const image=match && provider && await postImage(match[1])
+        if (!image) return reply(404,'')
         res.setHeader('Cache-Control','public, max-age=300')
-        return antwort(200,bild,'image/webp')
+        return reply(200,image,'image/webp')
       }
-      if (testbetrieb && /^\/(?:passwort|einladung|verwaltung)(?:\/|$)/.test(pfad)) {
-        pruefe(lesenAnfrage,403)
-        return html(seite('Testversion','<p>Konten, Einladungen und Passwörter verwaltest du auf <a href="https://mitte.de/anmelden">mitte.de</a>.</p>'))
+      if (testMode && /^\/(?:passwort|einladung|verwaltung)(?:\/|$)/.test(path)) {
+        assertThat(isReadRequest,403)
+        return html(page('Testversion','<p>Konten, Einladungen und Passwörter verwaltest du auf <a href="https://mitte.de/anmelden">mitte.de</a>.</p>'))
       }
-      const wert=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(praefix+name+'='))?.split('=')[1]||''
-      const keks=wert('sitzung'),vorstufe=wert('anmeldung')
-      if (pfad==='/anmelden' && url.searchParams.get('weiter')?.startsWith('/os/iphone/')) {
+      const value=name=>headers.cookie?.split(/;\s*/).find(k=>k.startsWith(prefix+name+'='))?.split('=')[1]||''
+      const sessionCookie=value('sitzung'),preliminary=value('anmeldung')
+      if (path==='/anmelden' && url.searchParams.get('weiter')?.startsWith('/os/iphone/')) {
         res.setHeader('Referrer-Policy','strict-origin')
       }
-      if (pfad.startsWith('/api/v1/') || pfad.startsWith('/os/iphone/')) {
-        pruefe(mobil && anbieter,404)
-        const anmeldungMerken=konto.webAnmeldungLaeuft(vorstufe)?null:kennung=>res.setHeader('Set-Cookie',cookie('anmeldung',kennung,600))
-        return await mobil({req,res,url,pfad,method,headers,lesen,keks,ip,weiter,html,json,antwort,anmeldungMerken})
+      if (path.startsWith('/api/v1/') || path.startsWith('/os/iphone/')) {
+        assertThat(mobile && provider,404)
+        const rememberSignIn=account.webSignInRunning(preliminary)?null:identifier=>res.setHeader('Set-Cookie',cookie('anmeldung',identifier,600))
+        return await mobile({req,res,url,pfad: path,method,headers,lesen: read,keks: sessionCookie,ip,weiter: next,html,json,antwort: reply,anmeldungMerken: rememberSignIn})
       }
-      if (maschine || pfad.startsWith('/oauth/') || pfad.startsWith('/os/verbinden/') || pfad==='/os/verbindungen') {
-        pruefe(anbieter,403)
-        const profil=maschine?null:await konto.sitzung(keks)
-        return await mcpRoute({req,res,url,profil,lesen,weiter,html,mcp:(profil,ursprung,inhalt)=>
-          mcpAnfrage(req,res,inhalt,{profil,ursprung,pool,versand,senden,speicher,bewerbung:!testbetrieb && bewerbung})})
+      if (machine || path.startsWith('/oauth/') || path.startsWith('/os/verbinden/') || path==='/os/verbindungen') {
+        assertThat(provider,403)
+        const profile=machine?null:await account.sitzung(sessionCookie)
+        return await mcpRoute({req,res,url,profil: profile,lesen: read,weiter: next,html,mcp:(profile,origin,content)=>
+          mcpRequest(req,res,content,{profil: profile,ursprung: origin,pool,versand: delivery,senden: send,speicher: storage,bewerbung:!testMode && application})})
       }
-      if (lesenAnfrage && pfad==='/robots.txt') return antwort(200,'User-agent: *\nDisallow: /\n')
-      if (lesenAnfrage && pfad==='/os/livekit.js') {
-        pruefe(konferenz,404)
-        const skript=new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url)
-        return antwort(200,await readFile(skript),'text/javascript; charset=utf-8')
+      if (isReadRequest && path==='/robots.txt') return reply(200,'User-agent: *\nDisallow: /\n')
+      if (isReadRequest && path==='/os/livekit.js') {
+        assertThat(conference,404)
+        const script=new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url)
+        return reply(200,await readFile(script),'text/javascript; charset=utf-8')
       }
-      const expoFile=lesenAnfrage && expo?.file(pfad)
+      const expoFile=isReadRequest && expo?.file(path)
       if (expoFile) {
         res.setHeader('Cache-Control','public, max-age=31536000, immutable')
-        return antwort(200,expoFile.content,expoFile.format)
+        return reply(200,expoFile.content,expoFile.format)
       }
-      if (lesenAnfrage && (pfad==='/konto.css' || pfad==='/konto.js' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
-        const datei=await statischeDatei(url,res)
-        pruefe(datei,404)
-        return antwort(200,datei.inhalt,datei.format)
+      if (isReadRequest && (path==='/konto.css' || path==='/konto.js' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(path))) {
+        const file=await staticFile(url,res)
+        assertThat(file,404)
+        return reply(200,file.inhalt,file.format)
       }
-      // Die öffentliche Bewerbung hat keinen Zugang zur Kontoerstellung.
-      if (['/registrieren','/registrieren.html','/registrieren/'].includes(pfad) || pfad.startsWith('/registrieren/')) {
-        pruefe(lesenAnfrage && !pfad.startsWith('/registrieren/abschliessen'),403)
-        if (pfad!=='/registrieren') return weiter('/registrieren')
-        const datei=await dateiLesen('/registrieren.html',stagingseite)
-        const inhalt=testbetrieb?datei.inhalt.toString().replace('href="/api/bewerben">Jetzt bewerben','href="https://mitte.de/registrieren">Auf mitte.de bewerben'):datei.inhalt
-        return antwort(200,inhalt,datei.format)
+      // The public application has no access to account creation.
+      if (['/registrieren','/registrieren.html','/registrieren/'].includes(path) || path.startsWith('/registrieren/')) {
+        assertThat(isReadRequest && !path.startsWith('/registrieren/abschliessen'),403)
+        if (path!=='/registrieren') return next('/registrieren')
+        const file=await loadFile('/registrieren.html',stagingSite)
+        const content=testMode?file.inhalt.toString().replace('href="/api/bewerben">Jetzt bewerben','href="https://mitte.de/registrieren">Auf mitte.de bewerben'):file.inhalt
+        return reply(200,content,file.format)
       }
-      if (!anbieter) {
+      if (!provider) {
         res.setHeader('Retry-After','300')
-        return html(seite('Geschlossene Beta','<p>Wir richten den Zugang gerade ein. Bitte versuche es später erneut.</p>'),503)
+        return html(page('Geschlossene Beta','<p>Wir richten den Zugang gerade ein. Bitte versuche es später erneut.</p>'),503)
       }
-      // Nur Dateien aus dem öffentlichen Website-Ordner ausliefern. Medien brauchen keine Sitzung.
-      if (lesenAnfrage && unterseiten.has(pfad)) return weiter(pfad+'/'+url.search)
-      if (lesenAnfrage && !pfad.startsWith('/os/') && !pfad.startsWith('/api/') &&
-          (pfad.endsWith('/') || pfad.includes('.'))) {
-        const [datei,kontoWeb]=await Promise.all([
-          dateiLesen(pfad,stagingseite),pfad.endsWith('/') || pfad.endsWith('.html')?konto.sitzung(keks):null
+      // Serve only files from the public website folder. Media need no session.
+      if (isReadRequest && subpages.has(path)) return next(path+'/'+url.search)
+      if (isReadRequest && !path.startsWith('/os/') && !path.startsWith('/api/') &&
+          (path.endsWith('/') || path.includes('.'))) {
+        const [file,accountWeb]=await Promise.all([
+          loadFile(path,stagingSite),path.endsWith('/') || path.endsWith('.html')?account.sitzung(sessionCookie):null
         ])
-        pruefe(datei,404)
-        if (!datei.oeffentlich) return antwort(200,datei.inhalt,datei.format)
-        let seiteWeb=integrieren(datei.inhalt.toString(),kontoWeb,true,anschrift,pfad==='/')
-        if (pfad.startsWith('/statistik/')) {
-          seiteWeb=seiteWeb.replace('<script defer src="/statistik/aktualisieren.js"></script>','')
+        assertThat(file,404)
+        if (!file.oeffentlich) return reply(200,file.inhalt,file.format)
+        let pageWeb=integrate(file.inhalt.toString(),accountWeb,true,postalAddress,path==='/')
+        if (path.startsWith('/statistik/')) {
+          pageWeb=pageWeb.replace('<script defer src="/statistik/aktualisieren.js"></script>','')
             .replace('Stand vom ', 'Staging · Fester Stand vom ')
         }
-        return html(seiteWeb)
+        return html(pageWeb)
       }
-      if (pfad==='/api/sitzung' && method==='PUT') {
-        pruefe(await konto.verlaengern(keks,headers['x-mitte-profil'],headers['user-agent']),401)
-        res.setHeader('Set-Cookie',cookie('sitzung',keks,sitzungsdauer))
-        return antwort(204)
+      if (path==='/api/sitzung' && method==='PUT') {
+        assertThat(await account.extend(sessionCookie,headers['x-mitte-profil'],headers['user-agent']),401)
+        res.setHeader('Set-Cookie',cookie('sitzung',sessionCookie,sessionDuration))
+        return reply(204)
       }
-      if (pfad==='/api/passkeys/anmelden') {
-        pruefe(method==='PUT')
-        // Automatische Passkey-Vorschläge senden kein Ziel. Nur der Knopf
-        // für dieses iPhone fordert eine dafür gebundene Abfrage an.
+      if (path==='/api/passkeys/anmelden') {
+        assertThat(method==='PUT')
+        // Automatic passkey suggestions send no target. Only the button
+        // for this iPhone requests a challenge bound to it.
         let iphone
-        if (mobil && vorstufe && headers['content-type']?.split(';')[0]==='application/json') {
-          const inhalt=await lesen(req,1024)
-          if (inhalt) {
-            let daten
-            try { daten=JSON.parse(inhalt) } catch { pruefe(false) }
-            if (daten?.iphone) iphone=await mobil.anmeldeziel(daten.iphone,vorstufe)
+        if (mobile && preliminary && headers['content-type']?.split(';')[0]==='application/json') {
+          const content=await read(req,1024)
+          if (content) {
+            let data
+            try { data=JSON.parse(content) } catch { assertThat(false) }
+            if (data?.iphone) iphone=await mobile.anmeldeziel(data.iphone,preliminary)
           }
         }
-        const {optionen,vorstufe:abfrage}=await konto.passkeyBeginnen(ip,iphone,vorstufe)
-        // Passkey-Vorschläge dürfen einen bereits angeforderten App-Code nicht verdrängen.
-        res.setHeader('Set-Cookie',cookie('passkey',abfrage,300))
-        return json(optionen)
+        const {optionen: options,vorstufe:query}=await account.beginPasskey(ip,iphone,preliminary)
+        // Passkey suggestions must not displace an app code that was already requested.
+        res.setHeader('Set-Cookie',cookie('passkey',query,300))
+        return json(options)
       }
-      if (pfad==='/api/termine/kalenderantwort') {
-        pruefe(terminSenden && terminschluessel?.length>=32,404)
-        pruefe(method==='POST' && headers['content-type']?.split(';')[0]==='application/json',400)
-        let post
-        try { post=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
-        await kalenderpost(pool,post,terminschluessel,passkeys.ursprung)
-        return antwort(204)
+      if (path==='/api/termine/kalenderantwort') {
+        assertThat(sendEvent && eventKey?.length>=32,404)
+        assertThat(method==='POST' && headers['content-type']?.split(';')[0]==='application/json',400)
+        let mails
+        try { mails=JSON.parse(await read(req,4096)) } catch { assertThat(false) }
+        await calendarMail(pool,mails,eventKey,passkeys.ursprung)
+        return reply(204)
       }
-      const profil=await konto.sitzung(keks)
-      if (pfad==='/api/sitzung' && lesenAnfrage) return json({id:profil?.id||0})
-      if (pfad==='/api/bewerben' || pfad.startsWith('/api/bewerben/')) {
-        pruefe(!testbetrieb,403)
-        if (lesenAnfrage && ['/api/bewerben','/api/bewerben/antwort'].includes(pfad)) {
+      const profile=await account.sitzung(sessionCookie)
+      if (path==='/api/sitzung' && isReadRequest) return json({id:profile?.id||0})
+      if (path==='/api/bewerben' || path.startsWith('/api/bewerben/')) {
+        assertThat(!testMode,403)
+        if (isReadRequest && ['/api/bewerben','/api/bewerben/antwort'].includes(path)) {
           res.setHeader('Referrer-Policy','no-referrer')
-          return html(bewerbungsseite(pfad.endsWith('/antwort')))
+          return html(applicationPage(path.endsWith('/antwort')))
         }
-        pruefe(method==='POST')
-        if (pfad==='/api/bewerben/einreichen') {
-          pruefe(headers['content-type']?.startsWith('multipart/form-data'))
-          const beleg=headers['x-mitte-bewerbung']
-          post.freigabe(beleg)
-          await post.einreichen(Object.fromEntries(await profilFormular(req)),beleg)
+        assertThat(method==='POST')
+        if (path==='/api/bewerben/einreichen') {
+          assertThat(headers['content-type']?.startsWith('multipart/form-data'))
+          const receipt=headers['x-mitte-bewerbung']
+          mails.freigabe(receipt)
+          await mails.einreichen(Object.fromEntries(await profileForm(req)),receipt)
         } else {
-          pruefe(headers['content-type']?.split(';')[0]==='application/json')
+          assertThat(headers['content-type']?.split(';')[0]==='application/json')
           let f
-          try { f=JSON.parse(await lesen(req,pfad==='/api/bewerben/post'?192*1024:pfad==='/api/bewerben/antwort'?128*1024:2048)) } catch { pruefe(false) }
-          if (pfad==='/api/bewerben/code') await post.codeSenden(f?.mail,ip)
-          else if (pfad==='/api/bewerben/pruefen') return json({beleg:post.bestaetigen(f)})
-          else if (pfad==='/api/bewerben/antwort') await post.antwort(f)
-          else if (pfad==='/api/bewerben/post') await post.empfangen(f)
-          else pruefe(false,404)
+          try { f=JSON.parse(await read(req,path==='/api/bewerben/post'?192*1024:path==='/api/bewerben/antwort'?128*1024:2048)) } catch { assertThat(false) }
+          if (path==='/api/bewerben/code') await mails.sendCode(f?.mail,ip)
+          else if (path==='/api/bewerben/pruefen') return json({beleg:mails.bestaetigen(f)})
+          else if (path==='/api/bewerben/antwort') await mails.antwort(f)
+          else if (path==='/api/bewerben/post') await mails.empfangen(f)
+          else assertThat(false,404)
         }
-        return antwort(204)
+        return reply(204)
       }
-      if (pfad.startsWith('/api/')) {
-        pruefe(profil,401)
-        if (headers['x-mitte-profil'] || method==='PUT') pruefe(headers['x-mitte-profil']===String(profil.id),401)
-        if (!profil.eingewilligt && !eigeneWege.has(pfad) && !abmeldepfad.test(pfad) && !passkeypfad.test(pfad)) {
-          // Keine Beiträge, Postfachdaten oder Mitgliederliste vor dem persönlichen Ja.
-          if (pfad==='/api/stand' && lesenAnfrage) {
-            res.setHeader('X-Mitte-Oberflaeche',oberflaechenVersion)
-            return antwort(412,JSON.stringify({nurKonto:{id:profil.id,mail:profil.mail,verwaltung:profil.verwaltung,testbetrieb}}),'application/json; charset=utf-8')
+      if (path.startsWith('/api/')) {
+        assertThat(profile,401)
+        if (headers['x-mitte-profil'] || method==='PUT') assertThat(headers['x-mitte-profil']===String(profile.id),401)
+        if (!profile.eingewilligt && !ownRoutes.has(path) && !signOutPath.test(path) && !passkeyPath.test(path)) {
+          // No posts, mailbox data, or member list before the personal yes.
+          if (path==='/api/stand' && isReadRequest) {
+            res.setHeader('X-Mitte-Oberflaeche',interfacesVersion)
+            return reply(412,JSON.stringify({nurKonto:{id:profile.id,mail:profile.mail,verwaltung:profile.verwaltung,testbetrieb: testMode}}),'application/json; charset=utf-8')
           }
-          pruefe(false,412)
+          assertThat(false,412)
         }
-        if (pfad==='/api/teilnahme') {
-          pruefe(headers['x-mitte-profil']===String(profil.id),401)
+        if (path==='/api/teilnahme') {
+          assertThat(headers['x-mitte-profil']===String(profile.id),401)
           if (method==='GET') {
-            const {rows:[k]}=await pool.query('SELECT teilnahme FROM mitte.konto WHERE id=$1',[profil.id])
-            return json({fassung,wortlaut,stand:k.teilnahme?.meinungen?.at(-1)??null})
+            const {rows:[k]}=await pool.query('SELECT teilnahme FROM mitte.konto WHERE id=$1',[profile.id])
+            return json({fassung: revision,wortlaut: wording,stand:k.teilnahme?.meinungen?.at(-1)??null})
           }
-          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
-          konto.begrenzen('teilnahme'+profil.id,10)
+          assertThat(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          account.limit('teilnahme'+profile.id,10)
           let f
-          try { f=JSON.parse(await lesen(req,1024)) } catch { pruefe(false) }
-          const entscheidung=await teilnahmeAendern(pool,profil,f)
-          if (entscheidung.aktiv===false) online.entfernen(profil.id)
-          return json(entscheidung)
+          try { f=JSON.parse(await read(req,1024)) } catch { assertThat(false) }
+          const decision=await changeParticipation(pool,profile,f)
+          if (decision.aktiv===false) online.entfernen(profile.id)
+          return json(decision)
         }
-        const anhang=/^\/api\/meldungen\/([a-f0-9-]{36})\/(aufnahme|[a-f0-9]{16})$/.exec(pfad)
-        if (anhang && lesenAnfrage) {
-          const datei=await pruefdatei(pool,profil,anhang[1],anhang[2],live)
+        const attachment=/^\/api\/meldungen\/([a-f0-9-]{36})\/(aufnahme|[a-f0-9]{16})$/.exec(path)
+        if (attachment && isReadRequest) {
+          const file=await checkFile(pool,profile,attachment[1],attachment[2],live)
           res.setHeader('Cache-Control','private, no-store')
-          if (datei.aufnahme) {
-            pruefe(aufzeichnung,404)
-            return await aufzeichnung.pruefen(datei.aufnahme,req,res)
+          if (file.aufnahme) {
+            assertThat(trace,404)
+            return await trace.pruefen(file.aufnahme,req,res)
           }
-          return mediumSenden(req,res,datei.format,await speicher.lesen(datei.pfad))
+          return sendMedium(req,res,file.format,await storage.lesen(file.pfad))
         }
-        if (pfad==='/api/meldungen') {
-          pruefe(headers['x-mitte-profil']===String(profil.id),401)
-          if (method==='GET') return json(await meldungenLesen(pool,profil,live,url.searchParams.get('fall')))
-          pruefe(method==='PUT',405)
-          pruefe(headers['content-type']?.split(';')[0]==='application/json')
-          konto.begrenzen('meldungen'+profil.id,30)
+        if (path==='/api/meldungen') {
+          assertThat(headers['x-mitte-profil']===String(profile.id),401)
+          if (method==='GET') return json(await readReports(pool,profile,live,url.searchParams.get('fall')))
+          assertThat(method==='PUT',405)
+          assertThat(headers['content-type']?.split(';')[0]==='application/json')
+          account.limit('meldungen'+profile.id,30)
           let f
-          try { f=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
-          if (testbetrieb && sicher && f?.aktion==='melden' && !await meldeschutzBereit()) {
-            return antwort(503,'Der Schutz auf mitte.de ist noch nicht bestätigt.')
+          try { f=JSON.parse(await read(req,4096)) } catch { assertThat(false) }
+          if (testMode && secure && f?.aktion==='melden' && !await reportGuardReady()) {
+            return reply(503,'Der Schutz auf mitte.de ist noch nicht bestätigt.')
           }
-          return json(await meldungBearbeiten(pool,profil,f,live))
+          return json(await editStatusMessage(pool,profile,f,live))
         }
-        if (pfad==='/api/anwesenheit') {
-          pruefe(headers['x-mitte-profil']===String(profil.id),401)
-          pruefe(method==='GET' || method==='PUT',405)
-          if (method==='PUT') online.melden(profil.id)
+        if (path==='/api/anwesenheit') {
+          assertThat(headers['x-mitte-profil']===String(profile.id),401)
+          assertThat(method==='GET' || method==='PUT',405)
+          if (method==='PUT') online.melden(profile.id)
           return json(online.liste())
         }
-        if (pfad==='/api/morgen' && lesenAnfrage) return json(await morgenueberblick(pool))
-        if (pfad==='/api/sitzungen' && lesenAnfrage) return json(await konto.sitzungen(profil))
-        const beenden=abmeldepfad.exec(pfad)
-        if (beenden && method==='PUT') {
-          await konto.beenden(profil,beenden[1])
-          return antwort(204)
+        if (path==='/api/morgen' && isReadRequest) return json(await morningOverview(pool))
+        if (path==='/api/sitzungen' && isReadRequest) return json(await account.sitzungen(profile))
+        const finish=signOutPath.exec(path)
+        if (finish && method==='PUT') {
+          await account.beenden(profile,finish[1])
+          return reply(204)
         }
-        if (pfad==='/api/sicherheit') {
-          pruefe(!testbetrieb,403)
-          if (lesenAnfrage) return json(await konto.hilfsdienst.stand(profil.eingewilligt?profil:{...profil,verwaltung:false}))
-          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+        if (path==='/api/sicherheit') {
+          assertThat(!testMode,403)
+          if (isReadRequest) return json(await account.hilfsdienst.stand(profile.eingewilligt?profile:{...profile,verwaltung:false}))
+          assertThat(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
           let f
-          try { f=JSON.parse(await lesen(req,32768)) } catch { pruefe(false) }
-          if (!profil.eingewilligt) pruefe(['loeschen','wechsel','codes'].includes(f?.aktion),412)
+          try { f=JSON.parse(await read(req,32768)) } catch { assertThat(false) }
+          if (!profile.eingewilligt) assertThat(['loeschen','wechsel','codes'].includes(f?.aktion),412)
           if (f?.aktion==='loeschen') {
-            pruefe(!profil.verwaltung && f.geprueft===true,403)
-            konto.begrenzen('sicherheit'+profil.id,12)
-            await konto.passkeys.bestaetigen(profil,f,false)
-            const geaendert=await loeschen(profil,f.aufnahmenLoeschen)
-            online.entfernen(profil.id)
-            if (empfang) await Promise.all(geaendert.filter(([t])=>!!t.live===live)
-              .map(([alt,neu])=>empfang.abgleichen(alt,neu).catch(()=>console.warn('Videoraum nach Kontolöschung noch nicht abgeglichen.'))))
-            void terminSenden?.()
-            await konto.hilfsdienst.melden(profil.mail,'Dein MITTE-Konto wurde gelöscht',
+            assertThat(!profile.verwaltung && f.geprueft===true,403)
+            account.limit('sicherheit'+profile.id,12)
+            await account.passkeys.bestaetigen(profile,f,false)
+            const changed=await remove(profile,f.aufnahmenLoeschen)
+            online.entfernen(profile.id)
+            if (receiver) await Promise.all(changed.filter(([t])=>!!t.live===live)
+              .map(([old,fresh])=>receiver.sync(old,fresh).catch(()=>console.warn('Videoraum nach Kontolöschung noch nicht abgeglichen.'))))
+            void sendEvent?.()
+            await account.hilfsdienst.melden(profile.mail,'Dein MITTE-Konto wurde gelöscht',
               'Dein Profil und deine Zugänge sind entfernt. Deine Beiträge bleiben ohne deinen Namen erhalten. In Sicherungen können deine Angaben noch rund 31 Tage stehen.',false,true)
             res.setHeader('Set-Cookie',cookie('sitzung','',0))
             return json({ziel:'/anmelden?geloescht=1'})
           }
           if (f?.aktion==='wechsel') {
-            const v=await konto.hilfsdienst.geraet(profil,f)
-            res.setHeader('Set-Cookie',cookie('anmeldung',konto.tauschMerken(v),300))
+            const v=await account.hilfsdienst.geraet(profile,f)
+            res.setHeader('Set-Cookie',cookie('anmeldung',account.rememberSwap(v),300))
             return json({ziel:'/zweiter-faktor'})
           }
-          return json(await konto.hilfsdienst.verwalten(profil,f))
+          return json(await account.hilfsdienst.verwalten(profile,f))
         }
-        if (pfad==='/api/passkeys' && lesenAnfrage) return json(await konto.passkeys.liste(profil))
-        const passkey=passkeypfad.exec(pfad)
+        if (path==='/api/passkeys' && isReadRequest) return json(await account.passkeys.liste(profile))
+        const passkey=passkeyPath.exec(path)
         if (passkey) {
-          pruefe(!testbetrieb,403)
-          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
-          let felder
-          try { felder=JSON.parse(await lesen(req,32768)) } catch { pruefe(false) }
-          const [,nummer,aenderung,schritt]=passkey
-          if (schritt==='pruefung' || schritt==='vorbereiten') return json(await konto.passkeys[schritt](profil))
-          if (schritt==='einrichten') {
-            const neu=await konto.passkeys.einrichten(profil,felder)
-            await konto.hilfsdienst.melden(profil.mail,'Neuer Passkey für MITTE','Ein neuer Passkey wurde für dein Konto eingerichtet. Du kannst ihn unter „Sicherheit“ verwalten.')
-            return json(neu)
+          assertThat(!testMode,403)
+          assertThat(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let fields
+          try { fields=JSON.parse(await read(req,32768)) } catch { assertThat(false) }
+          const [,number,change,step]=passkey
+          if (step==='pruefung' || step==='vorbereiten') return json(await account.passkeys[step](profile))
+          if (step==='einrichten') {
+            const fresh=await account.passkeys.einrichten(profile,fields)
+            await account.hilfsdienst.melden(profile.mail,'Neuer Passkey für MITTE','Ein neuer Passkey wurde für dein Konto eingerichtet. Du kannst ihn unter „Sicherheit“ verwalten.')
+            return json(fresh)
           }
-          if (schritt==='bestaetigen') await konto.passkeys.bestaetigen(profil,felder)
-          else if (aenderung==='benennen') await konto.passkeys.benennen(profil,nummer,felder?.name)
+          if (step==='bestaetigen') await account.passkeys.bestaetigen(profile,fields)
+          else if (change==='benennen') await account.passkeys.benennen(profile,number,fields?.name)
           else {
-            await konto.passkeys.entfernen(profil,nummer)
-            await konto.hilfsdienst.melden(profil.mail,'Passkey entfernt','Ein Passkey wurde aus deinem Konto entfernt. Prüfe bei einem Geräteverlust auch deine angemeldeten Geräte.')
+            await account.passkeys.entfernen(profile,number)
+            await account.hilfsdienst.melden(profile.mail,'Passkey entfernt','Ein Passkey wurde aus deinem Konto entfernt. Prüfe bei einem Geräteverlust auch deine angemeldeten Geräte.')
           }
-          return antwort(204)
+          return reply(204)
         }
-        const mitschnitt=/^\/api\/termine\/([a-f0-9-]{36})\/aufnahme(?:\/([a-f0-9-]{36})\.mp4)?$/.exec(pfad)
-        if (mitschnitt) {
-          pruefe(aufzeichnung,404)
-          const t=await termine.raum(mitschnitt[1])
-          pruefe(t,404)
-          if (mitschnitt[2]) {
-            pruefe(lesenAnfrage,405)
-            return await aufzeichnung.senden(t,profil,mitschnitt[2],req,res,url.searchParams.get('download')==='1')
+        const capture=/^\/api\/termine\/([a-f0-9-]{36})\/aufnahme(?:\/([a-f0-9-]{36})\.mp4)?$/.exec(path)
+        if (capture) {
+          assertThat(trace,404)
+          const t=await events.raum(capture[1])
+          assertThat(t,404)
+          if (capture[2]) {
+            assertThat(isReadRequest,405)
+            return await trace.senden(t,profile,capture[2],req,res,url.searchParams.get('download')==='1')
           }
-          const gast=empfang.zugelassen(t,profil.id)
-          if (lesenAnfrage) return json(await aufzeichnung.zeigen(t,profil.id,gast))
-          pruefe(method==='POST',405)
-          pruefe(headers['x-mitte-profil']===String(profil.id),401)
-          pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
-          let befehl
-          try { befehl=JSON.parse(await lesen(req,512)) } catch { pruefe(false) }
-          if (befehl?.aktion==='starten') konto.begrenzen('aufnahme:'+profil.id,12)
-          return json(await aufzeichnung.bearbeiten(t,profil,befehl,gast))
+          const guest=receiver.admitted(t,profile.id)
+          if (isReadRequest) return json(await trace.zeigen(t,profile.id,guest))
+          assertThat(method==='POST',405)
+          assertThat(headers['x-mitte-profil']===String(profile.id),401)
+          assertThat(headers['content-type']?.split(';')[0]==='application/json',415)
+          let command
+          try { command=JSON.parse(await read(req,512)) } catch { assertThat(false) }
+          if (command?.aktion==='starten') account.limit('aufnahme:'+profile.id,12)
+          return json(await trace.bearbeiten(t,profile,command,guest))
         }
-        if (lokalpost && pfad==='/api/termine/testpost') {
-          pruefe(lesenAnfrage || method==='POST',405)
-          mailvorschau(res)
-          await terminSenden.warten()
-          return await versand.testpost({profil,url,html,antwort,weiter,res,formular:lesenAnfrage?null:new URLSearchParams(await lesen(req,512))})
+        if (localMail && path==='/api/termine/testpost') {
+          assertThat(isReadRequest || method==='POST',405)
+          mailPreview(res)
+          await sendEvent.warten()
+          return await delivery.testpost({profil: profile,url,html,antwort: reply,weiter: next,res,formular:isReadRequest?null:new URLSearchParams(await read(req,512))})
         }
-        const anruf=anrufpfad.exec(pfad)
-        if (anruf) {
-          pruefe(direkt,404)
-          pruefe(headers['x-mitte-profil']===String(profil.id),401)
-          const [,id,teil]=anruf
+        const call=callPath.exec(path)
+        if (call) {
+          assertThat(direct,404)
+          assertThat(headers['x-mitte-profil']===String(profile.id),401)
+          const [,id,part]=call
           if (method==='POST') {
-            if (teil==='einlass') return json(await direkt.einlass(id,profil))
-            if (teil==='beenden') return json(direkt.beenden(id,profil.id))
-            pruefe(!id,405)
-            pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
-            let befehl
-            try { befehl=JSON.parse(await lesen(req,128)) } catch { pruefe(false) }
-            konto.begrenzen('anruf:'+profil.id,30)
-            return json(await direkt.starten(profil,befehl?.an))
+            if (part==='einlass') return json(await direct.einlass(id,profile))
+            if (part==='beenden') return json(direct.beenden(id,profile.id))
+            assertThat(!id,405)
+            assertThat(headers['content-type']?.split(';')[0]==='application/json',415)
+            let command
+            try { command=JSON.parse(await read(req,128)) } catch { assertThat(false) }
+            account.limit('anruf:'+profile.id,30)
+            return json(await direct.starten(profile,command?.an))
           }
-          pruefe(!teil && lesenAnfrage,405)
-          if (id) return json(direkt.stand(id,profil.id))
-          const abbruch=new AbortController()
-          res.once('close',()=>abbruch.abort())
-          const stand=await direkt.eingehend(profil.id,url.searchParams.get('kennt'),abbruch.signal)
-          if (abbruch.signal.aborted) return
-          // Während des Wartens kann die Sitzung beendet oder das Konto gesperrt worden sein.
-          const aktuell=await konto.sitzung(keks)
-          pruefe(aktuell?.id===profil.id,401)
-          pruefe(aktuell.eingewilligt,412)
-          return json(stand)
+          assertThat(!part && isReadRequest,405)
+          if (id) return json(direct.stand(id,profile.id))
+          const abort=new AbortController()
+          res.once('close',()=>abort.abort())
+          const state=await direct.incoming(profile.id,url.searchParams.get('kennt'),abort.signal)
+          if (abort.signal.aborted) return
+          // The session may have been ended or the account blocked while waiting.
+          const current=await account.sitzung(sessionCookie)
+          assertThat(current?.id===profile.id,401)
+          assertThat(current.eingewilligt,412)
+          return json(state)
         }
-        const termin=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|wartebereich|vorschau|kalender\.ics))?)?$/.exec(pfad)
-        if (termin && termine) {
-          const [,id,teil]=termin
-          if (lesenAnfrage) {
-            if (!id) return json(await termine.liste(profil.id))
-            const t=await termine.holen(id,profil.id)
-            if (teil==='vorschau') {
+        const event=/^\/api\/termine(?:\/([a-f0-9-]{36})(?:\/(einlass|wartebereich|vorschau|kalender\.ics))?)?$/.exec(path)
+        if (event && events) {
+          const [,id,part]=event
+          if (isReadRequest) {
+            if (!id) return json(await events.liste(profile.id))
+            const t=await events.holen(id,profile.id)
+            if (part==='vorschau') {
               const {rows:[person]}=await pool.query('SELECT name FROM mitte.konto WHERE id=$1 AND aktiv',[t.von])
-              mailvorschau(res)
-              return html(terminVorschau(t,passkeys.ursprung,person?.name??'Ein Mitglied',profil.id))
+              mailPreview(res)
+              return html(eventPreview(t,passkeys.ursprung,person?.name??'Ein Mitglied',profile.id))
             }
             const {rows}=await pool.query('SELECT id,name,mail FROM mitte.konto WHERE id=ANY($1::int[]) AND aktiv AND uid IS NOT NULL',[t.kreis])
-            if (teil==='kalender.ics') {
-              const eintrag=t.von===profil.id && !t.abgesagt && url.searchParams.get('eintrag')==='1'
+            if (part==='kalender.ics') {
+              const entry=t.von===profile.id && !t.abgesagt && url.searchParams.get('eintrag')==='1'
               res.setHeader('Content-Disposition','attachment; filename="mitte.ics"')
-              const rueckweg=kalenderweg(t,profil.id,profil.mail,terminschluessel,passkeys.ursprung)
-              return antwort(200,kalender(t,passkeys.ursprung,profil.mail,profil.id,rueckweg,eintrag,rows),'text/calendar; charset=utf-8'+(eintrag?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
+              const returnPath=calendarRoute(t,profile.id,profile.mail,eventKey,passkeys.ursprung)
+              return reply(200,calendar(t,passkeys.ursprung,profile.mail,profile.id,returnPath,entry,rows),'text/calendar; charset=utf-8'+(entry?'':'; method='+(t.abgesagt?'CANCEL':'REQUEST')))
             }
-            pruefe(!teil,405)
+            assertThat(!part,405)
             return json({...t,teilnehmerMails:Object.fromEntries(rows.map(p=>[p.id,p.mail]))})
           }
-          pruefe(headers['x-mitte-profil']===String(profil.id),401)
-          if (teil==='wartebereich' && method==='POST') {
-            pruefe(empfang,404)
-            pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
-            let befehl
-            try { befehl=JSON.parse(await lesen(req,512)) } catch { pruefe(false) }
-            if (befehl?.aktion==='anfragen') konto.begrenzen('einlass:'+profil.id,12)
-            if (befehl?.aktion==='beitreten') await aufzeichnung?.einlassPruefen(id,url.searchParams.get('aufnahme')==='zugestimmt')
-            return json(await empfang.bearbeiten(id,profil,befehl))
+          assertThat(headers['x-mitte-profil']===String(profile.id),401)
+          if (part==='wartebereich' && method==='POST') {
+            assertThat(receiver,404)
+            assertThat(headers['content-type']?.split(';')[0]==='application/json',415)
+            let command
+            try { command=JSON.parse(await read(req,512)) } catch { assertThat(false) }
+            if (command?.aktion==='anfragen') account.limit('einlass:'+profile.id,12)
+            if (command?.aktion==='beitreten') await trace?.checkAdmission(id,url.searchParams.get('aufnahme')==='zugestimmt')
+            return json(await receiver.bearbeiten(id,profile,command))
           }
-          if (teil==='einlass' && method==='POST') {
-            const t=await termine.holen(id,profil.id)
-            await aufzeichnung?.einlassPruefen(id,url.searchParams.get('aufnahme')==='zugestimmt')
-            return json(await einlass(t,profil,konferenz))
+          if (part==='einlass' && method==='POST') {
+            const t=await events.holen(id,profile.id)
+            await trace?.checkAdmission(id,url.searchParams.get('aufnahme')==='zugestimmt')
+            return json(await admission(t,profile,conference))
           }
-          pruefe(!teil && method===(id?'PUT':'POST'),405)
-          pruefe(headers['content-type']?.split(';')[0]==='application/json',415)
-          const inhalt=await lesen(req,16384)
-          let befehl
-          try { befehl=JSON.parse(inhalt) } catch { pruefe(false) }
-          pruefe(konferenz || befehl?.ort?.art!=='livekit',409)
-          const benachrichtigen=befehl?.perMail===true && !['antwort','teilnahme','ausblenden'].includes(befehl.aktion)
-          if (benachrichtigen) {
-            pruefe(terminSenden && versand.produktiv(),409)
-            konto.begrenzen('terminmail:'+profil.id,20)
-            delete befehl.perMail
+          assertThat(!part && method===(id?'PUT':'POST'),405)
+          assertThat(headers['content-type']?.split(';')[0]==='application/json',415)
+          const content=await read(req,16384)
+          let command
+          try { command=JSON.parse(content) } catch { assertThat(false) }
+          assertThat(conference || command?.ort?.art!=='livekit',409)
+          const notify=command?.perMail===true && !['antwort','teilnahme','ausblenden'].includes(command.aktion)
+          if (notify) {
+            assertThat(sendEvent && delivery.productive(),409)
+            account.limit('terminmail:'+profile.id,20)
+            delete command.perMail
           }
-          const vorher=id && empfang && (befehl?.gaeste || ['festlegen','absagen'].includes(befehl?.aktion))?await termine.holen(id,profil.id):null
-          const gespeichert=await termine.schreiben(id,befehl,profil,benachrichtigen)
-          if (vorher) await empfang.abgleichen(vorher,gespeichert)
-          if (benachrichtigen) void terminSenden()
-          return json(gespeichert)
+          const before=id && receiver && (command?.gaeste || ['festlegen','absagen'].includes(command?.aktion))?await events.holen(id,profile.id):null
+          const saved=await events.schreiben(id,command,profile,notify)
+          if (before) await receiver.sync(before,saved)
+          if (notify) void sendEvent()
+          return json(saved)
         }
-        const umfrage=umfrageOrt(pfad)
-        if (umfrage) {
-          let befehl
-          if (!lesenAnfrage) {
-            pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
-            try { befehl=JSON.parse(await lesen(req,2048)) } catch { pruefe(false) }
+        const poll=pollPlace(path)
+        if (poll) {
+          let command
+          if (!isReadRequest) {
+            assertThat(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+            try { command=JSON.parse(await read(req,2048)) } catch { assertThat(false) }
           }
-          alteAuswahlEntfernen(befehl)
-          return json(await umfrageErgebnis(pool,profil,umfrage.id,befehl,umfrage.bereich,umfrage.nr))
+          removeOldSelection(command)
+          return json(await pollResult(pool,profile,poll.id,command,poll.bereich,poll.nr))
         }
-        if (pfad==='/api/persoenlich') {
-          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
-          let felder
-          try { felder=JSON.parse(await lesen(req,4096)) } catch { pruefe(false) }
-          pruefe(!testbetrieb || testpost || felder?.art!=='mail',403)
-          return json(await persoenlichSpeichern(pool,profil,felder))
+        if (path==='/api/persoenlich') {
+          assertThat(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let fields
+          try { fields=JSON.parse(await read(req,4096)) } catch { assertThat(false) }
+          assertThat(!testMode || testMail || fields?.art!=='mail',403)
+          return json(await savePersonal(pool,profile,fields))
         }
-        if (pfad==='/api/mailvorschau') {
-          pruefe(!testbetrieb || testpost,403)
-          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
-          let felder
-          try { felder=JSON.parse(await lesen(req,128)) } catch { pruefe(false) }
-          return json(await vorschauSpeichern(pool,profil,felder?.aktiv))
+        if (path==='/api/mailvorschau') {
+          assertThat(!testMode || testMail,403)
+          assertThat(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let fields
+          try { fields=JSON.parse(await read(req,128)) } catch { assertThat(false) }
+          return json(await savePreview(pool,profile,fields?.aktiv))
         }
-        if (pfad==='/api/profil') {
-          pruefe(method==='PUT' && headers['content-type']?.startsWith('multipart/form-data;'))
-          const aenderung=await profilAenderung(req)
-          if (aenderung.fehler) return antwort(400,aenderung.fehler)
-          return json(await profilSpeichern(pool,profil,aenderung,speicher))
+        if (path==='/api/profil') {
+          assertThat(method==='PUT' && headers['content-type']?.startsWith('multipart/form-data;'))
+          const change=await profileChange(req)
+          if (change.fehler) return reply(400,change.fehler)
+          return json(await saveProfile(pool,profile,change,storage))
         }
-        if (pfad==='/api/einladungslink') {
-          pruefe(!testbetrieb || testpost,403)
-          pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
-          pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
-          const felder=new URLSearchParams(await lesen(req,256))
-          return json(await eigenerLink(pool,profil,links,felder.get('ersetzen')))
+        if (path==='/api/einladungslink') {
+          assertThat(!testMode || testMail,403)
+          assertThat(method==='POST' && headers['x-mitte-profil']===String(profile.id),403)
+          assertThat(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
+          const fields=new URLSearchParams(await read(req,256))
+          return json(await ownLink(pool,profile,links,fields.get('ersetzen')))
         }
-        if (pfad==='/api/einladung') {
-          if (lesenAnfrage) {
-            mailvorschau(res)
-            return html(einladung(links,profil.name).html)
+        if (path==='/api/einladung') {
+          if (isReadRequest) {
+            mailPreview(res)
+            return html(invitation(links,profile.name).html)
           }
-          pruefe(!testbetrieb || testpost,403)
-          pruefe(method==='POST' && headers['x-mitte-profil']===String(profil.id),403)
-          pruefe(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
-          await konto.einladen(profil,new URLSearchParams(await lesen(req,2048)).get('mail'))
-          return antwort(204)
+          assertThat(!testMode || testMail,403)
+          assertThat(method==='POST' && headers['x-mitte-profil']===String(profile.id),403)
+          assertThat(headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
+          await account.einladen(profile,new URLSearchParams(await read(req,2048)).get('mail'))
+          return reply(204)
         }
-        if (pfad==='/api/bewerbungen/vorschau') {
-          pruefe(!testbetrieb && method==='POST',403)
-          const f=new URLSearchParams(await lesen(req,256*1024))
-          pruefe(f.get('profil')===String(profil.id),403)
-          let daten
-          try { daten=JSON.parse(f.get('inhalt')) } catch { pruefe(false) }
-          const vorschau=await post.senden(profil,daten,true)
-          mailvorschau(res)
-          return html(vorschau)
+        if (path==='/api/bewerbungen/vorschau') {
+          assertThat(!testMode && method==='POST',403)
+          const f=new URLSearchParams(await read(req,256*1024))
+          assertThat(f.get('profil')===String(profile.id),403)
+          let data
+          try { data=JSON.parse(f.get('inhalt')) } catch { assertThat(false) }
+          const preview=await mails.senden(profile,data,true)
+          mailPreview(res)
+          return html(preview)
         }
-        if (pfad==='/api/bewerbungen/mcp') {
-          pruefe(!testbetrieb && headers['x-mitte-profil']===String(profil.id),403)
-          let daten
-          if (!lesenAnfrage) {
-            pruefe(method==='PUT' && headers['content-type']==='application/json')
-            try { daten=JSON.parse(await lesen(req,128*1024)) } catch (fehler) { pruefe(false,fehler.status||400) }
+        if (path==='/api/bewerbungen/mcp') {
+          assertThat(!testMode && headers['x-mitte-profil']===String(profile.id),403)
+          let data
+          if (!isReadRequest) {
+            assertThat(method==='PUT' && headers['content-type']==='application/json')
+            try { data=JSON.parse(await read(req,128*1024)) } catch (error) { assertThat(false,error.status||400) }
           }
-          return json(await bewerbung.mcp(profil,url.searchParams.get('id'),daten,url.searchParams.get('app')))
+          return json(await application.mcp(profile,url.searchParams.get('id'),data,url.searchParams.get('app')))
         }
-        if (pfad==='/api/bewerbungen') {
-          pruefe(!testbetrieb,403)
-          if (lesenAnfrage) {
+        if (path==='/api/bewerbungen') {
+          assertThat(!testMode,403)
+          if (isReadRequest) {
             const id=url.searchParams.get('id')
-            return json(id===null?await bewerbung.liste(profil):await bewerbung.einzeln(profil,id))
+            return json(id===null?await application.liste(profile):await application.single(profile,id))
           }
-          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
-          let felder
-          try { felder=JSON.parse(await lesen(req,192*1024)) } catch (fehler) { pruefe(false,fehler.status||400) }
-          return json(await bewerbung.ausfuehren(profil,felder))
+          assertThat(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          let fields
+          try { fields=JSON.parse(await read(req,192*1024)) } catch (error) { assertThat(false,error.status||400) }
+          return json(await application.run(profile,fields))
         }
-        if (pfad==='/api/stand') {
-          if (lesenAnfrage) {
-            res.setHeader('X-Mitte-Oberflaeche',oberflaechenVersion)
-            const seit=url.searchParams.get('seit')
-            const privat=url.searchParams.get('privat')
-            const geaendert=privat!==null && profil.privat!==privat
-            const nurPost=url.searchParams.get('posteingang')==='1'
-            const stand=await laden(pool,profil,geaendert?null:seit,versand,nurPost,live)
-            if (nurPost) return stand?json(stand):antwort(204)
-            if (stand && url.searchParams.get('abgleich')==='1') abgleichen(stand,seit)
-            if (stand?.profil && speicher?.pruefen) stand.profil.virenpruefung=vorschau?'lokal':'aktiv'
-            if (stand && vorschau) {
-              stand.profil.konferenz=konferenz?(konferenz.lokal?'lokal':'cloud'):'fehlt'
-              if (lokalpost) Object.assign(stand.profil,{terminversand:true,terminTestpost:true})
+        if (path==='/api/stand') {
+          if (isReadRequest) {
+            res.setHeader('X-Mitte-Oberflaeche',interfacesVersion)
+            const since=url.searchParams.get('seit')
+            const isPrivate=url.searchParams.get('privat')
+            const changed=isPrivate!==null && profile.privat!==isPrivate
+            const onlyMail=url.searchParams.get('posteingang')==='1'
+            const state=await load(pool,profile,changed?null:since,delivery,onlyMail,live)
+            if (onlyMail) return state?json(state):reply(204)
+            if (state && url.searchParams.get('abgleich')==='1') sync(state,since)
+            if (state?.profil && storage?.pruefen) state.profil.virenpruefung=preview?'lokal':'aktiv'
+            if (state && preview) {
+              state.profil.konferenz=conference?(conference.lokal?'lokal':'cloud'):'fehlt'
+              if (localMail) Object.assign(state.profil,{terminversand:true,terminTestpost:true})
             }
-            if (stand && testbetrieb) stand.profil.testbetrieb=true
-            if (stand && aufzeichnung) stand.profil.aufnahmen=true
-            if (stand && (testbetrieb || live)) Object.assign(stand.profil,{terminversand:!!terminSenden && versand.produktiv(),konferenz:konferenz?'cloud':'fehlt'})
-            return stand?json(stand):antwort(204)
+            if (state && testMode) state.profil.testbetrieb=true
+            if (state && trace) state.profil.aufnahmen=true
+            if (state && (testMode || live)) Object.assign(state.profil,{terminversand:!!sendEvent && delivery.productive(),konferenz:conference?'cloud':'fehlt'})
+            return state?json(state):reply(204)
           }
-          pruefe(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
-          const inhalt=await lesen(req,40*1024*1024)
-          let paket
-          try { paket=JSON.parse(inhalt) } catch { pruefe(false) }
-          if (Array.isArray(paket?.bilder) && paket.bilder.some(b=>['pdf','video','md'].includes(medienart(b?.format)))) {
-            konto.begrenzen('dateipruefung:'+profil.id,60)
+          assertThat(method==='PUT' && headers['content-type']?.split(';')[0]==='application/json')
+          const content=await read(req,40*1024*1024)
+          let pkg
+          try { pkg=JSON.parse(content) } catch { assertThat(false) }
+          if (Array.isArray(pkg?.bilder) && pkg.bilder.some(b=>['pdf','video','md'].includes(mediaKind(b?.format)))) {
+            account.limit('dateipruefung:'+profile.id,60)
           }
-          alteAuswahlEntfernen(paket)
-          const stand=await speichern(pool,profil,paket,speicher,versand)
-          void senden?.()
-          return json(stand)
+          removeOldSelection(pkg)
+          const state=await save(pool,profile,pkg,storage,delivery)
+          void send?.()
+          return json(state)
         }
-        if (lesenAnfrage && /^\/api\/bilder\/[a-f0-9]{16}$/.test(pfad)) {
-          const bild=await bildLesen(pool,profil,pfad.split('/').at(-1),speicher)
-          return mediumSenden(req,res,bild.format,bild.inhalt)
+        if (isReadRequest && /^\/api\/bilder\/[a-f0-9]{16}$/.test(path)) {
+          const image=await readImage(pool,profile,path.split('/').at(-1),storage)
+          return sendMedium(req,res,image.format,image.inhalt)
         }
-        pruefe(false,404)
+        assertThat(false,404)
       }
-      if (pfad==='/os' || pfad.startsWith('/os/')) {
-        pruefe(lesenAnfrage)
-        if (pfad==='/os') return weiter('/os/')
-        if (!profil) return weiter('/anmelden?weiter='+encodeURIComponent(pfad+url.search))
-        const raum=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(pfad)
-        if (raum && !profil.eingewilligt) return html(oberflaeche)
-        if (raum) {
-          pruefe(konferenz,404)
-          const datei=await dateiLesen('/os/konferenz.html',stagingseite)
-          const profile=async kreis=>(await pool.query(`SELECT k.id AS konto,k.name,p.inhalt->>'foto' AS foto
+      if (path==='/os' || path.startsWith('/os/')) {
+        assertThat(isReadRequest)
+        if (path==='/os') return next('/os/')
+        if (!profile) return next('/anmelden?weiter='+encodeURIComponent(path+url.search))
+        const room=/^\/os\/konferenz\/([a-f0-9-]{36})$/.exec(path)
+        if (room && !profile.eingewilligt) return html(ui)
+        if (room) {
+          assertThat(conference,404)
+          const file=await loadFile('/os/conference.html',stagingSite)
+          const profiles=async circle=>(await pool.query(`SELECT k.id AS konto,k.name,p.inhalt->>'foto' AS foto
             FROM mitte.konto k LEFT JOIN mitte.eintrag p ON p.bereich='profil' AND p.autor=k.id
-            WHERE k.id=ANY($1::int[]) AND k.aktiv AND k.uid IS NOT NULL`,[kreis])).rows
-          const personen=direkt.personen(raum[1],profil.id)
-          const t=personen?null:await termine.raum(raum[1])
-          konferenzKopf(res,konferenz)
-          const modus=aufzeichnung?'aufnahme':'termin'
-          if (personen) return html(raumseite(datei.inhalt,profil.id,await profile(personen),'anruf'))
-          if (!t?.kreis.includes(profil.id)) return html(raumseite(datei.inhalt,profil.id,[],modus))
-          pruefe(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
-          return html(raumseite(datei.inhalt,profil.id,await profile(t.kreis),modus))
+            WHERE k.id=ANY($1::int[]) AND k.aktiv AND k.uid IS NOT NULL`,[circle])).rows
+          const people=direct.personen(room[1],profile.id)
+          const t=people?null:await events.raum(room[1])
+          conferenceHeader(res,conference)
+          const mode=trace?'aufnahme':'termin'
+          if (people) return html(roomPage(file.inhalt,profile.id,await profiles(people),'anruf'))
+          if (!t?.kreis.includes(profile.id)) return html(roomPage(file.inhalt,profile.id,[],mode))
+          assertThat(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
+          return html(roomPage(file.inhalt,profile.id,await profiles(t.kreis),mode))
         }
-        const expoPage=expo?.page(pfad,url.search,headers['user-agent'])
+        const expoPage=expo?.page(path,url.search,headers['user-agent'])
         if (expoPage) {
           res.setHeader('Content-Security-Policy',allowEmptyStyle(res.getHeader('Content-Security-Policy')))
           return html(expoPage)
         }
-        videoseite(res)
-        return html(oberflaeche)
+        videoPage(res)
+        return html(ui)
       }
-      if (pfad==='/verwaltung' && profil && !profil.eingewilligt) {
-        if (lesenAnfrage) return weiter('/os/')
-        pruefe(false,412)
+      if (path==='/verwaltung' && profile && !profile.eingewilligt) {
+        if (isReadRequest) return next('/os/')
+        assertThat(false,412)
       }
-      pruefe(lesenAnfrage || method==='POST')
-      const mitBild=pfad==='/einladung/abschliessen' && headers['content-type']?.startsWith('multipart/form-data')
-      if (mitBild && !lesenAnfrage) pruefe(wert('bestaetigung'),401)
-      const eingabe=lesenAnfrage?null:mitBild?await profilFormular(req):new URLSearchParams(await lesen(req,8192))
-      const felder=eingabe?Object.fromEntries(eingabe):null
-      if (felder?.iphone!==undefined) {
-        pruefe(pfad==='/zweiter-faktor' && headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
-        pruefe(eingabe.size===Object.keys(felder).length && (felder.passkey!==undefined
-          ?eingabe.size===3 && felder.weiter!==undefined:eingabe.size===2 && felder.code!==undefined))
+      assertThat(isReadRequest || method==='POST')
+      const withImage=path==='/einladung/abschliessen' && headers['content-type']?.startsWith('multipart/form-data')
+      if (withImage && !isReadRequest) assertThat(value('bestaetigung'),401)
+      const input=isReadRequest?null:withImage?await profileForm(req):new URLSearchParams(await read(req,8192))
+      const fields=input?Object.fromEntries(input):null
+      if (fields?.iphone!==undefined) {
+        assertThat(path==='/zweiter-faktor' && headers['content-type']?.split(';')[0]==='application/x-www-form-urlencoded')
+        assertThat(input.size===Object.keys(fields).length && (fields.passkey!==undefined
+          ?input.size===3 && fields.weiter!==undefined:input.size===2 && fields.code!==undefined))
       }
-      if (felder && pfad==='/verwaltung') pruefe((await konto.sitzung(keks))?.verwaltung,403)
-      const ergebnis=await konto.bearbeiten({url,profil,felder,keks,vorstufe,passkeyAbfrage:wert('passkey'),nachweis:wert('bestaetigung'),
-        ip,browser:headers['user-agent'],mobil})
-      if (profil && pfad==='/abmelden' && method==='POST') online.entfernen(profil.id)
-      if (typeof ergebnis==='string') return html(ergebnis)
+      if (fields && path==='/verwaltung') assertThat((await account.sitzung(sessionCookie))?.verwaltung,403)
+      const result=await account.bearbeiten({url,profil: profile,felder: fields,keks: sessionCookie,vorstufe: preliminary,passkeyAbfrage:value('passkey'),nachweis:value('bestaetigung'),
+        ip,browser:headers['user-agent'],mobil: mobile})
+      if (profile && path==='/abmelden' && method==='POST') online.entfernen(profile.id)
+      if (typeof result==='string') return html(result)
       const cookies=[]
-      for (const [feld,name,dauer] of [['keks','sitzung',sitzungsdauer],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
-        const token=ergebnis[feld]
-        if (token!==undefined) cookies.push(cookie(name,token,dauer))
+      for (const [field,name,duration] of [['keks','sitzung',sessionDuration],['vorstufe','anmeldung',300],['nachweis','bestaetigung',600]]) {
+        const token=result[field]
+        if (token!==undefined) cookies.push(cookie(name,token,duration))
       }
-      if (wert('passkey') && (ergebnis.keks!==undefined || ergebnis.passkeyErledigt)) cookies.push(cookie('passkey','',0))
+      if (value('passkey') && (result.keks!==undefined || result.passkeyErledigt)) cookies.push(cookie('passkey','',0))
       if (cookies.length) res.setHeader('Set-Cookie',cookies)
-      if (ergebnis.html) return html(ergebnis.html,ergebnis.status)
-      return weiter(ergebnis.ziel)
+      if (result.html) return html(result.html,result.status)
+      return next(result.ziel)
     } catch (e) {
-      const app=istAppPfad(req.url.split('?')[0])
-      if (e instanceof Prueffehler) {
+      const app=isAppPath(req.url.split('?')[0])
+      if (e instanceof CheckError) {
         res.setHeader('X-Mitte-Dateipruefung',e.grund)
         if (app) {
-          const abgelehnt=['fund','format'].includes(e.grund)
-          return antwort(abgelehnt?422:503,JSON.stringify({code:abgelehnt?'INVALID_INPUT':'UNAVAILABLE'}),'application/json; charset=utf-8')
+          const rejected=['fund','format'].includes(e.grund)
+          return reply(rejected?422:503,JSON.stringify({code:rejected?'INVALID_INPUT':'UNAVAILABLE'}),'application/json; charset=utf-8')
         }
-        if (e.grund==='fund') return antwort(422,'Eine Datei wurde als möglicherweise schädlich erkannt.')
-        if (e.grund==='format') return antwort(422,'Eine Datei kann nicht vollständig geprüft werden.')
-        return antwort(503,'Die Virenprüfung ist derzeit nicht verfügbar.')
+        if (e.grund==='fund') return reply(422,'Eine Datei wurde als möglicherweise schädlich erkannt.')
+        if (e.grund==='format') return reply(422,'Eine Datei kann nicht vollständig geprüft werden.')
+        return reply(503,'Die Virenprüfung ist derzeit nicht verfügbar.')
       }
-      const status=e instanceof ZodError || (app && e instanceof SyntaxError)?400:e.code==='ENOENT'?404:e.code==='23505'?409:meldungen[e.status]?e.status:503
-      const referenz=status===503?protokoll(req,e,testbetrieb):null
-      if (referenz) res.setHeader('X-Mitte-Referenz',referenz)
-      const meldung=meldungen[status]||'Der Dienst ist vorübergehend nicht erreichbar. Referenz '+referenz
+      const status=e instanceof ZodError || (app && e instanceof SyntaxError)?400:e.code==='ENOENT'?404:e.code==='23505'?409:reports[e.status]?e.status:503
+      const reference=status===503?log(req,e,testMode):null
+      if (reference) res.setHeader('X-Mitte-Referenz',reference)
+      const statusMessage=reports[status]||'Der Dienst ist vorübergehend nicht erreichbar. Referenz '+reference
       if (app) {
         const code=({400:'INVALID_REQUEST',401:'UNAUTHORIZED',403:'FORBIDDEN',404:'NOT_FOUND',405:'METHOD_NOT_ALLOWED',
           409:'CONFLICT',412:'CONSENT_REQUIRED',413:'TOO_LARGE',415:'UNSUPPORTED_MEDIA_TYPE',422:'INVALID_INPUT',429:'RATE_LIMITED'})[status]||'UNAVAILABLE'
-        return antwort(status,JSON.stringify({code}),'application/json; charset=utf-8')
+        return reply(status,JSON.stringify({code}),'application/json; charset=utf-8')
       }
-      if (req.url.startsWith('/api/')) return antwort(status,meldung)
-      return html(seite('Bitte prüfen',`<p role="alert">${meldung}</p><p><a href="/">Zur Startseite</a></p>`),status)
+      if (req.url.startsWith('/api/')) return reply(status,statusMessage)
+      return html(page('Bitte prüfen',`<p role="alert">${statusMessage}</p><p><a href="/">Zur Startseite</a></p>`),status)
     }
   })
-  const ausgaenge=[senden,terminSenden].filter(Boolean)
-  const zustellen=()=>Promise.all(ausgaenge.map(s=>s()))
-  zustellen.warten=()=>Promise.all(ausgaenge.map(s=>s.warten()))
-  server.postausgang=zustellen
-  server.aufnahmen=aufzeichnung
+  const exits=[send,sendEvent].filter(Boolean)
+  const deliver=()=>Promise.all(exits.map(s=>s()))
+  deliver.warten=()=>Promise.all(exits.map(s=>s.warten()))
+  server.postausgang=deliver
+  server.aufnahmen=trace
   server.on('listening',()=>{
-    if (!anbieter || !aufzeichnung) return
-    const uhr=setInterval(aufzeichnung.takt,5000).unref()
-    server.once('close',()=>clearInterval(uhr))
+    if (!provider || !trace) return
+    const clock=setInterval(trace.interval,5000).unref()
+    server.once('close',()=>clearInterval(clock))
   })
-  const schliessen=server.close.bind(server)
-  server.close=fertig=>{
-    direkt?.stoppen()
-    return schliessen(fertig)
+  const closeEntry=server.close.bind(server)
+  server.close=done=>{
+    direct?.stoppen()
+    return closeEntry(done)
   }
   server.on('listening',()=>{
-    if (!anbieter || !ausgaenge.length) return
-    void zustellen()
-    const takt=setInterval(zustellen,30000)
-    takt.unref()
-    server.once('close',()=>clearInterval(takt))
+    if (!provider || !exits.length) return
+    void deliver()
+    const interval=setInterval(deliver,30000)
+    interval.unref()
+    server.once('close',()=>clearInterval(interval))
   })
   return server
 }

@@ -143,7 +143,7 @@ final class Anmeldung: NSObject, ASWebAuthenticationPresentationContextProviding
                 "redirect_uri":.string(Self.rueckweg),"code_verifier":.string(pruefwert)]
     }
 
-    // Ein abgebrochener Dialog kann noch eine verspätete Rückmeldung liefern.
+    // A canceled dialog can still deliver a late response.
     private func abschliessen(_ nummer: UUID, _ ergebnis: Result<URL, Error>) {
         guard lauf == nummer, let fortsetzung = rueckgabe else { return }
         lauf = nil

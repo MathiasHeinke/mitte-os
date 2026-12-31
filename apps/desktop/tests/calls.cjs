@@ -1,147 +1,148 @@
-// Prüft Anruffenster, Gerätezugriff und Klingeln mit zwei erfundenen Konten auf diesem Rechner.
-// Ohne eigenen LiveKit-Server endet der Test vor der Tonübertragung.
+// Checks the call window, device access, and ringing with two made-up accounts on this machine.
+// Without its own LiveKit server, the test ends before audio transmission.
 const assert = require('node:assert/strict')
 const {mkdtempSync, realpathSync, writeFileSync} = require('node:fs')
 const {rm} = require('node:fs/promises')
 const {tmpdir} = require('node:os')
 const {join} = require('node:path')
 const {once} = require('node:events')
-const {setTimeout: warten} = require('node:timers/promises')
+const {setTimeout: wait} = require('node:timers/promises')
 const {_electron} = require('playwright-core')
 
-async function pruefen() {
-  const pfad = join(__dirname, '..')
-  const mitVideo = !!process.env.LIVEKIT_URL
-  if (!mitVideo) Object.assign(process.env, {LIVEKIT_URL: 'ws://127.0.0.1:57999', LIVEKIT_API_KEY: 'test', LIVEKIT_API_SECRET: 'x'.repeat(32)})
-  const profil = realpathSync(mkdtempSync(join(tmpdir(), 'mitte-anrufe-')))
-  writeFileSync(join(profil, 'einstellungen.json'), JSON.stringify({symbol: '6', hinweise: true}))
-  const {lokalerDienst} = await import('../../api/dienst.mjs')
-  const {stagingseite} = await import('../../api/website.mjs')
-  const {registrierung} = await import('../../../tests/profil.mjs')
-  const dienst = lokalerDienst(':memory:', stagingseite)
-  dienst.listen(0, '127.0.0.1')
-  await once(dienst, 'listening')
-  const ort = 'http://127.0.0.1:' + dienst.address().port
-  const personen = ['Mila', 'Leo'].map(name => ({name, mail: name.toLowerCase() + '@example.org', passwort: 'Testwert-lokal-2026'}))
-  const kekse = []
-  for (const person of personen) {
-    const r = await fetch(ort + '/registrieren', {method: 'POST', headers: {origin: ort}, body: registrierung(person), redirect: 'manual'})
-    kekse.push(r.headers.get('set-cookie').split(';')[0])
+async function check() {
+  const path = join(__dirname, '..')
+  const withVideo = !!process.env.LIVEKIT_URL
+  if (!withVideo) Object.assign(process.env, {LIVEKIT_URL: 'ws://127.0.0.1:57999', LIVEKIT_API_KEY: 'test', LIVEKIT_API_SECRET: 'x'.repeat(32)})
+  const profile = realpathSync(mkdtempSync(join(tmpdir(), 'mitte-anrufe-')))
+  writeFileSync(join(profile, 'einstellungen.json'), JSON.stringify({symbol: '6', hinweise: true}))
+  const {localService} = await import('../../api/service.mjs')
+  const {stagingSite} = await import('../../api/website.mjs')
+  const {registration} = await import('../../../tests/profile.mjs')
+  const service = localService(':memory:', stagingSite)
+  service.listen(0, '127.0.0.1')
+  await once(service, 'listening')
+  const place = 'http://127.0.0.1:' + service.address().port
+  const people = ['Mila', 'Leo'].map(name => ({name, mail: name.toLowerCase() + '@example.org', passwort: 'Testwert-lokal-2026'}))
+  const cookies = []
+  for (const person of people) {
+    const r = await fetch(place + '/registrieren', {method: 'POST', headers: {origin: place}, body: registration(person), redirect: 'manual'})
+    cookies.push(r.headers.get('set-cookie').split(';')[0])
   }
-  const alsLeo = (weg, inhalt) => fetch(ort + '/api/anrufe' + weg, {method: inhalt === undefined ? 'GET' : 'POST',
-    headers: {origin: ort, cookie: kekse[1], 'X-Mitte-Profil': '2', 'Content-Type': 'application/json'},
-    ...(inhalt === undefined ? {} : {body: JSON.stringify(inhalt)})}).then(r => r.json())
-  let programm
-  async function bis(test, beschreibung) {
+  const asLeo = (route, content) => fetch(place + '/api/anrufe' + route, {method: content === undefined ? 'GET' : 'POST',
+    headers: {origin: place, cookie: cookies[1], 'X-Mitte-Profil': '2', 'Content-Type': 'application/json'},
+    ...(content === undefined ? {} : {body: JSON.stringify(content)})}).then(r => r.json())
+  let program
+  async function until(test, description) {
     for (let i = 0; i < 100; i++) {
-      const wert = await test()
-      if (wert) return wert
-      await warten(100)
+      const value = await test()
+      if (value) return value
+      await wait(100)
     }
-    throw new Error('Zeitüberschreitung bei ' + beschreibung)
+    throw new Error('Zeitüberschreitung bei ' + description)
   }
-  const seite = teil => programm.windows().find(f => f.url().includes(teil))
+  const page = part => program.windows().find(f => f.url().includes(part))
   try {
-    programm = await _electron.launch({executablePath: require('electron'), cwd: pfad,
-      args: ['--user-data-dir=' + profil, '--use-fake-device-for-media-stream', '.'],
-      env: {...process.env, MITTE_TEST_ORT: ort}, timeout: 15000})
-    await programm.evaluate(({Notification, systemPreferences}) => {
+    program = await _electron.launch({executablePath: require('electron'), cwd: path,
+      args: ['--user-data-dir=' + profile, '--use-fake-device-for-media-stream', '.'],
+      env: {...process.env, MITTE_TEST_ORT: place}, timeout: 15000})
+    await program.evaluate(({Notification, systemPreferences}) => {
       globalThis.hinweise = []
       Notification.isSupported = () => true
       Notification.prototype.show = function () { globalThis.hinweise.push(this) }
       if (systemPreferences.askForMediaAccess) systemPreferences.askForMediaAccess = async () => true
       systemPreferences.getMediaAccessStatus = () => 'granted'
     })
-    const web = await bis(() => seite(ort + '/'), 'Arbeitsbereich')
+    const web = await until(() => page(place + '/'), 'Arbeitsbereich')
     web.setDefaultTimeout(8000)
     await web.fill('[name=mail]', 'mila@example.org')
     await web.fill('[name=passwort]', 'Testwert-lokal-2026')
-    // Wie in app.cjs ohne Tastendruck absenden. Der geht verloren, wenn das Fenster gerade den Fokus wechselt.
-    await web.locator('[name=passwort]').evaluate(feld => feld.form.requestSubmit())
-    // Auf kleinen Bildschirmen ist die Seitenleiste eingeklappt.
-    await web.waitForSelector('#navigation nav', {state: 'attached', timeout: 15000}).catch(async fehler => {
-      const stand = await web.evaluate(() => document.readyState + ': ' + document.body.innerText.slice(0, 300))
-      throw new Error('Anmeldung nicht abgeschlossen auf ' + web.url() + ', ' + stand, {cause: fehler})
+    // Submit without a key press, as in app.cjs. The key press gets lost if the window is just changing focus.
+    await web.locator('[name=passwort]').evaluate(field => field.form.requestSubmit())
+    // On small screens the sidebar is collapsed.
+    await web.waitForSelector('#navigation nav', {state: 'attached', timeout: 15000}).catch(async error => {
+      const state = await web.evaluate(() => document.readyState + ': ' + document.body.innerText.slice(0, 300))
+      throw new Error('Anmeldung nicht abgeschlossen auf ' + web.url() + ', ' + state, {cause: error})
     })
     assert.equal(await web.evaluate(() => 'video' in document.documentElement.dataset), true)
-    const zugriff = f => f.evaluate(() => navigator.mediaDevices.getUserMedia({audio: true, video: true})
+    const access = f => f.evaluate(() => navigator.mediaDevices.getUserMedia({audio: true, video: true})
       .then(s => { s.getTracks().forEach(t => t.stop()); return true }, () => false))
-    assert.equal(await zugriff(web), false, 'Der Arbeitsbereich bekommt weder Kamera noch Mikrofon')
+    assert.equal(await access(web), false, 'Der Arbeitsbereich bekommt weder Kamera noch Mikrofon')
 
-    // Leo ruft an, Mila nimmt an. Das Gespräch öffnet sich neben dem Arbeitsbereich.
-    await programm.evaluate(({BrowserWindow}) => {
+    // Leo calls, Mila accepts. The conversation opens next to the workspace.
+    await program.evaluate(({BrowserWindow}) => {
       const f = BrowserWindow.getAllWindows()[0]
       f.isFocused = () => false
     })
-    const {id} = await alsLeo('', {an: 1})
+    const {id} = await asLeo('', {an: 1})
     await web.waitForSelector('.anrufkarte .primaer')
-    await bis(() => programm.evaluate(() => globalThis.hinweise.length === 1), 'Meldung')
-    assert.equal(await programm.evaluate(() => globalThis.hinweise[0].body), 'Eingehender Anruf')
+    await until(() => program.evaluate(() => globalThis.hinweise.length === 1), 'Meldung')
+    assert.equal(await program.evaluate(() => globalThis.hinweise[0].body), 'Eingehender Anruf')
     await web.click('.anrufkarte .primaer')
-    const raum = await bis(() => seite('/os/konferenz/' + id), 'Anruffenster')
-    raum.setDefaultTimeout(8000)
+    const room = await until(() => page('/os/konferenz/' + id), 'Anruffenster')
+    room.setDefaultTimeout(8000)
     assert.ok(new URL(web.url()).pathname.startsWith('/os/') && !web.url().includes('konferenz'))
-    assert.equal((await bis(async () => {
-      const a = await alsLeo('/' + id)
+    assert.equal((await until(async () => {
+      const a = await asLeo('/' + id)
       return a.status === 'verbunden' && a
     }, 'Annahme')).von, 2)
-    assert.equal(await raum.evaluate(() => typeof require + typeof window.mitte), 'undefinedundefined')
-    assert.equal(await raum.locator('#anwesend').count(), 0)
-    assert.equal(await zugriff(raum), true, 'Das Anruffenster darf Kamera und Mikrofon verwenden')
-    assert.equal(await raum.evaluate(() => Notification.requestPermission()), 'denied')
-    if (mitVideo) {
-      await raum.waitForSelector('#mikrofon[aria-pressed=true]')
+    assert.equal(await room.evaluate(() => typeof require + typeof window.mitte), 'undefinedundefined')
+    assert.equal(await room.locator('#anwesend').count(), 0)
+    assert.equal(await access(room), true, 'Das Anruffenster darf Kamera und Mikrofon verwenden')
+    assert.equal(await room.evaluate(() => Notification.requestPermission()), 'denied')
+    if (withVideo) {
+      await room.waitForSelector('#mikrofon[aria-pressed=true]')
       console.log('Mit dem lokalen Videodienst verbunden, Mikrofon an.')
     }
-    // Ab macOS 15 öffnet das System seine eigene Auswahl. Sie lässt sich hier nicht bedienen.
+    // From macOS 15 on, the system opens its own picker. It cannot be operated here.
     if (process.platform !== 'darwin') {
-      // Der Browser verlangt für die Freigabe einen Klick. Hier übernimmt ihn die Testkennzeichnung.
-      const teilen = imRaum => programm.evaluate(({webContents}, raum) => webContents.getAllWebContents()
-        .find(w => w.getURL().startsWith('http') && w.getURL().includes('/konferenz/') === raum).executeJavaScript(`navigator.mediaDevices.getDisplayMedia({video: true})
-          .then(s => { s.getTracks().forEach(t => t.stop()); return true }, () => false)`, true), imRaum)
-      for (const wahl of ['abbrechen', 'teilen']) {
-        const ergebnis = teilen(true)
-        ergebnis.catch(() => {})
-        const auswahl = await bis(() => seite('/freigabe.html'), 'Auswahl des Bildschirms')
-        await auswahl.waitForSelector('#quellen label')
-        if (process.env.MITTE_BILDER) await auswahl.screenshot({path: join(process.env.MITTE_BILDER, 'Freigabe.png')})
-        assert.equal(await auswahl.locator('[type=submit]').isDisabled(), true)
-        if (wahl === 'teilen') await auswahl.locator('#quellen label').first().click()
-        // Das Fenster schließt sich mit dem Klick. Das Ergebnis prüft die nächste Zeile.
-        await auswahl.click(wahl === 'teilen' ? '[type=submit]' : '#abbrechen').catch(() => {})
-        assert.equal(await ergebnis, wahl === 'teilen')
-        await bis(() => !seite('/freigabe.html'), 'Schließen der Auswahl')
+      // The browser requires a click for sharing. Here the test flag takes care of it.
+      const share = inRoom => program.evaluate(({webContents}, room) => webContents.getAllWebContents()
+        .find(w => w.getURL().startsWith('http') && w.getURL().includes('/konferenz/') === room).executeJavaScript(`navigator.mediaDevices.getDisplayMedia({video: true})
+          .then(s => { s.getTracks().forEach(t => t.stop()); return true }, () => false)`, true), inRoom)
+      for (const choice of ['abbrechen', 'teilen']) {
+        const result = share(true)
+        result.catch(() => {})
+        const selection = await until(() => page('/screen-share.html'), 'Auswahl des Bildschirms')
+        await selection.waitForSelector('#quellen label')
+        if (process.env.MITTE_BILDER) await selection.screenshot({path: join(process.env.MITTE_BILDER, 'Freigabe.png')})
+        assert.equal(await selection.locator('[type=submit]').isDisabled(), true)
+        if (choice === 'teilen') await selection.locator('#quellen label').first().click()
+        // The window closes with the click. The next line checks the result.
+        await selection.click(choice === 'teilen' ? '[type=submit]' : '#abbrechen').catch(() => {})
+        assert.equal(await result, choice === 'teilen')
+        await until(() => !page('/screen-share.html'), 'Schließen der Auswahl')
       }
-      assert.equal(await teilen(false), false, 'Der Arbeitsbereich darf den Bildschirm nicht teilen')
+      assert.equal(await share(false), false, 'Der Arbeitsbereich darf den Bildschirm nicht teilen')
     }
-    if (process.env.MITTE_BILDER) await raum.screenshot({path: join(process.env.MITTE_BILDER, 'Anruffenster.png')})
+    if (process.env.MITTE_BILDER) await room.screenshot({path: join(process.env.MITTE_BILDER, 'Anruffenster.png')})
 
-    // Das Schließen des Fensters legt auf.
-    await raum.close({runBeforeUnload: true})
-    await bis(async () => (await alsLeo('/' + id)).status === 'beendet', 'Auflegen beim Schließen')
+    // Closing the window hangs up.
+    await room.close({runBeforeUnload: true})
+    await until(async () => (await asLeo('/' + id)).status === 'beendet', 'Auflegen beim Schließen')
     assert.ok(!web.isClosed())
 
-    // Ausgehend: Der Knopf öffnet dasselbe Fenster, der Link danach führt ins Hauptfenster.
-    await web.goto(ort + '/os/nachrichten/mitglied-Leo')
+    // Outgoing: The button opens the same window, the link afterwards leads to the main
+    // window.
+    await web.goto(place + '/os/nachrichten/mitglied-Leo')
     await web.click('.kopf [data-aktion=anrufen]')
-    const zweiter = await bis(() => seite('/os/konferenz/'), 'ausgehenden Anruf')
-    const {anruf} = await alsLeo('')
-    assert.equal(anruf.name, 'Mila')
-    await alsLeo('/' + anruf.id + '/beenden', {})
-    if (mitVideo) {
-      await zweiter.getByText('Anruf abgelehnt').waitFor({timeout: 8000})
-      await zweiter.click('#termin')
-      await bis(() => zweiter.isClosed(), 'Schließen nach dem Anruf')
+    const second = await until(() => page('/os/konferenz/'), 'ausgehenden Anruf')
+    const {anruf: call} = await asLeo('')
+    assert.equal(call.name, 'Mila')
+    await asLeo('/' + call.id + '/beenden', {})
+    if (withVideo) {
+      await second.getByText('Anruf abgelehnt').waitFor({timeout: 8000})
+      await second.click('#termin')
+      await until(() => second.isClosed(), 'Schließen nach dem Anruf')
       await web.waitForURL('**/os/nachrichten/mitglied-Leo')
     }
     console.log('Anruffenster, Gerätezugriff, Bildschirmauswahl und Auflegen geprüft.')
   } finally {
-    const prozess = programm?.process()
-    await programm?.evaluate(({app}) => app.exit(0)).catch(() => {})
-    if (prozess) await bis(() => prozess.exitCode !== null || prozess.signalCode !== null, 'Beenden der Test-App')
-    dienst.closeAllConnections()
-    await new Promise(fertig => dienst.close(fertig))
-    await rm(profil, {recursive: true, force: true, maxRetries: 8, retryDelay: 150})
+    const process = program?.process()
+    await program?.evaluate(({app}) => app.exit(0)).catch(() => {})
+    if (process) await until(() => process.exitCode !== null || process.signalCode !== null, 'Beenden der Test-App')
+    service.closeAllConnections()
+    await new Promise(done => service.close(done))
+    await rm(profile, {recursive: true, force: true, maxRetries: 8, retryDelay: 150})
   }
 }
-pruefen().catch(fehler => { console.error(fehler); process.exitCode = 1 })
+check().catch(error => { console.error(error); process.exitCode = 1 })

@@ -24,7 +24,7 @@ main::before {
   position: absolute;
   inset: auto 0 0;
   height: 29%;
-  background: url('medien/Tal.webp') center bottom / 100% 100% no-repeat;
+  background: url('media/Tal.webp') center bottom / 100% 100% no-repeat;
   z-index: -1;
 }
 main:has(form:not([hidden]))::before { height: 23% }

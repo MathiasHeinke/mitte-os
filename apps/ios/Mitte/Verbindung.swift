@@ -18,8 +18,8 @@ protocol AppVerbindung: AnyObject {
     func abmelden() async throws
 }
 
-/// Der Zugriffsschlüssel bleibt im Arbeitsspeicher. Nur der rotierende Schlüssel
-/// zur Erneuerung darf im gerätegebundenen Schlüsselbund liegen.
+/// The access token stays in memory. Only the rotating refresh token may be kept
+/// in the device-bound keychain.
 struct Tokenpaar {
     let zugriff: String
     let erneuerung: String
@@ -93,7 +93,7 @@ final class Verbindung: AppVerbindung {
         do {
             try Schluesselbund.speichern(token.erneuerung)
         } catch {
-            // Der Server hat den Einmalcode bereits eingelöst.
+            // The server has already redeemed the one-time code.
             try? await widerrufen(token.erneuerung)
             throw error
         }
@@ -117,7 +117,7 @@ final class Verbindung: AppVerbindung {
     private func aktuell() async throws -> String {
         guard freigegeben, !geschlossen else { throw CancellationError() }
         if let zugang, Date() < bis { return zugang }
-        // Derselbe Erneuerungsschlüssel darf bei parallelen Abrufen nur einmal zum Server.
+        // With parallel requests, the same refresh token may only go to the server once.
         if let erneuerung { return try await erneuerung.value }
         guard let wert = try Schluesselbund.lesen(), Dienstziel.gueltigerSchluessel(wert) else {
             throw DienstFehler(status: 401)

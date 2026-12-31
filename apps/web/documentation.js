@@ -1,195 +1,195 @@
-const dokumentation = (() => {
-  // Artikelentwürfe bleiben im Tab. Kommentare gehören zum Artikel über alle Fassungen hinweg.
-  const entwuerfe = new Map()
-  const schluessel = id => JSON.stringify([profil().name,id])
-  const finden = id => daten.dokumente.find(a => a.id === id)
-  function aktuell(artikel) {
-    const fassung=artikel.fassungen.at(-1)
-    const anleitung=fassung.id==='vorlage' && vorlage(artikel.id)
-    if (anleitung) fassung.inhalt=anleitung[3]+'\n\n'+anleitung[4]
-    return fassung
+const documentation = (() => {
+  // Article drafts stay in the tab. Comments belong to the article across all revisions.
+  const drafts = new Map()
+  const accessKey = id => JSON.stringify([profile().name,id])
+  const find = id => data.dokumente.find(a => a.id === id)
+  function current(article) {
+    const revision=article.fassungen.at(-1)
+    const guide=revision.id==='vorlage' && template(article.id)
+    if (guide) revision.inhalt=guide[3]+'\n\n'+guide[4]
+    return revision
   }
-  const vorlage = id => handbuch.find(eintrag => eintrag[0] === id)
+  const template = id => manual.find(entry => entry[0] === id)
 
-  function initialisieren() {
-    daten.dokumente ??= []
-    const beispielautoren = {projekte:paul, fragen:sara, teams:lea}
-    const zeit = Date.now()
-    for (const [id,titel,,eins,zwei] of handbuch) {
-      const person = beispielautoren[id] || lea
-      daten.dokumente.push({id, fassungen:[{id:'vorlage', titel, inhalt:eins+'\n\n'+zwei, person, zeit}]})
+  function initialize() {
+    data.dokumente ??= []
+    const exampleAuthors = {projekte:paul, fragen:sara, teams:lea}
+    const time = Date.now()
+    for (const [id,title,,one,two] of manual) {
+      const person = exampleAuthors[id] || lea
+      data.dokumente.push({id, fassungen:[{id:'vorlage', titel: title, inhalt:one+'\n\n'+two, person, zeit: time}]})
     }
   }
-  function titel(id) {
+  function title(id) {
     if (id === 'neu') return 'Neuer Artikel'
-    const artikel = finden(id)
-    return artikel ? aktuell(artikel).titel : ''
+    const article = find(id)
+    return article ? current(article).titel : ''
   }
-  function suchbar() {
-    return daten.dokumente.map(artikel => {
-      const {titel,inhalt,person} = aktuell(artikel)
-      return ['wissen/'+artikel.id, titel, [titel,inhalt,person,...loeschungen.vorhandene(artikel.kommentare).map(k=>k.inhalt)]]
+  function searchable() {
+    return data.dokumente.map(article => {
+      const {titel: title,inhalt: content,person} = current(article)
+      return ['wissen/'+article.id, title, [title,content,person,...deletions.vorhandene(article.kommentare).map(k=>k.inhalt)]]
     })
   }
 
-  function autor(fassung) {
-    return `<span class="doku-autor">${bild(fassung.person)}${text(fassung.person)}</span>`
+  function author(revision) {
+    return `<span class="doku-autor">${image(revision.person)}${text(revision.person)}</span>`
   }
-  function zeitpunkt(zeit) {
-    const zeitwert = new Date(zeit)
-    const uhr = zeitwert.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
-    const lang = datum(zeit)+', '+uhr+' Uhr'
-    return `<time datetime="${zeitwert.toISOString()}">${lang}</time>`
+  function instant(time) {
+    const timeValue = new Date(time)
+    const clock = timeValue.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
+    const long = date(time)+', '+clock+' Uhr'
+    return `<time datetime="${timeValue.toISOString()}">${long}</time>`
   }
-  function liste() {
-    const neu = entwuerfe.has(schluessel('neu')) ? 'Entwurf fortsetzen' : 'Neuer Artikel'
-    const artikel = [...daten.dokumente].sort((a,b) => aktuell(b).zeit - aktuell(a).zeit)
-    return kopf('Dokumentation',`<a href="/os/wissen/neu" class="primaer doku-knopf">${icon('plus',16)}${neu}</a>`) +
-      `<div class="liste">${artikel.map(a => {
-        const {titel} = aktuell(a), anzahl = loeschungen.vorhandene(a.kommentare).length
-        return `<a class="reihe doku-titel" href="/os/wissen/${a.id}" title="${text(titel)}">
-          ${icon(vorlage(a.id)?.[2] || 'buch',17)}
-          <span class="kurz">${text(titel)}</span>
-          ${entwuerfe.has(schluessel(a.id)) ? '<span class="markierung">Entwurf</span>' : ''}
-          ${anzahl ? `<span class="doku-anzahl" aria-label="${anzahl} ${anzahl===1?'Kommentar':'Kommentare'}">${icon('chat',15)}${anzahl}</span>` : ''}
+  function list() {
+    const fresh = drafts.has(accessKey('neu')) ? 'Entwurf fortsetzen' : 'Neuer Artikel'
+    const article = [...data.dokumente].sort((a,b) => current(b).zeit - current(a).zeit)
+    return header('Dokumentation',`<a href="/os/wissen/neu" class="primaer doku-knopf">${icon('plus',16)}${fresh}</a>`) +
+      `<div class="liste">${article.map(a => {
+        const {titel: title} = current(a), count = deletions.vorhandene(a.kommentare).length
+        return `<a class="reihe doku-titel" href="/os/wissen/${a.id}" title="${text(title)}">
+          ${icon(template(a.id)?.[2] || 'buch',17)}
+          <span class="kurz">${text(title)}</span>
+          ${drafts.has(accessKey(a.id)) ? '<span class="markierung">Entwurf</span>' : ''}
+          ${count ? `<span class="doku-anzahl" aria-label="${count} ${count===1?'Kommentar':'Kommentare'}">${icon('chat',15)}${count}</span>` : ''}
         </a>`
       }).join('')}</div>`
   }
 
-  function historie(artikel,auswahl) {
-    const ziel = 'wissen/'+artikel.id
+  function history(article,selection) {
+    const target = 'wissen/'+article.id
     return `<ol class="doku-historie" aria-label="Versionshistorie">
-      ${artikel.fassungen.map((f,i) => `<li>
-        <a href="/os/${mitEinstieg(ziel+'/v'+(i+1))}" ${f === auswahl ? 'aria-current="true"' : ''}>
-          <span>Version ${i+1}${f === aktuell(artikel) ? ' · Aktuell' : ''}</span>
-          ${autor(f)}${zeitpunkt(f.zeit)}
+      ${article.fassungen.map((f,i) => `<li>
+        <a href="/os/${withOnboarding(target+'/v'+(i+1))}" ${f === selection ? 'aria-current="true"' : ''}>
+          <span>Version ${i+1}${f === current(article) ? ' · Aktuell' : ''}</span>
+          ${author(f)}${instant(f.zeit)}
         </a>
       </li>`).reverse().join('')}
     </ol>`
   }
-  function lesen(artikel,reiter) {
-    const {id,fassungen,kommentare=[]} = artikel
-    const anzahl = loeschungen.vorhandene(kommentare).length
-    const index = /^v\d+$/.test(reiter) ? Number(reiter.slice(1))-1 : -1
-    const fassung = fassungen[index] || aktuell(artikel)
-    const offen = reiter === 'historie' || !!fassungen[index]
-    const ziel = 'wissen/'+id
-    const aendern = entwuerfe.has(schluessel(id)) ? 'Weiter bearbeiten' : 'Bearbeiten'
-    const istAktuell = fassung === aktuell(artikel)
-    const aktion = istAktuell
-      ? `<a href="/os/${mitEinstieg(ziel+'/bearbeiten')}" class="sekundaer doku-knopf">${icon('stift',15)}${aendern}</a>`
-      : `<a href="/os/${mitEinstieg(ziel)}" class="sekundaer doku-knopf">Aktuelle Version</a>`
-    const link = vorlage(id)
+  function read(article,tabBar) {
+    const {id,fassungen: revisions,kommentare: comments=[]} = article
+    const count = deletions.vorhandene(comments).length
+    const index = /^v\d+$/.test(tabBar) ? Number(tabBar.slice(1))-1 : -1
+    const revision = revisions[index] || current(article)
+    const isOpen = tabBar === 'historie' || !!revisions[index]
+    const target = 'wissen/'+id
+    const change = drafts.has(accessKey(id)) ? 'Weiter bearbeiten' : 'Bearbeiten'
+    const isCurrent = revision === current(article)
+    const action = isCurrent
+      ? `<a href="/os/${withOnboarding(target+'/bearbeiten')}" class="sekundaer doku-knopf">${icon('stift',15)}${change}</a>`
+      : `<a href="/os/${withOnboarding(target)}" class="sekundaer doku-knopf">Aktuelle Version</a>`
+    const link = template(id)
     return `<article class="doku-artikel">
-      ${kopf(text(fassung.titel),meldestelle.gruppe(aktion,meldestelle.flagge('dokumente',id,fassung.person,-(fassungen.indexOf(fassung)+1))))}
+      ${header(text(revision.titel),toastRegion.gruppe(action,toastRegion.flag('dokumente',id,revision.person,-(revisions.indexOf(revision)+1))))}
       <div class="doku-angaben">
-        ${profilverweis(fassung.person)}${punkt}${zeitpunkt(fassung.zeit)}
-        ${fassung.id === 'vorlage' ? '<span class="markierung">Beispiel</span>' : ''}
+        ${profileReference(revision.person)}${point}${instant(revision.zeit)}
+        ${revision.id === 'vorlage' ? '<span class="markierung">Beispiel</span>' : ''}
         <div class="doku-verweise">
-          ${istAktuell ? `<a class="weiter" href="/os/${mitEinstieg(ziel+'/kommentare')}">
-            ${icon('chat',16)} ${anzahl?'Kommentare ('+anzahl+')':'Kommentieren'}
+          ${isCurrent ? `<a class="weiter" href="/os/${withOnboarding(target+'/kommentare')}">
+            ${icon('chat',16)} ${count?'Kommentare ('+count+')':'Kommentieren'}
           </a>` : ''}
-          <a class="weiter" href="/os/${mitEinstieg(ziel+(offen ? '' : '/historie'))}" aria-expanded="${offen}">
-            ${icon('verlauf',16)} Historie (${fassungen.length})
+          <a class="weiter" href="/os/${withOnboarding(target+(isOpen ? '' : '/historie'))}" aria-expanded="${isOpen}">
+            ${icon('verlauf',16)} Historie (${revisions.length})
           </a>
         </div>
       </div>
-      ${offen ? historie(artikel,fassung) : ''}
-      ${meldestelle.stelle('dokumente',id,-(fassungen.indexOf(fassung)+1))}
-      <div class="doku-inhalt">${meldestelle.gesperrt('dokumente',id,-(fassungen.indexOf(fassung)+1))?'':beitraege.lesen(fassung.inhalt)}</div>
+      ${isOpen ? history(article,revision) : ''}
+      ${toastRegion.stelle('dokumente',id,-(revisions.indexOf(revision)+1))}
+      <div class="doku-inhalt">${toastRegion.gesperrt('dokumente',id,-(revisions.indexOf(revision)+1))?'':posts.lesen(revision.inhalt)}</div>
       ${link ? `<a class="weiter" href="${link[5]}">${text(link[6])} ${icon('pfeil',16)}</a>` : ''}
-      ${istAktuell ? diskussionsverlauf(kommentare) : ''}
+      ${isCurrent ? discussionHistory(comments) : ''}
     </article>`
   }
 
-  function bearbeiten(id,artikel) {
-    const basis = artikel && aktuell(artikel)
-    const entwurf = entwuerfe.get(schluessel(id)) || {
-      basis:basis?.id, titel:basis?.titel || '', inhalt:basis?.inhalt || ''
+  function edit(id,article) {
+    const base = article && current(article)
+    const draft = drafts.get(accessKey(id)) || {
+      basis:base?.id, titel:base?.titel || '', inhalt:base?.inhalt || ''
     }
-    const konflikt = entwurf.basis !== basis?.id
-    const knoepfe = `<div class="zeile">
-      ${knopf('artikel-abbrechen',konflikt ? 'Verwerfen' : 'Abbrechen',id,'weiter')}
-      <button type="submit" class="primaer">${konflikt ? 'Als Kopie speichern' : 'Speichern'}</button>
+    const conflict = draft.basis !== base?.id
+    const buttons = `<div class="zeile">
+      ${buttonElement('artikel-abbrechen',conflict ? 'Verwerfen' : 'Abbrechen',id,'weiter')}
+      <button type="submit" class="primaer">${conflict ? 'Als Kopie speichern' : 'Speichern'}</button>
     </div>`
-    return `<form id="artikel-editor" class="doku-artikel" data-id="${id}" data-basis="${entwurf.basis || ''}">
-      ${kopf(artikel ? 'Artikel bearbeiten' : 'Neuer Artikel',knoepfe)}
-      ${konflikt ? `<p class="doku-konflikt" role="alert">${text(basis.person)} hat inzwischen eine neue Version gespeichert. Du kannst deinen Entwurf als eigenen Artikel sichern oder die <a href="/os/wissen/${id}">aktuelle Version ansehen</a>.</p>` : ''}
-      <input type="text" name="titel" required data-grenze="160" aria-label="Titel" placeholder="Titel" value="${text(entwurf.titel)}">
-      ${beitraege.editor({bezeichnung:'Artikeltext',platzhalter:'Schreib deinen Artikel …',wert:entwurf.inhalt,pflicht:true,lang:true})}
+    return `<form id="artikel-editor" class="doku-artikel" data-id="${id}" data-basis="${draft.basis || ''}">
+      ${header(article ? 'Artikel bearbeiten' : 'Neuer Artikel',buttons)}
+      ${conflict ? `<p class="doku-konflikt" role="alert">${text(base.person)} hat inzwischen eine neue Version gespeichert. Du kannst deinen Entwurf als eigenen Artikel sichern oder die <a href="/os/wissen/${id}">aktuelle Version ansehen</a>.</p>` : ''}
+      <input type="text" name="titel" required data-grenze="160" aria-label="Titel" placeholder="Titel" value="${text(draft.titel)}">
+      ${posts.editor({bezeichnung:'Artikeltext',platzhalter:'Schreib deinen Artikel …',wert:draft.inhalt,pflicht:true,lang:true})}
     </form>`
   }
-  function nachher() {
-    const formular = $('#artikel-editor')
-    if (!formular) return
-    const {id,basis} = formular.dataset
-    const key = schluessel(id)
-    const {titel,inhalt} = formular.elements
-    formular.addEventListener('input', () => {
-      entwuerfe.set(key,{basis:basis || undefined, titel:titel.value, inhalt:inhalt.value})
+  function afterwards() {
+    const form = $('#artikel-editor')
+    if (!form) return
+    const {id,basis: base} = form.dataset
+    const key = accessKey(id)
+    const {titel: title,inhalt: content} = form.elements
+    form.addEventListener('input', () => {
+      drafts.set(key,{basis:base || undefined, titel:title.value, inhalt:content.value})
     })
-    formular.addEventListener('keydown', e => {
+    form.addEventListener('keydown', e => {
       if (e.isComposing) return
-      if (e.key === 'Enter' && e.target === titel) {
+      if (e.key === 'Enter' && e.target === title) {
         e.preventDefault()
-        inhalt.focus()
+        content.focus()
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        formular.requestSubmit()
+        form.requestSubmit()
       }
     })
-    formular.addEventListener('submit', e => {
+    form.addEventListener('submit', e => {
       e.preventDefault()
       e.stopPropagation()
-      if (key !== schluessel(id)) return
-      for (const feld of [titel,inhalt]) {
-        if (!feld.value.trim()) {
-          feld.focus()
-          return hinweis('Bitte fülle Titel und Artikeltext aus.')
+      if (key !== accessKey(id)) return
+      for (const field of [title,content]) {
+        if (!field.value.trim()) {
+          field.focus()
+          return notice('Bitte fülle Titel und Artikeltext aus.')
         }
       }
-      let artikel = finden(id)
-      const alt = artikel && aktuell(artikel)
-      const konflikt = alt && alt.id !== basis
-      const fassung = {id:neuId(), titel:titel.value.trim(), inhalt:inhalt.value.trimEnd(), person:profil().name, zeit:Date.now()}
-      if (!alt || konflikt) {
-        if (konflikt && fassung.titel === alt.titel) {
-          const kopie=fassung.titel+' (Kopie)'
-          if (kopie.length>Number(titel.dataset.grenze)) {
-            titel.focus()
-            return hinweis('Bitte wähle für die Kopie einen eigenen Titel.')
+      let article = find(id)
+      const old = article && current(article)
+      const conflict = old && old.id !== base
+      const revision = {id:newId(), titel:title.value.trim(), inhalt:content.value.trimEnd(), person:profile().name, zeit:Date.now()}
+      if (!old || conflict) {
+        if (conflict && revision.titel === old.titel) {
+          const copy=revision.titel+' (Kopie)'
+          if (copy.length>Number(title.dataset.grenze)) {
+            title.focus()
+            return notice('Bitte wähle für die Kopie einen eigenen Titel.')
           }
-          fassung.titel=kopie
+          revision.titel=copy
         }
-        artikel = {id:neuId(),fassungen:[],kommentare:[]}
-        daten.dokumente.unshift(artikel)
+        article = {id:newId(),fassungen:[],kommentare:[]}
+        data.dokumente.unshift(article)
       }
-      if (!alt || konflikt || alt.titel !== fassung.titel || alt.inhalt !== fassung.inhalt) {
-        artikel.fassungen.push(fassung)
-        sichern()
+      if (!old || conflict || old.titel !== revision.titel || old.inhalt !== revision.inhalt) {
+        article.fassungen.push(revision)
+        backUp()
       }
-      entwuerfe.delete(key)
-      ersetzeSeite(mitEinstieg('wissen/'+artikel.id))
+      drafts.delete(key)
+      replacePage(withOnboarding('wissen/'+article.id))
     })
     queueMicrotask(() => {
-      if (formular.isConnected && [document.body,hauptteil].includes(document.activeElement)) {
-        const feld = id === 'neu' && !titel.value ? titel : inhalt
-        schreibansicht.fokussieren(feld,{preventScroll:true})
+      if (form.isConnected && [document.body,mainPart].includes(document.activeElement)) {
+        const field = id === 'neu' && !title.value ? title : content
+        writingView.focus(field,{preventScroll:true})
       }
     })
   }
-  function aktion(name,id) {
+  function action(name,id) {
     if (name !== 'artikel-abbrechen') return false
-    entwuerfe.delete(schluessel(id))
-    ersetzeSeite(id === 'neu' ? einstieg() || 'wissen' : mitEinstieg('wissen/'+id))
+    drafts.delete(accessKey(id))
+    replacePage(id === 'neu' ? onboarding() || 'wissen' : withOnboarding('wissen/'+id))
     return true
   }
-  function seite(id,reiter) {
-    if (id === 'neu') return bearbeiten(id)
-    const artikel = finden(id)
-    if (!artikel) return liste()
-    return reiter === 'bearbeiten' ? bearbeiten(id,artikel) : lesen(artikel,reiter)
+  function page(id,tabBar) {
+    if (id === 'neu') return edit(id)
+    const article = find(id)
+    if (!article) return list()
+    return tabBar === 'bearbeiten' ? edit(id,article) : read(article,tabBar)
   }
-  const hatEntwurf=()=>entwuerfe.size>0
-  return {hatEntwurf,initialisieren,seite,nachher,aktion,suchbar,titel}
+  const hasDraft=()=>drafts.size>0
+  return {hasDraft,initialize,seite: page,nachher: afterwards,aktion: action,searchable,titel: title}
 })()

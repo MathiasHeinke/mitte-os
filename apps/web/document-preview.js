@@ -1,152 +1,153 @@
-// Der Titel im Editor steht in einem Attribut. So beeinflusst die Länge
-// des Namens die Cursorpositionen vor und hinter dem Block nicht.
-const dokumentvorschau=(()=>{
-  const titelVon=art=>dateiarten.arten[art].titel
-  function block(art,id,name) {
-    const titel=titelVon(art)
-    name ||= 'Dokument.'+art
-    return `<button type="button" class="dokumentblock" data-art="${art}" data-dokument="${id}" data-name="${text(name)}" aria-label="${titel} ansehen · ${text(name)}">
-      ${icon('seite',24)}<span data-groesse="${titel}"></span>${icon('vorschau',18)}</button>`.replace(/>\s+</g,'><')
+// The title in the editor is in an attribute. This way the length of
+// the name does not affect the cursor positions before and after the
+// block.
+const documentPreview=(()=>{
+  const titleOf=kind=>fileTypes.arten[kind].titel
+  function block(kind,id,name) {
+    const title=titleOf(kind)
+    name ||= 'Dokument.'+kind
+    return `<button type="button" class="dokumentblock" data-art="${kind}" data-dokument="${id}" data-name="${text(name)}" aria-label="${title} ansehen · ${text(name)}">
+      ${icon('seite',24)}<span data-groesse="${title}"></span>${icon('vorschau',18)}</button>`.replace(/>\s+</g,'><')
   }
-  function einrichten(taste,datei) {
-    if (taste.dataset.bereit) return
-    taste.dataset.bereit='ja'
-    const quelle='/api/bilder/'+taste.dataset.dokument
-    const zeile=taste.querySelector('span')
-    const {name,art}=taste.dataset,titel=titelVon(art)
-    function groesse(bytes) {
+  function setUp(button,file) {
+    if (button.dataset.bereit) return
+    button.dataset.bereit='ja'
+    const source='/api/bilder/'+button.dataset.dokument
+    const line=button.querySelector('span')
+    const {name,art: kind}=button.dataset,title=titleOf(kind)
+    function size(bytes) {
       if (!bytes) return
       const mb=bytes>=1024*1024
-      const wert=mb?bytes/1024/1024:Math.max(1,Math.round(bytes/1024))
-      zeile.dataset.groesse=titel+' · '+wert.toLocaleString('de-DE',{maximumFractionDigits:1})+(mb?' MB':' KB')
-      taste.setAttribute('aria-label',titel+' ansehen · '+name+' · '+zeile.dataset.groesse)
+      const value=mb?bytes/1024/1024:Math.max(1,Math.round(bytes/1024))
+      line.dataset.groesse=title+' · '+value.toLocaleString('de-DE',{maximumFractionDigits:1})+(mb?' MB':' KB')
+      button.setAttribute('aria-label',title+' ansehen · '+name+' · '+line.dataset.groesse)
     }
-    if (datei) groesse(datei.size)
-    else fetch(quelle,{method:'HEAD'}).then(r=>{
-      if (r.ok && passt(art,r)) groesse(Number(r.headers.get('Content-Length')))
+    if (file) size(file.size)
+    else fetch(source,{method:'HEAD'}).then(r=>{
+      if (r.ok && matches(kind,r)) size(Number(r.headers.get('Content-Length')))
     }).catch(()=>{})
-    taste.onclick=e=>{
+    button.onclick=e=>{
       e.preventDefault()
       e.stopPropagation()
-      anzeigen(art,name,datei,quelle)
+      show(kind,name,file,source)
     }
   }
 
-  const passt=(art,antwort)=>dateiarten.vonFormat(antwort.headers.get('Content-Type')?.split(';')[0])===art
+  const matches=(kind,reply)=>fileTypes.fromFormat(reply.headers.get('Content-Type')?.split(';')[0])===kind
 
-  // Rahmen, Herunterladen und Schließen sind für alle Dokumente gleich.
-  // Danach zeichnet die jeweilige Vorschau in den Abschnitt.
-  async function anzeigen(art,name,datei,quelle) {
-    const titel=titelVon(art)
+  // Frame, download, and close are the same for all documents. After
+  // that, the respective preview draws into the section.
+  async function show(kind,name,file,source) {
+    const title=titleOf(kind)
     const dialog=document.createElement('dialog')
     dialog.className='medienvorschau dokumentvorschau'
-    dialog.dataset.art=art
-    dialog.setAttribute('aria-label',titel+'-Vorschau · '+name)
+    dialog.dataset.art=kind
+    dialog.setAttribute('aria-label',title+'-Vorschau · '+name)
     dialog.innerHTML=`<div><span>${text(name)}</span>
-      <a hidden download aria-label="${titel} herunterladen" title="${titel} herunterladen">${icon('herunterladen',20)}</a>
+      <a hidden download aria-label="${title} herunterladen" title="${title} herunterladen">${icon('herunterladen',20)}</a>
       <button type="button" aria-label="Vorschau schließen" autofocus>${icon('schliessen',20)}</button></div>
-      <section><p role="status">${titel} wird geladen …</p></section>`
-    const schliessen=dialog.querySelector('button'),laden=dialog.querySelector('a'),abschnitt=dialog.querySelector('section'),status=dialog.querySelector('p')
-    const abbruch=new AbortController()
-    schliessen.onclick=()=>dialog.close()
+      <section><p role="status">${title} wird geladen …</p></section>`
+    const closeEntry=dialog.querySelector('button'),load=dialog.querySelector('a'),section=dialog.querySelector('section'),status=dialog.querySelector('p')
+    const abort=new AbortController()
+    closeEntry.onclick=()=>dialog.close()
     dialog.onclick=e=>{if (e.target===dialog) dialog.close()}
     dialog.addEventListener('close',()=>{
-      abbruch.abort()
-      if (laden.href) URL.revokeObjectURL(laden.href)
+      abort.abort()
+      if (load.href) URL.revokeObjectURL(load.href)
       dialog.remove()
     })
     document.body.append(dialog)
     dialog.showModal()
 
-    function fehler() {
+    function error() {
       if (!dialog.open) return
-      abschnitt.replaceChildren(status)
+      section.replaceChildren(status)
       status.hidden=false
-      status.textContent=(art==='pdf'?'Dieses PDF':'Diese Datei')+' lässt sich hier nicht anzeigen.'+(laden.hidden?'':' Du kannst '+(art==='pdf'?'es':'sie')+' herunterladen.')
+      status.textContent=(kind==='pdf'?'Dieses PDF':'Diese Datei')+' lässt sich hier nicht anzeigen.'+(load.hidden?'':' Du kannst '+(kind==='pdf'?'es':'sie')+' herunterladen.')
     }
     try {
-      if (!datei) {
-        const antwort=await fetch(quelle,{signal:abbruch.signal})
-        if (!antwort.ok || !passt(art,antwort)) throw new Error()
-        datei=await antwort.blob()
+      if (!file) {
+        const reply=await fetch(source,{signal:abort.signal})
+        if (!reply.ok || !matches(kind,reply)) throw new Error()
+        file=await reply.blob()
       }
       if (!dialog.open) return
-      const endung=dateiarten.arten[art].endung||/\.pdf$/i
-      laden.download=endung.test(name)?name:name+'.'+art
-      laden.href=URL.createObjectURL(new Blob([datei],{type:'application/octet-stream'}))
-      laden.hidden=false
-      if (art==='md') await markdownZeigen(dialog,abschnitt,datei)
-      else await pdfZeigen(dialog,abschnitt,status,name,datei,fehler)
-    } catch { fehler() }
+      const extension=fileTypes.arten[kind].endung||/\.pdf$/i
+      load.download=extension.test(name)?name:name+'.'+kind
+      load.href=URL.createObjectURL(new Blob([file],{type:'application/octet-stream'}))
+      load.hidden=false
+      if (kind==='md') await showMarkdown(dialog,section,file)
+      else await showPdf(dialog,section,status,name,file,error)
+    } catch { error() }
   }
 
-  // Dieselbe Darstellung wie bei Beiträgen, ohne HTML und ohne automatisch geladene Bilder.
-  async function markdownZeigen(dialog,abschnitt,datei) {
-    const inhalt=new TextDecoder('utf-8',{fatal:true}).decode(await datei.arrayBuffer())
+  // The same rendering as for posts, without HTML and without automatically loaded images.
+  async function showMarkdown(dialog,section,file) {
+    const content=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
     if (!dialog.open) return
-    abschnitt.innerHTML=beitraege.dateiLesen(inhalt)
-    abschnitt.tabIndex=0
-    // Sprungmarken der Datei gehören nicht zur Seite dahinter.
-    abschnitt.addEventListener('click',e=>{ if (e.target.closest('a[href^="#"]')) e.preventDefault() })
+    section.innerHTML=posts.readFile(content)
+    section.tabIndex=0
+    // Anchors of the file do not belong to the page behind it.
+    section.addEventListener('click',e=>{ if (e.target.closest('a[href^="#"]')) e.preventDefault() })
   }
 
-  async function pdfZeigen(dialog,abschnitt,status,name,datei,fehler) {
-    const flaeche=document.createElement('canvas'),fuss=document.createElement('footer')
-    flaeche.hidden=fuss.hidden=true
-    abschnitt.prepend(flaeche)
-    fuss.innerHTML=`<button type="button" aria-label="Vorherige Seite">${icon('rechts',18)}</button>
+  async function showPdf(dialog,section,status,name,file,error) {
+    const surface=document.createElement('canvas'),footer=document.createElement('footer')
+    surface.hidden=footer.hidden=true
+    section.prepend(surface)
+    footer.innerHTML=`<button type="button" aria-label="Vorherige Seite">${icon('rechts',18)}</button>
       <output></output><button type="button" aria-label="Nächste Seite">${icon('rechts',18)}</button>`
-    dialog.append(fuss)
-    const [zurueck,weiter]=fuss.querySelectorAll('button')
-    let auftrag,seite=1,dokument,zeichnung
+    dialog.append(footer)
+    const [back,next]=footer.querySelectorAll('button')
+    let job,page=1,doc,drawing
     dialog.addEventListener('close',()=>{
-      zeichnung?.cancel()
-      auftrag?.destroy()
+      drawing?.cancel()
+      job?.destroy()
     })
-    async function zeichnen(nummer) {
-      if (zeichnung || !dokument || nummer<1 || nummer>dokument.numPages) return
-      seite=nummer
-      zurueck.disabled=nummer===1
-      weiter.disabled=nummer===dokument.numPages
-      fuss.querySelector('output').textContent=nummer+' von '+dokument.numPages
-      fuss.hidden=dokument.numPages===1
+    async function draw(number) {
+      if (drawing || !doc || number<1 || number>doc.numPages) return
+      page=number
+      back.disabled=number===1
+      next.disabled=number===doc.numPages
+      footer.querySelector('output').textContent=number+' von '+doc.numPages
+      footer.hidden=doc.numPages===1
       status.hidden=false
-      flaeche.hidden=true
+      surface.hidden=true
       status.textContent='Seite wird geladen …'
       try {
-        const blatt=await dokument.getPage(nummer)
-        if (!dialog.open || nummer!==seite) return
-        const {width,height}=blatt.getViewport({scale:1})
-        const viewport=blatt.getViewport({scale:Math.min(1600/width,2400/height)})
-        flaeche.width=Math.ceil(viewport.width)
-        flaeche.height=Math.ceil(viewport.height)
-        flaeche.setAttribute('aria-label',name+' · Seite '+nummer)
-        zeichnung=blatt.render({canvasContext:flaeche.getContext('2d'),viewport})
-        await zeichnung.promise
+        const sheet=await doc.getPage(number)
+        if (!dialog.open || number!==page) return
+        const {width,height}=sheet.getViewport({scale:1})
+        const viewport=sheet.getViewport({scale:Math.min(1600/width,2400/height)})
+        surface.width=Math.ceil(viewport.width)
+        surface.height=Math.ceil(viewport.height)
+        surface.setAttribute('aria-label',name+' · Seite '+number)
+        drawing=sheet.render({canvasContext:surface.getContext('2d'),viewport})
+        await drawing.promise
         status.hidden=true
-        flaeche.hidden=false
-        flaeche.parentElement.scrollTop=0
-        blatt.cleanup()
-      } catch { fehler() }
-      finally { if (nummer===seite) zeichnung=null }
+        surface.hidden=false
+        surface.parentElement.scrollTop=0
+        sheet.cleanup()
+      } catch { error() }
+      finally { if (number===page) drawing=null }
     }
-    zurueck.onclick=()=>zeichnen(seite-1)
-    weiter.onclick=()=>zeichnen(seite+1)
+    back.onclick=()=>draw(page-1)
+    next.onclick=()=>draw(page+1)
     dialog.onkeydown=e=>{
       if (['ArrowLeft','ArrowRight'].includes(e.key)) {
         e.preventDefault()
-        zeichnen(seite+(e.key==='ArrowRight'?1:-1))
+        draw(page+(e.key==='ArrowRight'?1:-1))
       }
     }
-    // Nur die Seiten zeichnen. Keine eingebetteten Aktionen, Formulare oder
-    // externen Verweise aktivieren. Der Browser bekommt die Datei als Bytes.
-    const [pdf,daten]=await Promise.all([import('/os/pdf.js'),datei.arrayBuffer()])
+    // Draw only the pages. Do not activate embedded actions, forms, or
+    // external references. The browser receives the file as bytes.
+    const [pdf,data]=await Promise.all([import('/os/pdf.js'),file.arrayBuffer()])
     if (!dialog.open) return
     pdf.GlobalWorkerOptions.workerSrc='/os/pdf.worker.js'
-    auftrag=pdf.getDocument({data:new Uint8Array(daten),enableXfa:false,useWasm:false,
+    job=pdf.getDocument({data:new Uint8Array(data),enableXfa:false,useWasm:false,
       maxImageSize:25000000,canvasMaxAreaInBytes:32000000})
-    dokument=await auftrag.promise
-    if (dialog.open) await zeichnen(1)
+    doc=await job.promise
+    if (dialog.open) await draw(1)
   }
-  return {block,einrichten}
+  return {block,einrichten: setUp}
 })()

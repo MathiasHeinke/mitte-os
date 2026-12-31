@@ -1,144 +1,144 @@
-// Releases gehören zum Projekt. Verweise aus Aufgaben bleiben bei einer Umbenennung gültig.
+// Releases belong to the project. References from tasks stay valid after a rename.
 const releaseStatus={geplant:'Geplant',entwicklung:'In Entwicklung',pausiert:'Pausiert',veroeffentlicht:'Veröffentlicht'}
-const offenePlaene=new Map()
-const darfPlanen=p=>profil().verwaltung || p.person===profil().name
-const planProjekt=()=>findeProjekt(reiter) || projekte.find(p=>p.titel.toUpperCase()==='MITTE OS') ||
-  projekte.find(p=>p.releases?.length) || sortierteProjekte()[0]
+const openPlans=new Map()
+const mayPlan=p=>profile().verwaltung || p.person===profile().name
+const planProject=()=>findProject(tabBar) || projects.find(p=>p.titel.toUpperCase()==='MITTE OS') ||
+  projects.find(p=>p.releases?.length) || sortedProjects()[0]
 
-function versionen(p) {
+function versions(p) {
   return [...(p?.releases||[])].sort((a,b)=>a.version.localeCompare(b.version,'de',{numeric:true}))
 }
-function releaseMarke(a) {
-  const r=findeProjekt(a.projekt)?.releases?.find(r=>r.id===a.release)
+function releaseMarker(a) {
+  const r=findProject(a.projekt)?.releases?.find(r=>r.id===a.release)
   return r?`<span class="versionsmarke" title="${text(r.titel)}">${text(r.version)}</span>`:''
 }
-function releaseFeld(projekt,wert) {
-  const liste=versionen(findeProjekt(projekt))
-  return `<select name="release" aria-label="Release" ${liste.length?'':'disabled'}
-    title="${!projekt?'Wähle zuerst ein Projekt.':!liste.length?'Für dieses Projekt gibt es noch keine Releases.':'Release auswählen'}">
-    ${option('','Ohne Release',wert)}
-    ${liste.map(r=>option(r.id,r.version+' · '+r.titel,wert)).join('')}
+function releaseField(project,value) {
+  const list=versions(findProject(project))
+  return `<select name="release" aria-label="Release" ${list.length?'':'disabled'}
+    title="${!project?'Wähle zuerst ein Projekt.':!list.length?'Für dieses Projekt gibt es noch keine Releases.':'Release auswählen'}">
+    ${option('','Ohne Release',value)}
+    ${list.map(r=>option(r.id,r.version+' · '+r.titel,value)).join('')}
   </select>`
 }
 
-function releaseWechsel(a,liste) {
-  const leer=a.release?'Ohne Release':'Einplanen'
-  return `<select name="planrelease" data-aufgabe="${a.id}" aria-label="Release für ${kuerzel(a)}">
-    ${option('',leer,a.release||'')}
-    ${liste.map(r=>option(r.id,r.version,a.release)).join('')}
+function releaseChange(a,list) {
+  const empty=a.release?'Ohne Release':'Einplanen'
+  return `<select name="planrelease" data-aufgabe="${a.id}" aria-label="Release für ${shortcut(a)}">
+    ${option('',empty,a.release||'')}
+    ${list.map(r=>option(r.id,r.version,a.release)).join('')}
   </select>`
 }
-function releaseZeile(p,r,liste) {
-  const fertig=liste.filter(a=>a.fertig).length
+function releaseLine(p,r,list) {
+  const done=list.filter(a=>a.fertig).length
   const key=p.id+'/'+(r?.id||'ohne')
-  const offen=offenePlaene.get(key)??false
-  const ziel='aufgabe/neu/'+p.id+'?aus=aufgaben/roadmap/'+p.id+(r?'&amp;release='+r.id:'')
-  const datum=r?.datum?new Date(r.datum+'T12:00:00').toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'}):''
-  const stand=r?`<span class="releasestand ${r.status}">${releaseStatus[r.status]}</span>`:''
+  const isOpen=openPlans.get(key)??false
+  const target='aufgabe/neu/'+p.id+'?aus=aufgaben/roadmap/'+p.id+(r?'&amp;release='+r.id:'')
+  const date=r?.datum?new Date(r.datum+'T12:00:00').toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'}):''
+  const state=r?`<span class="releasestand ${r.status}">${releaseStatus[r.status]}</span>`:''
   return `<section class="planzeile">
     <div class="plankopf">
-      <button type="button" class="planinhalt" data-plan="${key}" aria-expanded="${offen}" aria-controls="plan-${r?.id||'ohne'}">
+      <button type="button" class="planinhalt" data-plan="${key}" aria-expanded="${isOpen}" aria-controls="plan-${r?.id||'ohne'}">
         ${icon('rechts',15)}
         <span class="planziel">
-          <span class="plantitel"><strong>${r?text(r.version)+' · '+text(r.titel):'Ohne Release'}</strong>${stand}</span>
+          <span class="plantitel"><strong>${r?text(r.version)+' · '+text(r.titel):'Ohne Release'}</strong>${state}</span>
           ${r?.ziel?`<span class="plantext">${text(r.ziel)}</span>`:''}
-          ${datum?`<span class="plantext">Zieltermin · ${datum}</span>`:''}
+          ${date?`<span class="plantext">Zieltermin · ${date}</span>`:''}
         </span>
-        ${r?`<span class="planfortschritt"><progress aria-hidden="true" value="${fertig}" max="${liste.length||1}"></progress>
-          <span>${liste.length?fertig+' von '+liste.length+' erledigt':'Keine Aufgaben'}</span></span>`:
-          `<span class="plantext">${liste.length===1?'1 offene Aufgabe':liste.length+' offene Aufgaben'}</span>`}
+        ${r?`<span class="planfortschritt"><progress aria-hidden="true" value="${done}" max="${list.length||1}"></progress>
+          <span>${list.length?done+' von '+list.length+' erledigt':'Keine Aufgaben'}</span></span>`:
+          `<span class="plantext">${list.length===1?'1 offene Aufgabe':list.length+' offene Aufgaben'}</span>`}
       </button>
-      ${r?meldestelle.flagge('projekte',p.id,p.person,-(p.releases.findIndex(x=>x.id===r.id)+1)):''}
-      ${r && darfPlanen(p)?taste('release','stift',text(r.version)+' bearbeiten',r.id):''}
+      ${r?toastRegion.flag('projekte',p.id,p.person,-(p.releases.findIndex(x=>x.id===r.id)+1)):''}
+      ${r && mayPlan(p)?button('release','stift',text(r.version)+' bearbeiten',r.id):''}
     </div>
-    <div class="planaufgaben" id="plan-${r?.id||'ohne'}" ${offen?'':'hidden'}>
-      ${offen && liste.length?aufgabenliste(liste,versionen(p)):''}
-      <a class="weiter" href="/os/${ziel}">${icon('plus',15)} ${r?'Aufgabe für '+text(r.version)+' erstellen':'Aufgabe erstellen'}</a>
+    <div class="planaufgaben" id="plan-${r?.id||'ohne'}" ${isOpen?'':'hidden'}>
+      ${isOpen && list.length?taskList(list,versions(p)):''}
+      <a class="weiter" href="/os/${target}">${icon('plus',15)} ${r?'Aufgabe für '+text(r.version)+' erstellen':'Aufgabe erstellen'}</a>
     </div>
   </section>`
 }
 
-function planGruppen(p,plan) {
-  const gruppen=new Map(plan.map(r=>[r.id,[]]))
-  const frei=[]
-  for (const a of aufgaben) {
+function planGroups(p,plan) {
+  const groups=new Map(plan.map(r=>[r.id,[]]))
+  const free=[]
+  for (const a of tasks) {
     if (a.projekt!==p.id || a.status==='abgelehnt') continue
-    if (gruppen.has(a.release)) gruppen.get(a.release).push(a)
-    else if (!a.fertig) frei.push(a)
+    if (groups.has(a.release)) groups.get(a.release).push(a)
+    else if (!a.fertig) free.push(a)
   }
-  gruppen.set('ohne',frei)
-  return gruppen
+  groups.set('ohne',free)
+  return groups
 }
 
 function roadmap() {
-  const p=planProjekt()
+  const p=planProject()
   if (!p) return '<p class="leer">Lege zuerst ein <a class="textlink" href="/os/projekt/neu">Projekt</a> für deine Roadmap an.</p>'
-  const plan=versionen(p)
-  const gruppen=planGruppen(p,plan)
+  const plan=versions(p)
+  const groups=planGroups(p,plan)
   return `<div class="verteilt planwerkzeuge">
-      ${eigenschaft('planprojekt','Projekt für die Roadmap',projektOptionen(p.id))}
-      ${darfPlanen(p)?knopf('release',icon('plus',15)+' Neues Release'):''}
+      ${property('planprojekt','Projekt für die Roadmap',projectOptions(p.id))}
+      ${mayPlan(p)?buttonElement('release',icon('plus',15)+' Neues Release'):''}
     </div>
     ${plan.length?'':'<p class="leer">Für dieses Projekt sind noch keine Releases geplant. Die Projektleitung und die Verwaltung können Releases anlegen.</p>'}
     <div class="planliste">
-      ${plan.map(r=>releaseZeile(p,r,gruppen.get(r.id))).join('')}
-      ${releaseZeile(p,null,gruppen.get('ohne'))}
+      ${plan.map(r=>releaseLine(p,r,groups.get(r.id))).join('')}
+      ${releaseLine(p,null,groups.get('ohne'))}
     </div>`
 }
-function roadmapVerbinden() {
-  const feld=$('[name=planprojekt]')
-  if (!feld) return
-  feld.onchange=()=>navigieren('aufgaben/roadmap/'+feld.value)
-  planAuswahlVerbinden(alle('[name=planrelease]'))
-  const p=planProjekt()
-  const plan=versionen(p)
-  let gruppen
-  for (const taste of alle('[data-plan]')) {
-    taste.onclick=()=>{
-      // Den Kopf samt Fokus und Leseposition behalten. Nur die Aufgaben nachladen.
-      const liste=document.getElementById(taste.getAttribute('aria-controls'))
-      const offen=liste.hidden
-      if (offen && !liste.querySelector('.vorgaenge')) {
-        gruppen??=planGruppen(p,plan)
-        const eintraege=gruppen.get(taste.dataset.plan.split('/')[1])
-        if (eintraege.length) {
-          liste.insertAdjacentHTML('afterbegin',aufgabenliste(eintraege,plan))
-          const felder=liste.querySelectorAll('[name=planrelease]')
-          auswahlGestalten(felder)
-          planAuswahlVerbinden(felder)
+function connectRoadmap() {
+  const field=$('[name=planprojekt]')
+  if (!field) return
+  field.onchange=()=>navigate('aufgaben/roadmap/'+field.value)
+  connectPlanSelection(all('[name=planrelease]'))
+  const p=planProject()
+  const plan=versions(p)
+  let groups
+  for (const button of all('[data-plan]')) {
+    button.onclick=()=>{
+      // Keep the header along with focus and reading place. Only reload the tasks.
+      const list=document.getElementById(button.getAttribute('aria-controls'))
+      const isOpen=list.hidden
+      if (isOpen && !list.querySelector('.vorgaenge')) {
+        groups??=planGroups(p,plan)
+        const entries=groups.get(button.dataset.plan.split('/')[1])
+        if (entries.length) {
+          list.insertAdjacentHTML('afterbegin',taskList(entries,plan))
+          const fields=list.querySelectorAll('[name=planrelease]')
+          styleSelection(fields)
+          connectPlanSelection(fields)
         }
       }
-      offenePlaene.set(taste.dataset.plan,offen)
-      taste.setAttribute('aria-expanded',String(offen))
-      liste.hidden=!offen
+      openPlans.set(button.dataset.plan,isOpen)
+      button.setAttribute('aria-expanded',String(isOpen))
+      list.hidden=!isOpen
     }
   }
 }
 
-function planAuswahlVerbinden(felder) {
-  for (const auswahl of felder) {
-    auswahl.onchange=()=>{
-      const a=aufgaben.find(a=>a.id===auswahl.dataset.aufgabe)
-      const gruppe=auswahl.closest('.planzeile')
-      const naechste=auswahl.closest('.vorgang').nextElementSibling?.querySelector('[name=planrelease]')
-      const key=gruppe.querySelector('[data-plan]').dataset.plan
-      const version=planProjekt().releases.find(r=>r.id===auswahl.value)?.version
-      a.release=auswahl.value
-      sichern()
-      zeichnen()
-      const ziel=naechste && $('[data-aufgabe="'+naechste.dataset.aufgabe+'"]')
-      const fokus=ziel || alle('[data-plan]').find(k=>k.dataset.plan===key)
-      fokus?.focus({preventScroll:true})
-      hinweis(kuerzel(a)+(version?' für '+version+' eingeplant.':' aus dem Release genommen.'))
+function connectPlanSelection(fields) {
+  for (const selection of fields) {
+    selection.onchange=()=>{
+      const a=tasks.find(a=>a.id===selection.dataset.aufgabe)
+      const group=selection.closest('.planzeile')
+      const next=selection.closest('.vorgang').nextElementSibling?.querySelector('[name=planrelease]')
+      const key=group.querySelector('[data-plan]').dataset.plan
+      const version=planProject().releases.find(r=>r.id===selection.value)?.version
+      a.release=selection.value
+      backUp()
+      draw()
+      const target=next && $('[data-aufgabe="'+next.dataset.aufgabe+'"]')
+      const focus=target || all('[data-plan]').find(k=>k.dataset.plan===key)
+      focus?.focus({preventScroll:true})
+      notice(shortcut(a)+(version?' für '+version+' eingeplant.':' aus dem Release genommen.'))
     }
   }
 }
 
-function releaseDialog(kennung) {
-  const p=planProjekt()
-  if (!p || !darfPlanen(p) || $('#release-editor')) return
-  const r=p.releases?.find(r=>r.id===kennung)
-  if (kennung && !r) return
+function releaseDialog(identifier) {
+  const p=planProject()
+  if (!p || !mayPlan(p) || $('#release-editor')) return
+  const r=p.releases?.find(r=>r.id===identifier)
+  if (identifier && !r) return
   const dialog=document.createElement('dialog')
   dialog.id='release-editor'
   dialog.setAttribute('aria-labelledby','release-titel')
@@ -156,32 +156,32 @@ function releaseDialog(kennung) {
   </form>`
   document.body.append(dialog)
   const form=dialog.querySelector('form')
-  auswahlGestalten(form.querySelectorAll('select'))
+  styleSelection(form.querySelectorAll('select'))
   form.querySelector('button.weiter').onclick=()=>dialog.close()
   dialog.onclose=()=>dialog.remove()
   form.onsubmit=e=>{
     e.preventDefault()
-    const {version,titel,ziel,datum,stand}=Object.fromEntries(new FormData(form))
-    const nummer='v'+version.trim().replace(/^v/i,'')
-    function fehler(meldung,name) {
-      const hilfe=form.querySelector('p')
-      hilfe.textContent=meldung
-      hilfe.hidden=false
+    const {version,titel: title,ziel: target,datum: date,stand: state}=Object.fromEntries(new FormData(form))
+    const number='v'+version.trim().replace(/^v/i,'')
+    function error(statusMessage,name) {
+      const help=form.querySelector('p')
+      help.textContent=statusMessage
+      help.hidden=false
       form.elements[name].focus()
     }
-    if (!/^v\d{1,4}(?:\.\d{1,4}){1,3}$/.test(nummer)) return fehler('Gib eine Version wie v0.4 oder v0.4.1 ein.','version')
-    if (!titel.trim()) return fehler('Gib dem Release einen Namen.','titel')
-    if (p.releases?.some(e=>e.id!==r?.id && e.version===nummer)) return fehler('Diese Version gibt es in diesem Projekt schon.','version')
-    if (!r && p.releases?.length>=100) return fehler('Dieses Projekt hat bereits 100 Releases.','version')
-    if (!dialog.open || !darfPlanen(p)) return
-    const neu={id:r?.id||neuId(),version:nummer,status:stand,titel:titel.trim(),ziel:ziel.trim(),datum}
-    if (r) Object.assign(r,neu)
-    else (p.releases??=[]).push(neu)
-    offenePlaene.set(p.id+'/'+neu.id,true)
-    sichern()
+    if (!/^v\d{1,4}(?:\.\d{1,4}){1,3}$/.test(number)) return error('Gib eine Version wie v0.4 oder v0.4.1 ein.','version')
+    if (!title.trim()) return error('Gib dem Release einen Namen.','titel')
+    if (p.releases?.some(e=>e.id!==r?.id && e.version===number)) return error('Diese Version gibt es in diesem Projekt schon.','version')
+    if (!r && p.releases?.length>=100) return error('Dieses Projekt hat bereits 100 Releases.','version')
+    if (!dialog.open || !mayPlan(p)) return
+    const fresh={id:r?.id||newId(),version:number,status:state,titel:title.trim(),ziel:target.trim(),datum: date}
+    if (r) Object.assign(r,fresh)
+    else (p.releases??=[]).push(fresh)
+    openPlans.set(p.id+'/'+fresh.id,true)
+    backUp()
     dialog.close()
-    zeichnen()
-    $('#plan-'+neu.id)?.previousElementSibling.querySelector('button').focus()
+    draw()
+    $('#plan-'+fresh.id)?.previousElementSibling.querySelector('button').focus()
   }
   dialog.showModal()
 }

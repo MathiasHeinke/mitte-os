@@ -1,74 +1,74 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatPasst, markdownGrenze, medienart, medienformate } from '../apps/api/medien.mjs'
-import { auszug } from '../apps/api/mailinhalt.mjs'
-import { arbeitsbereich } from './arbeitsbereich.mjs'
+import { formatMatches, markdownLimit, mediaKind, mediaFormats } from '../apps/api/media.mjs'
+import { excerpt } from '../apps/api/mail-content.mjs'
+import { workspace } from './workspace.mjs'
 
-test('Browser und Server kennen dieselben Dateiarten und Grenzen',()=>{
-  const {ausfuehren}=arbeitsbereich()
-  const arten=JSON.parse(ausfuehren('JSON.stringify(dateiarten.arten)'))
-  const imBrowser=Object.entries(arten).flatMap(([art,{formate}])=>formate.map(f=>[f,art])).sort()
-  assert.deepEqual(imBrowser,medienformate.map(f=>[f,medienart(f)]).sort())
-  assert.equal(arten.md.grenze,markdownGrenze)
-  assert.equal(medienart('text/html'),undefined)
-  assert.equal(medienart('constructor'),undefined)
+test('Browser and server know the same file types and limits',()=>{
+  const {run}=workspace()
+  const kinds=JSON.parse(run('JSON.stringify(fileTypes.arten)'))
+  const inBrowser=Object.entries(kinds).flatMap(([kind,{formate: formats}])=>formats.map(f=>[f,kind])).sort()
+  assert.deepEqual(inBrowser,mediaFormats.map(f=>[f,mediaKind(f)]).sort())
+  assert.equal(kinds.md.grenze,markdownLimit)
+  assert.equal(mediaKind('text/html'),undefined)
+  assert.equal(mediaKind('constructor'),undefined)
 })
 
-test('Als Markdown gilt nur vollständig lesbarer Text bis 1 MB',async()=>{
-  const passt=inhalt=>formatPasst('text/markdown',Buffer.from(inhalt))
-  assert.equal(await passt('# Größe\n\nEin Plan'),true)
-  // Dieser Anfang wäre als Dateikennung ein Bild.
-  assert.equal(await passt('BM steht hier für Bundesministerium.'),true)
-  for (const falsch of ['',' \n','Text\0',Buffer.from([0xff,0xfe,0x41,0]),Buffer.alloc(markdownGrenze+1,'a')]) assert.equal(await passt(falsch),false)
-  assert.equal(await formatPasst('text/html',Buffer.from('<p>Text</p>')),false)
+test('Only fully readable text up to 1 MB counts as Markdown',async()=>{
+  const matches=content=>formatMatches('text/markdown',Buffer.from(content))
+  assert.equal(await matches('# Größe\n\nEin Plan'),true)
+  // This beginning would be an image as a file signature.
+  assert.equal(await matches('BM steht hier für Bundesministerium.'),true)
+  for (const wrong of ['',' \n','Text\0',Buffer.from([0xff,0xfe,0x41,0]),Buffer.alloc(markdownLimit+1,'a')]) assert.equal(await matches(wrong),false)
+  assert.equal(await formatMatches('text/html',Buffer.from('<p>Text</p>')),false)
 })
 
-test('Die E-Mail nennt angehängte Markdown-Dateien',()=>{
-  assert.equal(auszug('Text ![Plan.md](md:1234567890abcdef)').anhang,'1 Markdown-Datei')
+test('The email names attached Markdown files',()=>{
+  assert.equal(excerpt('Text ![Plan.md](md:1234567890abcdef)').anhang,'1 Markdown-Datei')
 })
 
-test('Eine Markdown-Datei zeigt weder HTML noch Bilder oder fremde Anhänge',()=>{
-  const {ausfuehren}=arbeitsbereich()
-  const zeigen=inhalt=>ausfuehren('beitraege.dateiLesen('+JSON.stringify(inhalt)+')')
-  const html=zeigen('---\ntitle: Plan\n---\n# Titel\n<img src=x onerror=alert(1)>\n![Fremd](https://example.org/a.png) ![Privat](bild:1234567890abcdef) ![B](md:1234567890abcdef) [x](javascript:alert(1))')
+test('A Markdown file shows neither HTML nor images nor foreign attachments',()=>{
+  const {run}=workspace()
+  const show=content=>run('posts.readFile('+JSON.stringify(content)+')')
+  const html=show('---\ntitle: Plan\n---\n# Titel\n<img src=x onerror=alert(1)>\n![Fremd](https://example.org/a.png) ![Privat](bild:1234567890abcdef) ![B](md:1234567890abcdef) [x](javascript:alert(1))')
   assert.doesNotMatch(html,/<img|<button|data-bild|data-dokument|href="javascript/)
   assert.match(html,/<h1>Titel<\/h1>/)
   assert.match(html,/<pre>.*title: Plan/)
-  assert.match(ausfuehren(`beitraege.lesen('![Plan.md](md:1234567890abcdef)')`),/data-art="md"/)
-  assert.equal(ausfuehren(`beitraege.kurz('![Plan.md](md:1234567890abcdef)')`),'Plan.md')
+  assert.match(run(`posts.lesen('![Plan.md](md:1234567890abcdef)')`),/data-art="md"/)
+  assert.equal(run(`posts.kurz('![Plan.md](md:1234567890abcdef)')`),'Plan.md')
 })
 
-test('Ein altes Projektziel und eine protokollierte Begründung bleiben als Klartext sichtbar',()=>{
-  const {ausfuehren}=arbeitsbereich()
+test('An old project goal and a logged reason stay visible as plain text',()=>{
+  const {run}=workspace()
   const text='[Konzept]: https://example.org/plan'
-  const html=ausfuehren('beitraege.beschreibung('+JSON.stringify(text)+')')
+  const html=run('posts.beschreibung('+JSON.stringify(text)+')')
   assert.match(html,/\[Konzept\]: <a .*href="https:\/\/example.org\/plan"/)
-  assert.match(ausfuehren("beitraege.beschreibung('**Ergebnis**')"),/<strong>Ergebnis<\/strong>/)
+  assert.match(run("posts.beschreibung('**Ergebnis**')"),/<strong>Ergebnis<\/strong>/)
 })
 
-test('Anhänge mit Markdown-Titel und spitzen Klammern überstehen die Entwurfssicherung',async()=>{
-  const {ausfuehren}=arbeitsbereich()
-  const laden=ausfuehren(`(async (text,dateien,umgebung)=>{
+test('Attachments with Markdown titles and angle brackets survive draft saving',async()=>{
+  const {run}=workspace()
+  const load=run(`(async (text,dateien,umgebung)=>{
     Object.assign(globalThis,umgebung)
     const form={isConnected:true,entwurfsbilder:new Set()}
-    const grund=await beitraege.entwurfLaden(text,dateien,'',form)
-    const bilder=await Promise.all(beitraege.bildpaket(JSON.stringify({grund})))
-    return {grund,bilder,html:beitraege.lesen(grund)}
+    const grund=await posts.loadDraft(text,dateien,'',form)
+    const bilder=await Promise.all(posts.imagePackage(JSON.stringify({grund})))
+    return {grund,bilder,html:posts.lesen(grund)}
   })`)
   class FileReader {
-    async readAsDataURL(datei) {
-      this.result='data:'+datei.type+';base64,'+Buffer.from(await datei.arrayBuffer()).toString('base64')
+    async readAsDataURL(file) {
+      this.result='data:'+file.type+';base64,'+Buffer.from(await file.arrayBuffer()).toString('base64')
       this.onload()
     }
   }
-  const id='1234567890abcdef',datei={id,format:'text/markdown',inhalt:Buffer.from('# Plan').toString('base64')}
-  for (const ziel of ['md:'+id,'md:'+id+' "Titel"','<md:'+id+'>','<md:'+id+'> "Titel"']) {
-    const text='![Plan.md]('+ziel+')'
-    const {grund,bilder,html}=await laden(text,[datei],{FileReader,atob,Blob,TextDecoder})
-    assert.equal(bilder.length,1)
-    assert.equal(bilder[0].inhalt,datei.inhalt)
-    assert.notEqual(bilder[0].id,id)
-    assert.equal(grund,text.replace(id,bilder[0].id))
-    assert.ok(html.includes('data-dokument="'+bilder[0].id+'"'))
+  const id='1234567890abcdef',file={id,format:'text/markdown',inhalt:Buffer.from('# Plan').toString('base64')}
+  for (const target of ['md:'+id,'md:'+id+' "Titel"','<md:'+id+'>','<md:'+id+'> "Titel"']) {
+    const text='![Plan.md]('+target+')'
+    const {grund: reason,bilder: images,html}=await load(text,[file],{FileReader,atob,Blob,TextDecoder})
+    assert.equal(images.length,1)
+    assert.equal(images[0].inhalt,file.inhalt)
+    assert.notEqual(images[0].id,id)
+    assert.equal(reason,text.replace(id,images[0].id))
+    assert.ok(html.includes('data-dokument="'+images[0].id+'"'))
   }
 })

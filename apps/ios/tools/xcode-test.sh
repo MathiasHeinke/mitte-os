@@ -1,5 +1,5 @@
 #!/bin/bash
-# GitHub zeigt für xcodebuild sonst nur den gemeinsamen Fehlercode 65 an.
+# Otherwise GitHub only shows the generic error code 65 for xcodebuild.
 set -euo pipefail
 
 protokoll=$(mktemp)

@@ -4,11 +4,11 @@ on:
     paths:
       - 'apps/ios/**'
       - 'apps/staging/mobil*.mjs'
-      - 'apps/staging/migrationen/*_mobil*.sql'
+      - 'apps/staging/migrations/*_mobil*.sql'
       - 'apps/staging/iphone-*.mjs'
-      - 'apps/staging/weiterleitung.mjs'
-      - 'dokumentation/api/ios-v1.yaml'
-      - 'tests/ios-vertrag.test.mjs'
+      - 'apps/staging/redirect.mjs'
+      - 'docs/api/ios-v1.yaml'
+      - 'tests/ios-contract.test.mjs'
       - '.github/workflows/iphone.yml'
   workflow_dispatch:
 
@@ -29,12 +29,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Schutz vor unbeabsichtigtem Upload prüfen
-        working-directory: apps/ios/werkzeuge
+        working-directory: apps/ios/tools
         run: python3 -B -m unittest test_testflight
       - name: Release für iPhone ohne Apple-Zugang archivieren und prüfen
         run: |
           set -o pipefail
-          python3 apps/ios/werkzeuge/testflight.py pruefen 2>&1 | tee "$RUNNER_TEMP/archiv.log" || {
+          python3 apps/ios/tools/testflight.py pruefen 2>&1 | tee "$RUNNER_TEMP/archiv.log" || {
             grep -Ei 'error:|Archiv|App-Symbole|Exportangaben' "$RUNNER_TEMP/archiv.log" | tail -10 | sed 's/^/::error title=Archiv::/'
             exit 1
           }
@@ -52,15 +52,15 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: API-Vertrag und erzeugten Client vergleichen
-        run: node --test tests/ios-vertrag.test.mjs
+        run: node --test tests/ios-contract.test.mjs
       - name: Simulator für das Projekt auswählen
         run: |
           set -euo pipefail
           xcodebuild -version
           projekt=(-project apps/ios/Mitte.xcodeproj -scheme Mitte)
-          # Nur Ziele berücksichtigen, die das aktive Xcode für dieses Scheme anbietet.
+          # Only consider destinations that the active Xcode offers for this scheme.
           ziele=$(xcodebuild "${projekt[@]}" -showdestinations)
-          # Wenn die installierte Runtime das Duo anbietet, hat es Vorrang.
+          # If the installed runtime offers the Duo, it takes precedence.
           duo=$(awk -F 'id:' '/platform:iOS Simulator,/ && /name:iPhone Duo/ {
             split($2, teile, ","); print teile[1]; exit
           }' <<< "$ziele")
@@ -77,6 +77,6 @@ jobs:
           echo "IPHONE_ID=$geraet" >> "$GITHUB_ENV"
           xcrun simctl boot "$geraet" || xcrun simctl bootstatus "$geraet"
       - name: App und Testziele bauen
-        run: bash apps/ios/werkzeuge/xcode-test.sh build-for-testing
+        run: bash apps/ios/tools/xcode-test.sh build-for-testing
       - name: Anmeldung, Layout und Symbolauswahl ohne Netz prüfen
-        run: bash apps/ios/werkzeuge/xcode-test.sh test-without-building
+        run: bash apps/ios/tools/xcode-test.sh test-without-building

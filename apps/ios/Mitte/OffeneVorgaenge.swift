@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// Bei unklarer Zustellung behält die Sitzung nur Prüfsumme und UUID.
-/// Eine erneut geöffnete Eingabe findet damit denselben Vorgang wieder.
+/// If delivery is unclear, the session keeps only checksum and UUID. A
+/// reopened input uses these to find the same operation again.
 struct OffeneVorgaenge {
     struct Vorgang {
         let summe: Data

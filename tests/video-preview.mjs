@@ -1,23 +1,23 @@
 import {randomUUID} from 'node:crypto'
-import {konferenzZugang} from '../apps/api/konferenz.mjs'
-import {aufnahmeZugang,aufnahmedienst} from '../apps/staging/aufnahmespeicher.mjs'
+import {conferenceAccess} from '../apps/api/conference.mjs'
+import {recordingAccess,recordingService} from '../apps/staging/recording-storage.mjs'
 
-export function videoVorschau(env,mitAufnahme) {
-  if (!mitAufnahme) {
-    const video=konferenzZugang(env)
+export function videoPreview(env,withRecording) {
+  if (!withRecording) {
+    const video=conferenceAccess(env)
     if (video && !video.lokal) throw new Error('Die normale Vorschau erlaubt nur lokales LiveKit.')
     return {video}
   }
-  // Keine Zugangsdaten aus Staging oder dem Livebetrieb als Ersatz verwenden.
+  // Do not use credentials from staging or live production as a substitute.
   const test={}
-  for (const [name,wert] of Object.entries(env)) {
-    if (name.startsWith('MITTE_TEST_LIVEKIT_')) test[name.slice('MITTE_TEST_'.length)]=wert
-    if (name.startsWith('MITTE_TEST_AUFNAHME_')) test[name.replace('MITTE_TEST_','MITTE_')]=wert
+  for (const [name,value] of Object.entries(env)) {
+    if (name.startsWith('MITTE_TEST_LIVEKIT_')) test[name.slice('MITTE_TEST_'.length)]=value
+    if (name.startsWith('MITTE_TEST_AUFNAHME_')) test[name.replace('MITTE_TEST_','MITTE_')]=value
   }
-  const zugang=konferenzZugang(test)
-  if (!zugang || zugang.lokal) throw new Error('Für Aufnahmen ist ein eigenes Testprojekt in LiveKit Cloud erforderlich.')
-  const speicher=aufnahmeZugang(test)
-  if (!speicher) throw new Error('Für Aufnahmen ist ein eigener privater Testspeicher erforderlich.')
-  const video={...zugang,testprojekt:true,raumPraefix:'vorschau-'+randomUUID()+'-'}
-  return {video,aufnahme:{speicher:speicher.speicher,dienst:aufnahmedienst(video,speicher.ziel)}}
+  const access=conferenceAccess(test)
+  if (!access || access.lokal) throw new Error('Für Aufnahmen ist ein eigenes Testprojekt in LiveKit Cloud erforderlich.')
+  const storage=recordingAccess(test)
+  if (!storage) throw new Error('Für Aufnahmen ist ein eigener privater Testspeicher erforderlich.')
+  const video={...access,testprojekt:true,raumPraefix:'vorschau-'+randomUUID()+'-'}
+  return {video,aufnahme:{speicher:storage.speicher,dienst:recordingService(video,storage.ziel)}}
 }

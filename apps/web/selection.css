@@ -1,4 +1,4 @@
-/* Gleiche Maße für Filter, Empfänger und Eigenschaften. */
+/* Same dimensions for filters, recipients, and properties. */
 select,.stimmen {
   background:color-mix(in srgb,var(--eingabe) 75%,var(--links));
   border:1px solid #342a161f;
@@ -20,7 +20,7 @@ select {
 }
 select:disabled {opacity:.65;cursor:default}
 select:enabled:hover,.stimmen:has(button:enabled:hover) {background:var(--eingabe);border-color:#342a163b}
-/* Die Tastatur hebt den vorhandenen Rand hervor, ohne einen zweiten Rahmen zu zeichnen. */
+/* The keyboard highlights the existing border without drawing a second frame. */
 select:focus-visible {outline:none;border-color:var(--leise);background:var(--eingabe)}
 @media (forced-colors:active) {
   select:focus-visible {outline:2px solid Highlight;outline-offset:2px}
@@ -38,7 +38,7 @@ select.symbolwahl {flex:none;--spalten:4}
   select>button {display:contents}
   selectedcontent, option {display:flex;align-items:center;gap:8px;min-width:0}
   selectedcontent {gap:6px}
-  /* Manche Browser übernehmen die gesamte Option in die geschlossene Auswahl. */
+  /* Some browsers copy the entire option into the closed select. */
   selectedcontent option {display:contents}
   selectedcontent .motiv-haken {display:none}
   selectedcontent .auswahltext {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -81,7 +81,7 @@ select.symbolwahl {flex:none;--spalten:4}
   option:not(:checked)>.motiv-haken {visibility:hidden}
   option:checked {font-weight:460;background:var(--hover)}
   option:is(:hover,:focus-visible) {outline:none;background:var(--aktiv)}
-  /* Nur die Anordnung der Symbole weicht von der Liste ab. */
+  /* Only the arrangement of the icons differs from the list. */
   .symbolwahl:open::picker(select) {
     display:grid;
     grid-template-columns:repeat(var(--spalten),1fr);
@@ -115,7 +115,7 @@ select.symbolwahl {flex:none;--spalten:4}
   }
 }
 
-/* Bei langen Namen kürzt sich nur der Feldtext. Im Menü bleibt der Name vollständig. */
+/* For long names, only the field text is truncated. In the menu, the name stays complete. */
 @container (min-width:490px) {
   .eigenschaften:has(>select[name=status]) {flex-wrap:nowrap}
   .eigenschaften>select:is([name=status],[name=prioritaet]) {flex-shrink:0}
