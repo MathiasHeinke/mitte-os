@@ -422,7 +422,7 @@ async function check() {
     if (withSearch) {
       const searchVisible = () => program.evaluate(({BrowserWindow}) => {
         const view = BrowserWindow.getAllWindows()[0].contentView.children
-          .find(k => k.webContents?.getURL().endsWith(searchPage))
+          .find(k => k.webContents?.getURL().match(/\/(?:search|suche)\.html$/))
         return !!view?.getVisible()
       })
       await searchClick('Auf Seite suchen')
@@ -457,7 +457,7 @@ async function check() {
       const box = await program.evaluate(({BrowserWindow}) => {
         const f = BrowserWindow.getAllWindows()[0]
         const [width, height] = f.getContentSize()
-        const view = f.contentView.children.find(k => k.webContents?.getURL().endsWith(searchPage))
+        const view = f.contentView.children.find(k => k.webContents?.getURL().match(/\/(?:search|suche)\.html$/))
         return {width, height, lage: view.getBounds()}
       })
       assert.ok(box.lage.x >= 0 && box.lage.x + box.lage.width <= box.width)
