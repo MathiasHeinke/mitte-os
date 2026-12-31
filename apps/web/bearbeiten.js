@@ -401,7 +401,7 @@ function speichereFrage(eingabe) {
   }
   if (quelle.ansicht && projekt==='werkstatt') f.ansicht=true
   fragen.unshift(f)
-  if (f.projekt && !profil().staging && typeof projektspalte!=='undefined') projektspalte.aufklappen(f)
+  if (f.projekt && !profil().staging && typeof projektbaum!=='undefined') projektbaum.aufklappen(f)
   return mitEinstieg('frage/'+f.id+(zumThema(quelle.thema)(f)?themenpfad(quelle.thema):''))
 }
 function entscheidungsEditor() {

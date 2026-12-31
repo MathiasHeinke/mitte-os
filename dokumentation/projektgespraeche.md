@@ -13,19 +13,19 @@
 
 **Diskussion → Projekt:** „Projekt daraus erstellen“ öffnet den Projekteditor mit einem Titelvorschlag. Erst Speichern legt das Projekt an. Die Beiträge bleiben in der Diskussion, das Projekt verlinkt auf sie zurück. Ein Projekt kann ebenso ohne Diskussion beginnen. Ein Team kann mehrere Projekte betreuen, ein Projekt zunächst auch ohne Team starten.
 
-**Projekte organisieren:** „Abschnitt anlegen“ in Spalte zwei funktioniert auch ohne einen einzigen Thread. Mit dem Stift am Abschnitt änderst du seinen Namen, mit dem Plus startest du dort einen Thread. Ziehe einen Thread auf einen Abschnitt und einen Unterchat auf einen anderen Thread. Die Markierung zeigt das Ziel. Innerhalb einer Ebene lässt sich die Reihenfolge durch Ablegen über oder unter einer Zeile ändern. Rechtsklick oder Umschalt+F10 öffnet die Zielauswahl. Der Wechsel ist auf dasselbe Projekt begrenzt.
+**Projekte organisieren:** „Abschnitt anlegen“ unter dem aufgeklappten Projektnamen funktioniert auch ohne einen einzigen Thread. Mit dem Stift am Abschnitt änderst du seinen Namen, mit dem Plus startest du dort einen Thread. Ziehe einen Thread auf einen Abschnitt und einen Unterchat auf einen anderen Thread. Die Markierung zeigt das Ziel. Innerhalb einer Ebene lässt sich die Reihenfolge durch Ablegen über oder unter einer Zeile ändern. Rechtsklick oder Umschalt+F10 öffnet die Zielauswahl. Der Wechsel ist auf dasselbe Projekt begrenzt.
 
 **Teams:** „Teamchat“ öffnet eine eigene Unterhaltung, nicht die Direktnachrichten mit denselben Personen. „Termin planen“ wählt die aktiven Teammitglieder vor. Du kannst einen festen Termin oder eine Terminfindung mit Ort oder eigenem Videolink anlegen. Nur Eingeladene sehen den Termin. Bei einem Videolink erscheint der Beitritt ab 15 Minuten vor Beginn. Kein externer Dienst wurde eingerichtet oder angerufen.
 
 ## In der lokalen App ausprobieren
 
-1. Links „MITTE OS · Lokal“ wählen. Die zweite Spalte zeigt die offenen Gespräche des Projekts. Das Team „Produkt & Entwicklung“ führt über seine Projektliste zum gleichen Ort.
-2. In der zweiten Spalte „Kontomenü“ und „Was gehört ins Profilmenü?“ über die Pfeile ein- und ausklappen. Der offene Verlauf bleibt rechts stehen. Der Text neben dem Pfeil öffnet den ganzen Thread. Die Pfeile merken ihren Zustand pro Profil im Tab.
+1. Unter „Projekte“ den Pfeil neben „MITTE OS · Lokal“ anklicken. Der Baum öffnet sich direkt unter dem Namen, ohne das Gespräch zu wechseln. Der Projektname selbst öffnet die Projektübersicht. Das Team „Produkt & Entwicklung“ führt über seine Projektliste zum gleichen Ort.
+2. Im aufgeklappten Projekt „Kontomenü“ und „Was gehört ins Profilmenü?“ über die Pfeile ein- und ausklappen. Der offene Verlauf bleibt rechts stehen. Der Text neben dem Pfeil öffnet den ganzen Thread. Die Pfeile merken ihren Zustand pro Profil im Tab.
 3. Über das **Plus neben einem Thread** einen leeren Unterchat anlegen. Der **Stift** neben dem Namen oder in der Kopfzeile benennt ihn um. Wer den Thread oder den Unterchat erstellt hat, darf ihn umbenennen. Namen sind im selben Thread eindeutig. Aus einem vorhandenen Beitrag lässt sich ebenfalls ein benannter Unterchat starten.
-4. Zwischen „Profilbild und Name“ und „Abmeldung“ wechseln. Der Entwurf bleibt im jeweiligen Zweig. Über MIT-16 zur Aufgabe gehen und „Zum Unterchat“ wählen. „Aufgabe erstellen“ fügt eine weitere Aufgabe hinzu. Das Plus im Projektkopf legt einen Thread an.
+4. Zwischen „Profilbild und Name“ und „Abmeldung“ wechseln. Der Entwurf bleibt im jeweiligen Zweig. Über MIT-16 zur Aufgabe gehen und „Zum Unterchat“ wählen. „Aufgabe erstellen“ fügt eine weitere Aufgabe hinzu. Das Sprechblasensymbol neben „Abschnitt anlegen“ startet einen neuen Thread.
 5. Oben über das **Profilbild mit Plus** nach Mitgliedern suchen, auswählen und hinzufügen. Die Beteiligtenliste gehört zum gerade geöffneten Thread oder Unterchat. Sie ändert keine Leserechte, verschickt keine Einladungen und macht den Unterchat nicht privat.
 6. Im Schreibfeld **@** tippen oder anklicken und die Auswahl mit den Pfeiltasten und Enter bestätigen. Personen sind Profilverweise. EVE, Codex und Gemini sind nicht verbundene Agentenmarkierungen, keine Konten. Keine Werkzeug- oder Modellaufrufe.
-7. Unter 961 Pixeln wandert der Baum in die Hauptnavigation. Auf dem Telefon öffnet die Schaltfläche für die Seitenleiste den Baum.
+7. Auch auf dem Telefon gibt es nur eine Seitenleiste. Das Menü öffnet dieselbe Projektliste; erst die Auswahl eines Ziels schließt sie.
 
 ## Welche Daten gehören zusammen?
 
@@ -35,7 +35,7 @@
 - Einträge unter `frage.unterchats` speichern Namen, Urheber und ggf. Beteiligte. Bestehende Zweige behalten ihre Beitragsnummer, neue leere Unterchats erhalten eine eigene Kennung. Nachrichten verwenden diese Kennung oder den unveränderlichen Verweis `antwortAuf`. Umbenennen verändert keine Links. Geschwister bleiben außerhalb. Die gefilterte Ansicht quittiert nicht die gesamte Diskussion als gelesen.
 - Die Aufgabe behält `frage` und ergänzt lokal `unterchat`. Der lokale Dienst prüft Ursprung, Projekt, Ersteller bei Anlage und unveränderte Zuordnung. Kein zweiter Nachrichtenbestand, keine privaten Nachrichten, keine Migration der gemeinsamen Datenbank. Der lokale Vollstand ist keine produktionsreife Berechtigungsgrenze.
 - Der Prototyp basiert auf dem Kopf von [PR 56](https://github.com/christianreber/mitte-os/pull/56) (5c494de). Er ist kein Abgleich mit dem aktuellen Staging. [PR 59](https://github.com/christianreber/mitte-os/pull/59) behandelt Beschlüsse, [PR 112](https://github.com/christianreber/mitte-os/pull/112) den Messenger, [PR 120](https://github.com/christianreber/mitte-os/pull/120) einen Bot für Gruppengespräche und Diskussionen. Keine dieser Arbeiten wird hier übernommen.
-- Orientierung: [Type – Channels](https://docs.type.com/spaces/channels/) und [Threads](https://docs.type.com/collaboration/threads/). Die beiden linken Spalten folgen dem beschriebenen Wechsel zwischen Projekt, Abschnitt und Gespräch. Kein Nachbau eines belegten historischen Bildschirmfotos. Keine weitere Spalte für Artefakte.
+- Orientierung: [Type – Channels](https://docs.type.com/spaces/channels/) und [Threads](https://docs.type.com/collaboration/threads/). Projekt, Abschnitt und Gespräch sind in einer einzigen Seitenleiste verschachtelt. Kein Nachbau eines belegten historischen Bildschirmfotos. Keine weitere Spalte für Artefakte.
 
 ## Nächster Schritt: @-Assistent, nur Konzept
 

@@ -391,10 +391,10 @@ function listeAbgleichen(liste,eintraege,pfad,motiv) {
 }
 
 function markiereMenue(navigation,ziel) {
-  const bisher=navigation.querySelector('a[aria-current]:not(#projektspalte a)')
+  const bisher=navigation.querySelector('a[aria-current]:not(.projektinhalt a)')
   if (bisher?.getAttribute('href')==='/os/'+ziel) return
   bisher?.removeAttribute('aria-current')
-  const link=Array.from(navigation.querySelectorAll('a[href]:not(#projektspalte a)')).find(a=>a.getAttribute('href')==='/os/'+ziel)
+  const link=Array.from(navigation.querySelectorAll('a[href]:not(.projektinhalt a)')).find(a=>a.getAttribute('href')==='/os/'+ziel)
   link?.setAttribute('aria-current','page')
 }
 
@@ -426,10 +426,11 @@ function leiste() {
     $('#profilknopf .person').outerHTML=bild(konto.name)
   }
   leistenFoto=foto
-  listeAbgleichen($('#liste-projekte'),sortierteProjekte(),'projekt/',zeichen)
+  const liste=$('#liste-projekte'),projekte=sortierteProjekte()
+  if (konto.staging) listeAbgleichen(liste,projekte,'projekt/',zeichen)
+  const aktiv=!konto.staging && projektbaum.anzeigen(liste,projekte)
   listeAbgleichen($('#liste-teams'),daten.teams,'teams/',teambild)
-  markiereMenue(navigation,menueZiel())
-  projektspalte.anzeigen()
+  markiereMenue(navigation,aktiv?'projekt/'+aktiv.id:menueZiel())
   zaehlerAktualisieren($('#navigation .zahl.aufgaben'),meineAufgaben().length)
   zaehlerAktualisieren($('.zahl.fragen'),offene().filter(f=>!f.vorstellung && (konto.staging || !f.projekt)).length)
   navigation.querySelector('a[href="/os/neuigkeiten"]').hidden=persoenlich().neuigkeiten===aktuelleVersion

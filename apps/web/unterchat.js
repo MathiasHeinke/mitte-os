@@ -163,7 +163,7 @@ const unterchat=(()=>{
       sichern()
       if (alt) zeichnen(true)
       else {
-        projektspalte.aufklappen(f)
+        projektbaum.aufklappen(f)
         navigieren('frage/'+f.id+'?unterchat='+key+'&aus=projekt/'+f.projekt+'/fragen')
         $('#beitrag textarea')?.focus()
       }

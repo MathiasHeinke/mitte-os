@@ -472,7 +472,6 @@ function zeichnen(abgleich=false) {
   document.body.classList.toggle('gast',!angemeldet())
   if (angemeldet()) leiste()
   else {
-    $('#projektspalte')?.remove()
     $('#navigation').replaceChildren()
     $('header').replaceChildren()
   }
