@@ -53,7 +53,7 @@ export function ProjectContext({ question }: { question: Discussion }) {
           <T variant="small" muted>Für alle Mitglieder sichtbar</T>
         </View>
       </>}
-      {!question.projekt && !linked.length && <Button label="Projekt daraus erstellen" variant="secondary" icon="projects"
+      {!profile.projektprobe?.workshop && !question.projekt && !linked.length && <Button label="Projekt daraus erstellen" variant="secondary" icon="projects"
         onPress={() => setEdit({ kind: 'project', source: id, title: question.titel })} />}
       {linked.map(p => <Row key={p.id} title={p.titel} subtitle="Projekt" href={`/project/${p.id}`} />)}
       {tasks.map(task => <Row key={task.id} title={taskLabel(task) + ' · ' + task.titel} href={`/task/${task.id}`} />)}

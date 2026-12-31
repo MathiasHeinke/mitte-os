@@ -15,6 +15,7 @@ export function useProject(id: string) {
 }
 
 type Command =
+  | { kind: 'workshop'; request: string; command: import('@/domain/workshop').WorkshopCommand }
   | ({ project: string } & (Exclude<PlanChange, { kind: 'add' }> | { kind: 'create'; id: string; name: string; section?: string; parent?: string }))
   | { kind: 'post'; team: string; id: string; text: string }
   | { kind: 'meeting'; team: string; id: string; name: string; place: string; time: number }
@@ -24,7 +25,10 @@ export async function changeProject(command: Command): Promise<SaveResult> {
   if (state.phase !== 'ready' || !state.profile.projektprobe) return { ok: false, message: 'Nur in der lokalen Projektprobe verfügbar.' }
   try {
     const response = await request('/api/projektprobe', { method: 'PUT', account: state.profile.id, json: command })
-    if (!response.ok) return { ok: false, message: writeError(response) }
+    if (!response.ok) {
+      if (response.status === 409) await synchronize(true)
+      return { ok: false, message: writeError(response) }
+    }
     await synchronize(true)
     return { ok: true }
   } catch {

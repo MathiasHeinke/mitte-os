@@ -42,6 +42,10 @@ npm ci --omit=dev --ignore-scripts && npm --prefix apps/expo ci --ignore-scripts
 
 Fehlt der Export, startet der Dienst mit eingeschaltetem Schalter nicht. Zum Zurückschalten `MITTE_WEB` entfernen und neu starten. Daten und Schnittstellen bleiben unverändert. Welche Adressen die Expo-App beantwortet, steht in [expo-web.mjs](../staging/expo-web.mjs). Die Desktop-Apps behalten die bisherige Oberfläche, weil ihre Mitteilungen, Zähler und Anrufe darauf aufbauen.
 
+## Aufgabenwerkstatt lokal testen
+
+Mit [`--workshop` statt `--projects`](workshop.md) geht der Weg von der Diskussion über eine begründete Entscheidung zur Aufgabe und dann zum Projekt. Mitglieder können beitreten, simulierte Vorschläge teilen, einzeln testen und eine Fassung für einen simulierten Push auswählen. Nur mit Testdaten, ohne echte Agenten oder Git-Schreibzugriff.
+
 ## Projektgespräche lokal testen
 
 Diese Vorschau läuft nur mit erfundenen Daten. **Ohne `--projects` bleibt die bisherige Navigation aktiv.**

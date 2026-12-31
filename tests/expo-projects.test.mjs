@@ -14,7 +14,7 @@ function fixture() {
   }
   const state=profil=>({daten:data,profil})
   const change=(person,command)=>preview.change(command,{
-    read:()=>state(person),notify:()=>{},saveQuestion:q=>data.fragen.push(q)
+    read:()=>state(person),notify:()=>{},save:([change])=>data.fragen.push(change.wert)
   })
   return {change,data,view:person=>preview.view(state(person))}
 }

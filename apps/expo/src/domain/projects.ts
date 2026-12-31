@@ -9,6 +9,7 @@ export type ProjectPlan = {
 }
 export type TeamPost = { id: string; person: string; inhalt: string; zeit: number }
 export type ProjectPreview = {
+  workshop?: import('./workshop.ts').Workshop
   plans: Record<string, ProjectPlan>
   rooms: Record<string, TeamPost[]>
   events: Record<string, string[]>

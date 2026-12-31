@@ -21,10 +21,12 @@ type Props = {
   busy?: boolean
   disabled?: boolean
   above?: ReactNode
+  leading?: ReactNode
+  autoFocus?: boolean
 }
 
 /** On the web Enter sends and Shift+Enter starts a new line. On phones only the button sends. */
-export function Composer({ draftKey, placeholder, sendLabel, onSend, onTyped, busy, disabled, above }: Props) {
+export function Composer({ draftKey, placeholder, sendLabel, onSend, onTyped, busy, disabled, above, leading, autoFocus }: Props) {
   const draft = useDraft(draftKey)
   const [picking, setPicking] = useState(false)
   const ready = (!!draft.text.trim() || draft.images.length > 0) && !busy && !disabled
@@ -66,9 +68,9 @@ export function Composer({ draftKey, placeholder, sendLabel, onSend, onTyped, bu
         </View>
       )}
       <View style={styles.row}>
-        <IconButton label="Bild anhängen" icon="image" disabled={picking || disabled} onPress={() => { void attach() }} />
+        {leading !== undefined ? leading : <IconButton label="Bild anhängen" icon="image" disabled={picking || disabled} onPress={() => { void attach() }} />}
         <TextInput
-          multiline value={draft.text} editable={!disabled} placeholder={placeholder} testID="composer" aria-label={placeholder}
+          multiline autoFocus={autoFocus} value={draft.text} editable={!disabled} placeholder={placeholder} testID="composer" aria-label={placeholder}
           placeholderTextColor={colors.textMuted} selectionColor={colors.accent} style={styles.input} onKeyPress={onKeyPress}
           rows={isWeb ? Math.min(8, draft.text.split('\n').length) : undefined}
           onChangeText={text => { setDraft(draftKey, { text }); onTyped?.(text) }}
