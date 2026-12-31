@@ -12,6 +12,7 @@ import { openLink } from '@/components/open-link'
 import { Page } from '@/components/page'
 import { TaskRow } from '@/components/task-row'
 import { savePersonal, useWorkspace } from '@/data/workspace'
+import { useNow } from '@/data/use-now'
 import { buildConversations, listConversations } from '@/domain/conversations'
 import { filterDiscussions } from '@/domain/discussions'
 import { plainText } from '@/domain/markdown'
@@ -32,7 +33,8 @@ export function HomeScreen() {
   const notices = openNotices(profile).slice(0, 5)
   const tasks = groupByStatus(filterTasks(data.aufgaben, 'mine', profile.name)).flatMap(group => group.tasks).slice(0, 4)
   const discussions = filterDiscussions(data.fragen, 'open', profile.name)
-  const polls = discussions.filter(entry => entry.umfrage?.zentral && (entry.umfrage.frist ?? 0) > Date.now()).slice(0, 3)
+  const now = useNow()
+  const polls = discussions.filter(entry => entry.umfrage?.zentral && (entry.umfrage.frist ?? 0) > now).slice(0, 3)
   const names = data.konten.filter(member => member.status === 'aktiv').map(member => member.name)
   const unread = listConversations(buildConversations(profile, data.nachrichten, names)).active.filter(room => room.unread.length)
 

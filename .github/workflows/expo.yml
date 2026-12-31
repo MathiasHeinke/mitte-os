@@ -39,6 +39,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run typecheck
+          npm run lint
           npm test
           npm run export:web
       - name: iOS und Android bündeln

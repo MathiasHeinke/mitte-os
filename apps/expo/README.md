@@ -9,6 +9,7 @@ Eine gemeinsame Codebasis für Web, iOS und Android mit Expo SDK 58, Expo Router
 ```sh
 npm ci
 npm run typecheck
+npm run lint
 npm test
 ```
 

@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications'
+import { AndroidImportance } from 'expo-notifications'
 import { useEffect, useState } from 'react'
 import { AppState, Linking } from 'react-native'
 
@@ -20,7 +21,7 @@ export function NotificationSetting() {
     if (permission!.granted || !permission!.canAskAgain) return void Linking.openSettings()
     // Android only shows the question once a channel exists.
     if (process.env.EXPO_OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', { name: 'Neuigkeiten', importance: Notifications.AndroidImportance.DEFAULT })
+      await Notifications.setNotificationChannelAsync('default', { name: 'Neuigkeiten', importance: AndroidImportance.DEFAULT })
     }
     setPermission(await Notifications.requestPermissionsAsync())
   }
