@@ -7,7 +7,8 @@ import {fileURLToPath} from 'node:url'
 import {lokal} from './lokal.mjs'
 import {testanschluss} from './testanschluss.mjs'
 
-const ordner=fileURLToPath(new URL('../../daten/auftragski/',import.meta.url))
+const projektprobe=process.argv.includes('--projektprobe')
+const ordner=fileURLToPath(new URL(projektprobe?'../../daten/projektprobe/':'../../daten/auftragski/',import.meta.url))
 const desktop=fileURLToPath(new URL('../desktop/',import.meta.url))
 const electron=createRequire(new URL('../desktop/package.json',import.meta.url))('electron')
 const kinder=new Map()
@@ -52,7 +53,8 @@ function oeffnen(w,index,ziel=w.ziel) {
 }
 
 async function start() {
-  const w=await lokal(ordner)
+  if(projektprobe && process.argv.includes('--mit-mcp')) throw Error('Die Projektprobe startet ohne MCP.')
+  const w=await lokal(ordner,{projektprobe})
   const beenden=()=>{for(const {kind} of kinder.values()) if(kind.connected) kind.send('beenden')}
   process.once('SIGINT',beenden)
   process.once('SIGTERM',beenden)

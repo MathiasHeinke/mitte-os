@@ -290,13 +290,18 @@ const gemeinsam = (() => {
     const projekte = projektliste(team).map(p => `<a class="reihe" href="/os/projekt/${p.id}?aus=teams/${team.id}">
       ${zeichen(p)}<span class="beschreibung">${text(p.titel)}</span><span class="zeile leise">${standSymbol(p.phase)}${phasentitel[p.phase]}</span>${icon('rechts',16)}
     </a>`).join('')
-    return kopf(text(team.name), bearbeiten) +
+    const dabei=!profil().staging && team.mitglieder.includes(profil().name)
+    const aktionen=dabei?`<div class="teamaktionen">
+      <a class="primaer" href="/os/nachrichten/team-${team.id}">${icon('chat',16)} Teamchat</a>
+      ${termine.teamwahl(team.id)}
+    </div>`:''
+    return kopf(text(team.name), bearbeiten) + aktionen + (dabei?termine.verlauf('team',team.id):'') +
       abschnitt('Mitglieder') + personenliste(team.mitglieder, false) +
       abschnitt('Projekte') + `<div class="liste">${projekte || '<p class="leer">Noch keine Projekte zugeordnet.</p>'}</div>`
   }
 
   function gespraeche() {
-    return nachrichtenregeln.gespraeche(profil(), daten.nachrichten, teamnamen(), weg())
+    return nachrichtenregeln.gespraeche(profil(), daten.nachrichten, teamnamen(), weg(), profil().staging?[]:daten.teams)
   }
   function lesestand() {
     return nachrichtenregeln.lesestand(profil(), gespraeche(), document.hidden ? undefined : weg())
@@ -372,9 +377,10 @@ const gemeinsam = (() => {
     </div><div class="gruppenhinweis" hidden>Im Gruppenchat sehen alle ausgewählten Personen die Antworten.</div>`
     const feld = `<textarea name="inhalt" aria-label="${g ? 'Nachricht an '+text(g.name) : 'Nachricht'}" placeholder="Nachricht schreiben …" rows="1" required>${text(eingabe.inhalt || '')}</textarea>`
     const senden = `<button type="submit" class="primaer" aria-label="Senden" title="Senden (⌘ oder Strg + Eingabe)" ${eingabe.inhalt?.trim() && (g || eingabe.an?.length)?'':'disabled'}>${icon('hoch',17)}</button>`
-    return kopf(g ? text(g.name) : 'Neue Nachricht', g ? '' : knopf('nachricht-abbrechen','Abbrechen','','weiter')) +
+    if (g?.team && !g.an.length) return kopf(text(g.name))+'<p class="leer">Sobald ein weiteres Mitglied dabei ist, könnt ihr hier schreiben.</p>'
+    return kopf(g ? text(g.name) : 'Neue Nachricht', g?.team?termine.teamwahl(g.team):g ? '' : knopf('nachricht-abbrechen','Abbrechen','','weiter')) +
       `<div class="unterhaltung">
-        ${g?.start ? gruppeZeigen(g) : ''}
+        ${g?.team?`<p class="gruppenhinweis">Teamchat mit ${text(g.an.join(', '))}</p>`:g?.start ? gruppeZeigen(g) : ''}
         ${g ? `<div id="nachrichtenverlauf" role="log" aria-label="Verlauf" tabindex="0">${g.verlauf.map(nachricht).join('') || '<p class="leer">Schreibe die erste Nachricht.</p>'}${termine.verlauf('chat',g.verlauf.find(m=>m.id)?.id)}</div>` : ''}
         <form id="direktnachricht" data-ziel="${ziel}">
           ${an}${beitraege.feld(feld,senden)}
@@ -513,7 +519,8 @@ const gemeinsam = (() => {
       const namen = an ? [...auswahl] : gespraeche().find(g=>g.ziel===ziel)?.an
       if (!namen?.length) return hinweis('Bitte wähle mindestens ein Mitglied aus.')
       if (!namen.every(mitgliedskonto)) return hinweis('Eine Person ist nicht mehr aktiv. Bitte prüfe die Auswahl.')
-      const m = {id:neuId(),von:profil().name,an:namen.length===1?namen[0]:namen,
+      const team=gespraeche().find(g=>g.ziel===ziel)?.team
+      const m = {id:neuId(),von:profil().name,...team && {team},an:namen.length===1?namen[0]:namen,
         inhalt:inhalt.value.trimEnd() || umfrage.titel,zeit:Date.now(),gelesen:[],...umfrage && {umfrage}}
       umfrageanhaenge.entfernen(formular)
       daten.nachrichten.push(m)

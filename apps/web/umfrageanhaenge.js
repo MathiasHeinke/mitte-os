@@ -63,7 +63,7 @@ const umfrageanhaenge=(()=>{
     const mitUmfrage=frage || aufgabe || antwort || kommentar || nachricht
     if (!mitUmfrage && !termin) return
     if (aufgabe && aufgaben.find(a=>a.id===id)?.umfrage) return
-    const ort=aufgabe?entwurfSchluessel():nachricht?form.dataset.ziel:id
+    const ort=aufgabe?entwurfSchluessel():nachricht?form.dataset.ziel:antwort?notizSchluessel():id
     form.dataset.umfrageEntwurf=JSON.stringify([profil().id,form.id,ort])
     const plus=rahmen.querySelector('[data-format=bild]')
     const menue=document.createElement('div')

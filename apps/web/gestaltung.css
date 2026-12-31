@@ -607,3 +607,101 @@ body.gast :is(header,#navigation) {display:none}
 #nachweis label {display:block;margin:12px 0}
 #nachweis p,#sicherheitsinfo:not(:empty) {margin-top:8px;font-size:13px}
 #nachweis pre {font-size:clamp(10px,2.8vw,14px);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+
+.reaktionen .unterchat {display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--blau);min-height:28px}
+.reaktionen .unterchat:hover {text-decoration:underline}
+#fragen-editor>label:has([name=abschnitt]) {display:grid;gap:6px;margin:12px 0 18px;color:var(--leise)}
+#fragen-editor [name=abschnitt] {width:min(100%,360px)}
+
+/* Projekt, Abschnitt, Thread und Unterchat in derselben Seitenleiste. */
+@media(min-width:961px) {
+  body:not(.schmal):has(#liste-projekte [data-projektbaum]) {grid-template-columns:max(var(--breite),clamp(252px,22vw,280px)) minmax(0,1fr)}
+}
+#liste-projekte [data-projektbaum] {min-width:0}
+.projektkopf,.projektinhalt :is(.astkopf,.chateintrag,.baumaktionen) {display:flex;align-items:center;min-width:0}
+.projektkopf .projektlink {flex:1;padding:0 6px 0 3px}
+.projektkopf:has([aria-current]) {background:var(--aktiv);border-radius:8px;color:var(--schrift)}
+.projektkopf .projektlink[aria-current] {background:none}
+.projektkopf .projektpfeil,.projektinhalt .aufklappen {flex:none;justify-content:center;min-height:30px;width:21px;padding:0;gap:4px}
+.projektkopf .projektpfeil:hover,.projektinhalt button:hover {background:var(--hover);color:var(--schrift)}
+.projektinhalt {margin:3px 0 7px 10px;padding-left:4px;border-left:1px solid var(--linie)}
+.projektinhalt>.ast+.ast {margin-top:5px}
+.projektinhalt>.ast>.astkopf .aufklappen {justify-content:flex-start;flex:1;min-width:0;padding:0 3px;font-size:12px;font-weight:550}
+.projektinhalt .astkopf>a:not(.symbol),.projektinhalt .chateintrag a {flex:1}
+.projektinhalt .zweige {margin-left:7px}
+.projektinhalt .zweige a {padding:4px 5px;line-height:17px;gap:6px;min-height:28px;color:var(--schrift)}
+.projektinhalt .blatt {padding-left:21px}
+.projektinhalt .zweige .zweige {margin-left:20px;padding-left:3px;border-left:1px solid var(--linie)}
+.projektinhalt .zweige .zweige a {font-size:12px;color:var(--leise)}
+.projektinhalt .zweige .zweige svg {height:14px;width:14px}
+.projektinhalt .zweige .kurz {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere}
+.projektinhalt .zweige a[href^="/os/aufgabe/"] {margin:0 0 3px 11px}
+.projektinhalt .zweige a[href^="/os/aufgabe/"] .kurz {-webkit-line-clamp:1}
+.projektinhalt .zweige a[aria-current] {background:color-mix(in srgb,var(--blau) 10%,transparent);color:var(--blau);font-weight:550}
+.projektinhalt :is(a,button).symbol {flex:none;justify-content:center;width:22px;height:26px;min-height:26px;padding:0;color:var(--leise)}
+.projektinhalt .symbol svg {width:14px;height:14px;margin:0}
+.projektinhalt .abschnitt-neu,.projektinhalt .erster-thread,.projektinhalt .archiv {justify-content:flex-start;gap:5px;min-height:28px;padding:3px 5px;font-size:12px;color:var(--leise);border-radius:7px}
+.projektinhalt .erster-thread {margin-left:20px}
+.projektinhalt .abschnitt-neu {flex:1}
+.projektinhalt .baumaktionen {margin-top:4px}
+.projektinhalt [data-marke=hinein] {background:var(--aktiv);border-radius:7px;outline:1px solid var(--blau)}
+.projektinhalt [data-marke=davor] {box-shadow:inset 0 2px var(--blau)}
+.projektinhalt [data-marke=danach] {box-shadow:inset 0 -2px var(--blau)}
+.projektinhalt [draggable=true] {cursor:grab}
+.projektinhalt [draggable=true]:active {cursor:grabbing}
+@media (hover:hover) {
+  .projektinhalt :is(.chateintrag,.astkopf):not(:hover,:focus-within) :is([data-aktion=abschnitt-name],[data-aktion=chat-name]) {opacity:0}
+}
+@media (max-width:760px),(pointer:coarse) {
+  .projektkopf .projektpfeil,.projektinhalt :is(a,button).symbol {width:30px;min-height:34px}
+  .projektinhalt .zweige a,.projektinhalt .aufklappen {min-height:34px}
+}
+
+#seite:has(>.zweigverlauf) {display:flex;flex-direction:column;min-height:100%;padding-top:18px}
+#seite:has(>.zweigverlauf)>.kopf {margin-bottom:3px}
+#seite:has(>.zweigverlauf) h1 {font-size:21px}
+.zweigkopf,.zweigaufgabe {display:flex;align-items:center;gap:8px;min-width:0}
+.zweigkopf {justify-content:space-between;flex-wrap:wrap}
+.zweigkopf .weiter {font-size:12px}
+.zweigaufgabe {padding:9px 0}
+.zweigaufgabe:hover strong {color:var(--blau)}
+.zweigverlauf {flex:1;display:flex;flex-direction:column;margin-top:6px;padding-top:16px}
+.zweigverlauf .sichtbarkeit {margin-left:auto}
+.zweigverlauf .beitragszeile {padding-block:14px}
+.zweigverlauf .beitragskopf {margin-bottom:4px}
+.zweigverlauf .beitragskopf strong {font-weight:550}
+.zweigverlauf .lesefassung {font-size:14px;line-height:1.55}
+.zweigverlauf>form {margin-top:auto}
+@media (hover:hover) and (min-width:761px) {
+  .zweigverlauf .beitragszeile:not(:hover,:focus-within) .reaktionen {opacity:0}
+}
+
+#seite:has(.austausch)>.kopf:has(.chatleute) {flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:6px}
+#seite:has(.austausch)>.kopf:has(.chatleute)>h1 {flex:1;min-width:min(180px,100%)}
+.chatleute {gap:4px;padding:4px 7px;border-radius:20px;border:1px solid var(--linie);color:var(--leise)}
+.chatleute:hover,.erwaehnen:hover {background:var(--hover);color:var(--blau)}
+.chatleute .person {width:21px;height:21px;border:1px solid var(--rechts)}
+.chatleute .person+.person {margin-left:-9px}
+.umfragedialog.chatmenue {width:min(398px,94vw);overflow-wrap:anywhere}
+.chatmenue.leutemenue {width:min(362px,94vw);padding:18px;border-radius:14px;box-shadow:0 12px 40px #251d111c}
+.chatmenue.leutemenue::backdrop {background:#16141114}
+.chatmenue.leutemenue h2 {font-size:16px;margin-bottom:4px}
+.chatmenue.leutemenue .leise {margin:0 0 12px}
+.chatmenue.leutemenue small {font-size:12px;line-height:17px}
+.chatmenue.leutemenue .chatwahl {margin-bottom:12px}
+.chatmenue.leutemenue [role=status]:empty {display:none}
+.chatmenue .aktionen {margin-top:16px}
+.chatmenue [type=search] {width:100%;margin-bottom:8px}
+.chatwahl {max-height:36dvh;overflow:auto}
+.chatmenue .chatwahl label {display:flex;align-items:center;gap:10px;padding:7px 4px;cursor:pointer;border-radius:8px}
+.chatwahl label:hover {background:var(--hover)}
+.chatwahl label span {flex:1}
+.chatwahl input {accent-color:var(--blau);width:16px;height:16px}
+.chatmenue [role=status] {color:var(--blau)}
+.eingabezeile:has(.erwaehnen) {grid-template-columns:var(--taste) minmax(0,1fr) var(--taste) auto var(--taste)}
+.eingabezeile .erwaehnen {font-size:17px;color:var(--leise)}
+.agentenmarke {font-weight:550;color:var(--blau);background:var(--aktiv);border-radius:4px;padding:1px 4px}
+
+.teamaktionen,.threadchats {display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:14px 0}
+.teamaktionen a {display:inline-flex;align-items:center;gap:8px}
+.threadchats a {overflow-wrap:anywhere;max-width:100%;color:var(--blau)}

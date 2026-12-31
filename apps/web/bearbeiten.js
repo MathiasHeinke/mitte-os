@@ -147,11 +147,12 @@ function projektEingabe(form) {
 
 function projektEditor() {
   const alt=findeProjekt(id)
-  const p=vorlage() || alt || {phase:geplant,team:'',person:''}
+  const herkunft=alt?null:findeFrage(reiter)
+  const p=vorlage() || alt || {phase:geplant,team:'',person:'',
+    titel:herkunft && !beschluss(herkunft)?herkunft.titel.slice(0,60):''}
   const motiv=projektmotiv(p)
   const teams=daten.teams.filter(t=>profil().verwaltung || t.mitglieder.includes(profil().name) || alt?.team===t.id)
-  const herkunft=alt?null:findeFrage(reiter)
-  const ziel=alt?projektRueckweg(id):einstieg() || (herkunft?'entscheidung/'+herkunft.id:'projekte')
+  const ziel=alt?projektRueckweg(id):einstieg() || (herkunft?(beschluss(herkunft)?'entscheidung/':'frage/')+herkunft.id:'projekte')
   return `<form class="objekt-editor" data-editor id="projekt-editor" data-zurueck="${ziel}">
     <div class="projekttitel">
       <select class="symbolwahl" name="symbol" aria-label="Projektsymbol" title="Projektsymbol auswählen">
@@ -169,7 +170,7 @@ function projektEditor() {
     <p id="status-hinweis" role="status" hidden></p>
     <textarea name="ziel" aria-label="Projektbeschreibung" placeholder="Beschreibe dein Projekt und seine Ziele …" rows="8">
 ${text(p.ziel||'')}</textarea>
-    ${herkunft?`<a class="weiter" href="/os/entscheidung/${herkunft.id}">${icon('entscheidung',16)}${text(herkunft.titel)}</a>`:''}
+    ${herkunft?`<a class="weiter" href="/os/${beschluss(herkunft)?'entscheidung':'frage'}/${herkunft.id}">${icon('entscheidung',16)}${text(herkunft.titel)}</a>`:''}
     ${editorAktionen(alt?'Speichern':'Projekt erstellen')}
   </form>`
 }
@@ -179,24 +180,27 @@ function speichereProjekt(inhalt) {
   if (!unveraendert && Number(inhalt.phase)!==geplant && (!teamVon(inhalt) || !teamnamen().includes(inhalt.person))) {
     return hinweis('Wähle ein Team und eine verantwortliche Person oder behalte „Geplant“ bei.')
   }
-  const p=alt || {id:neuId(),frage:findeFrage(reiter)?.id}
+  const ursprung=findeFrage(reiter)
+  if (!alt && !profil().staging && ursprung && !beschluss(ursprung) && projekte.some(p=>p.frage===ursprung.id)) return hinweis('Aus dieser Diskussion ist bereits ein Projekt entstanden.')
+  const p=alt || {id:neuId(),frage:ursprung?.id}
   Object.assign(p,{titel:inhalt.titel,ziel:inhalt.ziel,symbol:inhalt.symbol,phase:Number(inhalt.phase),person:inhalt.person,team:inhalt.team})
   if (!alt) {
     projekte.unshift(p)
     profil().eigeneProjekte?.push(p.id)
   }
-  return projektRueckweg(p.id)
+  return !alt && ursprung && !beschluss(ursprung)?'projekt/'+p.id:projektRueckweg(p.id)
 }
 
 const eigenschaft = (name,titel,optionen) =>
   `<select name="${name}" aria-label="${titel}">${optionen}</select>`
-function aufgabenFelder(a) {
+function aufgabenFelder(a,gebunden=a.unterchat) {
   const auswahl = (name,liste) => Object.entries(liste).map(([k,t])=>option(k,t,a[name])).join('')
   const bisher=a.person && !mitgliedskonto(a.person)?option(a.person,a.person+' (inaktiv)',a.person):''
   return eigenschaft('status','Status',auswahl('status',aufgabenStatus))+
     eigenschaft('prioritaet','Priorität',auswahl('prioritaet',prioritaeten))+
     eigenschaft('person','Verantwortlich',option('','Nicht zugewiesen',a.person)+bisher+teamnamen().map(n=>option(n,n,a.person)).join(''))+
-    eigenschaft('projekt','Projekt',option('','Ohne Projekt',a.projekt)+projektOptionen(a.projekt))+
+    (gebunden?`<span>Projekt: ${projektname(a.projekt)}<input type="hidden" name="projekt" value="${text(a.projekt)}"></span>`:
+      eigenschaft('projekt','Projekt',option('','Ohne Projekt',a.projekt)+projektOptionen(a.projekt)))+
     releaseFeld(a.projekt,a.release)
 }
 function startpersonWaehlen(titel,entwurf,uebernehmen) {
@@ -296,6 +300,8 @@ function neueAufgabeProjekt() {
 function aufgabenEditor() {
   const alt=aufgaben.find(a=>a.id===id)
   const quelle=!alt && reiter?.startsWith('aus-')?findeFrage(reiter.slice(4)):null
+  const nr=alt?.unterchat || unterchat.nummer(quelle)
+  if (nr<0) return kopf('Unterchat nicht gefunden')
   const p=alt?null:findeProjekt(reiter)
   const filter=einstieg().split('/')
   const a=vorlage()||alt||{
@@ -303,14 +309,15 @@ function aufgabenEditor() {
     person:filter[0]==='aufgaben' && filter[1]==='meine'?profil().name:'',
     status:'offen',release:new URLSearchParams(location.search).get('release')
   }
-  const ziel=alt?mitEinstieg('aufgabe/'+id):einstieg() || (p?'projekt/'+p.id+'/arbeit':quelle?(beschluss(quelle)?'entscheidung/':'frage/')+quelle.id:'aufgaben')
+  const ziel=alt?mitEinstieg('aufgabe/'+id):nr?'frage/'+quelle.id+'?unterchat='+nr:einstieg() || (p?'projekt/'+p.id+'/arbeit':quelle?(beschluss(quelle)?'entscheidung/':'frage/')+quelle.id:'aufgaben')
   return `<form class="objekt-editor" data-editor id="aufgaben-editor" data-zurueck="${ziel}">
     ${titelFeld('Aufgabentitel',a.titel)}
-    <div class="metadaten eigenschaften">${aufgabenFelder(a)}</div>
+    <div class="metadaten eigenschaften">${aufgabenFelder(a,nr)}</div>
     ${editorText('inhalt','Was möchtest du erreichen?',a.inhalt)}
     ${alt?.umfrage?`<p class="leise">Die Umfrage „${text(alt.umfrage.titel)}“ bleibt unverändert.</p>`:''}
     ${hilfeFelder(a)}
-    ${quelle?`<a class="weiter ursprung" href="/os/${beschluss(quelle)?'entscheidung':'frage'}/${quelle.id}">${icon('diskussion',16)}${text(quelle.titel)}</a>`:''}
+    ${quelle && nr?`<a class="weiter ursprung" href="${unterchat.pfad(quelle,nr)}">Unterchat · ${text(unterchat.titel(quelle,nr))}</a>`:
+      quelle?`<a class="weiter ursprung" href="/os/${beschluss(quelle)?'entscheidung':'frage'}/${quelle.id}">${icon('diskussion',16)}${text(quelle.titel)}</a>`:''}
     ${editorAktionen(alt?'Speichern':'Aufgabe erstellen')}
   </form>`
 }
@@ -322,6 +329,9 @@ function speichereAufgabe({titel,inhalt,umfrage,projekt,release='',prioritaet,st
   if (!a) {
     const ursprung=reiter?.startsWith('aus-') && findeFrage(reiter.slice(4))
     a={id:neuId(),nummer:Math.max(0,...aufgaben.map(a=>a.nummer))+1,erstelltVon:profil().name,kommentare:[],frage:ursprung?.id}
+    const nr=unterchat.nummer(ursprung)
+    if (nr<0 || (nr && projekt!==ursprung.projekt)) return hinweis('Bitte prüfe den Unterchat und das Projekt.')
+    if (nr) a.unterchat=nr
     aufgaben.unshift(a)
   }
   if (umfrage) a.umfrage=umfrage
@@ -350,14 +360,17 @@ function fragenEditor() {
   const zentral=thema!=='vorstellungen' && new URLSearchParams(location.search).has('abstimmung')
   const f=vorlage() || {projekt:thema,bezug:true,mitUmfrage:zentral,zentral}
   const vorstellung=thema==='vorstellungen'
+  const lokal=!profil().staging && !zentral && !bezug && !vorstellung
+  const gebunden=lokal && findeProjekt(thema)
   const [g,t]=bezug.split('/')
   return `<form class="objekt-editor" data-editor id="fragen-editor" data-zurueck="${zurueck}">
     ${titelFeld(vorstellung?'Titel deiner Vorstellung':zentral?'Worüber möchtest du abstimmen?':'Was möchtest du klären?',f.titel??(vorstellung?'Hallo, ich bin '+profil().name:''))}
     <div class="metadaten eigenschaften">
-      ${vorstellung?'<span>Vorstellungen · Für alle Mitglieder sichtbar</span>':eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
+      ${vorstellung?'<span>Vorstellungen · Für alle Mitglieder sichtbar</span>':lokal?`<span>${gebunden?projektname(thema):'Allgemeine Diskussion'}<input type="hidden" name="projekt" value="${gebunden?text(thema):''}"></span>`:eigenschaft('projekt','Projekt',option('','Allgemein',f.projekt)+projektOptionen(f.projekt))}
       ${vorstellung || zentral?'':umfragen.schalter(f)}
       ${bezug?`<label class="zeile" ${f.projekt!=='agenten'?'hidden':''}><input type="checkbox" name="bezug" ${f.bezug?'checked':''}> Mit Entwurf „${beispiele[g][t][0]}“ verbinden</label>`:''}
     </div>
+    ${vorstellung || zentral?'':unterchat.eingabe(thema,f.abschnitt)}
     ${vorstellung?`<section id="vorstellungsfragen">
       <h2>Schön, dass du dabei bist!</h2>
       <p>Wir wollen eine Demokratie gestalten, in der alle mitreden und mitentscheiden können. Erzähl uns, was dich zu MITTE führt. Such dir gern eine Frage aus, die dich besonders bewegt.</p>
@@ -369,7 +382,7 @@ function fragenEditor() {
     </section>`:''}
     ${vorstellung?editorText('grund','Deine Vorstellung …',f.grund,true,'vorstellungsfragen'):editorText('grund','Hintergrund der Frage (optional)',f.grund)}
     ${vorstellung?'':umfragen.editor(f,false,zentral)}
-    ${editorAktionen(vorstellung?'Vorstellung teilen':zentral?'Abstimmung starten':'Frage stellen')}
+    ${editorAktionen(vorstellung?'Vorstellung teilen':zentral?'Abstimmung starten':gebunden?'Thread anlegen':'Frage stellen')}
   </form>`
 }
 function speichereFrage(eingabe) {
@@ -382,8 +395,13 @@ function speichereFrage(eingabe) {
     f.umfrage=umfragen.vorgabe(eingabe)
     if (!f.umfrage) return
   }
+  if (!profil().staging && eingabe.abschnitt) {
+    if (!projekt || projekt!==quelle.thema) return hinweis('Der Abschnitt gehört zum ursprünglichen Projekt. Entferne den Abschnitt oder wähle das Projekt erneut.')
+    f.abschnitt=eingabe.abschnitt
+  }
   if (quelle.ansicht && projekt==='werkstatt') f.ansicht=true
   fragen.unshift(f)
+  if (f.projekt && !profil().staging && typeof projektbaum!=='undefined') projektbaum.aufklappen(f)
   return mitEinstieg('frage/'+f.id+(zumThema(quelle.thema)(f)?themenpfad(quelle.thema):''))
 }
 function entscheidungsEditor() {
