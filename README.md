@@ -20,6 +20,8 @@ Seit dem 27. Dezember 2026 könnt ihr in einer Diskussion eine Umfrage starten, 
 
 ## iPhone-App in Entwicklung
 
+Die [Expo-App](apps/expo/) bringt die Kernbereiche mit einer gemeinsamen Codebasis ins Web, auf iOS und Android. Sie läuft neben der bisherigen Weboberfläche und ist im Betrieb zunächst ausgeschaltet.
+
 Die [native iPhone-App](apps/ios/) verwendet im Release die [Anmeldung über mitte.de](dokumentation/iphone-zugang.md). Für den internen Test muss die [Schnittstelle für Mitglieder](dokumentation/iphone-daten.md) auf dem Dienst freigeschaltet sein. Die App enthält keine Beispieldaten. Die automatisierten iPhone-Tests laufen ohne Verbindung zum Dienst.
 
 ## Im Arbeitsbereich mitmachen

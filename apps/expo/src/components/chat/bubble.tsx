@@ -1,0 +1,131 @@
+import { useState } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
+
+import { Avatar } from '@/components/avatar'
+import { Icon } from '@/components/icon'
+import { Markdown } from '@/components/markdown'
+import { PollCard } from '@/components/poll'
+import { T } from '@/components/text'
+import { useWorkspace } from '@/data/workspace'
+import { deliveryNames, isLong, reactionNames, shorten } from '@/domain/chat'
+import { plainText } from '@/domain/markdown'
+import { clock, dayLabel } from '@/domain/time'
+import { colors, isWeb, radius, spacing } from '@/theme/tokens'
+
+import type { ChatHandlers, ChatMessage } from './types'
+
+export function DaySeparator({ time }: { time: number }) {
+  return <View style={styles.day}><T variant="small" muted>{dayLabel(time)}</T></View>
+}
+export function UnreadLine() {
+  return (
+    <View style={styles.unread}>
+      <View style={styles.unreadRule} /><T variant="small" color={colors.warning}>Ab hier neu</T><View style={styles.unreadRule} />
+    </View>
+  )
+}
+
+type Props = Pick<ChatHandlers, 'onReact' | 'onRetry' | 'onDiscard'> & { row: ChatMessage; group: boolean; account: number }
+
+/** One message with its quote, reactions and delivery state. */
+export function Bubble({ row, group, account, onReact, onRetry, onDiscard }: Props) {
+  const { message, own, first, last, delivery, reactions, quoted } = row
+  const { data } = useWorkspace()
+  const [expanded, setExpanded] = useState(false)
+  const long = isLong(message.inhalt)
+  const nameOf = (id: number) => data.konten.find(member => member.konto === id)?.name ?? 'Ehemaliges Mitglied'
+  if (message.anruf) {
+    return (
+      <View style={styles.call}>
+        <Icon name="phone" size={16} color={colors.textMuted} />
+        <T variant="small" muted>{own ? 'Nicht angenommener Anruf' : 'Verpasster Anruf'} · {clock(message.zeit)}</T>
+      </View>
+    )
+  }
+  return (
+    <View style={[styles.line, own && styles.lineOwn, first && styles.lineFirst]}>
+      {group && !own && <View style={styles.avatar}>{last && <Avatar name={message.von} size={28} />}</View>}
+      <View style={[styles.column, own && styles.columnOwn]}>
+        {group && !own && first && <T variant="small" muted style={styles.sender}>{message.von}</T>}
+        <View style={[
+          styles.bubble, own ? styles.own : styles.other,
+          !first && (own ? styles.joinTopOwn : styles.joinTop), !last && (own ? styles.joinBottomOwn : styles.joinBottom)
+        ]}>
+          {quoted && (
+            <View style={styles.quote}>
+              <T variant="small" style={styles.quoteName}>{quoted.von}</T>
+              <T variant="small" muted numberOfLines={2}>{plainText(quoted.inhalt) || 'Nachricht ansehen'}</T>
+            </View>
+          )}
+          <Markdown content={long && !expanded ? shorten(message.inhalt) : message.inhalt} />
+          {long && (
+            <Pressable accessibilityRole="button" aria-expanded={expanded} onPress={() => setExpanded(!expanded)} hitSlop={8}>
+              <T variant="small" color={colors.accent}>{expanded ? 'Weniger anzeigen' : 'Mehr anzeigen'}</T>
+            </Pressable>
+          )}
+          {message.umfrage && <PollCard poll={message.umfrage} path={`nachrichten/${message.id}`} closed={false} />}
+        </View>
+        {reactions.length > 0 && (
+          <View style={[styles.reactions, own && styles.reactionsOwn]}>
+            {reactions.map(([emoji, accounts]) => {
+              const active = accounts.includes(account)
+              const names = accounts.map(nameOf).join(', ')
+              return (
+                <Pressable
+                  key={emoji} role="button" aria-pressed={active} hitSlop={4} aria-label={`${reactionNames[emoji] ?? emoji}: ${names}`}
+                  onPress={() => onReact(message, emoji, !active)} style={[styles.reaction, active && styles.reactionActive]}
+                >
+                  <T variant="small">{emoji}{accounts.length > 1 ? ` ${accounts.length}` : ''}</T>
+                </Pressable>
+              )
+            })}
+          </View>
+        )}
+        {delivery === 'failed' ? (
+          <View style={styles.failed}>
+            <T variant="small" color={colors.badge}>{row.error ?? deliveryNames.failed}</T>
+            <View style={styles.failedActions}>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onRetry(message)}><T variant="small" color={colors.accent}>Erneut senden</T></Pressable>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onDiscard(message)}><T variant="small" muted>Verwerfen</T></Pressable>
+            </View>
+          </View>
+        ) : last && (
+          <T variant="small" muted style={styles.meta}>
+            {clock(message.zeit)}{delivery ? ` · ${deliveryNames[delivery]}` : ''}
+          </T>
+        )}
+      </View>
+    </View>
+  )
+}
+
+const tight = 6
+const styles = StyleSheet.create({
+  day: { alignItems: 'center', paddingVertical: spacing.md },
+  unread: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  unreadRule: { flex: 1, height: 1, backgroundColor: colors.warning, opacity: 0.35 },
+  call: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md },
+  line: { flexDirection: 'row', gap: spacing.sm, marginTop: 2, maxWidth: '86%', alignSelf: 'flex-start' },
+  lineOwn: { alignSelf: 'flex-end' },
+  lineFirst: { marginTop: spacing.md },
+  avatar: { width: 28, justifyContent: 'flex-end', paddingBottom: 20 },
+  column: { flexShrink: 1, alignItems: 'flex-start' },
+  columnOwn: { alignItems: 'flex-end' },
+  sender: { marginLeft: spacing.md, marginBottom: 2 },
+  bubble: { borderRadius: radius.xl, paddingHorizontal: isWeb ? 12 : 14, paddingVertical: isWeb ? 7 : 9, gap: spacing.sm, maxWidth: '100%' },
+  own: { backgroundColor: colors.accentSoft },
+  other: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  joinTop: { borderTopLeftRadius: tight },
+  joinBottom: { borderBottomLeftRadius: tight },
+  joinTopOwn: { borderTopRightRadius: tight },
+  joinBottomOwn: { borderBottomRightRadius: tight },
+  quote: { borderLeftWidth: 3, borderLeftColor: colors.accent, paddingLeft: spacing.sm },
+  quoteName: { fontWeight: '600' },
+  reactions: { flexDirection: 'row', gap: 4, marginTop: -6, marginLeft: spacing.sm },
+  reactionsOwn: { marginLeft: 0, marginRight: spacing.sm },
+  reaction: { paddingHorizontal: 7, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  reactionActive: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  meta: { marginTop: 2, marginHorizontal: spacing.xs, fontSize: 12, lineHeight: 16 },
+  failed: { marginTop: 4, gap: 2, alignItems: 'flex-end' },
+  failedActions: { flexDirection: 'row', gap: spacing.lg }
+})

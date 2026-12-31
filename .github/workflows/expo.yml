@@ -1,0 +1,60 @@
+name: Expo-App prüfen
+on:
+  pull_request:
+    paths:
+      - 'apps/expo/**'
+      - 'apps/api/**'
+      - 'apps/staging/**'
+      - 'tests/expo-*.mjs'
+      - 'tests/zusammenarbeit-vorschau.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/expo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Typen, Tests und Webexport
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Expo-App prüfen und für das Web exportieren
+        working-directory: apps/expo
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm test
+          npm run export:web
+      - name: iOS und Android bündeln
+        working-directory: apps/expo
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo export --platform ios --platform android --output-dir "$RUNNER_TEMP/native"
+      - name: Webexport mit dem Dienst und eigener Testdatenbank prüfen
+        env:
+          MITTE_WEBSITE: ${{ github.workspace }}/quellen/mitte.de/website
+        run: |
+          npm ci --ignore-scripts
+          export PATH="$(pg_config --bindir):$PATH"
+          export MITTE_TEST_SOCKET="$(mktemp -d)" MITTE_TEST_PORT=55892
+          export PGDATA="$RUNNER_TEMP/mitte-test"
+          initdb -A trust --encoding=UTF8 --locale=C
+          pg_ctl -l "$RUNNER_TEMP/datenbank.log" -o "-h '' -k $MITTE_TEST_SOCKET -p $MITTE_TEST_PORT" start
+          trap 'pg_ctl -m fast stop' EXIT
+          npm run test:expo

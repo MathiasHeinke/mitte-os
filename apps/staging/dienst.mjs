@@ -36,6 +36,7 @@ import { kontoloeschung } from './kontoloeschung.mjs'
 import { eigenerLink } from './einladungslink.mjs'
 import { abmeldepfad, passkeypfad, sitzungsdauer } from '../api/sitzung.mjs'
 import { oberflaeche, oberflaechenVersion, statischeDatei } from './dateien.mjs'
+import { allowEmptyStyle, expoWeb } from './expo-web.mjs'
 
 async function lesen(req,grenze) {
   const stuecke=[]
@@ -112,6 +113,7 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
   const praefix=(sicher?'__Host-mitte-':'mitte-')+(testbetrieb?'test-':'')
   const cookie=(name,token,dauer)=>`${praefix}${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token?dauer:0}${sicher?'; Secure':''}`
   const download=appDownloads()
+  const expo=expoWeb()
   const server=createServer(async(req,res)=>{
     const antwort=(status,inhalt,format='text/plain; charset=utf-8')=>{
       res.writeHead(status,{'Content-Type':format})
@@ -201,6 +203,11 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
         pruefe(konferenz,404)
         const skript=new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url)
         return antwort(200,await readFile(skript),'text/javascript; charset=utf-8')
+      }
+      const expoFile=lesenAnfrage && expo?.file(pfad)
+      if (expoFile) {
+        res.setHeader('Cache-Control','public, max-age=31536000, immutable')
+        return antwort(200,expoFile.content,expoFile.format)
       }
       if (lesenAnfrage && (pfad==='/konto.css' || pfad==='/konto.js' || /^\/os\/[\w./-]+\.(js|css|woff2|webp|jpg|svg|ico|png)$/.test(pfad))) {
         const datei=await statischeDatei(url,res)
@@ -645,6 +652,11 @@ export function dienst({pool,weiterleitung,postschluessel,terminschluessel,anbie
           if (!t?.kreis.includes(profil.id)) return html(raumseite(datei.inhalt,profil.id,[],modus))
           pruefe(t.zeit && !t.abgesagt && t.ort.art==='livekit',404)
           return html(raumseite(datei.inhalt,profil.id,await profile(t.kreis),modus))
+        }
+        const expoPage=expo?.page(pfad,url.search,headers['user-agent'])
+        if (expoPage) {
+          res.setHeader('Content-Security-Policy',allowEmptyStyle(res.getHeader('Content-Security-Policy')))
+          return html(expoPage)
         }
         videoseite(res)
         return html(oberflaeche)

@@ -1,0 +1,60 @@
+import { Stack } from 'expo-router'
+import type { ReactElement, ReactNode } from 'react'
+import { FlatList, ScrollView, StyleSheet, View } from 'react-native'
+import type { ListRenderItem } from 'react-native'
+
+import { colors, spacing } from '@/theme/tokens'
+
+import type { IconName } from './icon-names'
+import { PageActions } from './page-actions'
+
+export type PageAction = { label: string; icon: IconName; onPress: () => void }
+type HeaderProps = { title: string; large?: boolean; actions?: PageAction[] }
+
+/** The title and actions live in the native header of the surrounding stack. */
+export function PageHeader({ title, large, actions = [] }: HeaderProps) {
+  return (
+    <>
+      <Stack.Screen options={{ title, headerLargeTitle: large }} />
+      <PageActions actions={actions} />
+    </>
+  )
+}
+
+export function Page({ children, footer, ...header }: HeaderProps & { children: ReactNode; footer?: ReactNode }) {
+  return (
+    <View style={styles.page}>
+      <PageHeader {...header} />
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
+      >{children}</ScrollView>
+      {footer}
+    </View>
+  )
+}
+
+type ListPageProps<Item> = HeaderProps & {
+  data: Item[]
+  keyOf: (item: Item) => string
+  renderItem: ListRenderItem<Item>
+  top?: ReactElement
+  empty: ReactElement
+}
+export function ListPage<Item>({ data, keyOf, renderItem, top, empty, ...header }: ListPageProps<Item>) {
+  return (
+    <View style={styles.page}>
+      <PageHeader {...header} />
+      <FlatList
+        data={data} keyExtractor={keyOf} renderItem={renderItem} ListHeaderComponent={top} ListEmptyComponent={empty}
+        contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
+      />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
+  list: { paddingBottom: spacing.xxl }
+})

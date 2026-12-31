@@ -1,0 +1,63 @@
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native'
+import type { PressableProps } from 'react-native'
+
+import { colors, isWeb, radius, spacing, touchTarget } from '@/theme/tokens'
+
+import { Icon } from './icon'
+import type { IconName } from './icon-names'
+import { T } from './text'
+
+type Props = Omit<PressableProps, 'children' | 'style'> & {
+  label: string
+  variant?: 'primary' | 'secondary' | 'plain'
+  icon?: IconName
+  busy?: boolean
+}
+
+export function Button({ label, variant = 'primary', icon, busy, disabled, ...props }: Props) {
+  const color = variant === 'primary' ? colors.onAccent : variant === 'plain' ? colors.accent : colors.text
+  const inactive = disabled || busy
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityState={{ disabled: !!inactive, busy: !!busy }} disabled={inactive} {...props}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.base, styles[variant], hovered && variant !== 'primary' && styles.hovered,
+        (pressed || (hovered && variant === 'primary')) && styles.pressed, inactive && styles.disabled
+      ]}
+    >
+      {busy ? <ActivityIndicator size="small" color={color} /> : icon && <Icon name={icon} size={isWeb ? 16 : 18} color={color} />}
+      <T variant="label" color={color}>{label}</T>
+    </Pressable>
+  )
+}
+
+type IconButtonProps = Omit<PressableProps, 'children' | 'style'> & {
+  label: string; icon: IconName; size?: number; color?: string; selected?: boolean
+}
+export function IconButton({ label, icon, size, color, selected, disabled, ...props }: IconButtonProps) {
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled: !!disabled }}
+      aria-pressed={selected} disabled={disabled} hitSlop={isWeb ? 0 : 6} {...props}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.iconButton, (hovered || selected) && styles.hovered, pressed && styles.pressed, disabled && styles.disabled
+      ]}
+    >
+      <Icon name={icon} size={size ?? (isWeb ? 18 : 22)} color={color ?? (selected ? colors.accent : colors.textMuted)} />
+    </Pressable>
+  )
+}
+
+const styles = StyleSheet.create({
+  base: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: touchTarget,
+    paddingHorizontal: isWeb ? spacing.md : spacing.lg, borderRadius: isWeb ? radius.sm : radius.lg, borderWidth: 1, borderColor: 'transparent'
+  },
+  primary: { backgroundColor: colors.accent },
+  secondary: { backgroundColor: colors.card, borderColor: colors.line },
+  plain: { backgroundColor: 'transparent', paddingHorizontal: spacing.sm },
+  hovered: { backgroundColor: colors.muted },
+  pressed: { opacity: 0.75 },
+  disabled: { opacity: 0.45 },
+  iconButton: { width: isWeb ? 32 : 40, height: isWeb ? 32 : 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' }
+})

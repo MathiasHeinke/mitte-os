@@ -1,0 +1,50 @@
+import '@/theme/global.css'
+
+import * as SplashScreen from 'expo-splash-screen'
+import { StatusBar } from 'expo-status-bar'
+import { useEffect } from 'react'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
+
+import { AppNavigator } from '@/components/app-navigator'
+import { Button } from '@/components/button'
+import { NoticeHost } from '@/components/notice'
+import { Providers } from '@/components/providers'
+import { T } from '@/components/text'
+import { noteActivity, refreshNow, usePolling } from '@/data/polling'
+import { useWorkspaceState } from '@/data/workspace'
+import { ConsentScreen } from '@/screens/consent'
+import { SignInScreen } from '@/screens/sign-in'
+import { colors, spacing } from '@/theme/tokens'
+
+void SplashScreen.preventAutoHideAsync()
+
+/** Links to a detail screen still get the tabs as the place to go back to. */
+export const unstable_settings = { anchor: '(tabs)' }
+
+export default function RootLayout() {
+  usePolling()
+  const workspace = useWorkspaceState()
+  useEffect(() => { if (workspace.phase !== 'loading') void SplashScreen.hideAsync() }, [workspace.phase])
+  return (
+    <Providers>
+      <StatusBar style="dark" />
+      <View style={styles.root} onPointerDownCapture={noteActivity}>
+        {workspace.phase === 'loading' && <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>}
+        {workspace.phase === 'unreachable' && (
+          <View style={styles.center}>
+            <T>Der Arbeitsbereich konnte nicht geladen werden.</T>
+            <T muted>Bitte prüfe die Verbindung.</T>
+            <Button label="Erneut versuchen" onPress={refreshNow} />
+          </View>
+        )}
+        {workspace.phase === 'signedOut' && <SignInScreen />}
+        {workspace.phase === 'consent' && <ConsentScreen account={workspace.account} />}
+        {workspace.phase === 'ready' && <><AppNavigator /><NoticeHost /></>}
+      </View>
+    </Providers>
+  )
+}
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl }
+})

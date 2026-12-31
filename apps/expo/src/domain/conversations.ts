@@ -1,0 +1,80 @@
+import type { Message, Profile } from './types.ts'
+
+export type Conversation = {
+  /** URL segment, for example `mitglied-Kim%20Beispiel` or `gruppe-<id>`. */
+  slug: string
+  name: string
+  members: string[]
+  /** First message of a group. Its read state is stored under this id. */
+  groupStart?: string
+  /** Received messages, only counted for groups. */
+  received: number
+  messages: Message[]
+  unread: Message[]
+}
+
+export const directSlug = (name: string) => `mitglied-${name}`
+const groupSlug = (id: string) => `gruppe-${id}`
+
+function joinNames(names: string[]): string {
+  if (names.length < 2) return names.join('')
+  return `${names.slice(0, -1).join(', ')} und ${names.at(-1)}`
+}
+
+export const groupName = (members: string[]) =>
+  members.length <= 3 ? joinNames(members) : `${members.slice(0, 2).join(', ')} und ${members.length - 2} weitere`
+
+/** A conversation belongs to exactly one set of people, whoever wrote first. */
+export function buildConversations(
+  profile: Pick<Profile, 'name' | 'persoenlich'>,
+  messages: Message[],
+  memberNames: string[]
+): Conversation[] {
+  const me = profile.name
+  const rooms = new Map<string, Conversation>()
+  for (const name of memberNames) {
+    if (name === me) continue
+    rooms.set(JSON.stringify([name]), {
+      slug: directSlug(name), name, members: [name], received: 0, messages: [], unread: []
+    })
+  }
+  for (const message of messages) {
+    const group = Array.isArray(message.an)
+    const everyone = [message.von, ...(Array.isArray(message.an) ? message.an : [message.an])]
+    if (!everyone.includes(me)) continue
+    const members = everyone.filter(name => name !== me).sort()
+    const key = JSON.stringify(members)
+    if (group && !rooms.has(key)) {
+      rooms.set(key, {
+        slug: groupSlug(message.id), name: groupName(members), members, groupStart: message.id,
+        received: 0, messages: [], unread: []
+      })
+    }
+    const room = rooms.get(key)
+    if (!room) continue
+    room.messages.push(message)
+    if (message.von === me) continue
+    if (group) room.received++
+    const read = room.groupStart
+      ? room.received <= (profile.persoenlich?.gruppen?.[room.groupStart] ?? 0)
+      : message.gelesen.includes(me)
+    if (!read) room.unread.push(message)
+  }
+  return [...rooms.values()]
+}
+
+/** Two groups started at the same time share one room, so any of its messages may be linked. */
+export function findConversation(rooms: Conversation[], slug: string): Conversation | undefined {
+  const direct = rooms.find(room => room.slug === slug)
+  if (direct || !slug.startsWith('gruppe-')) return direct
+  const id = slug.slice('gruppe-'.length)
+  return rooms.find(room => room.groupStart && room.messages.some(message => message.id === id))
+}
+
+export function listConversations(rooms: Conversation[]): { active: Conversation[]; idle: Conversation[] } {
+  const latest = (room: Conversation) => room.messages.at(-1)?.zeit ?? 0
+  return {
+    active: rooms.filter(room => room.messages.length).sort((a, b) => latest(b) - latest(a)),
+    idle: rooms.filter(room => !room.messages.length).sort((a, b) => a.name.localeCompare(b.name, 'de'))
+  }
+}
