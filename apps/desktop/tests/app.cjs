@@ -547,12 +547,12 @@ async function check() {
       await program.evaluate(() => { globalThis.hinweise[0].emit('click') })
       await webPage('location.pathname === "/os/nachrichten/mitglied-Leo" && !!document.querySelector("#nachrichtenverlauf")')
       await until(async () => !await marker(), 'gelesenem Gespräch')
-      await webPage('!schreibt && !offen')
+      await webPage('!typing && !isOpen')
       await program.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].focus())
       await until(() => program.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isFocused()), 'Fokus beim Lesen')
       await inbox()
       await webPage('document.querySelector("#nachrichtenverlauf").textContent.split("Privater Testinhalt").length === 4')
-      await webPage('!schreibt && !offen')
+      await webPage('!typing && !isOpen')
       assert.deepEqual(await reports(), ['Eine neue Nachricht'])
       console.log('Mitteilung bei gleicher Anzahl, Klick zum Gespräch und aktives Lesen geprüft.')
       await member('Lara')
@@ -560,7 +560,7 @@ async function check() {
       await until(async () => (await reports()).length === 2, 'Gruppenmitteilung')
       await program.evaluate(() => { globalThis.hinweise[1].emit('click') })
       await webPage('location.pathname === "/os/nachrichten/gruppe-' + group + '" && !!document.querySelector("#nachrichtenverlauf")')
-      await webPage('!ausstehend && !!persoenlich().gruppen')
+      await webPage('!pending && !!personal().gruppen')
       const toggle = () => program.evaluate(({Menu}) => {
         const entry = Menu.getApplicationMenu().items[0].submenu.items.find(e => e.label.startsWith('Bei neuen Nachrichten'))
         entry.click()
@@ -611,7 +611,7 @@ async function check() {
         assert.equal(await toggleInbox(), false)
         console.log('Posteingangs-Mitteilung, getrennter Schalter und Klickziel in der Desktop-App geprüft.')
       }
-      await content('navigieren("konto/benachrichtigungen")')
+      await content('navigate("konto/benachrichtigungen")')
       await webPage('!!document.querySelector("#systemhinweise") && !document.querySelector("#system-nachrichten")')
       const notice = await content('document.querySelector("#systemhinweise").textContent')
       assert.equal(notice.includes('getrennt'), hasInbox, 'Nur vorhandene Menüeinträge ankündigen')
@@ -677,7 +677,7 @@ async function check() {
           }, place)
           // A renewal already in progress can set the cookie again after deletion. Let the
           // session expire server-side using the real test service.
-          await webPage('!verlaengerungLaeuft && !schreibt && !offen')
+          await webPage('!extensionRunning && !typing && !isOpen')
           if (database) {
             const expired = await pool.query(`UPDATE mitte.sitzung SET bis=now()-interval '1 second'
               WHERE konto=(SELECT id FROM mitte.konto WHERE mail=$1) AND bis>now()`, [person.mail])
