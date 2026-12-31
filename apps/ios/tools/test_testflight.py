@@ -11,14 +11,14 @@ from unittest.mock import patch
 import testflight
 
 
-SCHLUESSEL = "-----BEGIN PRIVATE KEY-----\nNur ein Testwert!\n-----END PRIVATE KEY-----\n"
+PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----\nNur ein Testwert!\n-----END PRIVATE KEY-----\n"
 CI = {
     "CI": "true",
     "APPLE_TEAM_ID": "TESTTEAM01",
     "APPLE_BUNDLE_ID": "de.mitte.os.iphone",
     "ASC_KEY_ID": "TESTKEY001",
     "ASC_ISSUER_ID": "00000000-0000-0000-0000-000000000001",
-    "ASC_PRIVATE_KEY": SCHLUESSEL,
+    "ASC_PRIVATE_KEY": PRIVATE_KEY,
 }
 
 
@@ -26,86 +26,86 @@ CI = {
 @patch("sys.stdout", io.StringIO())
 class TestTestflight(unittest.TestCase):
     def setUp(self):
-        prozess = patch("testflight.subprocess.run", side_effect=self.xcodebuild)
-        self.ausfuehren = prozess.start()
-        self.addCleanup(prozess.stop)
-        rechte = {"application-identifier": CI["APPLE_TEAM_ID"] + "." + CI["APPLE_BUNDLE_ID"],
+        process = patch("testflight.subprocess.run", side_effect=self.xcodebuild)
+        self.ausfuehren = process.start()
+        self.addCleanup(process.stop)
+        entitlements = {"application-identifier": CI["APPLE_TEAM_ID"] + "." + CI["APPLE_BUNDLE_ID"],
                   "com.apple.developer.associated-domains": ["applinks:mitte.de", "webcredentials:mitte.de"]}
-        signatur = patch("testflight.subprocess.check_output", return_value=plistlib.dumps(rechte))
-        self.signatur = signatur.start()
-        self.addCleanup(signatur.stop)
+        signature = patch("testflight.subprocess.check_output", return_value=plistlib.dumps(entitlements))
+        self.signature = signature.start()
+        self.addCleanup(signature.stop)
         self.testdaten = None
         self.abweichung = {}
         self.abbruch = False
 
-    def xcodebuild(self, befehl, *, check, env=None):
+    def xcodebuild(self, command, *, check, env=None):
         self.assertTrue(check)
-        self.assertEqual(befehl[0], "xcodebuild")
+        self.assertEqual(command[0], "xcodebuild")
         # Inspect the environment at the time of the call, before it is reset.
-        umgebung = os.environ if env is None else env
-        self.assertNotIn("ASC_PRIVATE_KEY", umgebung)
-        self.assertNotIn("Nur ein Testwert!", " ".join([*befehl, *umgebung.values()]))
-        archiv = Path(befehl[befehl.index("-archivePath") + 1])
-        if "-authenticationKeyPath" in befehl:
-            pfad = Path(befehl[befehl.index("-authenticationKeyPath") + 1])
-            self.assertEqual(pfad.parent, archiv.parent)
-            self.assertEqual(pfad.read_text(), SCHLUESSEL)
-            self.assertEqual(pfad.stat().st_mode & 0o777, 0o600)
-        if "-exportArchive" in befehl:
-            self.assertEqual(archiv, self.archiv)
-            optionen = Path(befehl[befehl.index("-exportOptionsPlist") + 1])
-            self.export = plistlib.loads(optionen.read_bytes())
+        environment = os.environ if env is None else env
+        self.assertNotIn("ASC_PRIVATE_KEY", environment)
+        self.assertNotIn("Nur ein Testwert!", " ".join([*command, *environment.values()]))
+        archive = Path(command[command.index("-archivePath") + 1])
+        if "-authenticationKeyPath" in command:
+            path = Path(command[command.index("-authenticationKeyPath") + 1])
+            self.assertEqual(path.parent, archive.parent)
+            self.assertEqual(path.read_text(), PRIVATE_KEY)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        if "-exportArchive" in command:
+            self.assertEqual(archive, self.archive)
+            options = Path(command[command.index("-exportOptionsPlist") + 1])
+            self.export = plistlib.loads(options.read_bytes())
             if self.abbruch:
-                raise subprocess.CalledProcessError(65, befehl)
+                raise subprocess.CalledProcessError(65, command)
             return
 
-        self.assertEqual(befehl[-1], "archive")
-        self.archiv = archiv
-        app = archiv / "Products/Applications/Mitte.app"
+        self.assertEqual(command[-1], "archive")
+        self.archive = archive
+        app = archive / "Products/Applications/Mitte.app"
         app.mkdir(parents=True)
-        werte = dict(arg.split("=", 1) for arg in befehl if "=" in arg)
-        self.assertNotIn("PRODUCT_BUNDLE_IDENTIFIER", werte)
-        self.assertEqual(werte["MITTE_NETZ"], "JA")
-        self.assertEqual(werte["MITTE_DIENST"], "mitte.de")
+        values = dict(arg.split("=", 1) for arg in command if "=" in arg)
+        self.assertNotIn("PRODUCT_BUNDLE_IDENTIFIER", values)
+        self.assertEqual(values["MITTE_NETZ"], "JA")
+        self.assertEqual(values["MITTE_DIENST"], "mitte.de")
         info = {
-            "CFBundleIdentifier": werte["MITTE_APP_KENNUNG"],
+            "CFBundleIdentifier": values["MITTE_APP_KENNUNG"],
             "DTPlatformName": "iphoneos",
-            "MITTENetz": werte["MITTE_NETZ"],
-            "MITTEDienst": werte["MITTE_DIENST"],
+            "MITTENetz": values["MITTE_NETZ"],
+            "MITTEDienst": values["MITTE_DIENST"],
             "CFBundleShortVersionString": "1.0.0", "CFBundleVersion": "2",
             "UIUserInterfaceStyle": "Light",
             "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"},
-                              "CFBundleAlternateIcons": {name: {} for name in testflight.ALTERNATIVEN}},
+                              "CFBundleAlternateIcons": {name: {} for name in testflight.ALTERNATIVES}},
             **self.abweichung,
         }
         (app / "Info.plist").write_bytes(plistlib.dumps(info))
         if self.testdaten is not None:
             (app / "Testdaten.json").write_bytes(self.testdaten)
 
-    def test_prueflauf_ohne_signatur_und_export(self):
-        testflight.starten(False)
+    def test_check_run_without_signature_and_export(self):
+        testflight.start(False)
         self.ausfuehren.assert_called_once()
-        befehl = self.ausfuehren.call_args.args[0]
-        self.assertIn("CODE_SIGNING_ALLOWED=NO", befehl)
-        self.assertNotIn("-allowProvisioningUpdates", befehl)
-        self.assertNotIn("-authenticationKeyPath", befehl)
-        self.assertFalse(self.archiv.parent.exists())
+        command = self.ausfuehren.call_args.args[0]
+        self.assertIn("CODE_SIGNING_ALLOWED=NO", command)
+        self.assertNotIn("-allowProvisioningUpdates", command)
+        self.assertNotIn("-authenticationKeyPath", command)
+        self.assertFalse(self.archive.parent.exists())
 
-    def test_ci_ohne_schluessel_stoppt_vor_dem_build(self):
+    def test_ci_without_key_stops_before_the_build(self):
         del os.environ["ASC_PRIVATE_KEY"]
         with self.assertRaisesRegex(SystemExit, "Schlüssel"):
-            testflight.starten(True)
+            testflight.start(True)
         self.ausfuehren.assert_not_called()
 
-    def test_verbliebene_testdaten_sperren_den_export(self):
+    def test_leftover_test_data_blocks_the_export(self):
         self.testdaten = b"{}"
         with self.assertRaisesRegex(SystemExit, "Testdaten"):
-            testflight.starten(True)
+            testflight.start(True)
         self.ausfuehren.assert_called_once()
-        self.assertFalse(self.archiv.parent.exists())
+        self.assertFalse(self.archive.parent.exists())
 
-    def test_falsche_archivwerte_sperren_den_export(self):
-        falsche_werte = {
+    def test_wrong_archive_values_block_the_export(self):
+        wrong_values = {
             "CFBundleIdentifier": "invalid.andere.app",
             "DTPlatformName": "iphonesimulator",
             "MITTENetz": "NEIN",
@@ -115,39 +115,39 @@ class TestTestflight(unittest.TestCase):
             "ITSAppUsesNonExemptEncryption": False,
             "MITTEDienst": "anderer-dienst.invalid",
         }
-        for feld, wert in falsche_werte.items():
-            with self.subTest(feld=feld):
+        for field, value in wrong_values.items():
+            with self.subTest(field=field):
                 self.ausfuehren.reset_mock()
-                os.environ["ASC_PRIVATE_KEY"] = SCHLUESSEL
-                self.abweichung = {feld: wert}
+                os.environ["ASC_PRIVATE_KEY"] = PRIVATE_KEY
+                self.abweichung = {field: value}
                 with self.assertRaises(SystemExit):
-                    testflight.starten(True)
+                    testflight.start(True)
                 self.ausfuehren.assert_called_once()
-                self.assertFalse(self.archiv.parent.exists())
+                self.assertFalse(self.archive.parent.exists())
 
-    def test_fehlende_signierte_domain_sperrt_export(self):
-        self.signatur.return_value = plistlib.dumps({
+    def test_missing_signed_domain_blocks_export(self):
+        self.signature.return_value = plistlib.dumps({
             "application-identifier": CI["APPLE_TEAM_ID"] + "." + CI["APPLE_BUNDLE_ID"],
             "com.apple.developer.associated-domains": ["applinks:mitte.de"]})
         with self.assertRaisesRegex(SystemExit, "Domainzuordnung"):
-            testflight.starten(True)
+            testflight.start(True)
         self.ausfuehren.assert_called_once()
-        self.assertFalse(self.archiv.parent.exists())
+        self.assertFalse(self.archive.parent.exists())
 
-    def test_export_nur_fuer_interne_tests(self):
-        testflight.starten(True)
-        archiv, export = self.ausfuehren.call_args_list
-        for aufruf in (archiv, export):
-            self.assertIn("-authenticationKeyPath", aufruf.args[0])
-        self.assertIn("MITTE_APP_KENNUNG=" + CI["APPLE_BUNDLE_ID"], archiv.args[0])
+    def test_export_only_for_internal_tests(self):
+        testflight.start(True)
+        archive, export = self.ausfuehren.call_args_list
+        for call in (archive, export):
+            self.assertIn("-authenticationKeyPath", call.args[0])
+        self.assertIn("MITTE_APP_KENNUNG=" + CI["APPLE_BUNDLE_ID"], archive.args[0])
         self.assertEqual(self.export["method"], "app-store-connect")
         self.assertEqual(self.export["destination"], "upload")
         self.assertEqual(self.export["teamID"], CI["APPLE_TEAM_ID"])
         self.assertIs(self.export["testFlightInternalTestingOnly"], True)
-        self.assertFalse(self.archiv.parent.exists())
+        self.assertFalse(self.archive.parent.exists())
 
-    def test_exportabbruch_entfernt_schluessel_und_archiv(self):
+    def test_aborted_export_removes_key_and_archive(self):
         self.abbruch = True
         with self.assertRaises(subprocess.CalledProcessError):
-            testflight.starten(True)
-        self.assertFalse(self.archiv.parent.exists())
+            testflight.start(True)
+        self.assertFalse(self.archive.parent.exists())

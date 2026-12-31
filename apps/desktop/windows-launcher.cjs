@@ -31,10 +31,10 @@ async function launcher(folder, sign) {
   for (const chip of ['x64', 'arm64']) {
     const name = 'Mitte-' + mitteVersion + '-' + chip + '.exe'
     const hash = createHash('sha512').update(readFileSync(join(folder, chip, name))).digest('hex')
-    header.push('!define DATEI_' + chip.toUpperCase() + ' "' + name + '"',
+    header.push('!define FILE_' + chip.toUpperCase() + ' "' + name + '"',
       '!define HASH_' + chip.toUpperCase() + ' "' + hash + '"')
   }
-  if (sign) header.push('!define QUELLE "https://github.com/christianreber/mitte-os/releases/download/windows-v' + mitteVersion + '"')
+  if (sign) header.push('!define SOURCE_URL "https://github.com/christianreber/mitte-os/releases/download/windows-v' + mitteVersion + '"')
   const input = header.join('\n') + '\n' + readFileSync(join(__dirname, '../windows/launcher.nsi'), 'utf8')
   execFileSync(path, ['-V2', '-INPUTCHARSET', 'UTF8', '-'], {
     env: {...process.env, ...env}, cwd: folder, input: input

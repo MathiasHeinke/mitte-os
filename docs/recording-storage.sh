@@ -14,39 +14,39 @@ case "${1:-}" in
   *) echo 'Aufruf: bash docs/recording-storage.sh staging|mitte'; exit 1 ;;
 esac
 stack="mitte-aufnahmen-$1"
-ordner=$(mktemp -d)
-trap 'rm -rf "$ordner"' EXIT
+folder=$(mktemp -d)
+trap 'rm -rf "$folder"' EXIT
 
 echo "1/3 Speicher und Zugänge anlegen ($stack)"
 aws cloudformation deploy --stack-name "$stack" --template-file "$(dirname "$0")/recording-storage.yaml" \
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset
-ausgabe() { aws cloudformation describe-stacks --stack-name "$stack" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
-speicher=$(ausgabe Speicher)
-webdienst=$(ausgabe Dienstzugang)
-livekit=$(ausgabe Schreibzugang)
-for wert in "$speicher" "$webdienst" "$livekit"; do
-  if [ -z "$wert" ] || [ "$wert" = None ]; then echo "Der Stack $stack ist unvollständig. Bitte in CloudFormation prüfen."; exit 1; fi
+output() { aws cloudformation describe-stacks --stack-name "$stack" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+bucket=$(output Speicher)
+web_service=$(output Dienstzugang)
+livekit=$(output Schreibzugang)
+for value in "$bucket" "$web_service" "$livekit"; do
+  if [ -z "$value" ] || [ "$value" = None ]; then echo "Der Stack $stack ist unvollständig. Bitte in CloudFormation prüfen."; exit 1; fi
 done
-for nutzer in "$webdienst" "$livekit"; do
-  anzahl=$(aws iam list-access-keys --user-name "$nutzer" --query 'length(AccessKeyMetadata)' --output text)
-  if [ "$anzahl" != 0 ]; then
-    echo "Für $nutzer gibt es bereits einen Schlüssel. Es wurde kein neuer erstellt."
+for user in "$web_service" "$livekit"; do
+  count=$(aws iam list-access-keys --user-name "$user" --query 'length(AccessKeyMetadata)' --output text)
+  if [ "$count" != 0 ]; then
+    echo "Für $user gibt es bereits einen Schlüssel. Es wurde kein neuer erstellt."
     echo 'Fehlt dir der Wert, lösche den alten Schlüssel in der IAM-Konsole und starte das Skript erneut.'
     exit 1
   fi
 done
 
 echo '2/3 Schlüssel erstellen'
-read -r id schluessel < <(aws iam create-access-key --user-name "$webdienst" --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text)
-read -r schreib_id schreib_schluessel < <(aws iam create-access-key --user-name "$livekit" --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text)
+read -r id secret < <(aws iam create-access-key --user-name "$web_service" --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text)
+read -r write_id write_secret < <(aws iam create-access-key --user-name "$livekit" --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text)
 
 echo '3/3 Rechte prüfen (neue Schlüssel brauchen einige Sekunden)'
-als_dienst() { env -u AWS_SESSION_TOKEN AWS_ACCESS_KEY_ID="$id" AWS_SECRET_ACCESS_KEY="$schluessel" aws s3api "$@" 2>&1; }
-als_livekit() { env -u AWS_SESSION_TOKEN AWS_ACCESS_KEY_ID="$schreib_id" AWS_SECRET_ACCESS_KEY="$schreib_schluessel" aws s3api "$@" 2>&1; }
-fehler=0
+as_service() { env -u AWS_SESSION_TOKEN AWS_ACCESS_KEY_ID="$id" AWS_SECRET_ACCESS_KEY="$secret" aws s3api "$@" 2>&1; }
+as_livekit() { env -u AWS_SESSION_TOKEN AWS_ACCESS_KEY_ID="$write_id" AWS_SECRET_ACCESS_KEY="$write_secret" aws s3api "$@" 2>&1; }
+error=0
 # Expects "ok" or the S3 error code. New keys do not take effect everywhere
 # immediately.
-erwarte() {
+expect() {
   local was=$1 soll=$2 ist
   shift 2
   for _ in $(seq 6); do
@@ -58,31 +58,31 @@ erwarte() {
     echo "  in Ordnung: $was"
   else
     echo "  FEHLER: $was. Erwartet: $soll. Antwort: $ist"
-    fehler=1
+    error=1
   fi
 }
-echo 'Probe' > "$ordner/probe"
-probe="aufnahmen/probe-$(date +%s).mp4"
-ort=(--bucket "$speicher" --key "$probe")
-bereit=''
+echo 'Probe' > "$folder/probe"
+sample="aufnahmen/probe-$(date +%s).mp4"
+object=(--bucket "$bucket" --key "$sample")
+ready=''
 for _ in $(seq 24); do
-  if als_livekit put-object "${ort[@]}" --body "$ordner/probe" >/dev/null && als_dienst get-object "${ort[@]}" "$ordner/leer" >/dev/null; then
-    bereit=ja
+  if as_livekit put-object "${object[@]}" --body "$folder/probe" >/dev/null && as_service get-object "${object[@]}" "$folder/leer" >/dev/null; then
+    ready=ja
     break
   fi
   sleep 5
 done
-if [ -z "$bereit" ]; then echo '  FEHLER: Die neuen Schlüssel sind nach zwei Minuten noch nicht nutzbar.'; fehler=1; fi
-erwarte 'LiveKit darf nicht lesen' AccessDenied als_livekit get-object "${ort[@]}" "$ordner/leer"
-erwarte 'LiveKit darf nicht löschen' AccessDenied als_livekit delete-object "${ort[@]}"
-erwarte 'LiveKit darf nicht auflisten' AccessDenied als_livekit list-objects-v2 --bucket "$speicher"
-erwarte 'LiveKit darf nur unter aufnahmen/ schreiben' AccessDenied als_livekit put-object --bucket "$speicher" --key probe --body "$ordner/probe"
-erwarte 'Der Dienst darf nicht schreiben' AccessDenied als_dienst put-object "${ort[@]}" --body "$ordner/probe"
-erwarte 'Der Dienst darf löschen' ok als_dienst delete-object "${ort[@]}"
-erwarte 'Eine fehlende Datei meldet S3 als fehlend' NoSuchKey als_dienst get-object "${ort[@]}" "$ordner/leer"
-versionen=$(aws s3api get-bucket-versioning --bucket "$speicher" --query Status --output text)
-if [ "$versionen" = None ]; then echo '  in Ordnung: Versionierung ist ausgeschaltet'; else echo "  FEHLER: Versionierung ist $versionen"; fehler=1; fi
-if [ "$fehler" = 1 ]; then
+if [ -z "$ready" ]; then echo '  FEHLER: Die neuen Schlüssel sind nach zwei Minuten noch nicht nutzbar.'; error=1; fi
+expect 'LiveKit darf nicht lesen' AccessDenied as_livekit get-object "${object[@]}" "$folder/leer"
+expect 'LiveKit darf nicht löschen' AccessDenied as_livekit delete-object "${object[@]}"
+expect 'LiveKit darf nicht auflisten' AccessDenied as_livekit list-objects-v2 --bucket "$bucket"
+expect 'LiveKit darf nur unter aufnahmen/ schreiben' AccessDenied as_livekit put-object --bucket "$bucket" --key probe --body "$folder/probe"
+expect 'Der Dienst darf nicht schreiben' AccessDenied as_service put-object "${object[@]}" --body "$folder/probe"
+expect 'Der Dienst darf löschen' ok as_service delete-object "${object[@]}"
+expect 'Eine fehlende Datei meldet S3 als fehlend' NoSuchKey as_service get-object "${object[@]}" "$folder/leer"
+versions=$(aws s3api get-bucket-versioning --bucket "$bucket" --query Status --output text)
+if [ "$versions" = None ]; then echo '  in Ordnung: Versionierung ist ausgeschaltet'; else echo "  FEHLER: Versionierung ist $versions"; error=1; fi
+if [ "$error" = 1 ]; then
   echo 'Bitte die Werte unten noch nicht eintragen und die Fehlermeldungen klären.'
 fi
 
@@ -91,10 +91,10 @@ cat <<WERTE
 Diese fünf Zeilen erst nach Migration 009 bei Render im Dienst $dienst eintragen
 (Environment, Add from .env). Danach dieses Fenster schließen.
 
-MITTE_AUFNAHME_SPEICHER=$speicher
+MITTE_AUFNAHME_SPEICHER=$bucket
 MITTE_AUFNAHME_ID=$id
-MITTE_AUFNAHME_SCHLUESSEL=$schluessel
-MITTE_AUFNAHME_SCHREIB_ID=$schreib_id
-MITTE_AUFNAHME_SCHREIB_SCHLUESSEL=$schreib_schluessel
+MITTE_AUFNAHME_SCHLUESSEL=$secret
+MITTE_AUFNAHME_SCHREIB_ID=$write_id
+MITTE_AUFNAHME_SCHREIB_SCHLUESSEL=$write_secret
 WERTE
-exit "$fehler"
+exit "$error"

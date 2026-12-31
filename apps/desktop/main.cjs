@@ -310,7 +310,7 @@ function start() {
   const taskbar = windows?.taskbar(view, show, report)
   function dock(number = icon || '6') {
     taskbar?.vorschau(number)
-    app.dock?.setIcon(join(__dirname, 'medien', number + '.png'))
+    app.dock?.setIcon(join(__dirname, 'media', number + '.png'))
     app.dock?.setBadge(count ? String(count) : '')
   }
   function closeSelection(adopt = false) {

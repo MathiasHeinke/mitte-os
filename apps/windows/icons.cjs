@@ -7,7 +7,7 @@ const sharp = require('sharp')
 const sizes = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256]
 
 function motif(number, small) {
-  const svg = readFileSync(join(__dirname, 'motive', number + '.svg'), 'utf8')
+  const svg = readFileSync(join(__dirname, 'motifs', number + '.svg'), 'utf8')
   if (!small) return svg
   // At 16 pixels the wordmark is only three pixels high. Instead, place the
   // brand's M with bold stems on the respective horizon line.

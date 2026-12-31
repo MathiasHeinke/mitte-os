@@ -72,7 +72,7 @@ test('macOS requires confirmation for password managers and security keys', {
   const program = join(testFolder(t), 'Anfragen')
   execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Werror', '-fobjc-arc', '-Wl,-dead_strip',
     '-Wl,-undefined,dynamic_lookup', '-framework', 'AppKit', '-framework', 'AuthenticationServices',
-    '-I', require('node-api-headers').include_dir, join(__dirname, 'PasskeyAnfragen.m'), '-o', program])
+    '-I', require('node-api-headers').include_dir, join(__dirname, 'PasskeyRequests.m'), '-o', program])
   execFileSync(program)
 })
 

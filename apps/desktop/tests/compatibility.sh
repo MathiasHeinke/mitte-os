@@ -3,23 +3,23 @@ set -euo pipefail
 
 # All checks hit a dedicated local service with ephemeral test accounts.
 cd "$(dirname "$0")/.."
-ordner="$(mktemp -d /tmp/mitte-desktop.XXXXXX)"
-export MITTE_TEST_PORT=55892 MITTE_TEST_SOCKET="$ordner" PGDATA="$ordner/datenbank"
+folder="$(mktemp -d /tmp/mitte-desktop.XXXXXX)"
+export MITTE_TEST_PORT=55892 MITTE_TEST_SOCKET="$folder" PGDATA="$folder/datenbank"
 system=mac
-aufraeumen() {
-  if [[ -f "$ordner/datenbank/postmaster.pid" ]]; then pg_ctl -m fast stop; fi
-  rm -rf "$ordner"
+cleanup() {
+  if [[ -f "$folder/datenbank/postmaster.pid" ]]; then pg_ctl -m fast stop; fi
+  rm -rf "$folder"
 }
-trap aufraeumen EXIT
+trap cleanup EXIT
 if [[ "$(node -p 'process.platform')" == win32 ]]; then
   system=windows
   export PGDATA="$(cygpath -w "$PGDATA")" MITTE_TEST_SOCKET=127.0.0.1
   MITTE_TEST_PASSWORT="$(node -p 'crypto.randomUUID()')"
   export MITTE_TEST_PASSWORT
-  printf '%s\n' "$MITTE_TEST_PASSWORT" > "$ordner/passwort"
-  initdb -U mitte_test -A scram-sha-256 --pwfile "$ordner/passwort" --encoding=UTF8 --locale=C >"$ordner/einrichtung"
-  rm "$ordner/passwort"
-  pg_ctl -l "$ordner/datenbank.log" -o "-h 127.0.0.1 -p $MITTE_TEST_PORT" start
+  printf '%s\n' "$MITTE_TEST_PASSWORT" > "$folder/passwort"
+  initdb -U mitte_test -A scram-sha-256 --pwfile "$folder/passwort" --encoding=UTF8 --locale=C >"$folder/einrichtung"
+  rm "$folder/passwort"
+  pg_ctl -l "$folder/datenbank.log" -o "-h 127.0.0.1 -p $MITTE_TEST_PORT" start
   # Check Windows file paths, access lists, and closing SQLite on both processors.
   (
     cd ../..
@@ -29,8 +29,8 @@ if [[ "$(node -p 'process.platform')" == win32 ]]; then
   npm run symbole:windows
   node windows-weblinks.cjs
 else
-  initdb -A trust --encoding=UTF8 --locale=C >"$ordner/einrichtung"
-  pg_ctl -l "$ordner/datenbank.log" -o "-h '' -k $MITTE_TEST_SOCKET -p $MITTE_TEST_PORT" start
+  initdb -A trust --encoding=UTF8 --locale=C >"$folder/einrichtung"
+  pg_ctl -l "$folder/datenbank.log" -o "-h '' -k $MITTE_TEST_SOCKET -p $MITTE_TEST_PORT" start
 fi
 npm test
 npm run test:app
@@ -46,26 +46,26 @@ fi
 
 # In each case the app of that time and its Electron version with the new web and
 # service.
-marken="$(git tag --list "$system-v*")"
-anzahl=0
-while IFS= read -r marke; do
-  [[ "$marke" =~ ^(mac|windows)-v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[0-9]+)?$ ]] || continue
-  echo "Prüfe $marke"
-  ziel="$ordner/$marke"
-  mkdir "$ziel"
-  git -C ../.. archive "$marke" apps/desktop apps/windows | tar -xf - -C "$ziel"
+tags="$(git tag --list "$system-v*")"
+count=0
+while IFS= read -r tag; do
+  [[ "$tag" =~ ^(mac|windows)-v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[0-9]+)?$ ]] || continue
+  echo "Prüfe $tag"
+  target="$folder/$tag"
+  mkdir "$target"
+  git -C ../.. archive "$tag" apps/desktop apps/windows | tar -xf - -C "$target"
   (
-    cd "$ziel/apps/desktop"
+    cd "$target/apps/desktop"
     npm ci --ignore-scripts
     node node_modules/electron/install.js
   )
-  app="$ziel/apps/desktop"
+  app="$target/apps/desktop"
   if [[ "$system" == windows ]]; then
-    NODE_PATH="$(node -p 'require("node:path").resolve("../../node_modules")')" node "$ziel/apps/windows/symbole.cjs"
+    NODE_PATH="$(node -p 'require("node:path").resolve("../../node_modules")')" node "$target/apps/windows/symbole.cjs"
     app="$(cygpath -w "$app")"
     MITTE_TEST_APP="$app" node tests/passkey.cjs
   fi
   MITTE_TEST_APP="$app" npm run test:app
-  anzahl=$((anzahl+1))
-done <<< "$marken"
-if [[ "$anzahl" == 0 ]]; then echo "Frühere Versionen für $system fehlen. Bitte Git-Markierungen abrufen."; exit 1; fi
+  count=$((count+1))
+done <<< "$tags"
+if [[ "$count" == 0 ]]; then echo "Frühere Versionen für $system fehlen. Bitte Git-Markierungen abrufen."; exit 1; fi

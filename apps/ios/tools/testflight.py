@@ -8,21 +8,21 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-PROJEKT = Path(__file__).resolve().parents[1]
+PROJECT = Path(__file__).resolve().parents[1]
 HOST = "mitte.de"
 BUNDLE = "de.mitte.os.iphone"
-ALTERNATIVEN = {"GipfelMitSchrift", "Abendrot", "Lichtkante", "Gipfel"}
+ALTERNATIVES = {"GipfelMitSchrift", "Abendrot", "Lichtkante", "Gipfel"}
 
 
-def kennung(name, muster):
-    wert = os.environ.get(name, "")
-    if not re.fullmatch(muster, wert):
+def identifier(name, pattern):
+    value = os.environ.get(name, "")
+    if not re.fullmatch(pattern, value):
         raise SystemExit(f"{name} fehlt oder ist ungültig.")
-    return wert
+    return value
 
 
-def pruefen(archiv, bundle):
-    app = archiv / "Products/Applications/Mitte.app"
+def check_archive(archive, bundle):
+    app = archive / "Products/Applications/Mitte.app"
     info = plistlib.loads((app / "Info.plist").read_bytes())
     if bundle != BUNDLE or info.get("CFBundleIdentifier") != bundle or info.get("DTPlatformName") != "iphoneos":
         raise SystemExit("Das Archiv passt nicht zur iPhone-App.")
@@ -32,8 +32,8 @@ def pruefen(archiv, bundle):
         raise SystemExit("Das App-Archiv enthält Testdaten.")
     if info.get("UIUserInterfaceStyle") != "Light":
         raise SystemExit("Das Archiv muss die helle Darstellung verwenden.")
-    symbole = info.get("CFBundleIcons", {})
-    if not symbole.get("CFBundlePrimaryIcon") or set(symbole.get("CFBundleAlternateIcons", {})) != ALTERNATIVEN:
+    icons = info.get("CFBundleIcons", {})
+    if not icons.get("CFBundlePrimaryIcon") or set(icons.get("CFBundleAlternateIcons", {})) != ALTERNATIVES:
         raise SystemExit("Die fünf App-Symbole sind unvollständig.")
     if not re.fullmatch(r"[1-9][0-9]*", info.get("CFBundleVersion", "")) or int(info["CFBundleVersion"]) < 2:
         raise SystemExit("Ungültige iPhone-Buildnummer.")
@@ -42,65 +42,65 @@ def pruefen(archiv, bundle):
     print(f"iPhone-Archiv für mitte.de geprüft. Version {info['CFBundleShortVersionString']}, Build {info['CFBundleVersion']}.", flush=True)
 
 
-def signatur_pruefen(archiv, team):
-    app = archiv / "Products/Applications/Mitte.app"
-    daten = subprocess.check_output(["/usr/bin/codesign", "-d", "--entitlements", "-", str(app)])
-    rechte = plistlib.loads(daten)
-    if (rechte.get("application-identifier") != team + "." + BUNDLE or
-            set(rechte.get("com.apple.developer.associated-domains", [])) !=
+def check_signature(archive, team):
+    app = archive / "Products/Applications/Mitte.app"
+    data = subprocess.check_output(["/usr/bin/codesign", "-d", "--entitlements", "-", str(app)])
+    entitlements = plistlib.loads(data)
+    if (entitlements.get("application-identifier") != team + "." + BUNDLE or
+            set(entitlements.get("com.apple.developer.associated-domains", [])) !=
             {"applinks:" + HOST, "webcredentials:" + HOST}):
         raise SystemExit("Signierte Kennung oder Domainzuordnung für die Anmeldung fehlt.")
 
 
-def zugang(ordner):
+def credentials(folder):
     # Locally, Xcode can use the signed-in Apple account.
-    privat = os.environ.pop("ASC_PRIVATE_KEY", "")
-    if not privat and not os.getenv("CI") and not os.getenv("GITHUB_ACTIONS"):
+    private = os.environ.pop("ASC_PRIVATE_KEY", "")
+    if not private and not os.getenv("CI") and not os.getenv("GITHUB_ACTIONS"):
         return ["-allowProvisioningUpdates"]
-    if not privat.startswith("-----BEGIN PRIVATE KEY-----") or not privat.strip().endswith("-----END PRIVATE KEY-----"):
+    if not private.startswith("-----BEGIN PRIVATE KEY-----") or not private.strip().endswith("-----END PRIVATE KEY-----"):
         raise SystemExit("Der App-Store-Connect-Schlüssel fehlt oder ist unvollständig.")
-    key = kennung("ASC_KEY_ID", r"[A-Z0-9]{10}")
-    issuer = kennung("ASC_ISSUER_ID", r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
-    pfad = ordner / f"AuthKey_{key}.p8"
-    with open(os.open(pfad, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as datei:
-        datei.write(privat.strip() + "\n")
-    return ["-allowProvisioningUpdates", "-authenticationKeyPath", str(pfad),
+    key = identifier("ASC_KEY_ID", r"[A-Z0-9]{10}")
+    issuer = identifier("ASC_ISSUER_ID", r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
+    path = folder / f"AuthKey_{key}.p8"
+    with open(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
+        file.write(private.strip() + "\n")
+    return ["-allowProvisioningUpdates", "-authenticationKeyPath", str(path),
             "-authenticationKeyID", key, "-authenticationKeyIssuerID", issuer]
 
 
-def starten(hochladen):
+def start(upload):
     with tempfile.TemporaryDirectory(prefix="mitte-iphone-") as temp:
-        ordner = Path(temp)
-        archiv = ordner / "Mitte.xcarchive"
-        if hochladen:
-            team = kennung("APPLE_TEAM_ID", r"[A-Z0-9]{10}")
-            bundle = kennung("APPLE_BUNDLE_ID", r"[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+")
+        folder = Path(temp)
+        archive = folder / "Mitte.xcarchive"
+        if upload:
+            team = identifier("APPLE_TEAM_ID", r"[A-Z0-9]{10}")
+            bundle = identifier("APPLE_BUNDLE_ID", r"[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+")
             if bundle != BUNDLE:
                 raise SystemExit("Unbekannte App-Kennung.")
-            apple = zugang(ordner)
-            signatur = [f"DEVELOPMENT_TEAM={team}", "CODE_SIGN_STYLE=Automatic", *apple]
+            apple = credentials(folder)
+            signature = [f"DEVELOPMENT_TEAM={team}", "CODE_SIGN_STYLE=Automatic", *apple]
         else:
             os.environ.pop("ASC_PRIVATE_KEY", None)
             bundle = BUNDLE
-            signatur = ["CODE_SIGNING_ALLOWED=NO"]
+            signature = ["CODE_SIGNING_ALLOWED=NO"]
 
-        subprocess.run(["xcodebuild", "-quiet", "-project", str(PROJEKT / "Mitte.xcodeproj"),
+        subprocess.run(["xcodebuild", "-quiet", "-project", str(PROJECT / "Mitte.xcodeproj"),
                         "-scheme", "Mitte", "-configuration", "Release", "-destination", "generic/platform=iOS",
-                        "-archivePath", str(archiv), f"MITTE_APP_KENNUNG={bundle}",
-                        "MITTE_NETZ=JA", f"MITTE_DIENST={HOST}", *signatur, "archive"], check=True)
-        pruefen(archiv, bundle)
-        if not hochladen:
+                        "-archivePath", str(archive), f"MITTE_APP_KENNUNG={bundle}",
+                        "MITTE_NETZ=JA", f"MITTE_DIENST={HOST}", *signature, "archive"], check=True)
+        check_archive(archive, bundle)
+        if not upload:
             return
 
-        signatur_pruefen(archiv, team)
-        export = ordner / "ExportOptions.plist"
+        check_signature(archive, team)
+        export = folder / "ExportOptions.plist"
         export.write_bytes(plistlib.dumps({
             "method": "app-store-connect", "destination": "upload", "teamID": team,
             "signingStyle": "automatic", "testFlightInternalTestingOnly": True,
             "manageAppVersionAndBuildNumber": True,
         }))
-        subprocess.run(["xcodebuild", "-exportArchive", "-archivePath", str(archiv),
-                        "-exportOptionsPlist", str(export), "-exportPath", str(ordner / "Export"),
+        subprocess.run(["xcodebuild", "-exportArchive", "-archivePath", str(archive),
+                        "-exportOptionsPlist", str(export), "-exportPath", str(folder / "Export"),
                         *apple], check=True)
         print("Upload abgeschlossen. In TestFlight die Verarbeitung und interne Testergruppe prüfen.")
 
@@ -109,6 +109,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("aktion", choices=["pruefen", "hochladen"])
     try:
-        starten(parser.parse_args().aktion == "hochladen")
-    except subprocess.CalledProcessError as fehler:
-        raise SystemExit(f"Xcode ist mit Code {fehler.returncode} abgebrochen.") from None
+        start(parser.parse_args().aktion == "hochladen")
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"Xcode ist mit Code {error.returncode} abgebrochen.") from None

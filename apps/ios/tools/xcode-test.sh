@@ -2,13 +2,13 @@
 # Otherwise GitHub only shows the generic error code 65 for xcodebuild.
 set -euo pipefail
 
-protokoll=$(mktemp)
+log=$(mktemp)
 xcodebuild -project apps/ios/Mitte.xcodeproj -scheme Mitte \
   -destination "platform=iOS Simulator,id=${IPHONE_ID:?}" \
   -parallel-testing-enabled NO -configuration Debug \
-  MITTE_NETZ=NEIN "$1" 2>&1 | tee "$protokoll" || {
+  MITTE_NETZ=NEIN "$1" 2>&1 | tee "$log" || {
   status=$?
-  python3 - "$protokoll" <<'PY'
+  python3 - "$log" <<'PY'
 import re
 import sys
 from pathlib import Path

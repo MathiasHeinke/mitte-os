@@ -113,7 +113,7 @@ async function check(chip) {
       assert.ok(files.includes(file), file)
     }
     for (const name of files) {
-      if (name.startsWith('node_modules') || name === 'medien' || name === 'package.json') continue
+      if (name.startsWith('node_modules') || name === 'media' || name === 'package.json') continue
       assert.ok(extractFile(content, name).equals(read(join(__dirname, '..', name))), name)
     }
     const folder = join(test, 'resources/symbole')
