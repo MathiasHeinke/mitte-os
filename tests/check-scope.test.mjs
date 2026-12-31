@@ -17,7 +17,7 @@ test('Known paths only reduce the check scope together', () => {
   }
   assert.equal(scope([]), 'voll')
   for (const file of ['apps/web/passkey.js', 'apps/desktop/menu.cjs', 'apps/staging/schema.sql', 'apps/mcp/sign-in.mjs',
-    'apps/staging/migrations/004.sql', 'package-lock.json', '.github/workflows/pruefen.yml', 'quellen/mitte.de',
+    'apps/staging/migrations/004.sql', 'package-lock.json', '.github/workflows/checks.yml', 'quellen/mitte.de',
     'apps/web/release-notes.js', 'apps/web/account.css', 'apps/staging/service.mjs', 'apps/api/service.mjs',
     'tests/protection.test.mjs', 'anders/neu.css', 'thema\nREADME.md']) {
     assert.equal(scope(['apps/web/work.js', file, ...font]), 'voll', file)
@@ -46,7 +46,7 @@ const names = ['Programm, Datenbank und Browser', 'Mac-App mit dem nächsten Web
   'Windows-App und Installation auf windows-11-arm', 'Testversion veröffentlichen und vergleichen']
 
 test('Only a current success of all required checks for the exact state counts', async () => {
-  const run = {id: 42, event: 'push', path: '.github/workflows/pruefen.yml', head_sha: 'b', head_repository: project,
+  const run = {id: 42, event: 'push', path: '.github/workflows/checks.yml', head_sha: 'b', head_repository: project,
     status: 'completed', conclusion: 'success', created_at: new Date().toISOString(), head_branch: 'staging'}
   const jobs = names.map(name => ({name, conclusion: 'success'}))
   const check = (different = {}, list = jobs, receipt = target.beleg, preset = target) =>
@@ -71,7 +71,7 @@ test('Only a current success of all required checks for the exact state counts',
 })
 
 test('Nightly run and manual check are set up, both installation steps stay coupled', () => {
-  const text = readFileSync(new URL('../.github/workflows/pruefen.yml', import.meta.url), 'utf8')
+  const text = readFileSync(new URL('../.github/workflows/checks.yml', import.meta.url), 'utf8')
   assert.match(text, /schedule:\s+- cron: '\d+ \d+ \* \* \*'/)
   assert.match(text, /workflow_dispatch:/)
   assert.equal(text.match(/if: needs\.umfang\.outputs\.plan == 'voll'/g)?.length, 2)

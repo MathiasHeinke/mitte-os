@@ -10,7 +10,7 @@ import {localService} from '../apps/api/service.mjs'
 import {conferenceAccess,admission,waitingArea} from '../apps/api/conference.mjs'
 import {newEvent,changeEvent,calendar,eventLetter} from '../apps/api/events.mjs'
 import {checkPoll} from '../apps/api/polls.mjs'
-import {pollReference} from '../apps/mcp/darstellung.mjs'
+import {pollReference} from '../apps/mcp/presentation.mjs'
 
 const me={id:1,name:'Kim Beispiel',verwaltung:true}
 const people=[me.name,'Max Beispiel','Lea Beispiel'].map((name,i)=>({name,konto:i+1,status:'aktiv'}))

@@ -231,7 +231,7 @@ Beim ersten Ausrollen müssen zuvor geöffnete Apps einmal neu geladen werden. D
 
 ### Automatische Prüfung und Testversion
 
-Der [Prüflauf](../.github/workflows/pruefen.yml) startet für Pull Requests und Änderungen an beiden Zweigen. Er verwendet nur lokale Testkonten und eine kurzlebige PostgreSQL-Datenbank ohne Netzwerkzugriff. Nur der Veröffentlichungsschritt auf `staging` erhält den Auslöser des Testdienstes. Er läuft vor dem Abruf des Prüfskripts für die öffentlichen Bilder.
+Der [Prüflauf](../.github/workflows/checks.yml) startet für Pull Requests und Änderungen an beiden Zweigen. Er verwendet nur lokale Testkonten und eine kurzlebige PostgreSQL-Datenbank ohne Netzwerkzugriff. Nur der Veröffentlichungsschritt auf `staging` erhält den Auslöser des Testdienstes. Er läuft vor dem Abruf des Prüfskripts für die öffentlichen Bilder.
 
 Die [Auswahl](../.github/check-scope.mjs) berücksichtigt alle geänderten, verschobenen und entfernten Dateien. Der umfangreichste betroffene Bereich entscheidet. Die fünf Pflichtprüfungen bleiben auf beiden Zweigen aktiv.
 
@@ -327,7 +327,7 @@ Pro Rubrik erscheinen bis zu fünf Links. Direkt- und Gruppennachrichten sowie K
 
 Im [kostenlosen Render-Tarif](https://render.com/docs/free#spinning-down-on-idle) kann der Dienst nach 15 Minuten ohne eingehenden Verkehr einschlafen. Dann pausieren die Prüfungen. Beim nächsten Start prüft der Dienst den laufenden Versandtag. Bleibt er etwa den ganzen Montag inaktiv, entfällt der Wochenbrief dieser Woche.
 
-Der optionale Morgenüberblick (`mail.morgen`) erweitert `mail.tag`. Beim Einschalten wird der Tagesrückblick aktiv, beim Abbestellen des Tagesrückblicks endet auch die Erweiterung. Pro Konto und Tag entsteht maximal ein Tagesbrief. Eine [tägliche Erreichbarkeitsprüfung](../.github/workflows/morgenueberblick.yml) ist im Hauptrepository für 7:54 Uhr [Berliner Zeit](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule) vorgesehen. Damit kann der Dienst vor 8 Uhr starten. Die Prüfung erhält keine Mitgliederdaten. Wenn sich der Start verzögert, plant der Dienst die Zustellung beim nächsten Start am selben Tag ein. Das MCP-Werkzeug `morgenueberblick` nutzt dieselben Daten des Vortags und löst keinen Versand aus. Montags ersetzt der Wochenbrief auch den erweiterten Tagesbrief.
+Der optionale Morgenüberblick (`mail.morgen`) erweitert `mail.tag`. Beim Einschalten wird der Tagesrückblick aktiv, beim Abbestellen des Tagesrückblicks endet auch die Erweiterung. Pro Konto und Tag entsteht maximal ein Tagesbrief. Eine [tägliche Erreichbarkeitsprüfung](../.github/workflows/morning-briefing.yml) ist im Hauptrepository für 7:54 Uhr [Berliner Zeit](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onschedule) vorgesehen. Damit kann der Dienst vor 8 Uhr starten. Die Prüfung erhält keine Mitgliederdaten. Wenn sich der Start verzögert, plant der Dienst die Zustellung beim nächsten Start am selben Tag ein. Das MCP-Werkzeug `morgenueberblick` nutzt dieselben Daten des Vortags und löst keinen Versand aus. Montags ersetzt der Wochenbrief auch den erweiterten Tagesbrief.
 
 Für neue Funktionen im [Changelog](../apps/web/release-notes.js) eine Gruppe mit `version`, `kurz` und `eintraege` anlegen. `tag` erst bei Veröffentlichung im Format `JJJJ-MM-TT` nach Berliner Zeit setzen. So erscheinen Vorschauen ohne Datum ausschließlich im Changelog.
 

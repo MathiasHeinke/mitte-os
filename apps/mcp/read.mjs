@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { Notice } from './session.mjs'
-import { completed, section, detailed, areas, resolution, same, search, ownMessages, find, counterpart, conversations, link, person, phases, round, plain, line, instant } from './darstellung.mjs'
+import { completed, section, detailed, areas, resolution, same, search, ownMessages, find, counterpart, conversations, link, person, phases, round, plain, line, instant } from './presentation.mjs'
 import { medium } from './files.mjs'
 
 const area=z.enum([...Object.keys(areas),'gespraeche'])

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { poll, pollPlace } from '../api/polls.mjs'
-import { completed, ownMessages, link, round, pollReference } from './darstellung.mjs'
+import { completed, ownMessages, link, round, pollReference } from './presentation.mjs'
 import { Notice } from './session.mjs'
 
 const deadline=u=>u.frist?Date.parse(u.frist):Number.MAX_SAFE_INTEGER

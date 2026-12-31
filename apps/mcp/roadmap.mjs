@@ -1,7 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto'
 import { z } from 'zod'
 import { releases, checkReleasePlanning } from '../api/release-planning.mjs'
-import { code, find, link } from './darstellung.mjs'
+import { code, find, link } from './presentation.mjs'
 import { Notice } from './session.mjs'
 
 const project=z.string().trim().min(1).describe('Projekttitel oder id')

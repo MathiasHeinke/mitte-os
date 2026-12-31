@@ -22,8 +22,8 @@ async function styling(output) {
       await page.screenshot({path: factor === 1 ? background : join(folder, 'Installation@2x.png')})
       await page.close()
     }
-    const marker = readFileSync('../../design/app-symbol/auswahl/6-Aussicht/MITTE OS.icon/Assets/Monogramm.svg', 'utf8')
-    const disk = readFileSync('../macos/Laufwerk.svg', 'utf8').replace('<!-- Monogramm -->', () => marker)
+    const marker = readFileSync('../../design/app-icon/selected/6-outlook/MITTE OS.icon/Assets/monogram.svg', 'utf8')
+    const disk = readFileSync('../macos/disk.svg', 'utf8').replace('<!-- monogram -->', () => marker)
     const page = await browser.newPage()
     await page.setContent('<style>body{margin:0}body>svg{width:100%;height:100%;display:block}</style>' + disk)
     for (const width of [16, 32, 128, 256, 512]) {

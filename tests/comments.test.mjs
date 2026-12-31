@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { validate } from '../apps/staging/rules.mjs'
 import { localCommentsValid } from '../apps/api/comments.mjs'
 import { notifications } from '../apps/api/notifications.mjs'
-import { detailed, search, line } from '../apps/mcp/darstellung.mjs'
+import { detailed, search, line } from '../apps/mcp/presentation.mjs'
 import deletions from '../apps/web/deleted.js'
 
 const members=['Kai','Lea','Kim'].map((name,i)=>({name,konto:i+1}))

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto'
 import {appendFileSync, readFileSync} from 'node:fs'
 
 const project = 'christianreber/mitte-os'
-const expiry = '.github/workflows/pruefen.yml'
+const expiry = '.github/workflows/checks.yml'
 const required = [
   'Programm, Datenbank und Browser',
   ...['macos-15', 'macos-15-intel'].map(system => 'Mac-App mit dem nächsten Web und Dienst (' + system + ')'),
@@ -21,7 +21,7 @@ const small = [
 ]
 const defaults = [
   /^apps\/web\/(?:work|selection|edit|commands|posts|icons|documentation|inputs|feedback|shared|read-state|navigation|release-planning|events|references)\.js$/,
-  /^apps\/mcp\/(?:darstellung|read|write)\.mjs$/,
+  /^apps\/mcp\/(?:presentation|read|write)\.mjs$/,
   /^apps\/staging\/(?:inbox|recap|time-labels)\.mjs$/,
   /^tests\/(?:dialog|community|navigation\.test|comments\.test|mcp\.test|mcp\.staging|mcp-browser|roadmap-preview|events-browser)\.mjs$/
 ]
@@ -63,7 +63,7 @@ function github(path) {
 // The ID refers to the merge that was actually checked, including the website,
 // the check instructions, and the desktop versions available at that time.
 export async function confirmed({quelle: source, art: kind, beleg: receipt}, retrieve = github) {
-  const reply = await retrieve('workflows/pruefen.yml/runs?event=' + kind + '&head_sha=' + source + '&per_page=1')
+  const reply = await retrieve('workflows/checks.yml/runs?event=' + kind + '&head_sha=' + source + '&per_page=1')
   const run = reply.workflow_runs[0]
   const age = Date.now() - Date.parse(run?.created_at)
   if (run?.event !== kind || run.path !== expiry || run.head_sha !== source ||

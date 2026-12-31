@@ -51,7 +51,7 @@ function settings(architecture, output) {
         electronLanguages: ['de', 'en'],
         // Data files are already protected by the signature of the enclosing bundle.
         signIgnore: ['\\.(pak|dat|bin|icns|asar)$'],
-        icon: resolve('../macos/Aussicht.icns'),
+        icon: resolve('../macos/app-icon.icns'),
         category: 'public.app-category.productivity',
         hardenedRuntime: true,
         entitlements: resolve('../macos/permissions.plist'),

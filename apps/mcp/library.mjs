@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { Notice } from './session.mjs'
-import { plain } from './darstellung.mjs'
+import { plain } from './presentation.mjs'
 
 const sources='https://raw.githubusercontent.com/christianreber/mitte.de/main/bibliothek/quellen.json'
 const copy=new URL('../../quellen/mitte.de/bibliothek/quellen.json',import.meta.url)

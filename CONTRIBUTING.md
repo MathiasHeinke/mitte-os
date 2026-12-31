@@ -39,7 +39,7 @@ Führe den Block im selben Terminal aus. Die Datenbank läuft kurzzeitig in eine
 )
 ```
 
-Die [automatische Qualitätssicherung](.github/workflows/pruefen.yml) prüft die aktuelle App mit dem neuen Webdienst auf Apple Silicon, Intel und unter Windows auf x64 und ARM64. Je nach [Prüfumfang](docs/staging.md#automatische-prüfung-und-testversion) kommen frühere Fassungen und die Windows-Installation dazu. Für den Vergleich werden die Git-Markierungen der Veröffentlichungen benötigt. Auf einem Mac mit PostgreSQL kannst du dasselbe lokal ausführen.
+Die [automatische Qualitätssicherung](.github/workflows/checks.yml) prüft die aktuelle App mit dem neuen Webdienst auf Apple Silicon, Intel und unter Windows auf x64 und ARM64. Je nach [Prüfumfang](docs/staging.md#automatische-prüfung-und-testversion) kommen frühere Fassungen und die Windows-Installation dazu. Für den Vergleich werden die Git-Markierungen der Veröffentlichungen benötigt. Auf einem Mac mit PostgreSQL kannst du dasselbe lokal ausführen.
 
 ```sh
 (
