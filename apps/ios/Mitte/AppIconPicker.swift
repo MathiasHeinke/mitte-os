@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 // The same artwork and the same order as in the desktop app.
+// iOS stores the raw values as the chosen icon, so they stay German.
 private enum AppIconMotif: String, CaseIterable {
     case summitWithText = "GipfelMitSchrift"
     case sunset = "Abendrot"
@@ -13,10 +14,20 @@ private enum AppIconMotif: String, CaseIterable {
     // nil restores the default icon from AppIcon.
     var alternative: String? { self == .outlook ? nil : rawValue }
 
+    private var previewImage: String {
+        switch self {
+        case .summitWithText: "IconSummitWithText"
+        case .sunset: "IconSunset"
+        case .lightEdge: "IconLightEdge"
+        case .summit: "IconSummit"
+        case .outlook: "IconOutlook"
+        }
+    }
+
     var image: some View {
         GeometryReader { frameGeometry in
             let form = RoundedRectangle(cornerRadius: frameGeometry.size.width * 0.225, style: .continuous)
-            Image("Symbol" + rawValue).resizable()
+            Image(previewImage).resizable()
                 .clipShape(form).overlay(form.strokeBorder(Color.hairline, lineWidth: 0.5))
         }
         .aspectRatio(1, contentMode: .fit)

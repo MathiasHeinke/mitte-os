@@ -52,13 +52,13 @@ try {
     await kim.getByRole('heading',{name:'Hallo, Kim'}).waitFor()
     await kim.getByRole('heading',{name:'Meine Aufgaben'}).waitFor()
     assert.equal(await kim.evaluate(()=>getComputedStyle(document.querySelector('main,[role=main]')).flexGrow),'1','styles apply under the content security policy')
-    await shot(kim,'start')
+    await shot(kim,'home')
   })
 
   await step('Tasks can be filtered and change their status for everyone',async()=>{
     await kim.goto(origin+'/os/tasks/all')
     await kim.getByRole('tab',{name:'Alle',selected:true}).waitFor()
-    await shot(kim,'aufgaben')
+    await shot(kim,'tasks')
     await kim.getByRole('link',{name:/Lizenz mit dem Kernteam festlegen/}).click()
     await kim.getByRole('tab',{name:'In Arbeit'}).click()
     await kim.getByRole('tab',{name:'In Arbeit',selected:true}).waitFor()
@@ -80,7 +80,7 @@ try {
     for (const page of [kim,max]) for (const text of ['Antwort von Kim','Antwort von Max']) await page.getByRole('article').getByText(text,{exact:true}).waitFor()
     await kim.getByRole('button',{name:'Dafür stimmen'}).nth(1).click()
     await kim.getByRole('button',{name:'Dafür stimmen',pressed:true}).waitFor()
-    await shot(kim,'diskussion')
+    await shot(kim,'discussion')
   })
 
   await step('A poll accepts a vote',async()=>{
@@ -89,7 +89,7 @@ try {
     await kim.getByRole('checkbox',{name:'KI für eine verständliche Verwaltung'}).click()
     await kim.getByRole('button',{name:'Abstimmen'}).click()
     await kim.getByText('3 Personen haben abgestimmt').waitFor()
-    await shot(kim,'abstimmung')
+    await shot(kim,'poll')
   })
 
   await step('Messages arrive, are marked as read and survive a lost connection',async()=>{
@@ -116,7 +116,7 @@ try {
     await kim.getByRole('button',{name:'Erneut senden'}).click()
     await max.getByRole('log').getByText('Um das nächste Treffen.').waitFor({timeout:15000})
     assert.equal(await max.getByRole('log').getByText('Um das nächste Treffen.').count(),1)
-    await shot(kim,'nachrichten')
+    await shot(kim,'messages')
   })
 
   // Replies, reactions and typing need the chat service of pull request 112.
@@ -170,7 +170,7 @@ try {
     }
     await max.goto(origin+'/os/home')
     await max.getByRole('heading',{name:'Hallo, Max'}).waitFor()
-    await shot(max,'schmal')
+    await shot(max,'narrow')
     await max.getByRole('button',{name:'Menü öffnen'}).click()
     await max.getByRole('link',{name:'Aufgaben'}).click()
     await max.waitForURL(/\/os\/tasks/)
