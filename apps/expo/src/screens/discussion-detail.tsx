@@ -15,6 +15,7 @@ import { PollCard } from '@/components/poll'
 import { Mentions, ProjectContext } from '@/components/project-context'
 import { T } from '@/components/text'
 import { Votes } from '@/components/votes'
+import { DecisionAction } from '@/components/workshop-entry'
 import { reply, setClosed } from '@/data/actions'
 import { toUploads, withAttachments } from '@/data/attachments'
 import { getDraft, setDraft, useDraft } from '@/data/drafts'
@@ -119,6 +120,8 @@ export function DiscussionDetailScreen({ id }: { id: string }) {
           </View>
         </View>
       )}
+      {profile.projektprobe?.workshop && !discussion.projekt && !discussion.vorstellung &&
+        <DecisionAction question={discussion} hasTask={data.aufgaben.some(t => t.frage === id)} />}
       <View>
         {!chat && <T variant="heading" role="heading" aria-level={2} style={styles.replies}>
           {count ? `Antworten (${existingReplies(discussion).length})` : 'Noch keine Antwort'}

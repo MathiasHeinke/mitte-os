@@ -16,8 +16,9 @@ const port=await new Promise((resolve,reject)=>{
 const origin='http://127.0.0.1:'+port
 const shots=process.env.MITTE_EXPO_SHOTS
 const discussion='04abcde0-1234-41bc-beef-001122334456'
+const workshop=process.argv.includes('--workshop')
 const projects=process.argv.includes('--projects')
-const service=spawn(process.execPath,['tests/collaboration-preview.mjs',String(port),...(projects?['--projects']:[])],{
+const service=spawn(process.execPath,['tests/collaboration-preview.mjs',String(port),...(workshop?['--workshop']:projects?['--projects']:[])],{
   env:{...process.env,MITTE_WEB:'expo'},stdio:['ignore','pipe','inherit']})
 const ready=new Promise((resolve,reject)=>{
   let output=''
@@ -49,7 +50,10 @@ try {
   await ready
   const [kim,max]=await Promise.all([signedIn('kim'),signedIn('max')])
 
-  if (projects) {
+  if (workshop) {
+    const {checkWorkshop}=await import('./expo-workshop.mjs')
+    await checkWorkshop({kim,max,origin,shot,step})
+  } else if (projects) {
     const {checkProjects}=await import('./expo-projects.mjs')
     await checkProjects({kim,max,origin,shot,step})
   } else await checkWorkspace(kim,max)

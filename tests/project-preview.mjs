@@ -17,7 +17,7 @@ const action=z.discriminatedUnion('kind',[
   z.strictObject({kind:z.literal('meeting'),team:id,id,name:title,time:z.number().int(),place:z.string().trim().min(1).max(160)})
 ])
 
-export function projectPreview() {
+export function projectPreview(workshop) {
   const plans={}, rooms={}, events={}
   let queue=Promise.resolve()
   function view({daten:data,profil:profile}) {
@@ -28,9 +28,12 @@ export function projectPreview() {
         .map(({audience,...post})=>post)
       visible.events[team.id]=(events[team.id]??[]).filter(event=>event.kreis.includes(profile.id)).map(event=>event.id)
     }
+    if (workshop) visible.workshop=workshop.view({daten:data,profil:profile})
     return visible
   }
-  async function apply(input,{read,saveQuestion,schedule,notify}) {
+  async function apply(input,api) {
+    if (workshop && input?.kind==='workshop') return workshop.change(input,api)
+    const {read,save,schedule,notify}=api
     const parsed=action.safeParse(input)
     assertThat(parsed.success)
     const cmd=parsed.data
@@ -77,10 +80,10 @@ export function projectPreview() {
         next=updatePlan(plan,cmd.kind==='create'?{kind:'add',id:cmd.id,parent:cmd.parent}:cmd)
       }
       assertThat(next,409)
-      if (cmd.kind==='create') await saveQuestion({
+      if (cmd.kind==='create') await save([{bereich:'fragen',fassung:0,wert:{
         id:cmd.id,titel:cmd.name,person:profile.name,zeit:Date.now(),projekt:project.id,
         grund:'',entwurf:'',verlauf:[],beitraege:[]
-      })
+      }}])
       plans[project.id]=next
     }
     await notify()

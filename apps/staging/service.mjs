@@ -320,7 +320,7 @@ export function service({pool,weiterleitung: redirect,postschluessel: mailKey,te
           try { input=JSON.parse(await read(req,20000)) } catch {assertThat(false)}
           await projects.change(input,{
             read:()=>load(pool,profile,null,delivery),
-            saveQuestion:wert=>save(pool,profile,{bilder:[],aenderungen:[{bereich:'fragen',wert,fassung:0}]},storage,delivery),
+            save:aenderungen=>save(pool,profile,{bilder:[],aenderungen},storage,delivery),
             schedule:command=>events.schreiben(null,command,profile,false),
             notify:()=>pool.query('UPDATE mitte.stand SET version=version+1')
           })

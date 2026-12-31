@@ -30,6 +30,7 @@ function Fold({ title, open, toggle }: { title: string; open: boolean; toggle: (
 export function ProjectTree({ id, sidebar = false }: { id: string; sidebar?: boolean }) {
   const { project, data, profile, plan } = useProject(id)
   const [edit, setEdit] = useState<Edit>()
+  const [adding, setAdding] = useState(false)
   const [folds, setFolds] = useState<Record<string, boolean>>({})
   const path = usePathname()
   if (!project || !profile.projektprobe) return null
@@ -38,7 +39,10 @@ export function ProjectTree({ id, sidebar = false }: { id: string; sidebar?: boo
   const active = path.split('/').at(-1) ?? ''
   const selected = path.startsWith('/task/') ? data.aufgaben.find(t => t.id === active)?.frage ?? '' : active
   const current = position(plan, selected)
-  const expanded = !sidebar || (folds[id] ?? (!!current || path === '/project/' + id))
+  const direct = sidebar && profile.projektprobe.workshop
+    ? data.aufgaben.filter(t => t.projekt === id && (!t.frage || !questions.has(t.frage))) : []
+  const lean = sidebar && !!profile.projektprobe.workshop
+  const expanded = !sidebar || (folds[id] ?? (!!current || direct.some(t => t.id === active) || path === '/project/' + id))
   function fold(key: string, open: boolean, title: string) {
     return <Fold title={title} open={open} toggle={() => setFolds({ ...folds, [key]: !open })} />
   }
@@ -81,10 +85,17 @@ export function ProjectTree({ id, sidebar = false }: { id: string; sidebar?: boo
         <View style={styles.grow}>
           <Row compact title={project.titel} leading={<Icon name="projects" size={16} />} href={`/project/${id}`} selected={active === id} />
         </View>
+        {lean && expanded && <IconButton label={'Hinzufügen: ' + project.titel} icon="add" onPress={() => setAdding(!adding)} />}
       </View>}
       {expanded && <View style={sidebar ? styles.indent : undefined}>
+        {lean && adding && <>
+          <Row compact title="Thread anlegen" onPress={() => { setAdding(false); setEdit({ kind: 'thread', section: unfiled }) }} />
+          {canEdit && <Row compact title="Abschnitt anlegen" onPress={() => { setAdding(false); setEdit({ kind: 'section' }) }} />}
+        </>}
+        {direct.map(task => <Row key={task.id} compact title={taskLabel(task) + ' · ' + task.titel} selected={active === task.id}
+          leading={<Icon name="tasks" size={14} />} href={`/task/${task.id}`} />)}
         {plan.groups.map(group => {
-          if (group.id === unfiled && !group.threads.length && plan.groups.length > 1) return null
+          if (group.id === unfiled && !group.threads.length && (lean || plan.groups.length > 1)) return null
           const open = folds[group.id] ?? true
           return (
             <View key={group.id} style={styles.group}>
@@ -101,7 +112,7 @@ export function ProjectTree({ id, sidebar = false }: { id: string; sidebar?: boo
             </View>
           )
         })}
-        {canEdit && <Row compact title="Abschnitt anlegen" leading={<Icon name="add" size={15} />} onPress={() => setEdit({ kind: 'section' })} />}
+        {canEdit && !lean && <Row compact title="Abschnitt anlegen" leading={<Icon name="add" size={15} />} onPress={() => setEdit({ kind: 'section' })} />}
       </View>}
       {edit && <ProjectDialog project={id} edit={edit} close={() => setEdit(undefined)} />}
     </View>

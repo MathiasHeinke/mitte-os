@@ -28,7 +28,10 @@ export function AppNavigator() {
   const path = usePathname()
   const { width } = useWindowDimensions()
   const { profile, offline, data } = useWorkspace()
-  const inProject = profile.projektprobe && data.fragen.some(q => q.projekt && path === '/question/' + q.id)
+  const inProject = profile.projektprobe && (
+    data.fragen.some(q => q.projekt && path === '/question/' + q.id) ||
+    (profile.projektprobe.workshop && data.aufgaben.some(t => t.projekt && path === '/task/' + t.id))
+  )
   // Remembers where the menu was opened, so every navigation closes it.
   const [openedAt, setOpenedAt] = useState<string | null>(null)
   const unread = useConversations().reduce((sum, room) => sum + room.unread.length, 0)
