@@ -20,7 +20,8 @@ let inboxEmpty
 ipcMain.on('nachrichten', (e, number, state) => {
   if (number === 0 && state?.konto && state.post?.length === 0) inboxEmpty = e.sender
 })
-require(join(path, 'main.cjs'))
+// Released versions name their main file differently.
+require(join(path, require(join(path, 'package.json')).main))
 
 async function until(test, step) {
   for (let i = 0; i < 100; i++) {

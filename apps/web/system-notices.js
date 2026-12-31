@@ -448,6 +448,7 @@ const systemNotices = (() => {
   return {selectionHtml, verbinden: connect, sync, zuruecksetzen: reset, oeffnen: openEntry}
 })()
 
-// Installed desktop apps call these three names inside the page. They cannot be updated
-// together with the web version, so the former names have to stay available.
-const systemhinweise = systemNotices, gemeinsam = shared, navigieren = navigate
+// Installed desktop apps call these names inside the page. They cannot be updated together
+// with the web version, so the former names have to stay available. Version 0.2.0 reads the
+// inbox itself and needs the last two.
+const systemhinweise = systemNotices, gemeinsam = shared, navigieren = navigate, profil = profile, weg = route

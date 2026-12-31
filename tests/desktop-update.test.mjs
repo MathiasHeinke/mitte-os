@@ -60,7 +60,7 @@ test('Desktop waits for saving and the end of editing',async()=>{
 
 test('Installed desktop apps still find the former names inside the page',()=>{
   const read=name=>readFileSync(new URL('../apps/web/'+name+'.js',import.meta.url),'utf8')
-  assert.match(read('system-notices'),/^const systemhinweise = systemNotices, gemeinsam = shared, navigieren = navigate$/m)
+  assert.match(read('system-notices'),/^const systemhinweise = systemNotices, gemeinsam = shared, navigieren = navigate, profil = profile, weg = route$/m)
   assert.match(read('shared'),/\blesestand\b/)
   assert.match(read('system-notices'),/\boeffnen\b/)
 })

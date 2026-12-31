@@ -1247,6 +1247,27 @@ try {
       Object.defineProperty(window,'Notification',{value:TestNotification,configurable:true})
     },permission)
   }
+  // The unchanged read function of the released Mac app 0.2.0. Later versions call gemeinsam.lesestand().
+  const [released,current]=await b.evaluate(()=>{
+    function lesestand() {
+      const konto = profil()
+      const post = []
+      let offen
+      for (const g of gemeinsam.gespraeche()) {
+        const ziel = g.ziel
+        if (ziel === weg()) {
+          const letzte = g.verlauf.at(-1)
+          offen = {ziel, id: letzte?.von === konto.name ? undefined : letzte?.id}
+        } else {
+          for (const m of g.neu) post.push({id: m.id, ziel})
+        }
+      }
+      return {konto: konto.id, post, offen}
+    }
+    return [lesestand(),gemeinsam.lesestand()]
+  })
+  assert.equal(released.konto,current.konto)
+  assert.deepEqual(released.post.map(m=>m.id),current.post.map(m=>m.id))
   const cache=()=>b.evaluate(()=>Object.keys(localStorage).filter(k=>/^mitte-systemhinweise-(gesehen|abruf)-/.test(k)))
   assert.deepEqual(await cache(),[])
   await simulateNotification(b,'default')
