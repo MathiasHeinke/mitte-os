@@ -68,13 +68,13 @@ export function Composer({ draftKey, placeholder, sendLabel, onSend, onTyped, bu
       <View style={styles.row}>
         <IconButton label="Bild anhängen" icon="image" disabled={picking || disabled} onPress={() => { void attach() }} />
         <TextInput
-          multiline value={draft.text} editable={!disabled} placeholder={placeholder} aria-label={placeholder}
+          multiline value={draft.text} editable={!disabled} placeholder={placeholder} testID="composer" aria-label={placeholder}
           placeholderTextColor={colors.textMuted} selectionColor={colors.accent} style={styles.input} onKeyPress={onKeyPress}
           rows={isWeb ? Math.min(8, draft.text.split('\n').length) : undefined}
           onChangeText={text => { setDraft(draftKey, { text }); onTyped?.(text) }}
         />
         <Pressable
-          accessibilityRole="button" accessibilityLabel={sendLabel} accessibilityState={{ disabled: !ready }} disabled={!ready}
+          accessibilityRole="button" testID="send" accessibilityLabel={sendLabel} accessibilityState={{ disabled: !ready }} disabled={!ready}
           onPress={onSend} hitSlop={6} style={({ pressed }) => [styles.send, !ready && styles.inactive, pressed && styles.pressed]}
         >
           {busy ? <ActivityIndicator size="small" color="#ffffff" />

@@ -19,7 +19,7 @@ export function Button({ label, variant = 'primary', icon, busy, disabled, ...pr
   const inactive = disabled || busy
   return (
     <Pressable
-      accessibilityRole="button" accessibilityState={{ disabled: !!inactive, busy: !!busy }} disabled={inactive} {...props}
+      testID={label} accessibilityRole="button" accessibilityState={{ disabled: !!inactive, busy: !!busy }} disabled={inactive} {...props}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.base, styles[variant], hovered && variant !== 'primary' && styles.hovered,
         (pressed || (hovered && variant === 'primary')) && styles.pressed, inactive && styles.disabled
@@ -37,7 +37,7 @@ type IconButtonProps = Omit<PressableProps, 'children' | 'style'> & {
 export function IconButton({ label, icon, size, color, selected, disabled, ...props }: IconButtonProps) {
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled: !!disabled }}
+      testID={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled: !!disabled }}
       aria-pressed={selected} disabled={disabled} hitSlop={isWeb ? 0 : 6} {...props}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.iconButton, (hovered || selected) && styles.hovered, pressed && styles.pressed, disabled && styles.disabled

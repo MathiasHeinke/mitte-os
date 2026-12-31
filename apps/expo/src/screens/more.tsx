@@ -5,6 +5,7 @@ import { Icon } from '@/components/icon'
 import type { IconName } from '@/components/icon-names'
 import { Row, Section } from '@/components/list'
 import { showError } from '@/components/notice'
+import { NotificationSetting } from '@/components/notification-setting'
 import { openLink } from '@/components/open-link'
 import { Page } from '@/components/page'
 import { T } from '@/components/text'
@@ -52,6 +53,7 @@ export function MoreScreen() {
       )}
       <Section title="Konto">
         <Row title="Profil und Sicherheit" leading={<Icon name="settings" />} trailing={<Icon name="link" size={16} color={colors.textMuted} />} onPress={() => { void openLink('/os/konto/sicherheit') }} />
+        <NotificationSetting />
         <Row title="Abmelden" leading={<Icon name="signOut" />} onPress={confirmLeave} />
       </Section>
     </Page>

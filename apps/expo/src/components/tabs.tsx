@@ -23,7 +23,7 @@ export function AppTabs() {
       <NativeTabs.Trigger name="(messages)">
         <NativeTabs.Trigger.Icon sf={{ default: 'envelope', selected: 'envelope.fill' }} md="mail" />
         <NativeTabs.Trigger.Label>Nachrichten</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Badge hidden={!unread}>{String(Math.min(unread, 99))}</NativeTabs.Trigger.Badge>
+        {unread > 0 && <NativeTabs.Trigger.Badge>{String(Math.min(unread, 99))}</NativeTabs.Trigger.Badge>}
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(more)">
         <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />

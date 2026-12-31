@@ -10,7 +10,7 @@ export function Field({ label, multiline, ...props }: TextInputProps & { label: 
     <View style={styles.field}>
       <T variant="label">{label}</T>
       <TextInput
-        aria-label={label} multiline={multiline} placeholderTextColor={colors.textMuted} selectionColor={colors.accent} {...props}
+        testID={label} aria-label={label} multiline={multiline} placeholderTextColor={colors.textMuted} selectionColor={colors.accent} {...props}
         style={[styles.input, multiline && styles.multiline]}
       />
     </View>

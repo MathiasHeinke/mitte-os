@@ -27,9 +27,6 @@ export function useLocalNotifications() {
   const ids = news.map(entry => entry.id).join()
 
   useEffect(() => {
-    void Notifications.getPermissionsAsync().then(async permission => {
-      if (!permission.granted && permission.canAskAgain) await Notifications.requestPermissionsAsync()
-    }).catch(() => undefined)
     const subscription = Notifications.addNotificationResponseReceivedListener(({ notification }) => {
       const path = notification.request.content.data?.path
       if (typeof path === 'string') router.push(path as Href)
